@@ -15,7 +15,7 @@ COMPOSE="docker compose -f compose.production.yml -f compose.migrated-db.yml"
 |---|---|---|---|
 | **S1, crítico** | La app no sirve a nadie, o hay riesgo para los datos | Sitio caído o con error 5xx en todo; base caída; sospecha de acceso indebido; datos borrados; servidor perdido | Atender de inmediato, a cualquier hora. Avisar al dueño y a imSoft al confirmar |
 | **S2, alto** | Una función clave falla para todos | No salen correos (restablecer contraseña, envío del dictamen); no se suben o abren fotos; no se genera el PDF; falla el cobro | Atender el mismo día hábil. Avisar al dueño |
-| **S3, medio** | Falla parcial con alternativa, o un riesgo que todavía no pega | Un despacho con un error; disco arriba de 85 %; el respaldo diario falló una vez | Atender en horario hábil; registrar en la bitácora |
+| **S3, medio** | Falla parcial con alternativa, o un riesgo que se ve venir | Un despacho con un error; disco arriba de 85 %; el respaldo diario falló una vez | Atender en horario hábil; registrar en la bitácora |
 | **S4, bajo** | Molestia sin impacto en el trabajo | Un texto o un aviso mal mostrado | Issue en GitHub |
 
 Si hay duda entre dos niveles, se toma el más alto y se baja después.
@@ -28,7 +28,7 @@ Si hay duda entre dos niveles, se toma el más alto y se baja después.
    curl -s -o /dev/null -w "%{http_code}\n" https://valuaxissoft.com/     # desde fuera: 200
    ```
 
-   Revisar si el monitoreo externo ya avisó y probar también desde otra red (el teléfono sin wifi). El servidor se reinicia solo a las 05:30 cuando un parche lo requiere: una caída de 2 a 3 minutos a esa hora suele ser eso.
+   Revisar si algún aviso externo ya llegó y probar también desde otra red (el teléfono sin wifi). El servidor se reinicia solo a las 05:30 cuando un parche lo requiere: una caída de 2 a 3 minutos a esa hora suele ser eso.
 
 2. **Entrar al servidor** (SSH o consola de hPanel). Si el VPS no responde ni por la consola, reiniciarlo desde hPanel y seguir con el paso 3.
 
@@ -177,7 +177,7 @@ ls -lt /srv/backups/valuos/database/daily/ | head -3
 | **El dueño de las cuentas** | S1 y S2 al confirmarlos; siempre en sospecha de acceso indebido | Decisiones, acceso a las cuentas (Hostinger, AWS, B2, Stripe), aviso a los despachos y, si aplica, a los titulares de datos |
 | Soporte del proveedor | Si la falla es suya | Hostinger (hPanel → Ayuda, 24/7), AWS, Backblaze y Resend desde sus consolas |
 
-Los datos de contacto no se escriben en el repositorio: los tiene el dueño. Se avisa al confirmar el incidente, en cada cambio de estado y al cerrarlo, aunque no haya causa todavía.
+Los datos de contacto no se escriben en el repositorio: los tiene el dueño. Se avisa al confirmar el incidente, en cada cambio de estado y al cerrarlo, aunque la causa no se conozca.
 
 ## 5. Nota posterior al incidente
 

@@ -2,7 +2,7 @@
 
 Quién tiene qué acceso a la infraestructura (servidor, AWS, Backblaze, Hostinger, correo) y cómo se guardan y rotan las llaves. No trata de las cuentas de los usuarios de la app: eso está en [CUENTAS.md](CUENTAS.md). Quién es dueño de cada cuenta está en [INFRAESTRUCTURA.md](INFRAESTRUCTURA.md), «Propiedad de las cuentas».
 
-Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y de la empresa), **el operador** (operador de infraestructura, hoy DevpWare) e **imSoft** (desarrollo de la aplicación). Nunca se escriben aquí, en el repositorio ni en un chat contraseñas, llaves, códigos de respaldo ni correos de recuperación.
+Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y de la empresa), **el operador** (operador de infraestructura; durante el proyecto, DevpWare) e **imSoft** (desarrollo de la aplicación). Nunca se escriben aquí, en el repositorio ni en un chat contraseñas, llaves, códigos de respaldo ni correos de recuperación.
 
 ## 1. Reglas
 
@@ -12,7 +12,7 @@ Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y
 4. **El servidor no guarda nada que abra o borre respaldos.** Solo la llave pública de `age` y una llave de B2 que solo sube archivos ([RESPALDOS.md](RESPALDOS.md)).
 5. **Cada persona, su usuario y su llave.** Nada de llaves compartidas: usuarios IAM nominales con MFA en AWS, una llave SSH por persona en el servidor.
 6. **Mínimo privilegio en las llaves de servicio.** La llave de la app en S3 no puede borrar versiones ni cambiar el versionado o las políticas; la de B2 del servidor solo tiene `writeFiles`; la de Resend solo envía, limitada al dominio.
-7. **Nada de agentes de terceros con privilegio de root sin necesidad.** Cada programa que corre como root en el servidor amplía lo que un tercero puede hacer en él.
+7. **Nada de agentes de terceros con privilegio de root sin necesidad.** Cada programa que corre como root en el servidor amplía lo que un tercero puede hacer en él; por eso el servidor no lleva el agente de seguridad opcional del proveedor del VPS. Los parches de seguridad se aplican solos (`unattended-upgrades`) y el servidor se reinicia a las 05:30 solo cuando un parche lo requiere.
 8. **Lo que no se puede perder, en papel, en dos lugares y separado.** La llave privada de respaldos y los códigos de recuperación de las cuentas van en sobres cerrados **distintos**: quien encuentre uno no tiene a la vez la llave de los respaldos y el acceso a las cuentas (sección 3).
 
 ## 2. Cuentas y quién entra
@@ -24,7 +24,7 @@ Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y
 | Servidor (SSH) | Dueño (usuario de emergencia `valuaxis-admin`) | Usuario propio con `sudo`, en `ssh-users` | Según lo que otorgue el dueño | Borrar sus llaves de `authorized_keys` y sacarlo de `ssh-users` |
 | AWS (S3; SES de respaldo) | Dueño (usuario raíz) | Usuario IAM nominal con MFA | Usuario IAM nominal con MFA | Eliminar los usuarios IAM; rotar la llave de la app |
 | Backblaze B2 | Dueño | **Sin acceso a la consola** (acompaña por pantalla compartida) | Sin acceso | Rotar la llave de subida del servidor |
-| healthchecks.io | Dueño | Recibe las alertas | — | Quitar su correo de las alertas |
+| healthchecks.io (opcional) | Dueño | Recibe las alertas | — | Quitar su correo de las alertas |
 | Resend, Stripe, Google, Twilio, Facturapi | Dueño | Lo que requiera la tarea | Lo que requiera la tarea | Rotar las llaves que conocieron |
 | GitHub (organización) | Valuaxis | Miembro | Miembro | Según contrato |
 
@@ -47,7 +47,7 @@ Lo que exige la consola de B2 (crear el bucket, la retención y las llaves) lo h
 | `production.env` completo (base, sesiones, APIs) | Reconstruir la app | Servidor + copia cifrada en B2 | Sí | Con cada secreto que contiene |
 | Llaves SSH | Entrar al servidor | La privada, cada persona en su equipo | Solo las públicas | Al salir alguien |
 | Contraseña de `sudo` de `valuaxis-admin` | Acceso de emergencia del dueño | Gestor + sobres de cuentas | Solo su hash | Si hay sospecha |
-| URL de ping de healthchecks | Avisar que el respaldo corrió | Servidor | Sí (no abre ni borra nada) | Si se abusa |
+| URL de ping de healthchecks (opcional, `HC_URL`) | Avisar que el respaldo corrió | `/etc/valuaxis/offsite.env` | Sí (no abre ni borra nada) | Si se abusa |
 
 **Gestor de contraseñas:** el que el dueño ya use, con su propia verificación en dos pasos. Si el operador necesita un secreto, el dueño lo comparte para la tarea y se rota al terminar.
 
@@ -127,7 +127,7 @@ Recargar `sshd` con una segunda sesión abierta y no cerrarla hasta comprobar qu
 
 | Frecuencia | Actividad | Quién |
 |---|---|---|
-| Diario (automático) | healthchecks.io avisa por correo si la copia fuera del servidor no llegó | healthchecks.io → dueño y operador |
+| Diario (automático) | healthchecks.io, si está configurado, avisa por correo si la copia fuera del servidor no llegó; sin él, revisar `/var/log/valuos-offsite.log` | healthchecks.io → dueño y operador |
 | Mensual | Prueba de restauración ([RESPALDOS.md](RESPALDOS.md)); confirmar que los sobres siguen cerrados y en su lugar | Dueño + operador |
 | Trimestral | Teclear la llave privada desde el sobre de respaldos (y volver a cerrarlo); revisar usuarios y llaves en B2, AWS, Hostinger y `ssh-users` | Dueño |
 | Anual | Contraseñas de B2, AWS raíz y Hostinger; llave de subida de B2; revisar este documento | Dueño |

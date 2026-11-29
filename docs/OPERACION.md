@@ -21,7 +21,7 @@ echo '30 3 * * * root /opt/apps/valuos/scripts/backup-db.sh >> /var/log/valuos-b
 
 - Corre todos los días a las 3:30 y conserva 14 días en `/srv/backups/valuos`.
 - Cada volcado se verifica con `pg_restore --list` antes de darse por bueno.
-- **Copia fuera del servidor:** un respaldo que vive en el mismo disco no protege contra perder el servidor. Mientras se define el almacenamiento externo, bajarlo periódicamente:
+- **Copia fuera del servidor:** un respaldo que vive en el mismo disco no protege contra perder el servidor. La copia cifrada fuera del servidor está en [RESPALDOS.md](RESPALDOS.md), sección 3; la copia manual original era:
 
 ```bash
 # Desde la computadora de imSoft

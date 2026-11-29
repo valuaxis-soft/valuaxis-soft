@@ -11,7 +11,7 @@ Cómo se respalda la base de producción, cómo se protege una copia fuera del s
 | Servidor completo, semanal | Respaldo automático de Hostinger, guardado fuera del VPS (se conservan los dos más recientes) | Reconstruir el servidor completo |
 | Fotos y documentos | Versionado del bucket S3 de la app (`AWS_S3_BUCKET`), versiones anteriores a 90 días | Borrados y sobrescrituras de archivos |
 
-**Objetivos de recuperación**, pendientes de aprobación del dueño de las cuentas: RPO de 24 h (perder como máximo un día de la base) y RTO de 8 h hábiles (reconstruir en un VPS nuevo desde B2). El volcado diario por sí solo no cumple el RPO si se pierde el servidor: para eso es la copia fuera del servidor.
+**Objetivos de recuperación** (los fija el dueño de las cuentas): RPO de 24 h (perder como máximo un día de la base) y RTO de 8 h hábiles (reconstruir en un VPS nuevo desde B2). El volcado diario por sí solo no cumple el RPO si se pierde el servidor: para eso es la copia fuera del servidor.
 
 ## 1. Respaldo diario en el servidor
 
@@ -28,7 +28,7 @@ El cron de las 03:30 que describía una versión anterior de [OPERACION.md](OPER
 
 ```bash
 systemctl list-timers valuaxis-db-backup.timer --no-pager    # próxima y última corrida
-ls -lt /srv/backups/valuos/database/daily/ | head -3          # el más reciente debe ser de hoy
+ls -lt /srv/backups/valuos/database/daily/ | head -3          # el más reciente debe ser del día
 systemctl start valuaxis-db-backup.service                    # respaldo manual (antes de un despliegue o mantenimiento)
 ```
 
@@ -80,8 +80,8 @@ Anotar en la bitácora la fecha, el nombre del volcado, el número de avalúos y
               1) toma el volcado más reciente (falla si tiene más de 24 h)
               2) lo cifra con age -R (en el servidor solo está la LLAVE PÚBLICA) y lo sube a B2
                  con una llave que solo puede escribir (writeFiles)
-              3) después, lo mismo con un tar pequeño de configuración (production.env, compose, proxy)
-              4) avisa a healthchecks.io; si el aviso no llega, healthchecks manda alerta
+              3) después, lo mismo con un tar pequeño de configuración (production.env, compose, proxy, sshd_config.d)
+              4) si está configurado, avisa a healthchecks.io; si el aviso no llega, healthchecks manda alerta
 B2     bucket privado con Object Lock en modo Compliance, 30 días, y ciclo de vida de ~36 días
 ```
 
@@ -94,7 +94,7 @@ B2     bucket privado con Object Lock en modo Compliance, 30 días, y ciclo de v
 | Object Lock | Compliance, 30 días | Ni la cuenta dueña puede borrar ni acortar el bloqueo. Governance no basta: quien tome la cuenta puede saltarlo |
 | Ciclo de vida | Ocultar a los 35 días, borrar 1 día después | La retención casi igual al bloqueo: no quedan copias viejas sin candado |
 | Orden | Primero la base, después la configuración | Una ruta de configuración que falte no impide subir la base |
-| Aviso | healthchecks.io, periodo 1 día, gracia 3 h | Avisa si falla **y** si deja de correr |
+| Aviso | healthchecks.io, periodo 1 día, gracia 3 h (opcional: sin `HC_URL` el script no avisa) | Avisa si falla **y** si deja de correr |
 
 **Qué protege y qué no:** si alguien toma el servidor, no puede abrir, listar ni borrar los respaldos que ya están en B2. La base viva y los volcados locales sí están en claro en el servidor: este diseño protege la copia de recuperación, no sustituye el endurecimiento del servidor.
 
@@ -103,11 +103,11 @@ B2     bucket privado con Object Lock en modo Compliance, 30 días, y ciclo de v
 1. **Desde la cuenta de B2, nunca desde el servidor:** cuenta a nombre de la empresa con verificación en dos pasos; bucket privado con Object Lock (no se puede desactivar después), retención por defecto Compliance 30 días, regla de ciclo de vida y tope de almacenamiento.
 2. **En la PC del dueño:** `age-keygen -o valuaxis-respaldos.key`. La llave pública (`age1…`) va al servidor; la privada, al gestor y a los dos sobres. Probar descifrar tecleando la llave desde la hoja; después borrar el archivo.
 3. **En la PC, con la CLI `b2`:** crear la llave del servidor solo con `writeFiles` y restringida al bucket; cerrar la sesión de la llave maestra.
-4. **En el servidor:** `apt-get install -y age`; la llave pública en `/etc/valuaxis/age-recipients.txt` (644, sin ninguna línea `AGE-SECRET-KEY`); la llave de subida y la URL de healthchecks en `/etc/valuaxis/offsite.env` (600). Es lo único sensible en el servidor y solo sirve para subir.
+4. **En el servidor:** `apt-get install -y age`; la llave pública en `/etc/valuaxis/age-recipients.txt` (644, sin ninguna línea `AGE-SECRET-KEY`); la llave de subida y, si se usa, la URL de healthchecks (`HC_URL`) en `/etc/valuaxis/offsite.env` (600). Es lo único sensible en el servidor y solo sirve para subir.
 5. Instalar el script (abajo) en `/opt/apps/valuos/scripts/offsite-backup.sh` (700), la unidad `valuaxis-offsite.service` y un *drop-in* `OnSuccess=valuaxis-offsite.service` en `valuaxis-db-backup.service`; correrlo a mano y leer `/var/log/valuos-offsite.log` (agregarlo a logrotate).
 6. **Pruebas obligatorias antes de confiar en él:** `b2_authorize_account` con la llave del servidor debe mostrar exactamente `["writeFiles"]` y solo el bucket de respaldos; en la consola de B2, el archivo subido debe mostrar retención Compliance a +30 días. Si no la muestra, detenerse.
 
-El script entra al repositorio en `scripts/ops/` por PR una vez probado en el servidor, con su nota en [OPERACION.md](OPERACION.md).
+Cambios al script: se prueban primero en el servidor y entran al repositorio en `scripts/ops/` por PR, con su nota en [OPERACION.md](OPERACION.md).
 
 ### Script
 
@@ -123,11 +123,11 @@ umask 077
 
 DAILY=/srv/backups/valuos/database/daily
 RECIPIENTS=/etc/valuaxis/age-recipients.txt
-CONFIG_PATHS=(opt/apps/valuos/secrets opt/apps/valuos/deployment opt/platform/proxy srv/data/proxy)
+CONFIG_PATHS=(opt/apps/valuos/secrets opt/apps/valuos/deployment opt/platform/proxy srv/data/proxy etc/ssh/sshd_config.d)
 STAMP=$(date +%Y-%m-%d_%H%M)
 WORK=$(mktemp -d)
 
-ping_hc() { curl -fsS -m 10 --retry 3 "$HC_URL$1" > /dev/null || true; }
+ping_hc() { [ -n "${HC_URL:-}" ] || return 0; curl -fsS -m 10 --retry 3 "$HC_URL$1" > /dev/null || true; } # optional
 trap 'rm -rf "$WORK"' EXIT
 trap 'ping_hc /fail; echo "$(date -Is) offsite FAIL line $LINENO" >&2' ERR
 ping_hc /start
@@ -147,7 +147,7 @@ UP_URL=$(jq -r '.uploadUrl' <<< "$UP")
 UP_TOKEN=$(jq -r '.authorizationToken' <<< "$UP")
 
 upload() { # $1 local file, $2 object name (only [A-Za-z0-9_./-], so no percent-encoding needed)
-  curl -fsS -m 900 --retry 3 \
+  curl -fsS -m 3600 --retry 3 \
     -H "Authorization: $UP_TOKEN" -H "X-Bz-File-Name: $2" \
     -H "Content-Type: application/octet-stream" -H "X-Bz-Content-Sha1: $(sha1sum "$1" | cut -d' ' -f1)" \
     --data-binary @"$1" "$UP_URL" > /dev/null
@@ -165,7 +165,7 @@ ping_hc ""
 echo "$(date -Is) offsite OK"
 ```
 
-Si falla la parte de configuración, la base ya quedó subida, el aviso de healthchecks marca la falla y el log dice `offsite DB OK` seguido de `offsite FAIL`. Se cifra a un archivo temporal antes de subir porque `b2_upload_file` exige `Content-Length`. Costo esperado: los volcados de unos MB × ~36 días caben en los 10 GB gratuitos de B2.
+Si falla la parte de configuración, la base ya quedó subida, el aviso de healthchecks (si está configurado) marca la falla y el log dice `offsite DB OK` seguido de `offsite FAIL`. Se cifra a un archivo temporal antes de subir porque `b2_upload_file` exige `Content-Length`. Volumen esperado: el volcado diario ronda 730 MB, así que ~36 días suman unos 26 GB en B2; pasa los 10 GB gratuitos y el excedente se cobra por GB almacenado (revisar la tarifa vigente de Backblaze y el tope en *Caps & Alerts*). A 1 MB/s la subida de la base tarda unos 12 minutos; el tiempo máximo por archivo es de 1 h.
 
 ## 4. «Se perdió el servidor»
 
@@ -173,7 +173,7 @@ Si falla la parte de configuración, la base ya quedó subida, el aviso de healt
 |---|---|
 | 1. Elegir el camino | **A)** hPanel → VPS → *Snapshots y respaldos*: restaurar el respaldo semanal (servidor completo, ~1 h 10 min). **B)** Si Hostinger o la cuenta no están disponibles, o el respaldo no sirve: VPS nuevo con Ubuntu 24.04 y la copia de B2 |
 | 2. B) Reinstalar | Docker, usuarios y firewall según [INFRAESTRUCTURA.md](INFRAESTRUCTURA.md), [OPERACION.md](OPERACION.md) y la política de SSH de [ACCESOS.md](ACCESOS.md) |
-| 3. B) Configuración | En una PC: descargar el último `config/*.tar.gz.age`, descifrarlo y copiar al servidor nuevo `production.env`, los compose y la configuración del proxy |
+| 3. B) Configuración | En una PC: descargar el último `config/*.tar.gz.age`, descifrarlo y copiar al servidor nuevo `production.env`, los compose, la configuración del proxy y la de SSH (`sshd_config.d`) |
 | 4. Base de datos | En la PC: descargar y descifrar el último `db/*.dump.age`; copiar el `.dump` al servidor, levantar PostGIS y `pg_restore --no-owner` en una base vacía. Con el camino A, comparar la fecha del volcado de B2 con la del respaldo de Hostinger y quedarse con el más reciente |
 | 5. Archivos | Siguen en S3, no dependen del VPS. Si se borraron, recuperar las versiones anteriores desde la consola de AWS (versionado) |
 | 6. Volver a servicio | Levantar la app y el proxy, apuntar el DNS a la IP nueva si cambió, revisar con la lista de [INCIDENTES.md](INCIDENTES.md) y reinstalar el respaldo |

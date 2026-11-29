@@ -1,11 +1,11 @@
 # 0002. Respaldos fuera del servidor con age y Backblaze B2
 
-- **Estado:** propuesta (pendiente de la firma del dueño de las cuentas)
+- **Estado:** propuesta; la aprueba el dueño de las cuentas
 - **Fecha:** 2026-11-21
 
 ## Contexto
 
-La base de producción se respalda todos los días, pero el volcado vive en el mismo disco del VPS. Sin una copia fuera del servidor, perder el servidor (falla del proveedor, cuenta tomada, ransomware) deja como única copia independiente el respaldo semanal de Hostinger, que es del mismo proveedor y la misma cuenta, no está cifrado en reposo y deja hasta una semana sin cubrir. La base contiene datos personales de los clientes de los despachos, así que la copia debe estar cifrada.
+La base de producción se respalda todos los días en el mismo disco del VPS. Ese volcado protege contra errores humanos, no contra perder el servidor (falla del proveedor, cuenta tomada, ransomware). El respaldo semanal de Hostinger es del mismo proveedor y la misma cuenta, no está cifrado en reposo y deja hasta una semana sin cubrir, así que no basta como copia independiente. La base contiene datos personales de los clientes de los despachos, así que la copia debe estar cifrada.
 
 Requisitos que se fijaron para la copia:
 
@@ -32,7 +32,7 @@ Por qué B2 y no las otras:
 - **Wasabi:** mínimo de 1 TB y 90 días por objeto; a este volumen es pagar por lo que no se usa.
 - **S3 / Glacier IR:** egreso caro al restaurar todo, y Glacier exige 90 días mínimos por objeto (más del triple con una retención de ~36 días). Además sería la misma cuenta de AWS que ya usa la app.
 - **Drive, Dropbox, OneDrive:** no tienen bloqueo inmutable, se conectan con tokens OAuth que caducan en silencio y suelen quedar a nombre de una persona.
-- **B2:** modo Compliance real, sin mínimos, egreso gratis hasta 3× lo almacenado, llave de solo escritura documentada y SOC 2 Type 2. Con el volumen actual cabe en los 10 GB gratuitos.
+- **B2:** modo Compliance real, sin mínimos, egreso gratis hasta 3× lo almacenado, llave de solo escritura documentada y SOC 2 Type 2. Con un volcado diario de ~730 MB y ~36 días de retención (unos 26 GB) pasa los 10 GB gratuitos, pero el costo por GB sigue siendo de los más bajos de las opciones comparadas.
 
 Detalle técnico, instalación y script: [RESPALDOS.md](../RESPALDOS.md), sección 3.
 
