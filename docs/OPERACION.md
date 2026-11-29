@@ -2,7 +2,11 @@
 
 Procedimientos para el VPS de producción descrito en [INFRAESTRUCTURA.md](INFRAESTRUCTURA.md). Todos se corren como root en la consola del servidor. Los que modifican algo piden respaldo previo.
 
+Relacionados: [RESPALDOS.md](RESPALDOS.md) (respaldos y recuperación), [INCIDENTES.md](INCIDENTES.md) (qué hacer cuando algo falla) y [ACCESOS.md](ACCESOS.md) (cuentas, llaves y rotación).
+
 ## 1. Respaldo diario de la base
+
+> **Nota posterior (21 nov 2026):** en el servidor ya existía el respaldo diario con el timer de systemd `valuaxis-db-backup.timer` (hacia las 02:32, volcados en `/srv/backups/valuos/database/daily/`); el cron de las 03:30 de abajo se quitó y **no debe instalarse**. El diseño, la prueba de restauración, los volcados manuales (siempre con `umask 077`) y la copia fuera del servidor están en [RESPALDOS.md](RESPALDOS.md). Lo que sigue queda como referencia de la instalación original; el `scp` de abajo tampoco aplica: los volcados diarios están en `database/daily/`.
 
 Instalar una vez:
 
@@ -94,6 +98,7 @@ Se hizo así el 28 de septiembre de 2026 (37 paquetes, kernel 6.8.0-136 → 142)
 2. **Respaldar:** un snapshot en hPanel (VPS → Snapshots y respaldos → Nueva snapshot), que es lo único que revierte una actualización del sistema, y el volcado de la base:
 
    ```bash
+   umask 077   # el volcado queda en modo 600
    docker exec valuos-database-migrated pg_dump -U devpware_avaluos_user -Fc devpware_avaluos_local > /srv/backups/valuos/premantenimiento-$(date +%Y%m%d-%H%M).dump
    ```
 
@@ -145,6 +150,7 @@ La app usa `devpware_avaluos_local` en `valuos-database-migrated`. El contenedor
 1. Respaldar las tres bases que no se usan, por si acaso:
 
    ```bash
+   umask 077   # los volcados quedan en modo 600
    docker exec valuos-database pg_dump -U devpware_avaluos_user -Fc devpware_avaluos > /srv/backups/valuos/pg17_devpware_avaluos.dump
    docker exec valuos-database-migrated pg_dump -U devpware_avaluos_user -Fc devpware_avaluos_migrada > /srv/backups/valuos/devpware_avaluos_migrada.dump
    docker exec valuos-database-migrated pg_dump -U devpware_avaluos_user -Fc devpware_avaluos > /srv/backups/valuos/pg18_devpware_avaluos.dump
