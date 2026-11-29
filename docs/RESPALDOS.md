@@ -142,15 +142,22 @@ AUTH=$(printf 'user = "%s:%s"\n' "$B2_KEY_ID" "$B2_APP_KEY" \
 API=$(jq -r '.apiInfo.storageApi.apiUrl' <<< "$AUTH")
 TOKEN=$(jq -r '.authorizationToken' <<< "$AUTH")
 BUCKET_ID=$(jq -r '.apiInfo.storageApi.allowed.buckets[0].id' <<< "$AUTH")
-UP=$(curl -fsS -m 30 --retry 3 -H "Authorization: $TOKEN" "$API/b2api/v4/b2_get_upload_url?bucketId=$BUCKET_ID")
-UP_URL=$(jq -r '.uploadUrl' <<< "$UP")
-UP_TOKEN=$(jq -r '.authorizationToken' <<< "$UP")
-
 upload() { # $1 local file, $2 object name (only [A-Za-z0-9_./-], so no percent-encoding needed)
-  curl -fsS -m 3600 --retry 3 \
-    -H "Authorization: $UP_TOKEN" -H "X-Bz-File-Name: $2" \
-    -H "Content-Type: application/octet-stream" -H "X-Bz-Content-Sha1: $(sha1sum "$1" | cut -d' ' -f1)" \
-    --data-binary @"$1" "$UP_URL" > /dev/null
+  local sha up attempt
+  sha=$(sha1sum "$1" | cut -d' ' -f1)
+  # B2 asks for a fresh upload URL after a 503 or an expired token, so every attempt gets its own
+  for attempt in 1 2 3; do
+    if up=$(curl -fsS -m 30 -H "Authorization: $TOKEN" "$API/b2api/v4/b2_get_upload_url?bucketId=$BUCKET_ID") &&
+       curl -fsS -m 3600 \
+         -H "Authorization: $(jq -r '.authorizationToken' <<< "$up")" -H "X-Bz-File-Name: $2" \
+         -H "Content-Type: application/octet-stream" -H "X-Bz-Content-Sha1: $sha" \
+         --data-binary @"$1" "$(jq -r '.uploadUrl' <<< "$up")" > /dev/null; then
+      return 0
+    fi
+    echo "$(date -Is) upload attempt $attempt failed: $2" >&2
+    [ "$attempt" -eq 3 ] || sleep $((attempt * 60))
+  done
+  return 1
 }
 
 # The database goes first: a missing config path below must not block it
@@ -165,7 +172,7 @@ ping_hc ""
 echo "$(date -Is) offsite OK"
 ```
 
-Si falla la parte de configuración, la base ya quedó subida, el aviso de healthchecks (si está configurado) marca la falla y el log dice `offsite DB OK` seguido de `offsite FAIL`. Se cifra a un archivo temporal antes de subir porque `b2_upload_file` exige `Content-Length`. Volumen esperado: el volcado diario ronda 730 MB, así que ~36 días suman unos 26 GB en B2; pasa los 10 GB gratuitos y el excedente se cobra por GB almacenado (revisar la tarifa vigente de Backblaze y el tope en *Caps & Alerts*). A 1 MB/s la subida de la base tarda unos 12 minutos; el tiempo máximo por archivo es de 1 h.
+Si falla la parte de configuración, la base ya quedó subida, el aviso de healthchecks (si está configurado) marca la falla y el log dice `offsite DB OK` seguido de `offsite FAIL`. Se cifra a un archivo temporal antes de subir porque `b2_upload_file` exige `Content-Length`. Cada archivo tiene hasta tres intentos y cada intento pide una URL de subida nueva (`b2_get_upload_url`), como indica B2 tras un 503 o un token vencido. Volumen esperado: el volcado diario ronda 730 MB, así que ~36 días suman unos 26 GB en B2; pasa los 10 GB gratuitos y el excedente se cobra por GB almacenado (revisar la tarifa vigente de Backblaze y el tope en *Caps & Alerts*). A 1 MB/s la subida de la base tarda unos 12 minutos; el tiempo máximo por archivo es de 1 h.
 
 ## 4. «Se perdió el servidor»
 

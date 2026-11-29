@@ -23,7 +23,7 @@ Todo corre con Docker Compose y `restart: unless-stopped`, así que los contened
 
 | Ruta | Contenido |
 |---|---|
-| `/opt/apps/valuos/repository` | Código desplegado. Hoy es el commit `c2ddd48`. |
+| `/opt/apps/valuos/repository` | Código desplegado. |
 | `/opt/apps/valuos/deployment` | `compose.production.yml`, `compose.migrated-db.yml`, `dockerfiles/Dockerfile.production` |
 | `/opt/apps/valuos/secrets/production.env` | Variables de entorno reales. No se versionan. |
 | `/opt/platform/proxy/compose.yml` | Proxy |
@@ -51,7 +51,7 @@ Datos reales al 23 sep 2026: 10 organizaciones, 11 usuarios, 19 avalúos, ningun
 
 ## Propiedad de las cuentas
 
-Todas las cuentas son de Álvaro Gutiérrez (Valuadores de los Altos), confirmado el 23 de septiembre de 2026: la cuenta de AWS (S3 y SES), el cliente de Google OAuth, el dominio `devpware.network`, el VPS de Hostinger y el dominio `valuaxissoft.com`. El proveedor anterior y el equipo de imSoft trabajan con accesos que Álvaro otorga.
+Todas las cuentas son del dueño de la cuenta, confirmado el 23 de septiembre de 2026: la cuenta de AWS (S3 y SES), el cliente de Google OAuth, el dominio `devpware.network`, el VPS de Hostinger y el dominio `valuaxissoft.com`. El proveedor anterior y el equipo de imSoft trabajan con accesos que otorga el dueño de la cuenta.
 
 ## Respaldos
 

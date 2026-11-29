@@ -6,7 +6,7 @@ Relacionados: [RESPALDOS.md](RESPALDOS.md) (respaldos y recuperación), [INCIDEN
 
 ## 1. Respaldo diario de la base
 
-> **Nota posterior (21 nov 2026):** en el servidor ya existía el respaldo diario con el timer de systemd `valuaxis-db-backup.timer` (hacia las 02:32, volcados en `/srv/backups/valuos/database/daily/`); el cron de las 03:30 de abajo se quitó y **no debe instalarse**. El diseño, la prueba de restauración, los volcados manuales (siempre con `umask 077`) y la copia fuera del servidor están en [RESPALDOS.md](RESPALDOS.md). Lo que sigue queda como referencia de la instalación original; el `scp` de abajo tampoco aplica: los volcados diarios están en `database/daily/`.
+> **Nota posterior (21 nov 2026):** en el servidor ya existía el respaldo diario con el timer de systemd `valuaxis-db-backup.timer` (hacia las 02:32, volcados en `/srv/backups/valuos/database/daily/`); el cron de las 03:30 de abajo se quitó y **no debe instalarse**. El diseño, la prueba de restauración, los volcados manuales (siempre con `umask 077`) y la copia fuera del servidor están en [RESPALDOS.md](RESPALDOS.md). Lo que sigue queda como referencia de la instalación original; la copia manual de abajo usa `database/daily/` y un usuario de `ssh-users`.
 
 Instalar una vez:
 
@@ -21,11 +21,15 @@ echo '30 3 * * * root /opt/apps/valuos/scripts/backup-db.sh >> /var/log/valuos-b
 
 - Corre todos los días a las 3:30 y conserva 14 días en `/srv/backups/valuos`.
 - Cada volcado se verifica con `pg_restore --list` antes de darse por bueno.
-- **Copia fuera del servidor:** un respaldo que vive en el mismo disco no protege contra perder el servidor. La copia cifrada fuera del servidor está en [RESPALDOS.md](RESPALDOS.md), sección 3; la copia manual original era:
+- **Copia fuera del servidor:** un respaldo que vive en el mismo disco no protege contra perder el servidor. La copia cifrada fuera del servidor está en [RESPALDOS.md](RESPALDOS.md), sección 3. Si hace falta bajar un volcado a mano, se hace con un usuario de `ssh-users` (root no entra por SSH):
 
 ```bash
-# Desde la computadora de imSoft
-scp root@168.231.74.90:/srv/backups/valuos/*.dump ~/Respaldos/valuaxis/
+# En el servidor, como root: copiar el volcado al home del usuario
+umask 077
+cp /srv/backups/valuos/database/daily/<volcado>.dump /home/<usuario>/
+chown <usuario>: /home/<usuario>/<volcado>.dump
+# En la PC, como ese usuario; después borrar la copia del home en el servidor
+scp <usuario>@<ip-del-servidor>:<volcado>.dump ~/Respaldos/valuaxis/
 ```
 
 - Probar la restauración una vez al mes con `restore-test.sh`. No toca la base de producción.
@@ -187,7 +191,7 @@ Google se consulta desde dos lugares distintos, y por eso conviene tener dos lla
 - Después de agregarlas o cambiarlas: `pnpm env:check` (paso 2.3) y reiniciar la app (`docker compose ... up -d valuos-app`); no hace falta reconstruir la imagen.
 - **Costo:** cada búsqueda de dirección es una llamada a Geocoding API; el mapa interactivo cobra por carga de página del editor con la sección abierta. "Generar croquis de localización" ya no cuesta nada en Google: el croquis se dibuja en el servidor con nuestra copia de OpenStreetMap. Conviene fijar una cuota diaria por API en Google Cloud (APIs y servicios → Cuotas). La app limita la geocodificación a 30 búsquedas por usuario por minuto y los croquis cuentan en el límite de subidas (60 cada 10 minutos).
 - **Croquis sin imágenes de Google (25 nov 2026, matriz legal 1.5 bis):** los términos de Google Maps Platform (3.2.3 a/b) no permiten guardar sus imágenes, y el croquis, la memoria y el PDF se guardan. Por eso el croquis que se guarda e imprime (macro, micro y mapa de comparables) se dibuja en el servidor con **nuestra copia de OpenStreetMap** (`devpware_calles_osm`, la misma tabla de las calles resaltadas): las calles por jerarquía con los colores del mapa estándar de OpenStreetMap, sus nombres donde caben, y encima lo de siempre (calles resaltadas, trazo libre, letreros, pines, simbología, norte) y el crédito «© colaboradores de OpenStreetMap» en una esquina (`src/features/maps/osm-base-map.ts`, `server/croquis-image.service.ts`). No se usa ningún servidor de teselas (ni el de OpenStreetMap, cuya política no permite descargas masivas ni guardarlas para otro uso): todo sale de nuestra base, sin dependencia externa ni al generar ni al imprimir. Mismo tamaño (1280 × 800) y mismos encuadres que antes. La tabla solo tiene calles con nombre (las vías sin nombre no se dibujan); mientras la tabla está vacía, el mapa base usa el respaldo de Overpass del inciso siguiente.
-- **Croquis con el aspecto del mapa estándar (27 nov 2026, notas de voz de Álvaro):** el croquis salía «de un solo tono» beige. Ahora el mapa base pinta debajo de las calles las **áreas de OpenStreetMap** con los colores del mapa estándar (openstreetmap-carto, el de la tarjeta del comparable): parques y jardines, pasto, bosque, agua, ríos y arroyos, usos de suelo (habitacional, comercial, industrial, agrícola), terrenos de escuelas y hospitales, panteones, estacionamientos y, desde el zoom 15, los edificios; y las calles con el ancho y la orilla gris del mapa estándar, para que resalten. Salen de **nuestra copia** (`devpware_areas_osm`, migración 067; `src/features/maps/osm-areas.ts`, `server/areas-db.ts`); mientras esa tabla está vacía, se piden a Overpass por el servidor (caja del encuadre redondeada a 0.02°, caché de un día, 20 consultas por minuto para todo el servidor, sin edificios por debajo del zoom 16); si Overpass no responde, el croquis sale con sus calles y sin áreas, nunca con error. «Letreros» del generador muestra el mismo mapa base que se guarda. Cada croquis nuevo se marca con `JMetadatos.estilo = "2"`.
+- **Croquis con el aspecto del mapa estándar (27 nov 2026, notas de voz del dueño de la cuenta):** el croquis salía «de un solo tono» beige. Ahora el mapa base pinta debajo de las calles las **áreas de OpenStreetMap** con los colores del mapa estándar (openstreetmap-carto, el de la tarjeta del comparable): parques y jardines, pasto, bosque, agua, ríos y arroyos, usos de suelo (habitacional, comercial, industrial, agrícola), terrenos de escuelas y hospitales, panteones, estacionamientos y, desde el zoom 15, los edificios; y las calles con el ancho y la orilla gris del mapa estándar, para que resalten. Salen de **nuestra copia** (`devpware_areas_osm`, migración 067; `src/features/maps/osm-areas.ts`, `server/areas-db.ts`); mientras esa tabla está vacía, se piden a Overpass por el servidor (caja del encuadre redondeada a 0.02°, caché de un día, 20 consultas por minuto para todo el servidor, sin edificios por debajo del zoom 16); si Overpass no responde, el croquis sale con sus calles y sin áreas, nunca con error. «Letreros» del generador muestra el mismo mapa base que se guarda. Cada croquis nuevo se marca con `JMetadatos.estilo = "2"`.
   - **Cargar o actualizar las áreas** (una vez después de desplegar la migración 067, y luego cuando se quiera refrescar, igual que las calles):
 
     ```bash
@@ -459,7 +463,7 @@ Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un códi
 
 ## 16. Avalúos al día con el formato (`VALUATION_LAYOUT_REFRESH`)
 
-Durante la afinación, lo que se despliega debe verse en los avalúos que el valuador ya trabajó, no solo en los nuevos (video 8.3 de Álvaro, 24 nov 2026). Cómo funciona y qué conserva: [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#avalúos-al-día-con-el-formato).
+Durante la afinación, lo que se despliega debe verse en los avalúos que el valuador ya trabajó, no solo en los nuevos (video 8.3 del dueño de la cuenta, 24 nov 2026). Cómo funciona y qué conserva: [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#avalúos-al-día-con-el-formato).
 
 - `VALUATION_LAYOUT_REFRESH=all` (o sin definir; es lo de ahora): al abrir en el editor un avalúo **no concluido**, toma los cambios de formato que le falten.
 - `VALUATION_LAYOUT_REFRESH=new` (para cuando ya esté en operación): solo los avalúos creados desde el día en que salió cada cambio lo toman solos; los anteriores conservan su formato y el valuador lo trae con «Actualizar al formato más reciente» (renglón del estado, junto a «Historial»).
@@ -503,7 +507,7 @@ Los textos del abogado viven por versión en la base, con su SHA-256, y una vers
 docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
 ```
 
-**Publicar una versión** cuando We Law la libere y Álvaro haya llenado los datos (domicilio, correos, teléfono y WhatsApp, sitio web; en las Políticas comerciales, banco, CLABE, titular y plazo de abono):
+**Publicar una versión** cuando We Law la libere y el dueño de la cuenta haya llenado los datos (domicilio, correos, teléfono y WhatsApp, sitio web; en las Políticas comerciales, banco, CLABE, titular y plazo de abono):
 
 1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`.
 2. Simulación (no escribe nada; dice la versión, la fecha, la huella y si le quedan espacios en blanco):
