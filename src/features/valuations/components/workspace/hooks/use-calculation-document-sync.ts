@@ -7,7 +7,7 @@ import {
   conclusionSourceLabels,
   conclusionValues,
   isConclusionCalculatedConcept,
-  signatureConceptValues,
+  withSectionSigners,
   withConceptValues,
   withSharedValuesSettled,
   withSummaryRowConcepts,
@@ -51,7 +51,7 @@ import { Trace } from "@/features/valuations/engine/trace";
 import type { AppSection } from "@/features/valuations/model";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { REPORT_APPROACHES, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
-import { EACH_SIGNATURE, signatureKey as signatureKeyOf, withSignerValues } from "@/features/valuations/services/document-signers";
+import { EACH_SIGNATURE, signatureKey as signatureKeyOf } from "@/features/valuations/services/document-signers";
 import { comparablesChanged } from "../model/save-status";
 import { useConstructionCapture } from "./use-construction-capture";
 import type { EditorState } from "./use-editor-state";
@@ -373,8 +373,7 @@ export function useCalculationDocumentSync({
     [block, ...block.apartados].some((container) => container.concepts.some((concept) => concept.calculationKey === signatureKeyOf(EACH_SIGNATURE)))))]);
   const applySignatures = useEffectEvent(() => {
     if (!canEdit || lastConclusion.current?.locked) return;
-    const values = signatureConceptValues(caratula.firmas);
-    updateBySection("motor-firmas", (key, section) => withSignerValues(key === "CONCLUSIONES" ? withConceptValues(section, values) : section, caratula.firmas));
+    updateBySection("motor-firmas", (_key, section) => withSectionSigners(section, caratula.firmas));
   });
 
   // A concept of the conclusion unlinked or linked again: linked, it takes the calculation's value at once.

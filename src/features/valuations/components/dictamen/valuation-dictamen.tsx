@@ -12,6 +12,7 @@ import { NumberPresentationProvider } from "@/features/valuations/components/num
 import { ContinuousSectionsDocument, SectionDocument } from "@/features/valuations/components/report-preview";
 import { DocumentPageFooterProvider, numberDocumentPages } from "@/features/valuations/components/document-preview-page";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
+import { STORED_IMAGES_ATTRIBUTE } from "@/features/valuations/services/pagination-state";
 import { printableSectionGroups } from "@/features/valuations/services/printable-sections";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
@@ -68,7 +69,7 @@ export function ValuationDictamen({
     };
   });
   const [sections, setSections] = useState(initial.sections);
-  const { principalCoverImage } = useStoredValuationImages({ setSections, valuationId });
+  const { principalCoverImage, imagesState } = useStoredValuationImages({ setSections, valuationId });
   const documentHeaderImage = getDocumentHeaderImage(sections);
   // "Página n de m" across every section: written whenever the pages change, as each section paginates on its own.
   const documentRef = useRef<HTMLElement | null>(null);
@@ -85,7 +86,7 @@ export function ValuationDictamen({
   const printableGroups = useMemo(() => {
     const allConcepts = flattenSectionConcepts(sections);
     const legendPlace = aiToolsLegendPlace(sections, initialValuation.printVersion);
-    return printableSectionGroups(sections, { unaccreditedNotice })
+    return printableSectionGroups(sections, { unaccreditedNotice, printVersion: initialValuation.printVersion })
       .map((group) => group.map((section) => sectionWithAiToolsLegend(resolveSectionConceptsForDisplay(section, allConcepts), legendPlace)));
   }, [initialValuation.printVersion, sections, unaccreditedNotice]);
 
@@ -125,7 +126,7 @@ export function ValuationDictamen({
       {/* Printing from the browser is a way to the document too: before concluding, the paper says why it is empty. */}
       {!concluded ? <p className="hidden p-8 text-center text-sm print:block" data-preview-print-notice="">{DELIVERABLES_NEED_CONCLUSION}</p> : null}
 
-      <main data-print-document className={cn("overflow-x-auto py-8 print:overflow-visible print:p-0", !concluded && "print:hidden")} ref={documentRef}>
+      <main data-print-document {...{ [STORED_IMAGES_ATTRIBUTE]: imagesState }} className={cn("overflow-x-auto py-8 print:overflow-visible print:p-0", !concluded && "print:hidden")} ref={documentRef}>
         <DocumentPageFooterProvider enabled>
         <UnaccreditedNoticeProvider show={unaccreditedNotice}>
         <NumberPresentationProvider presentation={documentNumberPresentation(sections)}>

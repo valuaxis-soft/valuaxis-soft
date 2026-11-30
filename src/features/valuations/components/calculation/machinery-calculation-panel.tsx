@@ -106,7 +106,7 @@ function useMachineryCalculation(valuationId: string, readOnly: boolean, onCalcu
 
   useEffect(() => {
     let active = true;
-    api.machinery.get(valuationId)
+    api.machinery.get(valuationId, "panel")
       .then((next) => { if (active) setCalculation(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar el cálculo de maquinaria y equipo."); });
     return () => { active = false; };
@@ -1168,7 +1168,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: homologationTable, part: "notes" }} fallback>
-        <FactorJustificationCapture readOnly={readOnly} filled={Boolean(draft.justification.trim())}>
+        <FactorJustificationCapture memoryKey={`${valuationId}:MAQUINARIA`} readOnly={readOnly} filled={Boolean(draft.justification.trim())}>
           <fieldset disabled={readOnly} className="grid gap-1">
             <FieldLabel htmlFor="machinery-market-justification" className="sr-only">Justificación de los factores utilizados</FieldLabel>
             <JustificationField

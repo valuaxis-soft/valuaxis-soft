@@ -1,8 +1,29 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+
+const FOLD_KEY = "valuaxis:justificacion";
+const subscribeNothing = () => () => undefined;
+
+function readFold(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Only the ones left open are kept. */
+function writeFold(key: string, open: boolean) {
+  try {
+    if (open) window.localStorage.setItem(key, "1");
+    else window.localStorage.removeItem(key);
+  } catch {
+    // A private window: folded each time.
+  }
+}
 
 /**
  * «Justificación de los factores utilizados» in the editor: right under the
@@ -11,22 +32,32 @@ import { Checkbox } from "@/components/ui/checkbox";
  * conclusión… tiene que tener coherencia de dónde aparece en el formato»).
  * The same frame in every market and in machinery; the fields are each
  * approach's. It folds with the arrow of the characteristics of the subject
- * and the comparables, and starts folded while nothing is written in it
- * (video 8.16, 20:50: «la flechita como en los indirectos… no quiero ver
- * siempre desplegado esto»).
+ * and the comparables, and is folded, with text or without it, until he opens
+ * it (video 8.16, 20:50: «la flechita como en los indirectos… no quiero ver
+ * siempre desplegado esto»); from then on it stays as he left it, in each
+ * valuation and market.
  */
 export function FactorJustificationCapture(props: {
   children: ReactNode;
   readOnly: boolean;
-  /** Something is written in it: it starts unfolded. */
+  /** Something is written in it: the folded title says so. */
   filled: boolean;
+  /** Where it is («<avalúo>:TERRENO_VENTA»): folded or not, as he left it there. */
+  memoryKey: string;
   /** Whether it prints; absent, it always does when it has text. */
   shown?: boolean;
   onShownChange?: (shown: boolean) => void;
 }) {
   const shown = props.shown !== false;
-  // Folded or not as it starts; from then on, as the appraiser leaves it (typing in it never folds it).
-  const [open, setOpen] = useState(props.filled);
+  const storageKey = `${FOLD_KEY}:${props.memoryKey}`;
+  const stored = useSyncExternalStore(subscribeNothing, () => readFold(storageKey), () => false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? stored;
+  const setOpen = (next: boolean) => {
+    if (next === open) return;
+    setChosen(next);
+    writeFold(storageKey, next);
+  };
   return (
     <section
       className="relative rounded-md border border-l-4 border-l-primary/60 bg-primary/5 p-3"
@@ -38,7 +69,7 @@ export function FactorJustificationCapture(props: {
         <summary className="cursor-pointer pr-52 text-sm font-semibold text-primary">
           Justificación de los factores utilizados
           {!open ? (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">{props.filled ? "Con texto" : "Sin texto"}: clic para desplegarla.</span>
+            <span className="ml-2 text-xs font-normal text-muted-foreground">{props.filled ? "Tiene texto: clic para verla." : "Sin texto: clic para escribirla."}</span>
           ) : null}
         </summary>
         <div className="mt-2 grid gap-2">

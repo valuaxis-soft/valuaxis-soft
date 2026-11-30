@@ -327,11 +327,11 @@ test("25:56 a subbloque of the calculation goes above, below or beside another, 
 
 /* ------------------------------ Justification ------------------------------ */
 
-test("20:50 the justification of the factors folds with its arrow, folded while it is empty", () => {
-  const render = (filled: boolean) => renderToStaticMarkup(createElement(FactorJustificationCapture, { readOnly: false, filled } as Parameters<typeof FactorJustificationCapture>[0], "texto"));
-  assert.match(render(false), /<details data-justification-fold="">/);
-  assert.match(render(true), /<details[^>]*open=""/);
-  assert.match(render(false), /<summary[^>]*>Justificación de los factores utilizados/);
+test("20:50 the justification of the factors folds with its arrow, folded until he opens it, and says when it has text", () => {
+  const render = (filled: boolean) => renderToStaticMarkup(createElement(FactorJustificationCapture, { readOnly: false, filled, memoryKey: "v1:TERRENO_VENTA" } as Parameters<typeof FactorJustificationCapture>[0], "texto"));
+  for (const filled of [false, true]) assert.doesNotMatch(render(filled), /<details[^>]*open=""/);
+  assert.match(render(false), /Sin texto/);
+  assert.match(render(true), /Tiene texto/);
 });
 
 /* ------------------------------ QA of 30 Nov 2026 ------------------------------ */

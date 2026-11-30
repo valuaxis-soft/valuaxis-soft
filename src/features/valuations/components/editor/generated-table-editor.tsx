@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Eye, EyeOff, Link2, Plus, Trash2, Undo2 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -181,14 +181,34 @@ export function GeneratedTableEditor(props: {
   const restoreRow = (rowId: string) => props.onUpdate((current) => applyTableLayout(sourceOf(current), withRowRestored(layoutOf(current), rowId)));
   // Rows of his own from before they became the calculation's (a «calificación» that does not count): offered, never taken alone.
   const ownRows = managed?.takesRowInsert?.() ? ownRowsOf(source, layoutOf(props.table)) : [];
+  const adopted = useRef<{ ids: string[]; left: boolean; takeOut: () => void } | null>(null);
   const adoptRows = () => {
     const rows = ownRows.map((row) => insertedRow(source, row));
+    const extraRows = layoutOf(props.table).extraRows ?? [];
     props.onUpdate((current) => {
       const { extraRows: _adopted, ...rest } = layoutOf(current);
       return applyTableLayout(sourceOf(current), rest);
     });
-    managed?.insertRows?.(rows);
+    managed?.insertRows?.(rows, {
+      giveBack: () => {
+        adopted.current = null;
+        props.onUpdate((current) => applyTableLayout(sourceOf(current), { ...layoutOf(current), extraRows }));
+      },
+      // Taken out of the table at once, so seen there again means «Deshacer» (Ctrl+Z) put them back.
+      onTaken: (takeOut) => { adopted.current = { ids: extraRows.map((row) => row.id), left: false, takeOut }; },
+    });
   };
+  const extraIds = (layoutOf(props.table).extraRows ?? []).map((row) => row.id).join(" ");
+  useEffect(() => {
+    const taken = adopted.current;
+    if (!taken) return;
+    const here = taken.ids.some((id) => extraIds.split(" ").includes(id));
+    if (!here) taken.left = true;
+    else if (taken.left) {
+      adopted.current = null;
+      taken.takeOut();
+    }
+  }, [extraIds]);
   const notes = tableNotesOf(source, layoutOf(props.table));
   const addColumn = () => {
     if ((layoutOf(props.table).extraColumns?.length ?? 0) >= MAX_EXTRA_COLUMNS) {

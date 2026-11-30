@@ -11,6 +11,7 @@ import { saveUpload } from "@/features/files/services/upload";
 import type { Letterhead } from "@/features/valuations/model";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { buildOrganizationAssetKey } from "@/infrastructure/storage/storage-keys";
+import { getStorageConfig } from "@/infrastructure/storage/storage";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
 import { Prisma } from "@prisma/client";
 import { resolveFactorCatalog, type FactorCatalog } from "@/features/valuations/calculation/factor-catalog";
@@ -58,7 +59,11 @@ async function findLogo(organization: { IdOrganizacion: number; UIdentificadorPu
  */
 async function logoUrl(organization: { IdOrganizacion: number; UIdentificadorPublico: string }) {
   const logo = await findLogo(organization);
-  return logo ? `/api/organizacion/despacho/logo?v=${logo.UIdentificadorPublico}` : null;
+  if (!logo) return null;
+  // Local storage serves its files from a fixed path (as stableDownloadUrl): the redirect's absolute http address would
+  // be upgraded to https by the page's policy, and the logo of a local PDF broke.
+  if (getStorageConfig().driver !== "s3") return `/${logo.SClaveObjeto}`;
+  return `/api/organizacion/despacho/logo?v=${logo.UIdentificadorPublico}`;
 }
 
 /** A freshly signed URL of the organization's logo, or null when it has none. */

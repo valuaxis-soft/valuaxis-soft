@@ -9,8 +9,8 @@ import { printableSectionGroups } from "@/features/valuations/services/printable
  */
 
 /** The sections printed on the same pages as this one, in order; only itself when it starts its own pages. Pure. */
-export function previewGroupIds(sections: AppSection[], sectionId: string): string[] {
-  const group = printableSectionGroups(sections).find((candidate) => candidate.some((section) => section.id === sectionId));
+export function previewGroupIds(sections: AppSection[], sectionId: string, options: Parameters<typeof printableSectionGroups>[1] = {}): string[] {
+  const group = printableSectionGroups(sections, options).find((candidate) => candidate.some((section) => section.id === sectionId));
   return group ? group.map((section) => section.id) : [sectionId];
 }
 

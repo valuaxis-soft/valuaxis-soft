@@ -108,7 +108,7 @@ export type CaptureHeaderRename = {
   removeRows?: (rowIds: string[]) => void;
   /** Rows added to the table become the calculation's (a row of the rate table): the table does not keep them as its own. */
   takesRowInsert?: () => boolean;
-  insertRows?: (rows: CaptureInsertedRow[]) => void;
+  insertRows?: (rows: CaptureInsertedRow[], adopting?: CaptureAdoption) => void;
   /** The trash of the table takes its content out of the calculation (the indirects, video 8.16, 22:57). */
   tableRemoval?: () => CaptureTableRemoval | null;
 };
@@ -125,6 +125,14 @@ export class CaptureRowActions<T> {
 }
 
 /** A row added to a table of the capture: after which row it goes (null, first; `last`, after every one) and its texts, by the place of the calculation's columns. */
+/** «Contarlos en el cálculo»: the rows were the table's, which takes them back when the calculation undoes it, and the other way around. */
+export type CaptureAdoption = {
+  /** The table takes its rows back (the «Deshacer» of the notice). */
+  giveBack: () => void;
+  /** How the calculation takes them out again, for when the table takes them back on its own (Ctrl+Z). */
+  onTaken: (takeOut: () => void) => void;
+};
+
 export type CaptureInsertedRow = { id: string; after: string | null; last?: boolean; cells: string[] };
 
 export type CaptureTableRemoval = { title: string; description: string; confirmLabel: string; run: () => void };
@@ -260,7 +268,7 @@ export function useCaptureColumns(table: string, columns: CaptureHeaderRename) {
     takesRowRemoval: (rowId) => latest.current.takesRowRemoval?.(rowId) ?? false,
     removeRows: (rowIds) => latest.current.removeRows?.(rowIds),
     takesRowInsert: () => latest.current.takesRowInsert?.() ?? false,
-    insertRows: (rows) => latest.current.insertRows?.(rows),
+    insertRows: (rows, adopting) => latest.current.insertRows?.(rows, adopting),
     tableRemoval: () => latest.current.tableRemoval?.() ?? null,
   }), [store, table]);
 }

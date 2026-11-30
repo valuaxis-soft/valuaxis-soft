@@ -50,7 +50,7 @@ export const BROWSER_STORAGE_INVENTORY = [
     duration: "Mientras la pestaña está abierta.",
   },
   {
-    name: "valuoWorkspaceMode, valuoSplitLayout, valuoExternalPreview, columnas de Comparables, valuaxis:phone-reminder-dismissed-until",
+    name: "valuoWorkspaceMode, valuoSplitLayout, valuoExternalPreview, valuaxis:justificacion, columnas de Comparables, valuaxis:phone-reminder-dismissed-until",
     purpose: "Recordar cómo acomodas el editor y las tablas, y cuándo volver a mostrar un aviso. Sin datos de avalúos.",
     duration: "Hasta que borres los datos del sitio en tu navegador.",
   },

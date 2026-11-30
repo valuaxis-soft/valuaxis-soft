@@ -19,7 +19,8 @@
  *      conditions, not on the carátula; the resumen de valores prints each
  *      value on one line, larger, with its chart beside it.
  *    - A section that continues the one before starts right under it though
- *      its first block asks for a new page, and a table that goes on to
+ *      its first block asks for a new page (a section between them that
+ *      prints nothing has no page of its own), and a table that goes on to
  *      another page repeats the title it is under («Continuación: …»).
  *    - The long, narrow tables of the alternative methods print in two halves
  *      side by side (table-halves.ts).

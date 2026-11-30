@@ -3,7 +3,7 @@ import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { generateCalculationMemoryPdf } from "@/features/valuations/memory/calculation-memory-pdf.service";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
+import { PdfImagesError, PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -47,7 +47,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   } catch (error) {
     if (error instanceof PdfRenderError) {
       console.error("[MEMORIA_PDF]", error, error.cause);
-      return NextResponse.json({ error: "No se pudo generar el PDF. Intenta de nuevo o imprime desde el navegador." }, { status: 503 });
+      return NextResponse.json({ error: error instanceof PdfImagesError ? `${error.message} Intenta de nuevo.` : "No se pudo generar el PDF. Intenta de nuevo o imprime desde el navegador." }, { status: 503 });
     }
     return valuationErrorResponse("MEMORIA_PDF", error, "No se pudo generar la memoria de cálculo.");
   }

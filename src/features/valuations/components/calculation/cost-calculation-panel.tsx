@@ -142,11 +142,11 @@ type PanelInput = {
 /** The concluded values of the approach, each with one rounding wherever it shows. */
 type ConcludedKey = "land" | "constructions" | "installations" | "indirects" | "physicalValue";
 const ROUNDING_FIELDS: { key: ConcludedKey; label: string }[] = [
-  { key: "land", label: "Terreno" },
-  { key: "constructions", label: "Construcciones" },
-  { key: "installations", label: "Instalaciones" },
-  { key: "indirects", label: "Indirectos" },
-  { key: "physicalValue", label: "Valor físico" },
+  { key: "land", label: "valor del terreno" },
+  { key: "constructions", label: "valor de las construcciones" },
+  { key: "installations", label: "valor de las instalaciones" },
+  { key: "indirects", label: "valor de los indirectos" },
+  { key: "physicalValue", label: "valor físico" },
 ];
 
 const PART_LETTERS = { land: "A", constructions: "B", installations: "C", indirects: "D" } as const;
@@ -163,8 +163,8 @@ const BOX_AMOUNT_LABELS: Record<CostBoxAmount, string> = {
   constructionsSubtotal: "subtotal de construcciones",
   constructionsMean: "valor unitario medio de construcción",
   newValue: "valor de reposición nuevo (V.R.N.)",
-  privateSum: "suma privativa",
-  commonSum: "suma común",
+  privateSum: "de la suma privativa",
+  commonSum: "de la suma común",
   netValue: "valor neto de reposición (V.N.R.)",
 };
 
@@ -856,7 +856,7 @@ export function CostCalculationPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.costs.get(valuationId)
+    api.costs.get(valuationId, "panel")
       .then((next) => { if (active) loaded(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar el enfoque de costos."); });
     return () => { active = false; };
@@ -1562,7 +1562,7 @@ export function CostCalculationPanel(props: {
       {roundingSlots.map(({ field, address, amount }) => (
         <CaptureSlot key={`${field.key}:${captureSlotKey(address)}`} at={address}>
           <RoundingMenu
-            label={`valor de ${field.label.toLowerCase()}`}
+            label={field.label}
             value={draft.rounding[field.key] ?? null}
             readOnly={readOnly}
             onChange={(digits) => setRounding(field.key, digits)}

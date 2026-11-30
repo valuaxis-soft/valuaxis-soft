@@ -13,8 +13,10 @@ import { MAX_PRINT_COPY_BYTES, needsPrintCopy, printCopies, printPixelWidth, rea
 
 const MAX_CONCURRENT = 2;
 const RENDER_TIMEOUT_MS = 90_000;
-/** Longest wait for images once the page loaded; a stalled one prints without it. */
-const IMAGE_WAIT_MS = 15_000;
+/** Longest wait for the images of a page, with the failed ones asked for again; past it the PDF is refused, never issued without them. */
+const IMAGE_WAIT_MS = 45_000;
+/** A failed image is asked for again this many times. */
+const IMAGE_RETRIES = 3;
 /** How long the page's layout must stay unchanged before printing. */
 const SETTLE_MS = 800;
 /** Longest wait for the document's pagination; past it the PDF is refused rather than printed cut. */
@@ -23,6 +25,49 @@ const PAGINATION_WAIT_MS = 30_000;
 const PRINT_COPY_FETCH_MS = 10_000;
 
 export class PdfRenderError extends Error {}
+
+/** An image of the document could not be loaded: the PDF is not made without it. */
+export class PdfImagesError extends PdfRenderError {
+  constructor(readonly images: string[]) {
+    super(`No se pudo cargar ${images.length === 1 ? `la imagen «${images[0]}»` : `${images.length} imágenes (${images.slice(0, 3).map((name) => `«${name}»`).join(", ")}${images.length > 3 ? "…" : ""})`}, y el PDF no se emite sin ella${images.length === 1 ? "" : "s"}.`);
+  }
+}
+
+/**
+ * Waits for the fonts and for every image of the page, asking again for the
+ * ones that fail; the names of those that could not be loaded in time.
+ */
+export async function loadImages(page: Pick<Page, "evaluate">, options: { waitMs: number; retries: number }): Promise<string[]> {
+  const until = Date.now() + options.waitMs;
+  await page.evaluate((maxMs) => Promise.race([document.fonts.ready.then(() => null), new Promise((resolve) => setTimeout(resolve, maxMs))]), Math.min(options.waitMs, 10_000));
+  const tries = new Map<string, number>();
+  for (;;) {
+    const missing = await page.evaluate(() => Array.from(document.images)
+      .filter((image) => image.getAttribute("src") && !(image.complete && image.naturalWidth > 0))
+      .map((image) => {
+        // One below the fold would only load when scrolled to.
+        image.loading = "eager";
+        return { src: image.src, name: image.alt.trim() || "sin nombre", failed: image.complete };
+      }));
+    if (!missing.length) return [];
+    const failed = [...new Set(missing.filter((image) => image.failed).map((image) => image.src))];
+    const again = failed.filter((src) => (tries.get(src) ?? 0) < options.retries);
+    const hopeless = !again.length && missing.every((image) => image.failed);
+    if (hopeless || Date.now() >= until) return [...new Set(missing.map((image) => image.name))];
+    for (const src of again) tries.set(src, (tries.get(src) ?? 0) + 1);
+    if (again.length) {
+      await page.evaluate((sources) => {
+        for (const image of Array.from(document.images)) {
+          if (!sources.includes(image.src) || !image.complete || image.naturalWidth > 0) continue;
+          const source = image.src;
+          image.removeAttribute("src");
+          image.src = source;
+        }
+      }, again);
+    }
+    await new Promise((resolve) => setTimeout(resolve, again.length ? 1_000 : 200));
+  }
+}
 
 const PAGE_NUMBER_FOOTER = {
   displayHeaderFooter: true,
@@ -194,6 +239,8 @@ export async function renderPageToPdf(input: {
    * matches, on screen media, where the page measures its content.
    */
   pendingSelector?: string;
+  /** Matches when the page could not read what it prints: the PDF is refused. */
+  failedSelector?: string;
   /** "Página n de m" at the foot of every page, in the page's bottom margin. */
   pageNumbers?: boolean;
 }): Promise<Buffer> {
@@ -231,16 +278,12 @@ export async function renderPageToPdf(input: {
       if (!response?.ok() || new URL(target.url()).pathname !== input.path) {
         throw new PdfRenderError(`La página no se pudo abrir (${response?.status() ?? "sin respuesta"}).`);
       }
-      // Fonts and images, but an image that never finishes does not hold the render.
-      await target.evaluate(async (maxWaitMs) => {
-        const loaded = Promise.all([
-          document.fonts.ready,
-          ...Array.from(document.images, (image) =>
-            image.complete ? null : new Promise((resolve) => { image.onload = image.onerror = resolve; })),
-        ]);
-        await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, maxWaitMs))]);
-      }, Math.min(IMAGE_WAIT_MS, left()));
-      // Pagination measures the content on screen (its measuring copy is hidden in
+      // The page reads some images after it opens (the cover, the header): until it has, what it shows in their place is not printed.
+      await waitForPagination(target, { ...input, deadline: Math.min(until, Date.now() + PAGINATION_WAIT_MS) });
+      if (input.failedSelector && await target.locator(input.failedSelector).count()) throw new PdfImagesError(["Imagen principal o del encabezado"]);
+      const missing = await loadImages(target, { waitMs: Math.min(IMAGE_WAIT_MS, left()), retries: IMAGE_RETRIES });
+      if (missing.length) throw new PdfImagesError(missing);
+      // Their sizes may move the pages. Pagination measures the content on screen (its measuring copy is hidden in
       // print media), so it finishes before print is emulated.
       await waitForPagination(target, { ...input, deadline: Math.min(until, Date.now() + PAGINATION_WAIT_MS) });
     };

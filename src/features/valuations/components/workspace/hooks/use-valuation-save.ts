@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { api, SessionExpiredError } from "@/lib/api-client";
+import { api, SaveConflictError, SessionExpiredError } from "@/lib/api-client";
+import { setSaveMark } from "@/lib/save-marks-client";
+import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
 import { lastMutationSavedAt, pendingMutations, pendingMutationsSettled, pendingSaves, subscribePendingMutations } from "@/lib/pending-mutations";
 import { updateCompanyHeaderFields } from "@/features/valuations/services/caratula-company-header";
 import { hasUntitledConcepts } from "@/features/valuations/services/caratula-blocks";
@@ -33,6 +35,7 @@ export function useValuationSave({
   exitHref = "/dashboard",
   onExitWithoutSaving,
   setActiveSectionId,
+  saveMark = null,
   valuationId,
 }: {
   /**
@@ -63,6 +66,8 @@ export function useValuationSave({
   setActiveSectionId: (sectionId: string) => void;
   /** The calculations the server saved again because their fields read the document (live-formulas.service.ts). */
   onLiveFormulas?: (owners: string[]) => void;
+  /** The mark of the document as it was opened (services/save-marks.ts). */
+  saveMark?: number | null;
   valuationId: string | null;
 }) {
   const router = useRouter();
@@ -180,6 +185,13 @@ export function useValuationSave({
     return () => document.removeEventListener("click", listener, true);
   }, []);
 
+  // What this tab opened: a save of another one since is not written over without asking.
+  useEffect(() => {
+    if (valuationId) setSaveMark(valuationId, DOCUMENT_SAVE_KEY, saveMark);
+  }, [saveMark, valuationId]);
+  // Asked once by the autosave; from there, «Guardar cambios» asks again.
+  const conflictRef = useRef(false);
+
   // Autosave stays quiet about validation problems it already reported once.
   const autosaveWarnedRef = useRef(false);
 
@@ -190,6 +202,7 @@ export function useValuationSave({
   const handleSave = async (options: { automatic?: boolean } = {}) => {
     if (!canEdit) return false;
     const automatic = options.automatic === true;
+    if (automatic && conflictRef.current) return false;
     // The document as it is now, not as this render saw it: what was written since (a table's header sent by leaving
     // it to save) would be put back as it was.
     const current = snapshotRef.current ?? { caratula: shownCaratula, meta: shownMeta, sections: shownSections };
@@ -241,6 +254,7 @@ export function useValuationSave({
         throw new Error("Primero crea el avaluo desde el formulario de alta.");
       }
       if (!automatic) toast.success(saveDocument?.savedMessage ?? "Avalúo guardado correctamente");
+      conflictRef.current = false;
       savedSnapshotRef.current = sentSnapshot;
       setDocumentSavedAt(Date.now());
       setSaveStatus(statusAfterSave(sentSnapshot, snapshotRef.current));
@@ -249,6 +263,11 @@ export function useValuationSave({
       setSaveStatus("error");
       if (err instanceof SessionExpiredError) {
         setSessionExpiredOpen(true);
+        return false;
+      }
+      if (err instanceof SaveConflictError) {
+        conflictRef.current = true;
+        toast.warning("Tus cambios siguen sin guardarse.", { description: "Este avalúo se guardó en otro lado. Guarda de nuevo para elegir qué hacer.", duration: 15_000, id: "save-conflict" });
         return false;
       }
       const message = err instanceof Error ? err.message : "Error desconocido";

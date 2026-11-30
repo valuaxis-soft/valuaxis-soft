@@ -26,6 +26,7 @@ import {
   initialSectionsFor,
   initialSectionsFromDocument,
 } from "../model/initial-hydration";
+import { withOpeningSigners } from "@/features/valuations/calculation/conclusion-document";
 import { withCaratulaFreeBlockOrder } from "@/features/valuations/services/caratula-blocks";
 import { normalizeEditorSections } from "../model/section-numbering";
 import { headerDatesOf, withHeaderDates } from "@/features/valuations/services/header-dates";
@@ -49,7 +50,7 @@ export function useEditorState({
   const [meta, setMeta] = useState<ValuationMeta>(initialMetaFor(initialValuation));
   const [sections, setSections] = useState<AppSection[]>(() => (initialDocument
     ? initialSectionsFromDocument(initialDocument.map(withCaratulaFreeBlockOrder))
-    : initialSectionsFor(initialValuation)));
+    : withOpeningSigners(initialSectionsFor(initialValuation), canEdit ? initialValuation?.caratula?.firmas ?? [] : [])));
   const [caratula, setCaratula] = useState<CaratulaFormData>(() =>
     caratulaFromValuation(
       initialValuation,

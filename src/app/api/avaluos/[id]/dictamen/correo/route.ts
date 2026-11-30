@@ -4,7 +4,7 @@ import { sendDictamenByEmail } from "@/features/valuations/services/dictamen-ema
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
 import { dictamenEmailSchema } from "@/features/valuations/validations/dictamen-email.schema";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
+import { PdfImagesError, PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { readJsonBody, tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   } catch (error) {
     if (error instanceof PdfRenderError) {
       console.error("[DICTAMEN_EMAIL_PDF]", error, error.cause);
-      return NextResponse.json({ error: "No se pudo generar el PDF para enviarlo. Intenta de nuevo." }, { status: 503 });
+      return NextResponse.json({ error: error instanceof PdfImagesError ? `${error.message} Intenta de nuevo.` : "No se pudo generar el PDF para enviarlo. Intenta de nuevo." }, { status: 503 });
     }
     return valuationErrorResponse("DICTAMEN_EMAIL", error, "No se pudo enviar el dictamen.");
   }

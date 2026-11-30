@@ -29,6 +29,7 @@ import { COVER_IMAGE_FOCUS_CENTER, normalizeCoverImageFocus, type CoverImageFocu
 import { readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { readAppraisalSubject, type AppraisalClass } from "@/features/valuations/services/appraisal-subject";
 import { savedTitle } from "@/features/valuations/services/block-title";
+import { DOCUMENT_SAVE_KEY, saveMarkOf } from "@/features/valuations/services/save-marks";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
 
 export type ValuationListItem = {
@@ -60,6 +61,8 @@ export type ValuationDetail = ValuationListItem & {
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
+  /** How many times its document was saved, which the next save is based on (save-marks.ts). */
+  saveMark: number;
   /** The reviewer approved it «En revisión» (migration 059); null otherwise. */
   reviewApprovedAt?: Date | null;
   sections: ValuationSectionDto[];
@@ -479,6 +482,7 @@ async function mapValuationDetail(
     status: valuation.estadoAvaluo.SClave.toLowerCase(),
     locked: valuation.BBloqueado,
     printVersion,
+    saveMark: saveMarkOf(content?.JConfiguracionCalculo, DOCUMENT_SAVE_KEY)?.n ?? 0,
     reviewApprovedAt: valuation.DFechaRevisionAprobada,
     createdAt: valuation.DFechaCreacion,
     updatedAt: valuation.DFechaModificacion,

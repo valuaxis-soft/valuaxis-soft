@@ -14,7 +14,7 @@ import { renderPageToPdf } from "@/infrastructure/pdf/chromium-pdf";
 import { buildValuationExportKey } from "@/infrastructure/storage/storage-keys";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
 import { AUTH_SESSION_COOKIE } from "@/features/auth/constants/auth.constants";
-import { PAGINATION_PENDING_SELECTOR } from "./pagination-state";
+import { PAGINATION_PENDING_SELECTOR, STORED_IMAGES_ATTRIBUTE } from "./pagination-state";
 import { ValuationWorkflowError } from "./valuation-workflow/errors";
 import { DELIVERABLES_NEED_CONCLUSION } from "@/features/valuations/lifecycle-rules";
 
@@ -57,7 +57,8 @@ export async function generateDictamenPdf(
     path: `/avaluos/${valuationPublicId}/dictamen`,
     cookies: [{ name: AUTH_SESSION_COOKIE, value: sessionToken }],
     settleSelector: "main[data-print-document] article",
-    pendingSelector: `main[data-print-document] ${PAGINATION_PENDING_SELECTOR}`,
+    pendingSelector: `main[data-print-document] ${PAGINATION_PENDING_SELECTOR}, main[data-print-document][${STORED_IMAGES_ATTRIBUTE}="loading"]`,
+    failedSelector: `main[data-print-document][${STORED_IMAGES_ATTRIBUTE}="failed"]`,
   });
 
   const filePublicId = randomUUID();

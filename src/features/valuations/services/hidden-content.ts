@@ -1,4 +1,6 @@
-import type { Apartado, Block, Concept, TableContent } from "../model";
+import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
+import { getCanonicalSectionKey } from "../sections/section-registry";
+import { titlePrints } from "./block-title";
 import { ensureTableV2, type TableV2 } from "./table";
 
 type Entry = { enabled?: boolean };
@@ -80,4 +82,17 @@ export function blockPrintsNothing(block: Pick<Block, "concepts" | "images" | "t
   if (block.concepts.length + block.images.length + block.tables.length + block.apartados.length === 0) return false;
   return !block.concepts.some(shown) && !block.images.some(shown) && !block.tables.some(tablePrints)
     && block.apartados.every((apartado) => apartado.enabled === false || apartadoPrintsNothing(apartado));
+}
+
+/**
+ * A section whose every block is hidden, or prints nothing (the empty
+ * INDIRECTOS template): it has no page, and what comes after it continues the
+ * section before it (QA of 30 Nov 2026: «Continuar donde terminó» stopped at
+ * it). The carátula always has its page, and the conclusion its value.
+ */
+export function sectionPrintsNothing(section: Pick<AppSection, "id" | "blocks">): boolean {
+  if (section.id === "caratula" || getCanonicalSectionKey(section.id) === "CONCLUSIONES") return false;
+  return section.blocks.every((block) => block.enabled === false || blockPrintsNothing(block)
+    // Nothing in it at all: its title, when it prints, is a heading.
+    || (block.concepts.length + block.images.length + block.tables.length + block.apartados.length === 0 && !titlePrints(block)));
 }

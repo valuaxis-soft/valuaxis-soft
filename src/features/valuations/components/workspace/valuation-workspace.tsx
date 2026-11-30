@@ -80,6 +80,7 @@ import {
 import { createCustomSection, newId } from "./model/content-factories";
 import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import { SaveConflictDialog } from "./save-conflict-dialog";
 import { LocalDraftNotice } from "./local-draft-notice";
 import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
 import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
@@ -274,6 +275,7 @@ export function ValuationWorkspace({
     ...(template ? {
       saveDocument: { save: template.save, savedMessage: "Plantilla guardada. Los avalúos nuevos y «Importar» ya la usan así." },
     } : {}),
+    saveMark: initialValuation?.saveMark ?? null,
     // The calculation sync comes later in this component; the save reaches it through this ref.
     onLiveFormulas: (owners) => liveFormulasRef.current(owners),
   });
@@ -332,14 +334,14 @@ export function ValuationWorkspace({
   );
   // «Continuar donde terminó»: the sections printed on the same pages show together, as the dictamen prints them (V6.1-09).
   const previewGroup = useMemo(() => {
-    const ids = previewGroupIds(sections, previewSection.id);
+    const ids = previewGroupIds(sections, previewSection.id, { unaccreditedNotice: unaccreditedNotice !== null, printVersion: initialValuation?.printVersion });
     if (ids.length < 2) return undefined;
     return ids.flatMap((id) => {
       if (id === previewSection.id) return [previewSection];
       const raw = enabledSections.find((section) => section.id === id);
       return raw ? [sectionWithAiToolsLegend(previewSectionForReport(resolveSectionConceptsForDisplay(raw, allConceptsForDisplay), excludedApproaches), legendPlace)] : [];
     });
-  }, [allConceptsForDisplay, enabledSections, excludedApproaches, legendPlace, previewSection, sections]);
+  }, [allConceptsForDisplay, enabledSections, excludedApproaches, initialValuation?.printVersion, legendPlace, previewSection, sections, unaccreditedNotice]);
   const previewStartsAfterAnother = Boolean(previewGroup && previewGroup[0]?.id !== previewSection.id);
   const previewStartBlockId = previewStartsAfterAnother ? previewSection.blocks.find((block) => block.enabled)?.id ?? null : null;
   const followedBlockId = usePreviewFollow({
@@ -812,6 +814,7 @@ export function ValuationWorkspace({
       onUndo={canEdit ? () => void undo() : undefined}
       onShowSection={handleActiveSectionChange}
     >
+    {valuationId ? <SaveConflictDialog valuationId={valuationId} /> : null}
     <DeleteConfirmProvider onUndo={canEdit ? () => void undo() : undefined}>
     <ConstructionCaptureProvider value={calculationSync.constructionCapture}>
     <CroquisGeneratorProvider

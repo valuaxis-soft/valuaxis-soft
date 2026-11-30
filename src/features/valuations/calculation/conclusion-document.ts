@@ -15,7 +15,8 @@ import { APPROACH_LABELS, type Approach, type ConclusionResult } from "../engine
 import { roundIfSet } from "../engine/rounding";
 import type { AppSection, Block, Concept, ConceptValueFormat } from "../model";
 import { appraisedGoodWording } from "../services/appraised-good-wording";
-import { followsSigners } from "../services/document-signers";
+import { getCanonicalSectionKey } from "../sections/section-registry";
+import { followsSigners, withSignerValues } from "../services/document-signers";
 import type { ValuationSignature } from "../services/valuation-signatures";
 import { SUMMARY_SOURCE_LABELS, conclusionEngineConfig, summaryRowValues, type ConclusionCalculationDto } from "./conclusion-types";
 import { MACHINERY_PROPERTY_TYPE } from "./machinery-types";
@@ -178,6 +179,20 @@ export function signatureConceptValues(signatures: ReadonlyArray<Pick<ValuationS
     [CONCLUSION_KEYS.signerCedula]: join(signatures.map((signature) => signature.cedula)),
   };
 }
+
+/** A section with the data of who signs, as the editor keeps it in step with the carátula's signatures. */
+export function withSectionSigners(section: AppSection, signatures: readonly ValuationSignature[]): AppSection {
+  const conclusion = getCanonicalSectionKey(section.id) === "CONCLUSIONES";
+  return withSignerValues(conclusion ? withConceptValues(section, signatureConceptValues(signatures)) : section, signatures);
+}
+
+/**
+ * The document as it opens, with each signer's signature in its place: a new
+ * valuation of a firm with signers opened with «Cambios pendientes» (the
+ * template's signature stands for all of them) though nobody touched it.
+ */
+export const withOpeningSigners = (sections: AppSection[], signatures: readonly ValuationSignature[]): AppSection[] =>
+  (signatures.length ? sections.map((section) => withSectionSigners(section, signatures)) : sections);
 
 /** The concepts of a block or of one of its subbloques, by the container's id. */
 type ConceptContainer = { id: string; concepts: Concept[] };

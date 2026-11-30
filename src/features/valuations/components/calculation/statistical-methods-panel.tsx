@@ -267,7 +267,7 @@ function StatisticalTypePanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.statistical.get(valuationId, type)
+    api.statistical.get(valuationId, type, "panel")
       .then((next) => {
         if (!active) return;
         setCalculation(next);

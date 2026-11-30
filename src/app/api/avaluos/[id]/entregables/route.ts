@@ -5,7 +5,7 @@ import { dictamenPdfFilename, generateDictamenPdf } from "@/features/valuations/
 import { storedZip } from "@/features/valuations/services/stored-zip";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
+import { PdfImagesError, PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -57,7 +57,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   } catch (error) {
     if (error instanceof PdfRenderError) {
       console.error("[ENTREGABLES]", error, error.cause);
-      return NextResponse.json({ error: "No se pudieron generar los PDF. Intenta de nuevo o descárgalos por separado." }, { status: 503 });
+      return NextResponse.json({ error: error instanceof PdfImagesError ? `${error.message} Intenta de nuevo.` : "No se pudieron generar los PDF. Intenta de nuevo o descárgalos por separado." }, { status: 503 });
     }
     return valuationErrorResponse("ENTREGABLES", error, "No se pudieron generar los entregables.");
   }

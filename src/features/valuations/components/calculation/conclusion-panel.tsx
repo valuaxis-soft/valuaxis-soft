@@ -239,7 +239,7 @@ export function ConclusionPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.conclusion.get(valuationId)
+    api.conclusion.get(valuationId, "panel")
       .then((next) => { if (active) applyServerState(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar la conclusión."); });
     return () => { active = false; };

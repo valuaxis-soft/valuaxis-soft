@@ -356,7 +356,7 @@ export function documentBlockFlowItems(
         startOnNewPage: pairedStartOnNewPage,
         continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
         node: (
-          <PairedApartados columns={pairedChartColumns(subBlocksById.get(item0.apartadoId), subBlocksById.get(item1.apartadoId))} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
+          <PairedApartados columns={sb1 && sb2 ? pairedChartColumns(sb1, sb2) : ONE_LEFT} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
             {sb1 ? renderPairedApartado(sb1) : null}
             {sb2 ? renderPairedApartado(sb2) : null}
           </PairedApartados>
@@ -389,6 +389,9 @@ const COMPACT_GAP = "mt-2";
 
 /** The calculation prints its tables tight (`TableSchema.compact`), so its subbloques go close too. */
 const isCompactBlock = (block: Block) => block.apartados.some((apartado) => apartado.tables.some((table) => ensureTableV2(table).schema?.compact === true));
+
+/** The other one deleted, hidden or with nothing to print: the one left takes the page. */
+const ONE_LEFT = "minmax(0, 1fr)";
 
 function PairedApartados({ columns, className, children }: { columns: string | null; className?: string; children: React.ReactNode }) {
   const current = printsWith(usePrintVersion(), 2);

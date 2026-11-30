@@ -42,7 +42,7 @@ import { collectFormulas, withFormulaTexts } from "@/features/valuations/calcula
 import { FormulaInput } from "./formula-input";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
-import { CaptureRowActions, CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureInsertedRow } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
 import { CaptureHeaderControl, CaptureTableHead, type CaptureHeadColumn } from "./capture-table-head";
@@ -238,8 +238,20 @@ type IncomeTableRows = {
   removeUnits: (rowIds: string[]) => void;
   removeDeductions: (rowIds: string[]) => void;
   removeRating: (rowIds: string[]) => void;
-  insertRating: (rows: CaptureInsertedRow[]) => void;
+  insertRating: (rows: CaptureInsertedRow[], adopting?: CaptureAdoption) => void;
+  /** The rows counted, out of the calculation again. */
+  takeOutRating: (keys: string[]) => void;
 };
+
+const EMPTY_RENTS: IncomeCalculationDto["rentMarket"] = { adoptedUnitRent: null, concludedMonthlyRent: null, subjectArea: null, comparables: [], homologation: null };
+
+/** «La tasa resultante pasó de 8.4286 % a 9.0000 %.» */
+export function rateChangeText(before: number | null, after: number | null): string {
+  const shown = (rate: number | null) => (rate === null ? "sin tasa" : percent(rate, 4));
+  return shown(before) === shown(after)
+    ? `Los renglones cuentan en el cálculo; la tasa resultante sigue en ${shown(after)}.`
+    : `Los renglones cuentan en el cálculo: la tasa resultante pasó de ${shown(before)} a ${shown(after)}.`;
+}
 
 const COLUMNS_STAY: Pick<CaptureHeaderRename, "handles" | "rename"> = { handles: () => false, rename: () => undefined };
 
@@ -265,7 +277,7 @@ function incomeTableManagers(current: () => IncomeTableRows | null) {
     rating: {
       ...taking((rows) => rows.rating, (rows, ids) => rows.removeRating(ids)),
       takesRowInsert: () => Boolean(current()),
-      insertRows: (inserted: CaptureInsertedRow[]) => {
+      insertRows: (inserted: CaptureInsertedRow[], adopting?: CaptureAdoption) => {
         // React may run the edit of the table twice; the rows are added once.
         const key = JSON.stringify(inserted.map(({ after, cells }) => [after, cells]));
         if (key === lastInserted) return;
@@ -273,7 +285,7 @@ function incomeTableManagers(current: () => IncomeTableRows | null) {
         window.setTimeout(() => {
           lastInserted = "";
         }, 0);
-        current()?.insertRating(inserted);
+        current()?.insertRating(inserted, adopting);
       },
     } satisfies CaptureHeaderRename,
     printed: { ...COLUMNS_STAY, rowRemovable: () => true } satisfies CaptureHeaderRename,
@@ -343,7 +355,7 @@ export function IncomeCalculationPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.income.get(valuationId)
+    api.income.get(valuationId, "panel")
       .then((next) => { if (active) applyServerState(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar el enfoque de ingresos."); });
     return () => { active = false; };
@@ -397,6 +409,10 @@ export function IncomeCalculationPanel(props: {
     const unitIds = INCOME_CAPTURE.rows(INCOME_CAPTURE.units.table, draft.units.length);
     const deductionIds = INCOME_CAPTURE.deductions.places(draft.deductions.length, draft.deductionsSplit).map((place) => place.row);
     const ratingIds = INCOME_CAPTURE.rating.rowIds(draft.rateTable);
+    const rateOf = (next: Draft) => {
+      const engine = toIncomeEngineInput({ ...inputOf(next), rentMarket: calculation?.rentMarket ?? EMPTY_RENTS });
+      return engine.ok ? computeIncomeApproach(engine.input, incomeEngineConfig(calculation ?? {})).tableRate : null;
+    };
     rows.set({
       units: unitIds,
       deductions: deductionIds,
@@ -404,11 +420,30 @@ export function IncomeCalculationPanel(props: {
       removeUnits: (ids) => remove({ units: draft.units.filter((_, index) => !ids.includes(unitIds[index])) }, "Superficie quitada."),
       removeDeductions: (ids) => remove(withoutDeductions(draft, (index) => ids.includes(deductionIds[index])), "Deducción quitada."),
       removeRating: (ids) => remove(withRateRows(draft, draft.rateTable.filter((_, index) => !ids.includes(ratingIds[index]))), "Renglón quitado de la tabla de tasa."),
-      insertRating: (inserted) => commitRows(withInsertedRateRows(draft, inserted.map((row) => ({
-        id: row.id,
-        index: row.last ? draft.rateTable.length : row.after === null ? 0 : ratingIds.indexOf(row.after) + 1,
-        cells: row.cells,
-      })))),
+      insertRating: (inserted, adopting) => {
+        const counted = withInsertedRateRows(draft, inserted.map((row) => ({
+          id: row.id,
+          index: row.last ? draft.rateTable.length : row.after === null ? 0 : ratingIds.indexOf(row.after) + 1,
+          cells: row.cells,
+        })));
+        commitRows(counted);
+        if (!adopting) return;
+        // «Contarlos en el cálculo» changes the rate: it says from which to which, and is undone (QA of 30 Nov 2026).
+        const added = counted.rateTable.filter((row) => !draft.rateTable.some((before) => before.key === row.key)).map((row) => row.key);
+        const takeOut = () => rows.get()?.takeOutRating(added);
+        adopting.onTaken(takeOut);
+        toast.success(rateChangeText(rateOf(draft), rateOf({ ...draft, ...counted })), {
+          duration: 15_000,
+          action: {
+            label: "Deshacer",
+            onClick: () => {
+              takeOut();
+              adopting.giveBack();
+            },
+          },
+        });
+      },
+      takeOutRating: (keys) => commitRows(withRateRows(draft, draft.rateTable.filter((row) => !keys.includes(row.key)))),
     });
   });
 

@@ -7,6 +7,9 @@
 export const PAGINATION_STATE_ATTRIBUTE = "data-document-pagination";
 export const PAGINATION_PENDING_SELECTOR = `[${PAGINATION_STATE_ATTRIBUTE}]:not([${PAGINATION_STATE_ATTRIBUTE}="ready"])`;
 
+/** The document says whether the images stored apart from it (cover, header, Datos) were read: "loading", "ready" or "failed". */
+export const STORED_IMAGES_ATTRIBUTE = "data-stored-images";
+
 /**
  * The measuring copy has boxes only on screen: it is hidden while printing
  * (print media), where every height would read 0 and fit the whole flow on
