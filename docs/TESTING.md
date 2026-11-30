@@ -18,6 +18,8 @@ pnpm exec prisma migrate deploy
 pnpm test:integration
 ```
 
+Corre dos archivos a la vez; `TEST_CONCURRENCY=1 pnpm test:integration` los corre de uno en uno (úsalo si varios agentes comparten la base: sin límite llegaron a reiniciarla). Un `--test-concurrency` escrito después del comando no sirve: queda después de los archivos y node lo ignora.
+
 Leen `DATABASE_URL` de `.env` y se niegan a correr si no apunta a `localhost`. Cada prueba crea su propia organización, usuario y avalúo.
 
 ## De punta a punta (HTTP)
