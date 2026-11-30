@@ -37,7 +37,7 @@ test("every export of a concluded valuation asks first", () => {
   // Sending by email opens its form only after «Exportar».
   assert.match(source("src/features/valuations/components/dictamen/send-dictamen-email-dialog.tsx"), /notice\.ask\(\(\) => setOpen\(true\)\)/);
   // The .zip that downloads by itself after concluding.
-  assert.match(source("src/features/valuations/components/workspace/hooks/use-valuation-lifecycle.ts"), /ask\(\(\) => void downloadValuationDocument\(valuationId, "entregables"\)\)/);
+  assert.match(source("src/features/valuations/components/workspace/hooks/use-valuation-lifecycle.tsx"), /ask\(\(\) => void downloadValuationDocument\(valuationId, "entregables", askMissing\)\)/);
   assert.match(source("src/features/valuations/components/workspace/valuation-workspace.tsx"), /\{deliverablesNotice\}/);
   // Printing and the PDFs saved in the history.
   for (const path of ["src/features/valuations/components/dictamen/valuation-dictamen.tsx", "src/features/valuations/components/memory/calculation-memory-toolbar.tsx"]) {
