@@ -48,7 +48,7 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
   }
 
   return (
-    <div className="min-h-dvh bg-muted/40 print:bg-white">
+    <div className="min-h-dvh bg-muted/40 print:min-h-0 print:bg-white">
       <CalculationMemoryToolbar concluded={loaded.memory.concluded} folio={loaded.memory.folio} valuationId={id} />
       {!loaded.memory.concluded ? <p className="hidden p-8 text-center text-sm print:block" data-preview-print-notice="">{DELIVERABLES_NEED_CONCLUSION}</p> : null}
       {/* Before the conclusion the memory is read on screen; the paper only says why it is empty. */}

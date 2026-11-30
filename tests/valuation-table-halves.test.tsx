@@ -11,7 +11,7 @@ import { CalculationMemoryDocument } from "../src/features/valuations/components
 import { splitMeasuredDocumentFlowItems } from "../src/features/valuations/components/document-preview-page";
 import type { CalculationMemory, MemoryDataTable } from "../src/features/valuations/memory/calculation-memory";
 import type { CaratulaFormData, Letterhead } from "../src/features/valuations/model";
-import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, memoryPages, planTableHalves } from "../src/features/valuations/services/table-halves";
+import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, memoryPages, memoryStepGroups, planTableHalves } from "../src/features/valuations/services/table-halves";
 import type { MeasuredTable } from "../src/features/valuations/services/table-pagination";
 
 const numbers = (count: number) => Array.from({ length: count }, (_, index) => index + 1);
@@ -64,13 +64,13 @@ const dataTable = (rows: number): MemoryDataTable => ({
   notes: [],
 });
 
-function memoryHtml(tables: MemoryDataTable[], inputs = 30) {
+function memoryHtml(tables: MemoryDataTable[], inputs = 30, steps = 1) {
   const memory = {
     folio: "V-1", valuationDate: "2026-11-30", firmName: "Despacho", concluded: true, engineVersion: "motor", generatedAt: "2026-11-30T00:00:00Z",
     document: [], sectionHeadings: [],
     approaches: [{
       key: "MOTOR", title: "Métodos alternativos", sectionKey: "METODOS_ALTERNATIVOS", location: ["XII. MÉTODOS", "Métodos"], captured: [],
-      steps: [{ key: "suma", label: "Suma de Y", formula: "Σ Y", inputs: numbers(inputs).map((n) => ({ name: String(n), value: `${n},000` })), value: "465,000" }],
+      steps: numbers(steps).map((step) => ({ key: `suma.${step}`, label: `Suma, comparable ${step}`, formula: "Σ Y", inputs: numbers(inputs).map((n) => ({ name: String(n), value: `${n},000` })), value: "465,000" })),
       tables,
     }],
   } as unknown as CalculationMemory;
@@ -99,7 +99,7 @@ test("the memory carries no <style> of its own: the CSP of production drops it a
   assert.ok(!memoryHtml([]).includes("<style"));
   const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
   assert.match(css, /@page memory \{\s*size: letter;\s*margin: 8mm 4mm 12mm;/);
-  assert.match(css, /\[data-print-memory\] \{\s*page: memory;/);
+  assert.match(css, /body:has\(\[data-print-memory\]\) \{\s*page: memory;/, "on the body, or a blank page follows the memory");
 });
 
 test("the data of a step go in two columns, down and then across; every value prints", () => {
@@ -113,4 +113,27 @@ test("FAL-29: each entry of the memory's index is a link to its chapter", () => 
   const href = /data-memory-index[\s\S]*?href="#([^"]+)"/.exec(html)?.[1];
   assert.ok(href);
   assert.ok(html.includes(`id="${href}"`));
+});
+
+test("every list of steps goes in two columns: thirty residuals and sixty deviations each in their own, never over sixty", () => {
+  const labels = [
+    ...["Número de comparables (N)", "Suma de X", "Suma de Y", "Suma de Z", "Suma de XY", "Constante A", "Constante B", "Precio estimado"],
+    ...numbers(30).map((n) => `Residuo, comparable ${n}`),
+    ...["R²", "R² ajustado", "Error típico", "F", "Valor crítico de F", "t crítico al 95 % (dos colas)", "Probabilidad de A", "Inferior 95 % de A"],
+    ...numbers(30).flatMap((n) => [`Desviación p (por debajo del precio), comparable ${n}`, `Desviación n (por encima del precio), comparable ${n}`]),
+    "Suma de desviaciones",
+  ];
+  const groups = memoryStepGroups(labels);
+  assert.deepEqual(groups.map(({ from, to }) => to - from), [8, 30, 8, 60, 1]);
+  assert.deepEqual(groups.flatMap(({ from, to }) => labels.slice(from, to)), labels, "every step once, in its order");
+  assert.deepEqual(memoryStepGroups(numbers(130).map((n) => `Factor de edad ${n}`)).map(({ from, to }) => to - from), [60, 60, 10]);
+});
+
+test("the steps print in two columns with their number, and none breaks", () => {
+  const html = memoryHtml([], 2, 30);
+  assert.match(html, /columns-2[^"]*" data-memory-steps="30"/);
+  const rows = html.match(/<tr class="([^"]*)" data-step=/g) ?? [];
+  assert.equal(rows.length, 30);
+  assert.ok(rows.every((row) => row.includes("break-inside-avoid")));
+  for (const n of numbers(30)) assert.ok(html.includes(`>P${n}<`));
 });

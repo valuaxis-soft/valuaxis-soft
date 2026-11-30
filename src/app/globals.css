@@ -338,7 +338,8 @@ article[data-document-page] .light,
     page: landscape;
   }
 
-  [data-print-memory] {
+  /* The whole body: what follows the memory on another page name would print a blank page at its end. */
+  body:has([data-print-memory]) {
     page: memory;
   }
 

@@ -5,7 +5,7 @@ import type { ComparableCardDto } from "../../calculation/comparable-card.servic
 import { memoryChapters, roundingText, type CalculationMemory, type MemoryApproach, type MemoryChapter, type MemoryConcept, type MemoryDataTable, type MemoryTable } from "../../memory/calculation-memory";
 import { formatDateValue } from "../../services/concept-value-format";
 import { headerLineChars } from "../../services/table";
-import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, memoryPages } from "../../services/table-halves";
+import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, memoryPages, memoryStepGroups } from "../../services/table-halves";
 import { textWidthEm } from "../../services/table-print-fit";
 import { cn } from "@/lib/utils";
 import { documentPaletteVars, type DocumentPalette } from "../../services/document-palette";
@@ -121,7 +121,8 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
 
 /** Two items a line when every one is short enough; the paper reads them down the left column and then down the right. */
 const TWO_COLUMNS = "columns-2 gap-4";
-const fitsTwoColumns = (texts: string[], chars: number) => texts.length > 1 && texts.every((text) => text.length <= chars);
+/** A long list goes in two columns whatever its lines take; a short one, when every line fits half the page. */
+const fitsTwoColumns = (texts: string[], chars: number) => texts.length >= MIN_ROWS_FOR_HALVES || (texts.length > 1 && texts.every((text) => text.length <= chars));
 
 function FormulaTable({ table }: { table: MemoryTable }) {
   const developed = table.rows.flatMap((row) => row.cells).filter((cell) => cell.computed && cell.withValues);
@@ -209,7 +210,8 @@ function FormulaConcepts({ concepts }: { concepts: MemoryConcept[] }) {
   return (
     <div data-memory-item className="mb-4">
     <TableCaption>Conceptos calculados con fórmula</TableCaption>
-    <table className="w-full border-collapse text-[9.5px] leading-tight">
+    <div className={concepts.length >= MIN_ROWS_FOR_HALVES ? "columns-2 gap-3" : undefined}>
+    <table className="w-full border-collapse text-[9px] leading-tight">
       <thead>
         <tr className="bg-slate-100 text-left text-slate-700">
           <th className="w-[30%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
@@ -230,6 +232,7 @@ function FormulaConcepts({ concepts }: { concepts: MemoryConcept[] }) {
         ))}
       </tbody>
     </table>
+    </div>
     </div>
   );
 }
@@ -271,37 +274,9 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
       {approach.steps.length ? (
         <>
         <TableCaption>Cálculo paso a paso</TableCaption>
-        <table className="w-full table-fixed border-collapse text-[9px] leading-tight">
-          <thead>
-            <tr className="bg-slate-100 text-left text-slate-700">
-              <th className="w-[4%] border border-slate-300 px-0.5 py-0.5 text-center">Paso</th>
-              <th className="w-[24%] border border-slate-300 px-1 py-0.5">Concepto</th>
-              <th className="w-[26.5%] border border-slate-300 px-1 py-0.5">Fórmula</th>
-              <th className="border border-slate-300 px-1 py-0.5">Datos</th>
-              <th className="w-[13.5%] border border-slate-300 px-1 py-0.5 text-right">Resultado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {approach.steps.map((step, index) => (
-              <tr key={`${step.key}-${index}`} className="break-inside-avoid" data-step={step.key}>
-                <td className="border border-slate-300 px-1 py-0.5 text-center align-top text-slate-500">P{index + 1}</td>
-                <td className="border border-slate-300 px-1 py-0.5 align-top">{step.label}</td>
-                <td className="border border-slate-300 px-1 py-0.5 align-top">
-                  <Formula>{step.formula}</Formula>
-                  {step.rounding !== undefined ? <span className="block text-[8px] text-slate-500">{roundingText(step.rounding)}</span> : null}
-                </td>
-                <td className="border border-slate-300 px-1 py-0.5 align-top">
-                  <StepInputs inputs={step.inputs} />
-                </td>
-                <td className="border border-slate-300 px-1 py-0.5 text-right align-top">
-                  {/* A very long figure prints whole on its line, in a smaller letter. */}
-                  <span className={cn("font-semibold", COMPUTED, step.value.length <= 24 && "whitespace-nowrap", step.value.length > 16 && "text-[8px] tracking-tight")}>{step.value}</span>
-                  {step.storedValue ? <span className="block text-[8px] text-red-700">Guardado: {step.storedValue}</span> : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {memoryStepGroups(approach.steps.map((step) => step.label)).map(({ from, to }) => (
+          <StepGroup key={from} first={from} steps={approach.steps.slice(from, to)} />
+        ))}
         </>
       ) : null}
       {approach.tables?.length ? (
@@ -313,29 +288,75 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
   );
 }
 
-/** Room of a step's data, in em of its letter: the narrowest the step table leaves. */
-const STEP_DATA_EM = 23.7;
-/** The left column of the data takes at least this share of it (`minmax(43%, …)`), so the columns of the steps line up. */
-const LEFT_SHARE = 0.43;
-
 /**
- * The data of a step. Short ones go in two columns, read down the left one
- * and then down the right one: the thirty values of a sum take fifteen lines
- * (video 8.16, 19:47).
+ * A group of steps in two columns, read down the left one and then down the
+ * right one; what a page does not hold goes on in two columns on the next
+ * (video 8.16, 19:41: «todas esas largas de una sola columna»). A step never
+ * breaks, and the header repeats over each column.
  */
-function StepInputs({ inputs }: { inputs: MemoryStepInput[] }) {
-  const { left, right } = halvesRows(inputs);
-  const widest = (items: MemoryStepInput[]) => Math.max(...items.map((item) => textWidthEm(`${item.name}: ${item.value}`, false)));
-  const two = right.length > 0 && Math.max(widest(left), STEP_DATA_EM * LEFT_SHARE) + widest(right) <= STEP_DATA_EM;
+function StepGroup({ steps, first }: { steps: MemoryApproach["steps"]; first: number }) {
   return (
-    <div
-      className={two ? "grid grid-flow-col text-[8.5px] grid-cols-[minmax(43%,max-content)_minmax(0,1fr)] gap-x-2" : undefined}
-      style={two ? { gridTemplateRows: `repeat(${halvesLineCount(inputs.length)}, auto)` } : undefined}
-      data-step-inputs={two ? "halves" : undefined}
-    >
-      {inputs.map((item) => (
-        <span key={item.name} className="block">
-          {item.name}: <span className="text-black">{item.value}</span>
+    <div className={cn("mb-1.5", steps.length >= MIN_STEPS_FOR_COLUMNS && "columns-2 gap-2.5")} data-memory-steps={steps.length}>
+      <table className="w-full table-fixed border-collapse text-[8.5px] leading-tight">
+        <thead className="break-after-avoid break-inside-avoid">
+          <tr className="break-after-avoid bg-slate-100 text-left text-slate-700">
+            <th className="w-[26px] border border-slate-300 px-0.5 py-0.5 text-center">Paso</th>
+            <th className="border border-slate-300 px-1 py-0.5">
+              <span className="flex justify-between"><span>Concepto, fórmula y datos</span><span>Resultado</span></span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {steps.map((step, index) => (
+            <tr key={`${step.key}-${index}`} className="break-inside-avoid" data-step={step.key}>
+              <td className="border border-slate-300 px-0.5 py-0.5 text-center align-top text-slate-500">P{first + index + 1}</td>
+              <td className="border border-slate-300 px-1 py-0.5 align-top">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span>{step.label}</span>
+                  <span className={cn("shrink-0 text-right font-semibold whitespace-nowrap", COMPUTED)}>{step.value}</span>
+                </div>
+                {step.storedValue ? <span className="block text-right text-[8px] text-red-700">Guardado: {step.storedValue}</span> : null}
+                <StepDetail step={step} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Under this many, the steps of a group stay in one column. */
+const MIN_STEPS_FOR_COLUMNS = 4;
+/** With more data than this they go in a list of two columns under the formula; with fewer, on its line. */
+const MAX_DATA_ON_A_LINE = 8;
+/** Room of the data of a step, in em of its 8 px letter: half a page. */
+const STEP_DATA_EM = 36;
+
+/** The formula of a step with its rounding and its data: the thirty values of a sum take fifteen lines (video 8.16, 19:47). */
+function StepDetail({ step }: { step: MemoryApproach["steps"][number] }) {
+  const listed = step.inputs.length > MAX_DATA_ON_A_LINE;
+  const { left, right } = halvesRows(step.inputs);
+  const widest = (items: MemoryStepInput[]) => Math.max(0, ...items.map((item) => textWidthEm(`${item.name}: ${item.value}`, false)));
+  const halves = widest(left) + widest(right) <= STEP_DATA_EM;
+  const datum = (item: MemoryStepInput) => <>{item.name}: <span className="text-black">{item.value}</span></>;
+  return (
+    <div className="text-[8px] tracking-tight text-slate-600">
+      <Formula className="tracking-tighter">{step.formula}</Formula>
+      {step.rounding !== undefined ? <span className="text-slate-500"> · {roundingText(step.rounding)}</span> : null}
+      {listed ? (
+        <div
+          className={halves ? "grid grid-flow-col grid-cols-2 gap-x-2" : undefined}
+          style={halves ? { gridTemplateRows: `repeat(${halvesLineCount(step.inputs.length)}, auto)` } : undefined}
+          data-step-inputs={halves ? "halves" : "list"}
+        >
+          {step.inputs.map((item) => <span key={item.name} className="block">{datum(item)}</span>)}
+        </div>
+      ) : step.inputs.map((item) => (
+        <span key={item.name}>
+          {" · "}
+          {/* A short datum never parts from its name. */}
+          <span className={item.name.length + item.value.length <= 40 ? "whitespace-nowrap" : undefined}>{datum(item)}</span>
         </span>
       ))}
     </div>

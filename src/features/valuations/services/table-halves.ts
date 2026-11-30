@@ -84,3 +84,35 @@ export function memoryPages(lines: number): Array<{ from: number; to: number }> 
     to: Math.min(lines, (index + 1) * MEMORY_LINES_PER_PART),
   }));
 }
+
+/** A run of steps shorter than this joins the steps around it. */
+const MIN_STEP_RUN = 8;
+/** The steps of a group: 60 go 30 and 30. */
+export const MAX_STEPS_PER_GROUP = 60;
+
+/** "Residuo, comparable 12", "Factor de edad T-1": a step that repeats for each comparable, construction or installation. */
+const repeats = (label: string) => /,\s*comparable\s+\S+$|\s\S*\d+$/i.test(label.trim());
+
+/**
+ * The steps of an approach in the groups the memory prints, in their order:
+ * the ones that repeat for each comparable or item apart from the others, so
+ * thirty residuals go fifteen and fifteen, and none longer than sixty.
+ */
+export function memoryStepGroups(labels: string[]): Array<{ from: number; to: number }> {
+  const runs: Array<{ from: number; to: number; repeats: boolean }> = [];
+  labels.forEach((label, index) => {
+    const last = runs.at(-1);
+    if (last && last.repeats === repeats(label)) last.to = index + 1;
+    else runs.push({ from: index, to: index + 1, repeats: repeats(label) });
+  });
+  const groups: Array<{ from: number; to: number }> = [];
+  for (const run of runs) {
+    const last = groups.at(-1);
+    if (last && (run.to - run.from < MIN_STEP_RUN || last.to - last.from < MIN_STEP_RUN)) last.to = run.to;
+    else groups.push({ from: run.from, to: run.to });
+  }
+  return groups.flatMap(({ from, to }) => Array.from({ length: Math.ceil((to - from) / MAX_STEPS_PER_GROUP) }, (_, part) => ({
+    from: from + part * MAX_STEPS_PER_GROUP,
+    to: Math.min(to, from + (part + 1) * MAX_STEPS_PER_GROUP),
+  })));
+}
