@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { AlignHorizontalDistributeCenter, Check, CopyPlus, Hash, ListChecks, Minus, MoveRight, Plus, Trash2 } from "lucide-react";
+import { AlignHorizontalDistributeCenter, Check, CopyPlus, Eraser, Hash, ListChecks, Minus, MoveRight, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Concept, ConceptValueFormat, ContentRowTagStyle } from "@/features/valuations/model";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
+import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, hasTextToClean } from "@/features/valuations/services/text-cleanup";
 import type { TextMark } from "@/features/valuations/services/text-marks";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ValueFormatSelect } from "./value-format-select";
@@ -225,6 +226,7 @@ export function ConceptSelectionScope({
   onApplyTagStyle,
   onApplyTextMark,
   onApplyValueFormat,
+  onCleanText,
   onDuplicate,
   onRemove,
   renderMove,
@@ -245,6 +247,8 @@ export function ConceptSelectionScope({
   onApplyTextMark?: (conceptIds: string[], mark: TextMark) => void;
   /** Gives every chosen text or number concept the format, in one update. */
   onApplyValueFormat?: (conceptIds: string[], valueFormat: ConceptValueFormat, customUnit?: string) => void;
+  /** «Quitar espacios y renglones de más» of every chosen text, in one update. */
+  onCleanText?: (conceptIds: string[]) => void;
   /** A copy of each chosen concept after it, in one update. */
   onDuplicate?: (conceptIds: string[]) => void;
   /** Deletes the chosen concepts, in one update; more than three ask first. */
@@ -381,6 +385,12 @@ export function ConceptSelectionScope({
             </Button>
           ))}
         </span>
+      ) : null}
+      {onCleanText ? (
+        <Button type="button" size="xs" variant="outline" disabled={!chosen.some(hasTextToClean)} title={chosen.some(hasTextToClean) ? CLEAN_TEXT_HINT : NOTHING_TO_CLEAN_HINT} onClick={() => onCleanText(chosenIds)}>
+          <Eraser data-icon="inline-start" />
+          {CLEAN_TEXT_LABEL}
+        </Button>
       ) : null}
       {separator}
       {onDuplicate ? (

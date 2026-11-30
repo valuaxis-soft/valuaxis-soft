@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api-client";
 import {
   AlertDialog,
@@ -72,6 +72,7 @@ export function ConcludeValuationDialog({
   hasUnsavedChanges,
   valuationId,
   excluded = NO_EXCLUSIONS,
+  warnings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -82,6 +83,8 @@ export function ConcludeValuationDialog({
   valuationId?: string;
   /** The approaches left out of the dictamen: their markets do not hold the conclusion back. */
   excluded?: ReadonlySet<ReportApproach>;
+  /** What does not match the calculation, listed: a warning, never a block. */
+  warnings?: ReactNode;
 }) {
   const unreviewed = usePendingReviews(valuationId, open);
   const blocked = useAdoptedValueBlock(valuationId, open, excluded);
@@ -102,6 +105,7 @@ export function ConcludeValuationDialog({
               todos modos.
             </p>
           ) : null}
+          {warnings}
           {blocked ? (
             <p className="text-sm font-medium text-destructive" role="alert" data-adopted-outside>
               {blocked}

@@ -145,6 +145,7 @@ export type ValuationBlockDto = {
   valueChart?: boolean;
   /** The conclusion's subbloque of the chart: its style. */
   valueChartStyle?: ValueChartStyle;
+  valueChartWidth?: number;
   /** The carátula's conclusion: the title of the value's box written by hand. */
   valueTitle?: string;
   /** A block the calculation writes: the subbloques the appraiser deleted. */
@@ -763,6 +764,7 @@ function mapTemplateBlock(block: Block, sortOrder: number, sectionKey: string): 
     required: block.required,
     sortOrder,
     startOnNewPage: block.startOnNewPage ?? false,
+    ...(block.blockFlow ? { blockFlow: block.blockFlow } : {}),
     concepts: block.concepts.map((concept) => ({ ...concept, enabled: concept.enabled ?? true })),
     subBlocks: block.apartados.map(mapTemplateApartado),
     tables: block.tables.map(mapTemplateTable),
@@ -785,6 +787,7 @@ function mapTemplateApartado(subBlock: Apartado, sortOrder: number): ValuationAp
     ...(subBlock.titleHidden ? { titleHidden: true } : {}),
     ...(subBlock.valueChart ? { valueChart: true } : {}),
     ...(subBlock.valueChartStyle ? { valueChartStyle: subBlock.valueChartStyle } : {}),
+    ...(subBlock.valueChartWidth ? { valueChartWidth: subBlock.valueChartWidth } : {}),
     sortOrder,
     startOnNewPage: subBlock.startOnNewPage ?? false,
     concepts: subBlock.concepts.map((concept) => ({ ...concept, enabled: concept.enabled ?? true })),

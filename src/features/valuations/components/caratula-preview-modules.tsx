@@ -15,7 +15,10 @@ import { coverImageLayout, normalizeCoverImageSize } from "@/features/valuations
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { titlePrints } from "@/features/valuations/services/block-title";
 import { AI_TOOLS_LEGEND } from "@/features/valuations/legal-notices";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { useDocumentTheme } from "./document-theme";
 import { usePagePresentation } from "./page-presentation-context";
+import { usePrintVersion } from "./print-version-context";
 
 // Module 1: Cover (title, location, principal image)
 export function CaratulaCoverModule({
@@ -93,6 +96,18 @@ export function CaratulaBlockHeading({ title, hidden = false }: { title: string;
 }
 
 /**
+ * «CONCLUSIÓN» as the carátula's Excel prints it (video 8.16, 00:00–00:35):
+ * a subbloque's title, as «CARACTERÍSTICAS» and «DATOS DEL AVALÚO» there,
+ * letters with their rule and no fill. A carátula concluded before keeps its bar.
+ */
+function CaratulaConclusionHeading({ title, hidden }: { title: string; hidden?: boolean }) {
+  const theme = useDocumentTheme();
+  if (!printsWith(usePrintVersion(), 2)) return <CaratulaBlockHeading title={title} hidden={hidden} />;
+  if (!titlePrints({ title, titleHidden: hidden })) return null;
+  return <h3 className={theme.apartadoTitle} data-title-style="subblock" data-caratula-block-title>{title}</h3>;
+}
+
+/**
  * The concluded value in its box, as the carátula prints it and the
  * conclusion repeats it (24 Nov 2026: «replicarlo en la conclusión»): its
  * title, the amount large and the amount in words under it, on the tint of
@@ -162,7 +177,7 @@ export function CaratulaConclusionModule({
   return (
     <section className="mt-4">
       {/* Without its block (the value printed at the end), it is still the conclusion. */}
-      <CaratulaBlockHeading title={conclusionTitle(blocks[0]?.title ?? "CONCLUSION")} hidden={blocks[0]?.titleHidden} />
+      <CaratulaConclusionHeading title={conclusionTitle(blocks[0]?.title ?? "CONCLUSION")} hidden={blocks[0]?.titleHidden} />
       {narrativeConcepts.length ? (
         <div className="space-y-1 pt-1 text-justify text-[11px] leading-snug text-slate-700">
           {narrativeConcepts.map((concept) => (
@@ -185,7 +200,7 @@ export function CaratulaConclusionModule({
   );
 }
 
-/** The legend of software and AI tools (matrix 1.7), when the appraiser adds it: quiet, before who signs. */
+/** The legend of software and AI tools as carátulas concluded before print rule 2 print it: quiet, before who signs. */
 export function AiToolsLegend() {
   return (
     <p className="mt-2 text-center text-[10px] italic leading-snug text-slate-600" data-ai-tools-legend="">
@@ -198,7 +213,7 @@ export function AiToolsLegend() {
 const HAND_SIGNATURE_ROOM_PX = 36;
 
 // Module 4: Signatures (one or many; the grid wraps three per row)
-export function CaratulaSignaturesModule({ caratula }: { caratula: CaratulaFormData }) {
+export function CaratulaSignaturesModule({ caratula }: { caratula: Pick<CaratulaFormData, "firmas"> }) {
   return <SignatureLines signatures={caratula.firmas} />;
 }
 
@@ -206,8 +221,10 @@ export function CaratulaSignaturesModule({ caratula }: { caratula: CaratulaFormD
  * Each signature with room to sign, its line, the name, the cédula and the
  * role: the carátula's, and the conclusion's FIRMAS (V7.1-24).
  */
-export function SignatureLines({ signatures: given, trailingRoom = true }: {
+export function SignatureLines({ signatures: given, trailingRoom = true, own = false }: {
   signatures: readonly ValuationSignature[];
+  /** A signature concept of one signer: it takes the width of its column. */
+  own?: boolean;
   /** The room under the signatures; the conclusion's go without it: the gap to what follows is the flow's. */
   trailingRoom?: boolean;
 }) {
@@ -216,7 +233,7 @@ export function SignatureLines({ signatures: given, trailingRoom = true }: {
   return (
     <section className={cn("flex flex-wrap justify-center gap-x-6", trailingRoom && "mb-2")} data-caratula-signatures>
       {signatures.map((signature, index) => (
-        <div className="mt-2 w-[30%] min-w-[150px] break-inside-avoid text-center" key={index}>
+        <div className={cn("mt-2 break-inside-avoid text-center", own ? "w-full max-w-[240px]" : "w-[30%] min-w-[150px]")} key={index}>
           {/* Room to sign by hand over the line. An image saved with the signature is not printed:
               a pasted signature has no legal validity. */}
           <div style={{ height: HAND_SIGNATURE_ROOM_PX }} />

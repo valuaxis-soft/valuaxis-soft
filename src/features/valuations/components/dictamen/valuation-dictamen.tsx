@@ -11,6 +11,7 @@ import { SendDictamenEmailDialog } from "./send-dictamen-email-dialog";
 import { NumberPresentationProvider } from "@/features/valuations/components/number-presentation-context";
 import { ContinuousSectionsDocument, SectionDocument } from "@/features/valuations/components/report-preview";
 import { DocumentPageFooterProvider, numberDocumentPages } from "@/features/valuations/components/document-preview-page";
+import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
 import { printableSectionGroups } from "@/features/valuations/services/printable-sections";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
@@ -83,9 +84,10 @@ export function ValuationDictamen({
   // The approaches left out of the dictamen do not print, and a section that continues the one before shares its pages.
   const printableGroups = useMemo(() => {
     const allConcepts = flattenSectionConcepts(sections);
+    const legendPlace = aiToolsLegendPlace(sections, initialValuation.printVersion);
     return printableSectionGroups(sections, { unaccreditedNotice })
-      .map((group) => group.map((section) => resolveSectionConceptsForDisplay(section, allConcepts)));
-  }, [sections, unaccreditedNotice]);
+      .map((group) => group.map((section) => sectionWithAiToolsLegend(resolveSectionConceptsForDisplay(section, allConcepts), legendPlace)));
+  }, [initialValuation.printVersion, sections, unaccreditedNotice]);
 
   return (
     <div className="min-h-dvh bg-muted/40 print:bg-white">

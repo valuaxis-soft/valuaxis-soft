@@ -27,7 +27,10 @@ import { TerrenoPreview, terrenoFlowItems } from "./terreno-preview";
 import { isTerrenoSection } from "@/features/valuations/sections/terreno";
 import { ConstruccionPreview, construccionFlowItemsInFlow, isConstruccionSection } from "./construccion-preview";
 import { usePrintVersion } from "./print-version-context";
-import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
+import { CURRENT_PRINT_VERSION, printsWith } from "@/features/valuations/services/print-version";
+import { isJointSignature, signatureSignerOf } from "@/features/valuations/services/document-signers";
+import { withSignatureIds } from "@/features/valuations/services/valuation-signatures";
+import { DocumentSignaturesProvider } from "./document-signatures-context";
 import { documentBlockFlowItems, inPhotoGrid, type ApartadoHead } from "./document-block-renderer";
 import { DocumentPreviewHeader } from "./document-preview-header";
 import {
@@ -227,6 +230,7 @@ export function SectionDocument({
 
   if (section.id === "caratula") {
     return (
+      <DocumentSignaturesProvider signatures={caratula.firmas}>
       <DocumentThemeProvider variant="caratula">
         <DocumentRoot>
           <CaratulaPreview
@@ -238,10 +242,12 @@ export function SectionDocument({
           />
         </DocumentRoot>
       </DocumentThemeProvider>
+      </DocumentSignaturesProvider>
     );
   }
 
   return (
+    <DocumentSignaturesProvider signatures={caratula.firmas}>
     <DocumentThemeProvider variant="standard">
       <DocumentRoot>
         {isDatosGenerales ? (
@@ -260,6 +266,7 @@ export function SectionDocument({
         )}
       </DocumentRoot>
     </DocumentThemeProvider>
+    </DocumentSignaturesProvider>
   );
 }
 
@@ -328,11 +335,13 @@ export function ContinuousSectionsDocument({
 }: Omit<SectionDocumentProps, "section" | "principalCoverImage"> & { sections: AppSection[] }) {
   const header = <DocumentPreviewHeader caratula={caratula} letterhead={letterhead} headerImage={documentHeaderImage} propertyKind={meta.propertyKind} />;
   return (
+    <DocumentSignaturesProvider signatures={caratula.firmas}>
     <DocumentThemeProvider variant="standard">
       <DocumentRoot>
         <ContinuousSectionsFlow caratula={caratula} header={header} sections={sections} />
       </DocumentRoot>
     </DocumentThemeProvider>
+    </DocumentSignaturesProvider>
   );
 }
 
@@ -361,6 +370,22 @@ function ContinuousSectionsFlow({ caratula, header, sections }: { caratula: Cara
  */
 const CARATULA_MIN_SCALE = 0.75;
 
+/**
+ * The signatures the carátula prints at its end: those without a signature
+ * concept of their own in one of its blocks («Agregar → Firma»), so nobody
+ * signs twice. Null when they all have one.
+ */
+function signaturesLeft(caratula: Pick<CaratulaFormData, "firmas">, blocks: Block[]) {
+  const placedConcepts = blocks
+    .flatMap((block) => [...block.concepts, ...block.apartados.filter((apartado) => apartado.enabled !== false).flatMap((apartado) => apartado.concepts)])
+    .filter((concept) => concept.enabled !== false);
+  if (placedConcepts.some(isJointSignature)) return null;
+  const placed = new Set(placedConcepts.flatMap((concept) => signatureSignerOf(concept) ?? []));
+  if (!placed.size) return caratula.firmas;
+  const left = withSignatureIds(caratula.firmas).filter((signature) => !placed.has(signature.id));
+  return left.length ? left : null;
+}
+
 function CaratulaPreview({
   caratula,
   meta,
@@ -376,6 +401,7 @@ function CaratulaPreview({
 }) {
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
+  const printVersion = usePrintVersion();
   const visibleBlocks = section.blocks.filter(
     (block) => block.enabled && block.id !== COMPANY_HEADER_BLOCK_ID,
   );
@@ -421,14 +447,15 @@ function CaratulaPreview({
     ...blockItems,
     // With its conclusion hidden, the commercial value still prints, as it always did.
     ...(valueConclusionId ? [] : [{ id: "caratula-conclusion", node: <CaratulaConclusionModule blocks={[]} caratula={caratula} meta={meta} valueTitle={valueTitle} /> }]),
-    // Matrix 1.7: only when the appraiser adds it in «Configuración del avalúo», right before who signs.
-    ...(section.aiToolsLegend ? [{ id: "caratula-ai-tools-legend", node: <AiToolsLegend /> }] : []),
+    // Print rule 2: the legend goes with the declarations and limiting conditions; a carátula concluded before keeps it here.
+    ...(section.aiToolsLegend && !printsWith(printVersion, 2) ? [{ id: "caratula-ai-tools-legend", node: <AiToolsLegend /> }] : []),
   ];
-  const items: DocumentFlowItem[] = [
+  const signatures = signaturesLeft(caratula, visibleBlocks);
+  const items: DocumentFlowItem[] = !signatures ? contentItems : [
     // What prints last goes with the signatures to a next page, so they never print there alone (24 Nov 2026).
     ...contentItems.map((item, index) => (index === contentItems.length - 1 ? { ...item, keepWithNext: true } : item)),
     // Fixed: Signatures, their own item so many of them can move to the next page
-    { id: "caratula-signatures", node: <CaratulaSignaturesModule caratula={caratula} /> },
+    { id: "caratula-signatures", node: <CaratulaSignaturesModule caratula={{ firmas: signatures }} /> },
   ];
 
   const contentLayoutKey = useMemo(() => computeDocumentLayoutKey(section), [section]);

@@ -1,5 +1,6 @@
 import type {
   Block,
+  Concept,
   ContentLayoutColumnV2,
   ContentLayoutItemRef,
   ContentLayoutRowV2,
@@ -615,6 +616,44 @@ export function appendMissingContentToV2(
 }
 
 /* ------------------------------------------------------------------ */
+/*  Concepts that print one under the other                            */
+/* ------------------------------------------------------------------ */
+
+const OWN_ROW_KEY = /^conclusion:(approach:|value$|words$)/;
+
+/**
+ * The resumen de valores and the concluded value with its words print one
+ * under the other, in their own format: the editor shows each in a row of
+ * its own too, wherever it was dropped (video 8.16, 10:25: «que sea coherente
+ * como lo estoy viendo aquí y acá»).
+ */
+function printsOnItsOwnRow(concept: Pick<Concept, "id" | "calculationKey">): boolean {
+  return concept.id.startsWith("conclusion-resumen-") || OWN_ROW_KEY.test(concept.calculationKey ?? "");
+}
+
+/** The layout with those concepts alone in their row, in the order they had; the same layout when they already are. */
+export function withOwnRowConcepts(concepts: ReadonlyArray<Pick<Concept, "id" | "calculationKey">>, layout: ContentLayout): ContentLayout {
+  const alone = new Set(concepts.filter(printsOnItsOwnRow).map((concept) => concept.id));
+  const isAlone = (column: ContentLayoutColumnV2) => column.items.some((item) => item.type === "concept" && alone.has(item.id));
+  if (!alone.size || !layout.rows.some((row) => row.columns.length > 1 && row.columns.some(isAlone))) return layout;
+  // A row split before and stored keeps its id: the ones split now never repeat it.
+  const usedRowIds = new Set(layout.rows.map((row) => row.id));
+  return {
+    version: 2,
+    rows: layout.rows.flatMap((row) => {
+      if (row.columns.length < 2 || !row.columns.some(isAlone)) return [row];
+      const groups: ContentLayoutColumnV2[][] = [];
+      for (const column of row.columns) {
+        const last = groups.at(-1);
+        if (last && !isAlone(column) && !isAlone(last[0])) last.push(column);
+        else groups.push([column]);
+      }
+      return groups.map((columns, index) => ({ ...row, id: index ? claimUniqueId(`${row.id}-own-${index}`, usedRowIds, index) : row.id, columns }));
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /*  Canonical resolver                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -641,10 +680,10 @@ export function resolveContentLayout(container: ContentContainer): ContentLayout
   if (isContentLayout(contentLayout)) {
     const normalized = normalizeContentLayout(contentLayout);
     const reconciled = reconcileContentLayout(container, normalized);
-    return appendMissingContentToV2(container, reconciled);
+    return withOwnRowConcepts(container.concepts, appendMissingContentToV2(container, reconciled));
   }
 
-  return bootstrapContentLayout(container);
+  return withOwnRowConcepts(container.concepts, bootstrapContentLayout(container));
 }
 
 /**

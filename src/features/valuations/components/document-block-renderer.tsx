@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import type { Block, Concept, ImageContent, Apartado, TableContent, ContentLayoutRowV2 } from "@/features/valuations/model";
+import { VALUE_CHART_WIDTH, type Block, type Concept, type ImageContent, type Apartado, type TableContent, type ContentLayoutRowV2 } from "@/features/valuations/model";
 import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { resolveContentLayout, rowPrintsAsTags } from "@/features/valuations/services/content-layout";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
@@ -23,6 +23,11 @@ import { DocumentBlockTitleBar } from "./document-block-title-bar";
 import { titlePrints } from "@/features/valuations/services/block-title";
 import { DocumentTechnicalList } from "./document-technical-list";
 import type { DocumentFlowItem } from "./document-preview-page";
+import { SignatureLines } from "./caratula-preview-modules";
+import { useDocumentSignatures } from "./document-signatures-context";
+import { usePrintVersion } from "./print-version-context";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { isSignatureConcept, isJointSignature, printedSignatures } from "@/features/valuations/services/document-signers";
 
 /**
  * FAL-11: the rows printed inside it are of a block of photographs, with
@@ -325,10 +330,10 @@ export function documentBlockFlowItems(
         startOnNewPage: pairedStartOnNewPage,
         continuesPrevious: underTitle,
         node: (
-          <div className={`mt-1 grid grid-cols-2 gap-4 ${PAIRED_APARTADOS_CLASS_NAME} ${pairedApartadosClassName ?? ""}`}>
+          <PairedApartados columns={pairedChartColumns(subBlocksById.get(item0.apartadoId), subBlocksById.get(item1.apartadoId))} className={pairedApartadosClassName}>
             {sb1 ? renderPairedApartado(sb1) : null}
             {sb2 ? renderPairedApartado(sb2) : null}
-          </div>
+          </PairedApartados>
         ),
       });
     }
@@ -337,6 +342,45 @@ export function documentBlockFlowItems(
   const placed = renderTitleBar && !printsTitle ? withBlockPageBreak(block, items) : items;
   // A landscape block: every item of it goes to pages lying on their side.
   return resolvePageOrientation(block) === "landscape" ? placed.map((item) => ({ ...item, landscape: true })) : placed;
+}
+
+/**
+ * The columns of two subbloques side by side when one is the chart of the
+ * values (video 8.16, 12:51): the chart takes its size and the values the
+ * rest, so each reads on one line; with the other hidden, the one left takes
+ * the page. Null for any other pair: half the page each.
+ */
+export function pairedChartColumns(left: Apartado | undefined, right: Apartado | undefined): string | null {
+  const chart = left?.valueChart ? left : right?.valueChart ? right : undefined;
+  if (!chart) return null;
+  if (!left || !right || left.enabled === false || right.enabled === false) return "minmax(0, 1fr)";
+  const width = Math.min(VALUE_CHART_WIDTH.besideMax, chart.valueChartWidth ?? VALUE_CHART_WIDTH.beside);
+  return chart === left ? `${width}% minmax(0, 1fr)` : `minmax(0, 1fr) ${width}%`;
+}
+
+function PairedApartados({ columns, className, children }: { columns: string | null; className?: string; children: React.ReactNode }) {
+  const current = printsWith(usePrintVersion(), 2);
+  const gridTemplateColumns = current && columns !== null ? columns : undefined;
+  return (
+    <div
+      className={cn("mt-1 grid gap-4", gridTemplateColumns ? "items-center" : "grid-cols-2", PAIRED_APARTADOS_CLASS_NAME, className)}
+      style={gridTemplateColumns ? { gridTemplateColumns } : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A signature concept as the carátula prints it: the line, the name, the cédula, the specialty and the role. */
+function DocumentSignature({ concept }: { concept: Concept }) {
+  const signatures = printedSignatures(concept, useDocumentSignatures());
+  const all = isJointSignature(concept);
+  if (!signatures.length && !all) return null;
+  return (
+    <div className="break-inside-avoid" style={conceptSpacingStyle(concept)} data-document-signature={concept.calculationKey}>
+      <SignatureLines signatures={signatures} trailingRoom={false} own={!all} />
+    </div>
+  );
 }
 
 /** The page break of a block without a printed title, on its first item: where the title would have carried it. */
@@ -490,6 +534,7 @@ function DocumentContentRow({
                 const concept = conceptsById.get(itemRef.id);
                 // An empty concept prints nothing: no «Nuevo concepto:» and «—» (FAL-31).
                 if (!concept || !conceptPrints(concept)) return null;
+                if (isSignatureConcept(concept)) return <DocumentSignature key={itemRef.id} concept={concept} />;
                 if (concept.type === "paragraph") {
                   // A paragraph has no title: its text alone goes in the label.
                   return <DocumentParagraph key={itemRef.id} concept={concept} className={conceptTagClassName(tagStyle)} tagStyle={tagStyle} style={conceptSpacingStyle(concept)} />;

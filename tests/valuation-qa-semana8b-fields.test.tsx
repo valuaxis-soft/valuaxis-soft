@@ -55,24 +55,39 @@ test("the value in words is a field that wraps, with the whole text (QA of video
   assert.match(amount, /<textarea[^>]*data-value-in-words=""[^>]*>\(OCHO MILLONES QUINIENTOS MIL PESOS 00\/100 M\.N\.\)<\/textarea>/);
 });
 
-test("«Vinculado con: …» goes on its own line under the value, not beside it taking its width (QA of video 8.14, 49:13)", () => {
+test("what a concept is linked to is the icon of any linked concept, with its source (video 8.16, 11:00–12:18)", () => {
   const html = conclusionHtml([concluded, inWords]);
-  for (const id of ["valor", "letra"]) {
-    const row = rowOf(html, id);
-    const badgeRow = row.match(/<div[^>]*data-calculation-link-row=""[^>]*>/);
-    assert.ok(badgeRow, `${id}: the badge has a row of its own`);
-    assert.match(badgeRow[0], /col-span-2 col-start-3/, "under the value and the menu");
-    // The badge is after the ⋮ menu: the value's column is not shared with it.
-    assert.ok(row.indexOf("data-calculation-link-row") > row.indexOf('aria-label="Opciones del concepto'), `${id}: after the actions`);
-  }
-  assert.match(rowOf(html, "valor"), /Vinculado con: Enfoque de costos</);
-  assert.match(rowOf(html, "letra"), /Vinculado con: Enfoque de costos, en letra</);
+  assert.match(rowOf(html, "valor"), /<button[^>]*(title|aria-label)="Vinculado con: Enfoque de costos"[^>]*>/);
+  assert.match(rowOf(html, "letra"), /<button[^>]*(title|aria-label)="Vinculado con: Enfoque de costos, en letra"[^>]*>/);
+  // No label under the value: it repeated the source and took its room.
+  assert.doesNotMatch(html, /data-calculation-link-row|>Vinculado con/);
   // The concluded value is still the one-line field with its figure.
   assert.match(rowOf(html, "valor"), /<input[^>]*value="\$8,500,000\.00 M\.N\."/);
+});
 
-  // A concept no calculation writes has no extra line.
-  const plain = renderToStaticMarkup(createElement(ConceptEditorList, { concepts: [inWords], layout: "caratulaGrid", onRemove: noop, onUpdate: noop, readOnly: false }));
-  assert.doesNotMatch(plain, /data-calculation-link-row/);
+test("an unlinked concept says it under its value, with the calculation's figure and «Volver a vincular» (video 8.16, 08:55)", () => {
+  const render = (value: string) => renderToStaticMarkup(
+    <ConclusionSourcesScope value={{}} expected={{ [CONCLUSION_KEYS.value]: { amount: 8510000, valueFormat: "mxn" } }}>
+      <ConceptCalculationLinkScope value={{ isCalculated: () => true, onSetLinked: noop }}>
+        <ConceptEditorList concepts={[{ ...concluded, value, calculationUnlinked: true }]} layout="caratulaGrid" enableLayoutControls onRemove={noop} onUpdate={noop} readOnly={false} />
+      </ConceptCalculationLinkScope>
+    </ConclusionSourcesScope>,
+  );
+  const differs = render("8530000.00");
+  assert.match(differs, /data-calculation-mismatch=""/);
+  assert.match(differs, /el cálculo da <span class="tabular-nums">\$8,510,000\.00<\/span>/);
+  assert.match(differs, /Volver a vincular/);
+  const same = render("8510000.00");
+  assert.doesNotMatch(same, /data-calculation-mismatch/);
+  assert.match(same, /con el mismo dato/);
+  assert.match(same, /Volver a vincular/);
+});
+
+test("the name of a value of the conclusion reads whole, on the lines it takes (video 8.16, 12:21)", () => {
+  const long = "Valor por enfoque de mercado de inmuebles comparables en venta";
+  const row = rowOf(conclusionHtml([{ ...concluded, label: long }]), "valor");
+  assert.match(row, new RegExp(`<textarea[^>]*data-concept-title[^>]*>${long}</textarea>`));
+  assert.match(conclusionHtml([{ ...concluded, label: long }]), /@xl:grid-cols-/, "without room, the value goes under its name");
 });
 
 test("the label of a box row is as wide as its text: «Valor homologado a utilizar» whole beside the figure he types (QA of video 8.13, 04:14)", () => {

@@ -6,12 +6,17 @@
  * values at its left, the concluded value in the carátula's box with the
  * amount in words, and the signatures of the carátula under FIRMAS.
  */
-import type { Apartado, Block, CaratulaFormData, Concept, ValueChartStyle } from "../model";
+import { VALUE_CHART_WIDTH, type Apartado, type Block, type CaratulaFormData, type Concept, type ValueChartStyle } from "../model";
+import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { isSignatureConcept } from "@/features/valuations/services/document-signers";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { usePrintVersion } from "./print-version-context";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
 import { getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
 import { titlePrints } from "@/features/valuations/services/block-title";
 import {
   CONCLUSION_KEYS,
+  conceptAmount,
   conceptCalculationKey,
   isConcludedValueBlock,
   isSummaryConcept,
@@ -29,13 +34,7 @@ const REAL_ESTATE_CONCLUDED_LABEL = REAL_ESTATE_WORDING.concludedValueLabel.toLo
 const REAL_ESTATE_COMMERCIAL_TITLE = REAL_ESTATE_WORDING.commercialValueTitle;
 const visible = (concept: Concept) => concept.enabled !== false;
 
-/** "8530000.00" (or "$8,530,000.00" written by hand) as a number; null for a text such as "NO APLICA". */
-function amountOf(value: string): number | null {
-  const compact = value.replace(/[$,\s]|M\.?N\.?/gi, "");
-  if (!/^-?\d+(\.\d+)?$/.test(compact)) return null;
-  const number = Number(compact);
-  return Number.isFinite(number) ? number : null;
-}
+const amountOf = conceptAmount;
 
 const figure = (value: number) => value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -57,7 +56,7 @@ function Amount({ value, className }: { value: string; className?: string }) {
   );
 }
 
-type ChartRow = { id: string; label: string; value: number };
+export type ChartRow = { id: string; label: string; value: number };
 
 /** What a bar is called under it: «VALOR POR ENFOQUE DE COSTOS» reads «COSTOS». */
 export function chartLabel(label: string) {
@@ -114,7 +113,8 @@ function HorizontalValueChart({ rows, max }: { rows: ChartRow[]; max: number }) 
  * (SVG) in the strong colour of the palette: it prints in the PDF with
  * nothing to load.
  */
-function ValueChart({ rows, style = "bars", caption = true }: { rows: ChartRow[]; style?: ValueChartStyle; caption?: boolean }) {
+export function ValueChart({ rows, style = "bars", caption = true }: { rows: ChartRow[]; style?: ValueChartStyle; caption?: boolean }) {
+  if (!rows.length) return null;
   const max = Math.max(...rows.map((row) => row.value));
   if (!(max > 0)) return null;
   if (style === "horizontal") {
@@ -189,17 +189,36 @@ function chartRowsOf(summary: Concept[]): ChartRow[] {
     .filter((row): row is ChartRow => row.value !== null);
 }
 
+/** The names a row of the resumen keeps on one line; a longer one of the appraiser's wraps. */
+const ONE_LINE_NAME = 34;
+
+/** The room of the resumen: all its column beside the chart, most of the page alone. */
+function SummaryRoom({ beside, children }: { beside: boolean; children: React.ReactNode }) {
+  const current = printsWith(usePrintVersion(), 2);
+  return <div className={beside && current ? "w-full" : "ml-auto w-[88%]"}>{children}</div>;
+}
+
+/** The room of the chart: its column beside the values, or its size of the page alone. */
+function ChartRoom({ beside, width, children }: { beside: boolean; width?: number; children: React.ReactNode }) {
+  const current = printsWith(usePrintVersion(), 2);
+  const size = !current ? 46 : beside ? 100 : width ?? VALUE_CHART_WIDTH.alone;
+  return <div className="mx-auto pt-1" style={{ width: `${size}%` }} data-conclusion-chart-room>{children}</div>;
+}
+
 /** The resumen de valores as the appraiser's Excel prints it: each name on the pastel of the palette and its value in a white box. */
 function SummaryValues({ summary }: { summary: Concept[] }) {
+  // Print rule 2 (video 8.16, 12:21–13:13): larger, and each name and its amount on one line.
+  const oneLine = printsWith(usePrintVersion(), 2);
+  const nameClass = (label: string) => (oneLine && label.trim().length <= ONE_LINE_NAME ? "whitespace-nowrap" : "");
   return (
-    <table className="w-full border-separate border-spacing-x-[4px] border-spacing-y-[3px] text-[11px] font-bold" data-conclusion-summary-rows>
+    <table className={`w-full border-separate border-spacing-x-[4px] border-spacing-y-[3px] font-bold ${oneLine ? "text-[12px]" : "text-[11px]"}`} data-conclusion-summary-rows>
       <tbody>
         {summary.map((concept) => (
           <tr key={concept.id}>
-            <td className="bg-[var(--doc-pastel,#BDD7EE)] px-2 py-0.5 text-right uppercase text-[color:var(--doc-ink-on-pastel,#1A1A1A)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" data-summary-label>
+            <td className={`bg-[var(--doc-pastel,#BDD7EE)] px-2 text-right uppercase text-[color:var(--doc-ink-on-pastel,#1A1A1A)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact] ${oneLine ? "py-1" : "py-0.5"} ${nameClass(concept.label)}`} data-summary-label>
               {printedLabel(concept.label)}
             </td>
-            <td className="w-[34%] border border-[var(--caratula-dark-blue,#00285A)] bg-white px-2 py-0.5 text-slate-900" data-summary-value>
+            <td className={`border border-[var(--caratula-dark-blue,#00285A)] bg-white px-2 text-slate-900 ${oneLine ? "w-[132px] whitespace-nowrap py-1" : "w-[34%] py-0.5"}`} data-summary-value>
               <Amount value={concept.value} />
             </td>
           </tr>
@@ -267,6 +286,16 @@ function conclusionSignatures(block: Block, caratula: Pick<CaratulaFormData, "fi
   return [{ name: name?.value.trim() ?? "", cedula: cedula?.value.trim() ?? "", role: "", specialty: "" }];
 }
 
+/** The rows the chart of a block draws: its resumen's, wherever its subbloque is, in the order they print. */
+export function blockChartRows(block: Block): ChartRow[] {
+  return chartRowsOf(summaryOf(block));
+}
+
+function summaryOf(block: Block): Concept[] {
+  return [block, ...block.apartados.filter((apartado) => apartado.enabled !== false)]
+    .flatMap((container) => inEditorOrder(container, container.concepts.filter(visible).filter(isSummaryConcept)));
+}
+
 /** The flow items of a block with a module of its own put right after its title (or first, without one). */
 function withModule(items: DocumentFlowItem[], block: Block, module: DocumentFlowItem, at: "after-title" | "end"): DocumentFlowItem[] {
   if (at === "end") return [...items, { ...module, continuesPrevious: items.length ? true : undefined }];
@@ -310,13 +339,17 @@ const isValueConcept = (concept: Concept) => [CONCLUSION_KEYS.value, CONCLUSION_
  */
 function conclusionApartadoHead(block: Block, caratula: Pick<CaratulaFormData, "firmas"> | undefined) {
   // The chart draws the resumen of the block, wherever its subbloque is.
-  const summaryOfBlock = [block, ...block.apartados.filter((apartado) => apartado.enabled !== false)]
-    .flatMap((container) => inEditorOrder(container, container.concepts.filter(visible).filter(isSummaryConcept)));
+  const summaryOfBlock = summaryOf(block);
+  // The subbloques that share their row with another one shown: the chart beside the values.
+  const enabledIds = new Set(block.apartados.filter((apartado) => apartado.enabled !== false).map((apartado) => apartado.id));
+  const paired = new Set((resolveBlockFlowV2(block)?.rows ?? [])
+    .filter((row) => row.items.length === 2 && row.items.every((item) => item.type === "apartado" && enabledIds.has(item.apartadoId)))
+    .flatMap((row) => row.items.flatMap((item) => (item.type === "apartado" ? [item.apartadoId] : []))));
   // The subbloques that print, in order: the concluded value keeps with the signature that follows it.
   const printed = getBlockFlowApartadoOrder(block).filter((apartado) => apartado.enabled !== false);
   const signsNext = (subBlock: Apartado) => {
     const next = printed[printed.findIndex((apartado) => apartado.id === subBlock.id) + 1];
-    return Boolean(caratula && next?.concepts.filter(visible).some(isSignerConcept));
+    return Boolean(caratula && next?.concepts.filter(visible).some((concept) => isSignerConcept(concept) || isSignatureConcept(concept)));
   };
   return (subBlock: Apartado, displayLabel: string): ApartadoHead | null => {
     const concepts = subBlock.concepts.filter(visible);
@@ -327,7 +360,7 @@ function conclusionApartadoHead(block: Block, caratula: Pick<CaratulaFormData, "
         node: (
           <section className="break-inside-avoid" data-conclusion-chart-subblock>
             {title}
-            {rows.length ? <div className="mx-auto w-[46%] pt-1"><ValueChart rows={rows} style={subBlock.valueChartStyle} caption={!title} /></div> : null}
+            {rows.length ? <ChartRoom beside={paired.has(subBlock.id)} width={subBlock.valueChartWidth}><ValueChart rows={rows} style={subBlock.valueChartStyle} caption={!title} /></ChartRoom> : null}
           </section>
         ),
         rows: restRows(subBlock, () => false),
@@ -341,7 +374,7 @@ function conclusionApartadoHead(block: Block, caratula: Pick<CaratulaFormData, "
         node: (
           <section className="break-inside-avoid pt-1 text-slate-800" data-conclusion-value-module>
             {title}
-            {summary.length ? <div className="ml-auto w-[88%]"><SummaryValues summary={summary} /></div> : null}
+            {summary.length ? <SummaryRoom beside={paired.has(subBlock.id)}><SummaryValues summary={summary} /></SummaryRoom> : null}
             {concluded ? (
               <div className="mx-auto mt-3 w-[86%] break-inside-avoid">
                 <ConcludedValueBox title={concludedTitle(concluded.label)} amount={concludedAmount(concluded)} words={words?.value.trim() ?? ""} />

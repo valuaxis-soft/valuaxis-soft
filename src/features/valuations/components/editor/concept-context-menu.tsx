@@ -99,6 +99,7 @@ export function ConceptContextMenu({
   onPatch,
   onTextMark,
   onJoinLines,
+  onCleanText,
   onMove,
   onDuplicate,
   moveSource,
@@ -116,6 +117,8 @@ export function ConceptContextMenu({
   onPatch: (patch: Partial<Concept>) => void;
   onTextMark?: (mark: TextMark) => void;
   onJoinLines?: () => void;
+  /** «Quitar espacios y renglones de más». */
+  onCleanText?: () => void;
   onMove?: (direction: -1 | 1) => void;
   onDuplicate?: () => void;
   moveSource?: ContainerAddress;
@@ -152,6 +155,7 @@ export function ConceptContextMenu({
     }
     switch (action) {
       case "join-lines": onJoinLines?.(); return;
+      case "clean-text": onCleanText?.(); return;
       case "move-up": onMove?.(-1); return;
       case "move-down": onMove?.(1); return;
       case "duplicate": onDuplicate?.(); return;

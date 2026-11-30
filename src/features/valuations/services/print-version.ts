@@ -13,8 +13,12 @@
  * 1. Dictamen review of 14 Nov 2026: the construction section prints the
  *    concepts and images of its blocks, in the document's type (B-01, B-13),
  *    and long titles read whole instead of cut by their column (B-14).
+ * 2. Video 8.16 (30 Nov 2026): «CONCLUSIÓN» of the carátula prints as a
+ *    subbloque's title; the legend of software and AI tools prints in the
+ *    declarations and limiting conditions, not on the carátula; the resumen de
+ *    valores prints each value on one line, larger, with its chart beside it.
  */
-export const CURRENT_PRINT_VERSION = 1;
+export const CURRENT_PRINT_VERSION = 2;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

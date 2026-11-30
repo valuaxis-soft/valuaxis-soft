@@ -30,6 +30,12 @@ export type ValuationSignature = {
    * when it is verified, and editable; empty or absent when none.
    */
   specialty?: string;
+  /**
+   * What a concept of the document linked to this signer names him by
+   * («Agregar → Firma», 30 Nov 2026), so it follows him when the list is
+   * reordered. Absent until then: his place (`withSignatureIds`).
+   */
+  id?: string;
 };
 
 export type SignatureErrors = Partial<Record<keyof ValuationSignature, string>>;
@@ -80,8 +86,33 @@ export function signatureListError(signatures: ValuationSignature[], rules: Sign
  */
 const signatureOf = (row: Record<string, unknown>): ValuationSignature => {
   const specialty = text(row.specialty);
-  return { name: text(row.name), cedula: text(row.cedula), role: text(row.role), ...(specialty ? { specialty } : {}) };
+  const id = text(row.id);
+  return {
+    name: text(row.name),
+    cedula: text(row.cedula),
+    role: text(row.role),
+    ...(specialty ? { specialty } : {}),
+    ...(SIGNATURE_ID.test(id) ? { id } : {}),
+  };
 };
+
+const SIGNATURE_ID = /^[a-z0-9-]{1,40}$/i;
+
+/**
+ * The signatures with an id each: their own, or the first free place («f1»,
+ * «f2»). A list saved before they had one reads the same every time, and a
+ * template's signature concept finds the signer of the same place.
+ */
+export function withSignatureIds(signatures: readonly ValuationSignature[]): Array<ValuationSignature & { id: string }> {
+  const used = new Set(signatures.flatMap((signature) => (signature.id ? [signature.id] : [])));
+  const taken = new Set<string>();
+  return signatures.map((signature) => {
+    let id = signature.id && !taken.has(signature.id) ? signature.id : "";
+    for (let place = 1; !id; place += 1) if (!used.has(`f${place}`) && !taken.has(`f${place}`)) id = `f${place}`;
+    taken.add(id);
+    return { ...signature, id };
+  });
+}
 
 /** Validates what a client sent and returns the trimmed signatures in the same order. */
 export function parseSignatures(input: unknown, rules: SignatureRules = {}): Parsed<ValuationSignature[]> {
