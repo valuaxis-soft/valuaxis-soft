@@ -90,7 +90,7 @@ describe("without a session", () => {
     ["GET", "/api/avaluos/{id}/datos/imagenes"],
     ["GET", "/api/comparables/plantilla?tipo=TERRENO_VENTA"],
     ["GET", "/api/comparables/sugerencias?tipo=INMUEBLE_VENTA"],
-    ["GET", "/api/avaluos/buscar?q=casa"],
+    ["GET", "/api/buscar/avaluos?q=casa"],
     ["GET", "/api/organizacion/equipo"],
     ["POST", "/api/organizacion/equipo/invitaciones"],
     ["GET", "/api/organizacion/invitaciones"],

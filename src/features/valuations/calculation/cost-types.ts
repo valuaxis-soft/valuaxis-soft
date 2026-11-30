@@ -413,7 +413,7 @@ export function exhaustedLifeNote(rows: readonly AgedRow[]): string | null {
   const computed = exhausted.filter((row) => row.ageFactor === null);
   const typed = exhausted.filter((row) => row.ageFactor !== null);
   return [
-    `${names(exhausted)}: vida útil remanente (VUR) 0, la edad alcanzó la vida útil.`,
+    `Ref. ${names(exhausted)}: vida útil remanente (VUR) 0, la edad alcanzó la vida útil.`,
     ...(computed.length ? [`El factor de edad${typed.length ? ` de ${names(computed)}` : ""} se calcula con una vida útil igual a la edad + 1; la memoria de cálculo lo anota.`] : []),
     ...(typed.length ? [`El factor de edad${computed.length ? ` de ${names(typed)}` : ""} es el que escribiste.`] : []),
   ].join(" ");

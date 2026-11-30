@@ -12,6 +12,7 @@ import { SHORTCUT_QUIET_MS, createShortcutReader, isEditorPath, isTypingTarget }
 import { valuationCommands } from "../src/features/dashboard/components/command-palette";
 import { exhaustedLifeNote } from "../src/features/valuations/calculation/cost-types";
 import { listingSearch } from "../src/features/valuations/comparable-search/normalize";
+import { documentBlockFlowItems, inTableHalves } from "../src/features/valuations/components/document-block-renderer";
 import { DocumentConceptValue } from "../src/features/valuations/components/document-concept-value";
 import { readEditorPlace } from "../src/features/valuations/components/workspace/model/editor-place-memory";
 import {
@@ -20,6 +21,7 @@ import {
 import type { EditorSnapshot } from "../src/features/valuations/components/workspace/model/editor-history";
 import type { AppSection, Block, Concept, TableContent } from "../src/features/valuations/model";
 import { buildFormulaIndex, compileFormula, formulaPlaceGroups, unreadFormulaReason } from "../src/features/valuations/services/formula-references";
+import { CURRENT_PRINT_VERSION } from "../src/features/valuations/services/print-version";
 import { evaluateTableFormulas, getCellPrintedValue, isUnreadFormulaText } from "../src/features/valuations/services/table-formula-engine";
 import { columnValueSuggestions, isTypedFigure, setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
 import { keepsAlive, setPageLeaving } from "../src/lib/page-leaving";
@@ -233,9 +235,9 @@ test("FAL-48: «Buscar valor» lists the sections in the order of the document, 
 test("FAL-50: the rows of costs whose age reached their useful life say which life their age factor takes", () => {
   const row = (ref: string, age: number | null, usefulLife: number | null, ageFactor: number | null = null) => ({ ref, age, usefulLife, ageFactor });
   assert.equal(exhaustedLifeNote([row("T-1", 10, 60), row("T-2", null, 30), row("T-3", 5, 0)]), null);
-  assert.match(exhaustedLifeNote([row("1", 30, 30)])!, /^1: vida útil remanente \(VUR\) 0.*edad \+ 1/);
+  assert.match(exhaustedLifeNote([row("1", 30, 30)])!, /^Ref\. 1: vida útil remanente \(VUR\) 0.*edad \+ 1/);
   const both = exhaustedLifeNote([row("T-1", 30, 30), row("T-2", 40, 30), row("T-3", 31, 30, 0.2)])!;
-  assert.match(both, /^T-1, T-2 y T-3:/);
+  assert.match(both, /^Ref\. T-1, T-2 y T-3:/);
   assert.match(both, /de T-1 y T-2 se calcula/);
   assert.match(both, /de T-3 es el que escribiste/);
 });
@@ -284,4 +286,21 @@ test("FAL-09: EXP is a function, as in Excel", () => {
   const result = evaluateTableFormulas(written).get("r1:c2");
   assert.ok(result?.ok);
   assert.ok(Math.abs(result.value - Math.E) < 1e-12);
+});
+
+/* ── The branches together ──────────────────────────────────────── */
+
+test("a long table in two halves repeats «Continuación: …» on its next page, as any table", () => {
+  const items = documentBlockFlowItems(block("b", "MÉTODOS", {
+    apartados: [{ id: "a", title: "DATOS", enabled: true, concepts: [], images: [], tables: [table("t", "Datos")] }] as unknown as Block["apartados"],
+  }), { renderTitleBar: true } as Parameters<typeof documentBlockFlowItems>[1]);
+  const titled = items.filter((item) => item.continuation);
+  assert.ok(titled.length > 0, "the rows with a table carry the title they are under");
+  const halves = inTableHalves(items);
+  assert.deepEqual(halves.map((item) => item.continuation), items.map((item) => item.continuation));
+  assert.deepEqual(halves.map((item) => Boolean(item.renderTableFragment)), items.map((item) => Boolean(item.renderTableFragment)), "and split by rows as before");
+});
+
+test("the round has one print version: a dictamen concluded before it keeps every earlier rule", () => {
+  assert.equal(CURRENT_PRINT_VERSION, 2);
 });

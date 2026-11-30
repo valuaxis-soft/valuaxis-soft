@@ -258,7 +258,7 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
 export const api = {
   valuations: {
     /** The valuations of the firm that match a folio, a title, a client or an address (command palette). */
-    search: (text: string) => request<ValuationSearchHit[]>(`/avaluos/buscar?q=${encodeURIComponent(text)}`),
+    search: (text: string) => request<ValuationSearchHit[]>(`/buscar/avaluos?q=${encodeURIComponent(text)}`),
     update: (id: ApiId, data: JsonRecord) =>
       request<JsonRecord>(`/avaluos/${id}`, {
         method: "PUT",

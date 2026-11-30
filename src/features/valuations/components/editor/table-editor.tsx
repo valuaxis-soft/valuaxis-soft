@@ -1298,7 +1298,7 @@ function EditableTableCell({
           </div>
           )}
           {unreadReason && draftText === null && !formulaMode ? (
-            <p className="px-1 pb-0.5 text-left text-[10px] leading-tight whitespace-normal text-destructive dark:text-red-400" data-unread-formula="">{unreadReason}</p>
+            <p className="px-1 pb-0.5 text-left text-[10px] leading-tight whitespace-normal text-destructive dark:text-red-400" data-unread-formula="">{unreadReason.replace(/(?<=\.) .*$/, "")}</p>
           ) : null}
           {suggestions.length > 0 && anchor && focused ? createPortal(
             <ul
