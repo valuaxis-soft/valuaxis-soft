@@ -138,9 +138,19 @@ export function RemovedApartados(props: { block: Block; onRestore: (patch: Pick<
   const removed = new Set((props.block.removedApartados ?? []).map((id) => id.toLowerCase()));
   if (!removed.size) return null;
   const written = pages?.blocks.find((block) => block.id.toLowerCase() === props.block.id.toLowerCase())?.apartados ?? [];
-  const gone = written.filter((apartado) => removed.has(apartado.id.toLowerCase()));
+  const saved = props.block.apartados.filter((apartado) => removed.has(apartado.id.toLowerCase()));
+  const savedIds = new Set(saved.map((apartado) => apartado.id.toLowerCase()));
+  const gone = [...saved, ...written.filter((apartado) => removed.has(apartado.id.toLowerCase()) && !savedIds.has(apartado.id.toLowerCase()))];
   if (!gone.length) return null;
   const restore = (apartado: Apartado) => {
+    if (savedIds.has(apartado.id.toLowerCase())) {
+      // Kept since it was deleted: it comes back as it was.
+      props.onRestore({
+        apartados: props.block.apartados.map((item) => (item.id === apartado.id ? { ...item, enabled: true } : item)),
+        removedApartados: (props.block.removedApartados ?? []).filter((id) => id.toLowerCase() !== apartado.id.toLowerCase()),
+      });
+      return;
+    }
     const kept = new Map(props.block.apartados.map((item) => [item.id.toLowerCase(), item]));
     // Where the calculation writes it, among the ones the block has.
     const apartados = [...props.block.apartados];

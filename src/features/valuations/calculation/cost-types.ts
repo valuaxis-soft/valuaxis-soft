@@ -263,7 +263,17 @@ export type CostColumnsDto = {
    * quiero cualquier otro dato» that counts).
    */
   extraValues?: CostExtraValueDto[];
+  /**
+   * The indirects taken out whole with the trash, as they were written: they
+   * do not count nor print, and «+ Costos indirectos (D)» brings them back.
+   */
+  removedIndirects?: RemovedIndirectDto[];
 };
+
+export type RemovedIndirectDto = { concept: string; percentage: string; base: string };
+
+/** Indirects of a valuation. */
+export const MAX_INDIRECTS = 20;
 
 export type CostExtraValueDto = { id: string; label: string; amount: number | null };
 
@@ -307,12 +317,18 @@ export function costColumnsOf(stored: unknown): CostColumnsDto {
         return [{ id, label: typeof label === "string" ? label : "", amount: typeof amount === "number" && Number.isFinite(amount) ? amount : null }];
       }).slice(0, MAX_COST_EXTRA_VALUES)
     : [];
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const removedIndirects = (Array.isArray(columns.removedIndirects) ? columns.removedIndirects : [])
+    .map((item): RemovedIndirectDto => ({ concept: text(record(item).concept), percentage: text(record(item).percentage), base: text(record(item).base) }))
+    .filter((item) => item.concept || item.percentage || item.base)
+    .slice(0, MAX_INDIRECTS);
   return {
     constructions: demerit(columns.constructions),
     installations: demerit(columns.installations),
     showMaintenance: typeof columns.showMaintenance === "boolean" ? columns.showMaintenance : null,
     ...(excluded.length ? { excludedTypes: excluded } : {}),
     ...(extraValues.length ? { extraValues } : {}),
+    ...(removedIndirects.length ? { removedIndirects } : {}),
   };
 }
 

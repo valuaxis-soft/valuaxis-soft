@@ -220,6 +220,7 @@ export function printedTable(table: TableContent) {
     normalized.schema?.compact ?? false,
     normalized.schema?.keepTogether ?? false,
     normalized.schema?.editableText ?? null,
+    normalized.schema?.captionWhenNamed ?? false,
     (normalized.schema?.notes ?? []).map((note) => [
       note.position, note.label ?? null, note.text, note.heading ?? false, note.small ?? false, note.justification ?? false, note.fromApproach ?? false,
     ]),

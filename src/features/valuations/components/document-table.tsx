@@ -205,9 +205,11 @@ function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["posit
 function SummaryBoxes({ tableV2, position }: { tableV2: TableV2; position: TableSummaryBox["position"] }) {
   const lines = summaryLines(tableV2.schema?.summaryBoxes ?? [], position);
   if (!lines.length) return null;
+  // The boxes of a table printed tight are tight too.
+  const compact = tableV2.schema?.compact === true;
 
   return (
-    <div className={cn("flex flex-col gap-1.5 leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : "mt-1.5")} data-table-summary={position}>
+    <div className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? (compact ? "mb-1" : "mb-1.5") : compact ? "mt-1" : "mt-1.5")} data-table-summary={position}>
       {lines.map((line) => (
         // Boxes that do not fit side by side go down a line, the last one still at the right: never cut at the margin
         // («B) Valor de las Construcciones» beside «Superficie valuada» and «Valor Unitario Medio», FAL-17).
@@ -267,7 +269,7 @@ function TableNotes({ tableV2, position }: { tableV2: TableV2; position: TableNo
     else runs.push({ justification, notes: [note] });
   }
   return (
-    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : "mt-1.5")} data-table-notes={position}>
+    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : tableV2.schema?.compact ? "mt-0.5" : "mt-1.5")} data-table-notes={position}>
       {runs.map((run, runIndex) => (run.justification ? (
         <FactorJustificationNotes notes={run.notes} key={runIndex} />
       ) : run.notes.map((note, index) => (note.heading ? (

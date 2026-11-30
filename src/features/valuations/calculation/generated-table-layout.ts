@@ -339,7 +339,9 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
   const widthMode = layout.widthMode ?? sourceWidth;
   const decimals = layout.decimals ?? sourceDecimals;
   // Its title printed or not, room, indent and alignment: what was chosen over the calculation's.
-  const hideCaption = layout.hideCaption ?? sourceHideCaption;
+  // Without a choice, a title he gave it prints where the calculation's own does not (the income's rents and deductions).
+  const named = Boolean(schema.captionWhenNamed && layout.title?.trim());
+  const hideCaption = layout.hideCaption ?? (named ? false : sourceHideCaption);
   const printLayout = { ...tablePrintLayout({ schema }), ...layoutPrint(layout) };
   return {
     ...source,
@@ -550,7 +552,8 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
   // Once chosen, kept as chosen: the table the dictamen prints may be written with another default than the one
   // the editor shows (the income approach's rents and deductions), so «Mostrar el título» always says what prints.
   const captionHidden = shown.schema?.hideCaption === true;
-  if (previous.hideCaption !== undefined || captionHidden !== (source.schema?.hideCaption === true)) layout.hideCaption = captionHidden;
+  // Where a title of his own prints by itself, only what he clicks is a choice (editGeneratedTable): renaming it is not.
+  if (previous.hideCaption !== undefined || (!source.schema?.captionWhenNamed && captionHidden !== (source.schema?.hideCaption === true))) layout.hideCaption = captionHidden;
   const print = tablePrintLayout(shown);
   const writtenPrint = tablePrintLayout(source);
   for (const key of Object.keys(print) as Array<keyof TablePrintLayout>) {

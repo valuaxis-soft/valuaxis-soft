@@ -85,12 +85,12 @@ const EMPTY = "—";
 /**
  * The tables of rents and deductions with tight rows and without their title,
  * which repeats the subbloque's (video 8.16, 25:06: «a lo mejor los
- * títulos…»): the whole approach in one page, as his book. «Mostrar el título
- * en el dictamen» prints it again.
+ * títulos…»): the whole approach in one page, as his book. A title the
+ * appraiser gave them prints, and «Mostrar el título en el dictamen» rules.
  */
 function compacted(table: TableContent): TableContent {
   const v2 = table as unknown as TableV2;
-  return { ...v2, schema: { ...v2.schema!, compact: true } } as unknown as TableContent;
+  return { ...v2, schema: { ...v2.schema!, compact: true, captionWhenNamed: true } } as unknown as TableContent;
 }
 
 /** The two tables of deductions with the same columns, so they read as one (video 8.16, 23:33). */

@@ -144,6 +144,8 @@ export function documentBlockFlowItems(
     );
   };
 
+  // A block printed tight (the income approach) keeps its subbloques close, so it fills its page.
+  const compact = isCompactBlock(block);
   const items: DocumentFlowItem[] = [];
   // What the item before is: the rows right under the title, or one after
   // another, sit as close as the rows of an apartado do.
@@ -239,6 +241,7 @@ export function documentBlockFlowItems(
       const apId = `ap-${block.id}-${structuralRow.id}`;
       // The first apartado sits right under the block's title bar.
       const underTitle = previous === "title" ? true : undefined;
+      const tight = compact && previous === "apartado";
       previous = "apartado";
       previousTableRoom = false;
       // The title its tables are under: its own, or the block's when it prints none.
@@ -305,14 +308,14 @@ export function documentBlockFlowItems(
             renderTitle={renderApartadoTitle}
             rows={apartadoRows.length ? apartadoRows.slice(0, 1) : undefined}
             tableFragment={tableFragment}
-            className="mt-1"
+            className={tight ? COMPACT_GAP : "mt-1"}
           />
         );
       const apartadoBreak = resolvePageBreak(subBlock);
       items.push({
         id: apId,
         startOnNewPage: apartadoBreak === "new-page",
-        continuesPrevious: underTitle ?? (apartadoBreak === "continue" ? true : undefined),
+        continuesPrevious: underTitle ?? (apartadoBreak === "continue" || (tight && apartadoBreak !== "new-page") ? true : undefined),
         node: renderTitledRow(),
         renderTableFragment: apartadoRows.length && holdsOnlyATable(apartadoRows[0], subBlock) ? renderTitledRow : undefined,
         continuation: apartadoRows.length ? continuation(apartadoRows[0]) : undefined,
@@ -342,6 +345,7 @@ export function documentBlockFlowItems(
       const sb2 = shown(subBlocksById.get(item1.apartadoId));
       if (!sb1 && !sb2) continue;
       const underTitle = previous === "title" ? true : undefined;
+      const tight = compact && previous === "apartado";
       previous = "apartado";
       previousTableRoom = false;
       // For paired apartados, if EITHER requests a page break, the pair starts on a new page
@@ -350,9 +354,9 @@ export function documentBlockFlowItems(
       items.push({
         id: pairId,
         startOnNewPage: pairedStartOnNewPage,
-        continuesPrevious: underTitle,
+        continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
         node: (
-          <PairedApartados columns={pairedChartColumns(subBlocksById.get(item0.apartadoId), subBlocksById.get(item1.apartadoId))} className={pairedApartadosClassName}>
+          <PairedApartados columns={pairedChartColumns(subBlocksById.get(item0.apartadoId), subBlocksById.get(item1.apartadoId))} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
             {sb1 ? renderPairedApartado(sb1) : null}
             {sb2 ? renderPairedApartado(sb2) : null}
           </PairedApartados>
@@ -380,12 +384,19 @@ export function pairedChartColumns(left: Apartado | undefined, right: Apartado |
   return chart === left ? `${width}% minmax(0, 1fr)` : `minmax(0, 1fr) ${width}%`;
 }
 
+/** The room over a subbloque of a block printed tight, instead of the one between the parts of a section. */
+const COMPACT_GAP = "mt-2";
+
+/** The calculation prints its tables tight (`TableSchema.compact`), so its subbloques go close too. */
+const isCompactBlock = (block: Block) => block.apartados.some((apartado) => apartado.tables.some((table) => ensureTableV2(table).schema?.compact === true));
+
 function PairedApartados({ columns, className, children }: { columns: string | null; className?: string; children: React.ReactNode }) {
   const current = printsWith(usePrintVersion(), 2);
   const gridTemplateColumns = current && columns !== null ? columns : undefined;
   return (
     <div
-      className={cn("mt-1 grid gap-4", gridTemplateColumns ? "items-center" : "grid-cols-2", PAIRED_APARTADOS_CLASS_NAME, className)}
+      // Their titles at the same height, whatever the height of each.
+      className={cn("mt-1 grid items-start gap-4", gridTemplateColumns ? "[&>section>section]:pt-0" : "grid-cols-2", PAIRED_APARTADOS_CLASS_NAME, className)}
       style={gridTemplateColumns ? { gridTemplateColumns } : undefined}
     >
       {children}
@@ -543,9 +554,13 @@ function DocumentContentRow({
     const table = itemRef.type === "table" ? tablesById.get(itemRef.id) : undefined;
     return table !== undefined && tablePrintLayout(ensureTableV2(table)).spacingBefore !== undefined;
   });
+  const compactTables = holdsTable && visibleItems.every((itemRef) => {
+    const table = itemRef.type === "table" ? tablesById.get(itemRef.id) : undefined;
+    return table !== undefined && ensureTableV2(table).schema?.compact === true;
+  });
   const rowSpacing = tableFragment?.continuation || tableSetsRoom || afterTableRoom
     ? "grid"
-    : rowIndex === 0 ? theme.contentRow : holdsTable ? "mt-2.5 grid" : "mt-[1px] grid";
+    : rowIndex === 0 ? theme.contentRow : compactTables ? "mt-1.5 grid" : holdsTable ? "mt-2.5 grid" : "mt-[1px] grid";
   const rowClassName = cn(
     // The continuation of a table opens its page: no room above it.
     rowSpacing,

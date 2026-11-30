@@ -1362,14 +1362,15 @@ function GeneratedBlockEditor({
   // The block's own tables are laid out as they print (GeneratedBlockTables); a subbloque's, one after another.
   const tables = block.apartados.filter((apartado) => !isOwnApartado(apartado)).flatMap((apartado) => apartado.tables.map((table) => ({ table, apartadoId: apartado.id })));
   // What the editor shows of its subbloques: the calculation's with tables, and every one of the appraiser's.
-  const shownApartados = block.apartados.filter((apartado) => isOwnApartado(apartado) || tables.some((item) => item.apartadoId === apartado.id));
+  const removedIds = new Set((block.removedApartados ?? []).map((id) => id.toLowerCase()));
+  const shownApartados = block.apartados.filter((apartado) => !removedIds.has(apartado.id.toLowerCase()) && (isOwnApartado(apartado) || tables.some((item) => item.apartadoId === apartado.id)));
   const apartadoOrder = getBlockFlowApartadoOrder(block);
   /** One of his subbloques one place up or down among the ones shown, the calculation's and his. */
   const moveOwnApartado = (apartadoId: string, direction: -1 | 1) => {
     const order = apartadoRows(block).flat().flatMap((id) => shownApartados.find((item) => item.id === id) ?? []);
     const at = order.findIndex((item) => item.id === apartadoId);
     const neighbour = order[at + direction];
-    const moved = block.apartados.find((item) => item.id === apartadoId);
+    const moved = savedApartados.find((item) => item.id === apartadoId);
     if (at === -1 || !neighbour || !moved) return;
     // Arranged by hand, the arrangement says the order; otherwise, the block's list.
     const arranged = block.blockFlow ? resolveBlockFlowV2(block) : undefined;
@@ -1377,7 +1378,7 @@ function GeneratedBlockEditor({
       onUpdateBlock({ blockFlow: placeApartado(arranged, apartadoId, neighbour.id, direction === 1 ? "after" : "before") });
       return;
     }
-    const rest = block.apartados.filter((item) => item.id !== apartadoId);
+    const rest = savedApartados.filter((item) => item.id !== apartadoId);
     const place = rest.findIndex((item) => item.id === neighbour.id) + (direction === 1 ? 1 : 0);
     onUpdateBlock({ apartados: [...rest.slice(0, place), moved, ...rest.slice(place)] });
   };
@@ -1591,7 +1592,8 @@ function GeneratedBlockEditor({
                     onConfirm: () => {
                       const before = { apartados: savedApartados, removedApartados: block.removedApartados };
                       onUpdateBlock({
-                        apartados: savedApartados.filter((item) => item.id !== apartado.id),
+                        // Kept out of the dictamen with what he set on it, to put it back whole.
+                        apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, enabled: false } : item)),
                         removedApartados: [...(block.removedApartados ?? []), apartado.id],
                       });
                       toast.success(`«${apartado.title}» ya no sale en el dictamen.`, {
@@ -1626,7 +1628,7 @@ function GeneratedBlockEditor({
       )}
       />
       ) : null}
-      {!readOnly ? <RemovedApartados block={block} onRestore={onUpdateBlock} /> : null}
+      {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={onUpdateBlock} /> : null}
     </BlockCard>
   );
 }

@@ -21,6 +21,7 @@ import {
   DEFAULT_COST_COLUMNS,
   DEFAULT_COST_ROUNDING,
   DEFAULT_LAND,
+  costColumnsOf,
   conservationPick,
   costEngineConfig,
   emptyConstruction,
@@ -32,7 +33,7 @@ import {
 } from "../src/features/valuations/calculation/cost-types";
 import { generatedTable, figureColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
 import { applyTableLayout, editGeneratedTable, layoutOf, sourceOf, withRowRestored } from "../src/features/valuations/calculation/generated-table-layout";
-import { INCOME_BLOCK_ID, INCOME_CAPTURE, incomeDocumentBlocks, withIncomeBlocks } from "../src/features/valuations/calculation/income-document";
+import { INCOME_BLOCK_ID, INCOME_CAPTURE, incomeCaptureBlocks, incomeDocumentBlocks, withIncomeBlocks } from "../src/features/valuations/calculation/income-document";
 import {
   DEFAULT_INCOME,
   DEFAULT_RATE_TABLE,
@@ -42,9 +43,12 @@ import {
   withInsertedRateRows,
   type IncomeCalculationDto,
 } from "../src/features/valuations/calculation/income-types";
+import { withIndirectsBack, withoutIndirects } from "../src/features/valuations/components/calculation/cost-calculation-panel";
 import { FactorJustificationCapture } from "../src/features/valuations/components/calculation/factor-justification-capture";
 import { calculatedCellReasons, calculatedRowReasons, isCalculatedCell, type CalculatedTableLock } from "../src/features/valuations/components/editor/calculated-table-context";
 import { DocumentTable } from "../src/features/valuations/components/document-table";
+import { documentBlockFlowItems } from "../src/features/valuations/components/document-block-renderer";
+import { captureDisplayBlocks } from "../src/features/valuations/calculation/capture-display";
 import { computeCostApproach } from "../src/features/valuations/engine/costs";
 import { computeIncomeApproach } from "../src/features/valuations/engine/income";
 import { DEFAULT_ENGINE_CONFIG } from "../src/features/valuations/engine/config";
@@ -52,7 +56,7 @@ import { Trace } from "../src/features/valuations/engine/trace";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { apartadoRows, keptApartadoFlow, placeApartado } from "../src/features/valuations/services/generated-apartado-flow";
 import { resolveBlockFlowV2 } from "../src/features/valuations/services/block-flow";
-import { ensureTableV2, removeTableRow, type TableV2 } from "../src/features/valuations/services/table";
+import { ensureTableV2, removeTableRow, setTableCaptionShown, type TableV2 } from "../src/features/valuations/services/table";
 
 /* ------------------------------ Costs ------------------------------ */
 
@@ -328,4 +332,86 @@ test("20:50 the justification of the factors folds with its arrow, folded while 
   assert.match(render(false), /<details data-justification-fold="">/);
   assert.match(render(true), /<details[^>]*open=""/);
   assert.match(render(false), /<summary[^>]*>Justificación de los factores utilizados/);
+});
+
+/* ------------------------------ QA of 30 Nov 2026 ------------------------------ */
+
+const unitsTable = (blocks: Block[]) => tablesOf(blocks).find((table) => table.id === INCOME_CAPTURE.units.table)!;
+const captionPrints = (table: TableContent) => renderToStaticMarkup(createElement(DocumentTable, { variant: "report", table })).includes("<caption");
+
+test("QA 1: a title he gave a table of rents or deductions prints, the calculation's own does not, and his choice rules", () => {
+  const blocks = incomePages(income());
+  assert.equal(captionPrints(unitsTable(blocks)), false, "the default title");
+  const renamed = editGeneratedTable(unitsTable(blocks), (table) => ({ ...table, title: "Rentas del despacho" }));
+  assert.equal(layoutOf(renamed).hideCaption, undefined, "renaming it is not a choice");
+  assert.equal(captionPrints(renamed), true);
+  // A valuation saved with the pages of before, whose titles always printed.
+  const { compact: _compact, captionWhenNamed: _named, hideCaption: _hidden, ...schema } = ensureTableV2(unitsTable(blocks)).schema!;
+  const old = applyTableLayout({ ...ensureTableV2(unitsTable(blocks)), schema }, { title: "Rentas del despacho" });
+  const section = { id: "ingresos", blocks: blocks.map((block) => ({ ...block, apartados: block.apartados.map((apartado) => ({ ...apartado, tables: apartado.tables.map((table) => (table.id === old.id ? old : table)) })) })) } as unknown as AppSection;
+  const opened = unitsTable(withIncomeBlocks(section, blocks).blocks);
+  assert.equal(opened.title, "Rentas del despacho");
+  assert.equal(captionPrints(opened), true);
+  // Named again as the calculation's, it does not print; clicked, what he clicked.
+  const back = editGeneratedTable(renamed, (table) => ({ ...table, title: "Renta bruta mensual" }));
+  assert.equal(captionPrints(back), false);
+  const hide = (table: TableContent, shown: boolean) => editGeneratedTable(table, (item) => setTableCaptionShown(ensureTableV2(item), shown) as unknown as TableContent);
+  assert.equal(captionPrints(hide(renamed, false)), false);
+  assert.equal(captionPrints(hide(unitsTable(blocks), true)), true);
+  assert.equal(captionPrints(editGeneratedTable(hide(unitsTable(blocks), false), (table) => ({ ...table, title: "Otra" }))), true, "hidden already: nothing was clicked");
+  assert.equal(captionPrints(editGeneratedTable(hide(hide(unitsTable(blocks), true), false), (table) => ({ ...table, title: "Otra" }))), false, "hidden by him, it stays hidden");
+});
+
+test("QA 2: the subbloques of a block printed tight go close, so it fills its page; a page break of his stays", () => {
+  const [block] = incomePages(income());
+  const items = documentBlockFlowItems({ ...block, sectionLabel: "XII" });
+  assert.ok(items.slice(1).every((item) => item.continuesPrevious), "no room of a section between them");
+  const broken = documentBlockFlowItems({ ...block, sectionLabel: "XII", apartados: block.apartados.map((apartado, index) => (index === 2 ? { ...apartado, pageBreak: "new-page" as const } : apartado)) });
+  const tasa = broken.find((item) => item.startOnNewPage && item.id.includes("tasa"))!;
+  assert.equal(tasa.continuesPrevious, undefined);
+  // Any other block keeps its room.
+  const costsItems = documentBlockFlowItems({ ...printed(costs()).blocks[0], sectionLabel: "IX" });
+  assert.equal(costsItems.filter((item) => item.id.startsWith("ap-")).slice(1).some((item) => item.continuesPrevious && !item.id.includes(":")), false);
+});
+
+test("QA 4: the indirects taken out are kept as written, do not count, and come back with their rows", () => {
+  const rows = [{ concept: "Proyecto", percentage: "5", base: "" }, { concept: "Licencias", percentage: "=2+1", base: "100000" }, { concept: "", percentage: "", base: "" }];
+  const out = withoutIndirects({ indirects: rows, columns: DEFAULT_COST_COLUMNS } as never) as unknown as { indirects: typeof rows; columns: CostCalculationDto["columns"] };
+  assert.deepEqual(out.indirects, []);
+  assert.deepEqual(out.columns!.removedIndirects, rows.slice(0, 2));
+  // Saved and opened again.
+  const parsed = costInputSchema.parse({ land: DEFAULT_LAND, constructions: [], installations: [], indirects: [], columns: out.columns });
+  const stored = costColumnsOf(JSON.parse(JSON.stringify(parsed.columns)));
+  assert.deepEqual(stored.removedIndirects, rows.slice(0, 2));
+  assert.equal(printed(costs({ columns: stored })).result!.indirects, 0, "they do not count");
+  assert.ok(!printed(costs({ columns: stored })).blocks[0].apartados.some((apartado) => apartado.title.startsWith("D)")), "nor print");
+  const back = withIndirectsBack({ indirects: [], columns: stored } as never) as unknown as typeof out;
+  assert.deepEqual(back.indirects, rows.slice(0, 2));
+  assert.equal(back.columns!.removedIndirects, undefined);
+});
+
+test("QA 4: a deleted subbloque keeps his formats and tables for when it is put back, and is neither shown nor printed", () => {
+  const blocks = incomePages(income());
+  const id = `${INCOME_BLOCK_ID}-tasa-utilizar`;
+  const own = { id: "suya", title: "Nota", enabled: true, columns: ["A"], rows: [["x"]] } as unknown as TableContent;
+  const deleted = { id: "ingresos", blocks: [{ ...blocks[0], removedApartados: [id], apartados: blocks[0].apartados.map((apartado) => (apartado.id === id ? { ...apartado, enabled: false, tables: [...apartado.tables, own] } : apartado)) }] } as unknown as AppSection;
+  const again = withIncomeBlocks(deleted, incomePages(income({ appliedRate: 0.09 }))).blocks[0];
+  const kept = again.apartados.find((apartado) => apartado.id === id)!;
+  assert.equal(kept.enabled, false);
+  assert.ok(kept.tables.some((table) => table.id === "suya"));
+  assert.ok(!documentBlockFlowItems({ ...again, sectionLabel: "XII" }).some((item) => renderToStaticMarkup(createElement("div", null, item.node)).includes("TASA A UTILIZAR")));
+  const shown = captureDisplayBlocks([again], { blocks: incomeCaptureBlocks(income(), null), placeholderIds: [] });
+  assert.ok(!shown[0].block.apartados.some((apartado) => apartado.id === id));
+});
+
+test("QA 3: the chart beside the summary of values: the titles of both at the same height", () => {
+  const apartado = (id: string, patch: object) => ({ id, title: id, enabled: true, concepts: [{ id: `c-${id}`, label: "Dato", value: "1" }], tables: [], images: [], ...patch });
+  const block = {
+    id: "conclusion", title: "CONCLUSIÓN", sectionLabel: "XVI", enabled: true, required: false, concepts: [], tables: [], images: [],
+    apartados: [apartado("resumen", {}), apartado("grafica", { valueChart: true })],
+    blockFlow: { version: 2, rows: [{ id: "par", items: [{ type: "apartado", apartadoId: "resumen" }, { type: "apartado", apartadoId: "grafica" }] }] },
+  } as unknown as Block;
+  const html = renderToStaticMarkup(createElement("div", null, documentBlockFlowItems(block).at(-1)!.node));
+  assert.match(html, /grid items-start gap-4[^>]*grid-template-columns/);
+  assert.doesNotMatch(html, /items-center/);
 });

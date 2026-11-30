@@ -344,6 +344,11 @@ export type TableSchema = {
   /** The title names the table in the editor and is not printed above it. */
   hideCaption?: boolean;
   /**
+   * The title the calculation gives it does not print, the one the appraiser
+   * gave it does, unless he chose otherwise in «Mostrar el título».
+   */
+  captionWhenNamed?: boolean;
+  /**
    * A table the calculation writes, as the appraiser set its columns: the
    * table as the calculation wrote it and the columns hidden, renamed or added
    * (see calculation/generated-table-layout.ts). The table itself is what prints.

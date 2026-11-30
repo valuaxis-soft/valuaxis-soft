@@ -112,6 +112,21 @@ type Draft = {
   columns: CostColumnsDto;
 };
 
+/** D) out of the calculation: its rows are kept as written, to be brought back. */
+export function withoutIndirects<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
+  const removedIndirects = draft.indirects
+    .filter((row) => row.concept.trim() || row.percentage.trim() || row.base.trim())
+    .map(({ concept, percentage, base }) => ({ concept, percentage, base }));
+  const { removedIndirects: _before, ...columns } = draft.columns;
+  return { ...draft, indirects: [], columns: removedIndirects.length ? { ...columns, removedIndirects } : columns };
+}
+
+/** D) back in the calculation with the rows it was taken out with. */
+export function withIndirectsBack<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
+  const { removedIndirects, ...columns } = draft.columns;
+  return { ...draft, indirects: [...draft.indirects, ...(removedIndirects ?? []).map((row) => ({ ...row }))], columns };
+}
+
 /** What the panel edits: every column of the capture, factors with a formula empty (null) when they take it. */
 type PanelInput = {
   land: CostLandDto;
@@ -309,7 +324,7 @@ function costTableManagers(current: () => CostTableRows | null) {
         const rows = current();
         return rows ? {
           title: "¿Quitar los costos indirectos?",
-          description: "D) Costos indirectos sale del enfoque con sus renglones y el valor físico deja de sumarlo. Puedes deshacerlo, y vuelve con «+ Costos indirectos» al final del enfoque.",
+          description: "D) Costos indirectos sale del enfoque y el valor físico deja de sumarlo. Sus renglones se guardan: vuelven con «+ Costos indirectos (D)» al final del enfoque, aunque guardes y cierres.",
           confirmLabel: "Quitar indirectos",
           run: rows.clearIndirects,
         } : null;
@@ -910,7 +925,7 @@ export function CostCalculationPanel(props: {
   function clearIndirects() {
     if (!draft) return;
     const before = draft;
-    const next = { ...draft, indirects: [] };
+    const next = withoutIndirects(draft);
     history.record(draft, null);
     setDraft(next);
     saveDraft(next);
@@ -921,7 +936,7 @@ export function CostCalculationPanel(props: {
         onClick: () => {
           const current = draftRef.current;
           if (!current) return;
-          const restored = { ...current, indirects: [...before.indirects, ...current.indirects] };
+          const restored = { ...withIndirectsBack({ ...current, columns: { ...current.columns, removedIndirects: undefined } }), indirects: [...before.indirects, ...current.indirects] };
           history.record(current, null);
           setDraft(restored);
           saveDraft(restored);
@@ -1161,6 +1176,18 @@ export function CostCalculationPanel(props: {
     record(null);
     insertRow(list);
   };
+  const addIndirects = () => {
+    if (!draft.columns.removedIndirects?.length) {
+      addRow("indirects");
+      return;
+    }
+    // Taken out before with rows: they come back as they were, counting again.
+    record(null);
+    const next = withIndirectsBack(draft);
+    setDraft(next);
+    save(next);
+    toast.success("Los costos indirectos volvieron con sus renglones.");
+  };
   const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => {
     if (!current) return current;
     // A new construction row picks the first type not valued yet, and takes it back into the cost approach.
@@ -1375,7 +1402,7 @@ export function CostCalculationPanel(props: {
   });
   const addRowButton = (list: "constructions" | "installations" | "indirects", label: string, reason: string | null = null) => (
     <span title={reason ?? undefined} className="inline-flex items-center gap-2">
-      <Button type="button" size="sm" variant="outline" className="w-fit" disabled={readOnly || reason !== null} onClick={() => addRow(list)}>
+      <Button type="button" size="sm" variant="outline" className="w-fit" disabled={readOnly || reason !== null} onClick={() => (list === "indirects" && !draft.indirects.length ? addIndirects() : addRow(list))}>
         <Plus data-icon="inline-start" /> {label}
       </Button>
     </span>

@@ -107,7 +107,7 @@ function captureBlock(live: Block, saved: Block): Block {
     const own = saved.ownTitles?.[key(apartado.id)];
     return own ? { ...apartado, title: own.title } : apartado;
   });
-  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados) };
+  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
 }
 
 /**
