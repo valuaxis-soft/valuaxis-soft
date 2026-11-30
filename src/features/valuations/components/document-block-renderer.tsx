@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { DocumentConceptValue } from "./document-concept-value";
 import { DocumentParagraph, conceptSpacingStyle } from "./document-paragraph";
 import { DocumentImage } from "./document-image";
-import { DocumentTable } from "./document-table";
+import { DocumentTable, TableHalvesContext } from "./document-table";
 import { DocumentBlockTitleBar } from "./document-block-title-bar";
 import { blockTitleText, titlePrints } from "@/features/valuations/services/block-title";
 import { DocumentTechnicalList } from "./document-technical-list";
@@ -45,6 +45,17 @@ export function inPhotoGrid(items: DocumentFlowItem[], perRow = 2): DocumentFlow
     node: <PhotoGridContext.Provider value={perRow}>{item.node}</PhotoGridContext.Provider>,
     ...(item.renderTableFragment
       ? { renderTableFragment: (fragment: DocumentTableFragment) => <PhotoGridContext.Provider value={perRow}>{item.renderTableFragment!(fragment)}</PhotoGridContext.Provider> }
+      : {}),
+  }));
+}
+
+/** Wraps the flow items whose long, narrow tables print in two halves side by side (table-halves.ts). */
+export function inTableHalves(items: DocumentFlowItem[]): DocumentFlowItem[] {
+  return items.map((item) => ({
+    ...item,
+    node: <TableHalvesContext.Provider value>{item.node}</TableHalvesContext.Provider>,
+    ...(item.renderTableFragment
+      ? { renderTableFragment: (fragment: DocumentTableFragment) => <TableHalvesContext.Provider value>{item.renderTableFragment!(fragment)}</TableHalvesContext.Provider> }
       : {}),
   }));
 }

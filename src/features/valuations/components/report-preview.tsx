@@ -31,7 +31,7 @@ import { CURRENT_PRINT_VERSION, printsWith } from "@/features/valuations/service
 import { isJointSignature, signatureSignerOf } from "@/features/valuations/services/document-signers";
 import { withSignatureIds } from "@/features/valuations/services/valuation-signatures";
 import { DocumentSignaturesProvider } from "./document-signatures-context";
-import { documentBlockFlowItems, inPhotoGrid, type ApartadoHead } from "./document-block-renderer";
+import { documentBlockFlowItems, inPhotoGrid, inTableHalves, type ApartadoHead } from "./document-block-renderer";
 import { DocumentPreviewHeader } from "./document-preview-header";
 import {
   AutoPaginatedDocumentFlow,
@@ -298,10 +298,13 @@ function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, car
     reportBlockFlowItems(block, applyConceptLayout, options);
   const key = getCanonicalSectionKey(section.id);
   const conclusion = key === "CONCLUSIONES";
-  return section.blocks
+  // Video 8.16, 18:55: the long, narrow tables of the alternative methods go in two halves side by side.
+  const halved = key === "METODOS_ALTERNATIVOS";
+  const items = section.blocks
     .filter((block) => block.enabled)
     // FAL-11: the photographs of the subject and of the comparables, two per row with their captions.
     .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block)), photoGridOf(block).perRow) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
+  return halved ? inTableHalves(items) : items;
 }
 
 const NOTICE_SECTIONS: ReadonlySet<string> = new Set(NOTICE_SECTION_KEYS);

@@ -40,7 +40,7 @@ import {
   type ComparableType,
   type MarketCalculationDto,
 } from "@/features/valuations/calculation/market-types";
-import { statisticalDocumentBlocks, withStatisticalBlocks, withoutStatisticalBlocks } from "@/features/valuations/calculation/statistical-document";
+import { statisticalDocumentBlocks, withStatisticalBlocks, withoutStatisticalBlocks, workedSplitTables } from "@/features/valuations/calculation/statistical-document";
 import type { StatisticalCalculationDto } from "@/features/valuations/calculation/statistical-types";
 import { concludeValue } from "@/features/valuations/engine/conclusion";
 import { computeCostApproach } from "@/features/valuations/engine/costs";
@@ -154,9 +154,8 @@ export function useCalculationDocumentSync({
   const applyStatistical = (calculation: StatisticalCalculationDto) => {
     if (!canEdit || calculation.locked) return;
     const type = calculation.settings.comparableType;
-    const blocks = statisticalDocumentBlocks(calculation);
     updateBySection(`motor-estadistico-${type}`, (key, section) =>
-      key === "METODOS_ALTERNATIVOS" ? withStatisticalBlocks(section, type, blocks)
+      key === "METODOS_ALTERNATIVOS" ? withStatisticalBlocks(section, type, statisticalDocumentBlocks(calculation, workedSplitTables(section.blocks)))
         : key === "MERCADO_VENTA" || key === "MERCADO_RENTAS" ? withoutStatisticalBlocks(section, type)
           : section);
   };

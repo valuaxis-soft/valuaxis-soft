@@ -178,7 +178,7 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
   const details = listingDetailItems(comparable, printable);
 
   return (
-    <article className={cn("grid gap-3 text-sm", printable && "text-black")} data-comparable-card={id ?? comparable.id}>
+    <article className={cn("grid text-sm", printable ? "gap-1.5 text-black" : "gap-3")} data-comparable-card={id ?? comparable.id}>
       <ComparableCardHeader
         id={id}
         type={type}

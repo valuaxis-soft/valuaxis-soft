@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   TableBody,
   TableCaption,
@@ -26,13 +26,19 @@ import {
 import { evaluateTableFormulas, getCellPrintedValue } from "../services/table-formula-engine";
 import { TITLE_STYLE_KEY, cellStyleCss, cellStyleKey, headerStyleKey, tableCellStyle } from "../services/table-cell-style";
 import type { DocumentTableFragment } from "../services/table-pagination";
+import { HALVES_GAP_PX, halvesLineCount, halvesRows, planTableHalves, type TableHalvesFit } from "../services/table-halves";
 import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns, type TablePrintFit } from "../services/table-print-fit";
 import { useLayoutInvalidation } from "./document-preview-page";
 import { TABLE_HEADER_BAND, TABLE_HEADER_RULE, TABLE_TEXT_SIZE } from "./document-theme";
 import type { NumberPresentation } from "../services/number-presentation";
+import { printsWith } from "../services/print-version";
 import { useNumberPresentation } from "./number-presentation-context";
+import { usePrintVersion } from "./print-version-context";
 
 const EMPTY_VALUE = "No se proporcionó";
+
+/** Whether the long, narrow report tables inside print in two halves side by side (table-halves.ts). */
+export const TableHalvesContext = createContext(false);
 
 export function DocumentTable({
   table,
@@ -48,6 +54,9 @@ export function DocumentTable({
   if (variant === "compact") return <CompactDocumentTable table={table} />;
   return <DefaultDocumentTable table={table} />;
 }
+
+/** The empty column between the two halves of a table: the white of the page through the header and the shaded rows. */
+const HALVES_GAP = "[border-style:hidden] bg-white p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
 
 /* ================================================================== */
 /*  Schema-aware header rendering (uses shared helper)                  */
@@ -76,7 +85,13 @@ function HeaderText({ name, fixed }: { name: string; fixed: boolean }) {
 function renderSchemaHeader(
   tableV2: TableV2,
   columns: TableColumn[],
-  { fixed = false, fit, compact = false }: { fixed?: boolean; fit?: Extract<TablePrintFit, { kind: "fit" }>; compact?: boolean } = {},
+  { fixed = false, fit, compact = false, halves = false }: {
+    fixed?: boolean;
+    fit?: Extract<TablePrintFit, { kind: "fit" }>;
+    compact?: boolean;
+    /** The header twice, over each half of the table. */
+    halves?: boolean;
+  } = {},
 ) {
   const layout = getTableHeaderLayout(tableV2);
   const columnMap = new Map(columns.map((c) => [c.id, c]));
@@ -89,14 +104,17 @@ function renderSchemaHeader(
   const headerCss = (columnId: string) => ({ ...cellStyleCss(tableCellStyle(tableV2, headerStyleKey(columnId))), ...padding });
 
   if (!layout.hasGroups) {
+    const headers = (side: string) => columns.map((column, index) => (
+      <th className={cn(cell, lastOfRow, halves && index === columns.length - 1 && "border-r-0")} style={headerCss(column.id)} key={`${side}${column.id}`}>
+        <HeaderText name={column.name} fixed={fixed || Boolean(fit)} />
+      </th>
+    ));
     return (
       <thead className={TABLE_HEADER_BAND}>
         <tr>
-          {columns.map((column) => (
-            <th className={cn(cell, lastOfRow)} style={headerCss(column.id)} key={column.id}>
-              <HeaderText name={column.name} fixed={fixed || Boolean(fit)} />
-            </th>
-          ))}
+          {headers("")}
+          {halves ? <th aria-hidden="true" className={HALVES_GAP} /> : null}
+          {halves ? headers("right-") : null}
         </tr>
       </thead>
     );
@@ -460,13 +478,12 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   // caption and the header repeat on every page.
   const firstRow = fragment?.from ?? 0;
   const printable = printableRows(tableV2);
-  const rows = fragment ? printable.slice(fragment.from, fragment.to) : printable;
   const opens = !fragment?.continuation;
   const closes = fragment?.last ?? true;
   // The columns as the editor shows them, less the ones hidden there: a structured table orders them by its zones.
   const columns = printableColumns(tableV2);
   // Fragments keep the column widths of the whole table, so the columns line up from page to page.
-  const columnWidths = fragment?.columnWidths.length === columns.length ? fragment.columnWidths : null;
+  const columnWidths = !fragment?.halves && fragment?.columnWidths.length === columns.length ? fragment.columnWidths : null;
   // "Formato de la tabla": room before (with what opens it) and after (with what closes it), indent and alignment.
   const print = tablePrintLayout(tableV2);
   const contentWidth = tableV2.schema?.widthMode === "content";
@@ -474,10 +491,33 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   // Never wider than the page: a table that does not fit takes its columns by content, then a smaller letter.
   const wrapperRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
-  const fit = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef });
+  // Two halves only for a table with one row of headers that the appraiser did not make as wide as the page.
+  // A dictamen concluded before them prints as it did (print rules, entry 2).
+  const halved = printsWith(usePrintVersion(), 2);
+  const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
+  const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
+  // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
+  const lines = halves ? halvedLines(printable, fragment) : (fragment ? printable.slice(fragment.from, fragment.to) : printable).map((row) => ({ row, right: undefined }));
   const fitted = fit.kind === "fit" ? fit : undefined;
   const cellPadding: CSSProperties | undefined = fitted ? { paddingLeft: fitted.paddingPx, paddingRight: fitted.paddingPx } : undefined;
   const fittedWidths = !columnWidths && fitted ? fitted.widths : null;
+  const cellsOf = (row: TableV2["rows"][number]) => columns.map((column) => {
+    const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
+    return (
+      <TableCell
+        className={cn(many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
+        // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
+        style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
+        key={`${row.id}:${column.id}`}
+      >
+        {value}
+      </TableCell>
+    );
+  });
+  const columnTags = (side: string) => columns.map((column, index) => {
+    const width = columnWidths?.[index] ?? fittedWidths?.[index] ?? columnWidthOf(tableV2, column.id);
+    return <col key={`${side}${column.id}`} style={width ? { width: `${width}px` } : undefined} />;
+  });
 
   return (
     <div
@@ -519,34 +559,24 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
         data-table-width={tableV2.schema?.widthMode === "content" ? "content" : undefined}
         data-table-fit-step={fitted ? fitted.step : undefined}
         data-table-fits={fitted ? String(fitted.fits) : undefined}
+        data-table-halves={halves ? "" : undefined}
       >
         <colgroup>
-          {columns.map((column, index) => {
-            const width = columnWidths?.[index] ?? fittedWidths?.[index] ?? columnWidthOf(tableV2, column.id);
-            return <col key={column.id} style={width ? { width: `${width}px` } : undefined} />;
-          })}
+          {columnTags("")}
+          {halves ? <col style={{ width: `${HALVES_GAP_PX}px` }} /> : null}
+          {halves ? columnTags("right-") : null}
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
-        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact })}
+        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact, halves: Boolean(halves) })}
         <TableBody>
-          {rows.map((row, index) => (
+          {lines.map(({ row, right }, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
             <TableRow className={cn(plain ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
-              {columns.map((column) => {
-                const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
-                return (
-                  <TableCell
-                    className={cn(many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
-                    // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
-                    style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
-                    key={column.id}
-                  >
-                    {value}
-                  </TableCell>
-                );
-              })}
+              {cellsOf(row)}
+              {halves ? <td aria-hidden="true" className={HALVES_GAP} /> : null}
+              {right ? cellsOf(right) : halves ? <td aria-hidden="true" className={HALVES_GAP} colSpan={columns.length} /> : null}
             </TableRow>
           ))}
         </TableBody>
@@ -559,6 +589,12 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
       {closes ? <TableNotes tableV2={tableV2} position="bottom" /> : null}
     </div>
   );
+}
+
+/** The lines of a table in two halves that a page prints: the row of the left half and, beside it, the one of the right. */
+function halvedLines<T>(rows: T[], fragment?: DocumentTableFragment): Array<{ row: T; right: T | undefined }> {
+  const { left, right } = halvesRows(rows, fragment?.from ?? 0, fragment?.to ?? halvesLineCount(rows.length));
+  return left.map((row, index) => ({ row, right: right[index] }));
 }
 
 /** Width of an element's content box in px and its letter, kept up to date; null until laid out. */
@@ -595,6 +631,8 @@ function usePrintFit({
   fragment,
   wrapperRef,
   tableRef,
+  halvable,
+  rowCount,
 }: {
   tableV2: TableV2;
   formulaResults: Map<string, FormulaResult>;
@@ -603,7 +641,10 @@ function usePrintFit({
   fragment?: DocumentTableFragment;
   wrapperRef: RefObject<HTMLDivElement | null>;
   tableRef: RefObject<HTMLTableElement | null>;
-}): TablePrintFit {
+  /** The table may print in two halves side by side (table-halves.ts). */
+  halvable: boolean;
+  rowCount: number;
+}): { fit: TablePrintFit; halves: TableHalvesFit | null } {
   const box = useContentBox(wrapperRef);
   const width = box?.width ?? null;
   // Measured with the document's own letter.
@@ -614,10 +655,18 @@ function usePrintFit({
   // Steps taken after layout, for this content and width only.
   const [overflow, setOverflow] = useState<{ key: string; fromStep: number }>({ key: "", fromStep: 0 });
   const measured = fragment?.fitStep;
+  // Its halves first; a half that overflows even at its smallest letter leaves the table in one column.
+  const halvesKey = `halves|${key}`;
+  const halvesFromStep = measured !== undefined ? measured + 1 : overflow.key === halvesKey ? overflow.fromStep : 1;
+  const tryHalves = halvable && (fragment ? fragment.halves === true : overflow.key !== key);
+  const halves = useMemo(
+    () => (tryHalves && width !== null ? planTableHalves(columns, rowCount, width, { fromStep: halvesFromStep, measure }) : null),
+    [columns, halvesFromStep, measure, rowCount, tryHalves, width],
+  );
   const fromStep = measured !== undefined ? measured + 1 : overflow.key === key ? overflow.fromStep : 0;
   const fit = useMemo<TablePrintFit>(
-    () => (plain || width === null ? { kind: "natural" } : planTablePrintFit(columns, width, { fromStep, measure })),
-    [columns, fromStep, measure, plain, width],
+    () => (plain || width === null ? { kind: "natural" } : halves ? { kind: "fit", fits: true, ...halves } : planTablePrintFit(columns, width, { fromStep, measure })),
+    [columns, fromStep, halves, measure, plain, width],
   );
   const step = fit.kind === "fit" ? fit.step : -1;
   const squeezed = fit.kind === "fit" && !fit.fits;
@@ -629,15 +678,18 @@ function usePrintFit({
     if (squeezed || step >= TABLE_FIT_STEPS.length - 1) return;
     const cells = Array.from(grid.querySelectorAll<HTMLElement>("th, td"));
     const overflows = grid.offsetWidth > width + 1 || cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
-    if (overflows) setOverflow({ key, fromStep: step + 2 });
-  }, [key, measured, plain, squeezed, step, tableRef, width]);
+    // No step left for its halves: one column, as any table, which then takes its own steps.
+    const moreHalves = halves && planTableHalves(columns, rowCount, width, { fromStep: step + 2, measure });
+    const next = { key: moreHalves ? halvesKey : key, fromStep: halves && !moreHalves ? 0 : step + 2 };
+    if (overflows) setOverflow(next);
+  }, [columns, halves, halvesKey, key, measure, measured, plain, rowCount, squeezed, step, tableRef, width]);
 
   // The pages are measured again once the table changed its letter.
   useLayoutEffect(() => {
     if (step >= 0) layoutInvalidation?.requestPagination();
-  }, [step, layoutInvalidation]);
+  }, [step, halves, layoutInvalidation]);
 
-  return fit;
+  return { fit, halves };
 }
 
 function CompactDocumentTable({ table }: { table: TableContent }) {

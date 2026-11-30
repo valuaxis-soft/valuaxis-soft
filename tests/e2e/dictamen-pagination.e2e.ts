@@ -96,3 +96,57 @@ test("the server PDF prints every row of a table that splits across pages, and t
   const printedPages = (Buffer.from(pdf.body as ArrayBuffer).toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
   assert.equal(printedPages, screen.pages, "one PDF page per page of the dictamen");
 });
+
+/** Video 8.16, 19:06: a long, narrow table of the alternative methods prints in two halves, page by page, and loses no row. */
+test("a long, narrow table of the alternative methods prints in two halves on every page", { skip: !process.env.CHROMIUM_PATH }, async () => {
+  const actor = world.a.admin;
+  const id = await createValuation(actor, "Mitades E2E");
+  const rows = 90;
+  const table = (key: string, name: string) => ({
+    id: `bloque-${key}`,
+    title: name,
+    tables: [serializeTableForSave(generatedTable(`tabla-${key}`, name, [figureColumn("N"), figureColumn("YZ")],
+      Array.from({ length: rows }, (_, index) => [`${key}${index + 1}`, String((index + 1) * 1000)]), { widthMode: "content" }))],
+  });
+  const saved = await call(actor, "PUT", `/api/avaluos/${id}/full`, { json: { sections: [
+    { id: "costos", label: "ENF. COSTOS", title: "ENF. COSTOS", blocks: [table("c", "Tabla de costos")] },
+    { id: "metodosAlternativos", label: "MÉTODOS ALTERNATIVOS", title: "MÉTODOS ALTERNATIVOS", blocks: [table("m", "Tabla de métodos")] },
+  ] } });
+  assert.equal(saved.status, 200, describeCall("PUT full", saved));
+
+  const launched = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const context = await launched.newContext();
+    await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: BASE_URL }]);
+    const page = await context.newPage();
+    await page.addInitScript("globalThis.__name = (target) => target");
+    await page.goto(`${BASE_URL}/avaluos/${id}/dictamen`, { waitUntil: "networkidle" });
+    await page.waitForFunction((pending) => !document.querySelector(pending), PAGINATION_PENDING_SELECTOR, { timeout: 30_000 });
+    const grids = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLTableElement>("main[data-print-document] article table[data-split-table]")).map((grid) => ({
+      halves: grid.hasAttribute("data-table-halves"),
+      headers: Array.from(grid.tHead?.rows[0]?.cells ?? []).map((cell) => cell.textContent ?? ""),
+      left: Array.from(grid.tBodies[0].rows).map((row) => row.cells[0].textContent ?? ""),
+      right: Array.from(grid.tBodies[0].rows).map((row) => row.cells[3]?.textContent ?? "").filter(Boolean),
+    })));
+    const methods = grids.filter((grid) => grid.left[0]?.startsWith("m"));
+    assert.ok(methods.length >= 2, "90 rows take more than a page even in halves");
+    assert.ok(methods.every((grid) => grid.halves && grid.headers.filter((text) => text === "YZ").length === 2));
+    assert.ok(methods.every((grid) => grid.left.length - grid.right.length <= 1), "each page splits its rows evenly");
+    assert.deepEqual(methods.flatMap((grid) => [...grid.left, ...grid.right]), Array.from({ length: rows }, (_, index) => `m${index + 1}`));
+    assert.ok(grids.filter((grid) => grid.left[0]?.startsWith("c")).every((grid) => !grid.halves), "the other sections stay as they are");
+
+    // Concluded with the print rules of before, it reprints as it was issued; concluded now, in halves.
+    const concluded = await call(actor, "POST", `/api/avaluos/${id}/conclude`);
+    assert.equal(concluded.status, 200, describeCall("POST conclude", concluded));
+    const halves = async () => {
+      await page.goto(`${BASE_URL}/avaluos/${id}/dictamen`, { waitUntil: "networkidle" });
+      await page.waitForFunction((pending) => !document.querySelector(pending), PAGINATION_PENDING_SELECTOR, { timeout: 30_000 });
+      return page.locator("main[data-print-document] article [data-table-halves]").count();
+    };
+    assert.ok(await halves() > 0);
+    await prisma.versionAvaluo.updateMany({ where: { avaluo: { UIdentificadorPublico: id } }, data: { JConfiguracionCalculo: { dictamenPrintVersion: 1 } } });
+    assert.equal(await halves(), 0);
+  } finally {
+    await launched.close();
+  }
+});

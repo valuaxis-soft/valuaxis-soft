@@ -29,7 +29,7 @@ import {
   type ComparableType,
   type MarketCalculationDto,
 } from "@/features/valuations/calculation/market-types";
-import { COEFFICIENTS_NOTE, NO_CONTRIBUTION_NOTE, STATISTICAL_VALUE_NOTE, methodComparison, regressionContributions, regressionEquation } from "@/features/valuations/calculation/statistical-document";
+import { COEFFICIENTS_NOTE, NO_CONTRIBUTION_NOTE, STATISTICAL_VALUE_NOTE, methodComparison, notSignificantNote, regressionContributions, regressionEquation } from "@/features/valuations/calculation/statistical-document";
 import {
   DEFAULT_GOAL_TITLE,
   DEFAULT_REGRESSION_TITLE,
@@ -631,6 +631,7 @@ function StatisticalTypePanel(props: {
                     </tbody>
                   </table>
                   <p className="px-1.5 py-1 text-xs text-muted-foreground">{COEFFICIENTS_NOTE}</p>
+                  {notSignificantNote(regression.result.fit) ? <p className="px-1.5 pb-1 text-xs text-highlight-strong" data-not-significant="">{notSignificantNote(regression.result.fit)}</p> : null}
                 </CalcTableContextMenu>
                 <CalcTableContextMenu className={CALC_TABLE_FRAME} readOnly={true}>
                   <table className={cn(CALC_TABLE, "w-full")} aria-label="Tabla de contribución de criterios (regresión)">

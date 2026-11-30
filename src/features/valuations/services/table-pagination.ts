@@ -28,6 +28,8 @@ export type DocumentTableFragment = {
   columnWidths: number[];
   /** The step of letter and room the whole table took to fit the page (table-print-fit.ts); absent when it fit as always. */
   fitStep?: number;
+  /** The table prints in two halves (table-halves.ts): `from` and `to` count its lines, each a row of both halves. */
+  halves?: boolean;
   /** Taller than a page even alone: its end is cut. */
   clipped?: boolean;
 };
@@ -45,6 +47,8 @@ export type MeasuredTable = {
   columnWidths?: number[];
   /** The step the measured table took to fit the page's width, so its fragments print with the same letter. */
   fitStep?: number;
+  /** Printed in two halves (table-halves.ts): each measured row is a line of both, as tall as the tallest. */
+  halves?: boolean;
   /** Printed whole when it fits a page: it starts on the next page rather than break (`TableSchema.keepTogether`). */
   keepTogether?: boolean;
 };
