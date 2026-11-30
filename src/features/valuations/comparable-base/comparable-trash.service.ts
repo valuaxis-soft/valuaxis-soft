@@ -16,6 +16,7 @@ import { Prisma } from "@prisma/client";
 
 import type { AuthUser } from "@/features/auth/model";
 import { recordAuditEvent } from "@/features/auth/repositories/audit.repository";
+import { writeFirmField } from "@/features/firm/firm-field";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { asRecord } from "../calculation/access";
 import { formatComparableId, todayInMexico } from "../calculation/comparable-card";
@@ -29,7 +30,6 @@ export type OldComparableMonths = (typeof OLD_COMPARABLE_MONTHS)[number];
 /** A number in the trash: when it went and who sent it. */
 export type TrashedComparable = { folio: number; trashedAt: string; by: string | null };
 
-const JSON_DATA_TYPE = "JSON";
 const MAX_TRASHED = 20_000;
 
 const fieldWhere = (organizationId: number) => ({ IdOrganizacion: organizationId, SClave: COMPARABLE_TRASH_FIELD_KEY, DFechaEliminacion: null });
@@ -80,24 +80,12 @@ export async function previewOldComparables(organizationId: number, months: OldC
 
 async function writeTrash(organizationId: number, items: TrashedComparable[]) {
   await prisma.$transaction(async (tx) => {
-    const field = await tx.campoPersonalizado.findFirst({ where: fieldWhere(organizationId), select: { IdCampoPersonalizado: true } });
-    const configuration = { items } as unknown as Prisma.InputJsonObject;
-    if (field) {
-      await tx.campoPersonalizado.update({ where: { IdCampoPersonalizado: field.IdCampoPersonalizado }, data: { JConfiguracion: configuration } });
-      return;
-    }
-    const dataType = await tx.tipoDato.findUniqueOrThrow({ where: { SClave: JSON_DATA_TYPE }, select: { IdTipoDato: true } });
-    await tx.campoPersonalizado.create({
-      data: {
-        IdOrganizacion: organizationId,
-        IdTipoDato: dataType.IdTipoDato,
-        SClave: COMPARABLE_TRASH_FIELD_KEY,
-        SNombre: "Papelera de comparables",
-        SDescripcion: "Números de comparables que el despacho mandó a la papelera («Borrar comparables viejos»); se restauran desde Comparables.",
-        SSeccionSugerida: "COMPARABLES",
-        JConfiguracion: configuration,
-      },
-    });
+    await writeFirmField(tx, organizationId, {
+      key: COMPARABLE_TRASH_FIELD_KEY,
+      name: "Papelera de comparables",
+      description: "Números de comparables que el despacho mandó a la papelera («Borrar comparables viejos»); se restauran desde Comparables.",
+      section: "COMPARABLES",
+    }, { items } as unknown as Prisma.InputJsonObject);
   });
 }
 

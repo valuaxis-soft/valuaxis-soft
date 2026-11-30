@@ -5,6 +5,7 @@
  */
 import { Prisma } from "@prisma/client";
 
+import { isExplicitComparableId, parseComparableId } from "../calculation/comparable-card";
 import type { ComparableClass } from "../calculation/comparable-classes";
 import { LEGACY_KIND_PATTERNS } from "../calculation/comparable-kinds";
 import { FUZZY_SIMILARITY, FUZZY_TOKEN_MIN, searchTokens, tokenSpellings } from "./normalize";
@@ -48,7 +49,7 @@ export const HAYSTACK = Prisma.sql`unaccent(lower(concat_ws(' ',
   COALESCE(c."JDireccionSnapshot"->>'location', p."SNombre"),
   c."JDireccionSnapshot"->>'street', c."JDireccionSnapshot"->>'neighborhood', c."JDireccionSnapshot"->>'subdivision',
   c."JDireccionSnapshot"->>'municipality',
-  c."JDireccionSnapshot"->>'state',
+  c."JDireccionSnapshot"->>'state', c."JDireccionSnapshot"->>'number', c."JDireccionSnapshot"->>'postalCode',
   c."JPropiedadSnapshot"->>'landUse', c."JPropiedadSnapshot"->>'landUseKey', c."JPropiedadSnapshot"->>'zone',
   c."JPropiedadSnapshot"->>'services', c."JPropiedadSnapshot"->>'notes', c."JPropiedadSnapshot"->>'constructionType',
   c."JPublicacionSnapshot"->>'sourceName', c."JPublicacionSnapshot"->>'contactName')))`;
@@ -90,13 +91,35 @@ export const CONSULTED = Prisma.sql`COALESCE(c."JPublicacionSnapshot"->>'consult
  */
 export function tokenCondition(expression: Prisma.Sql, token: string): Prisma.Sql {
   const spellings = tokenSpellings(token).map((spelling) => Prisma.sql`${expression} LIKE ${likePattern(spelling)}`);
-  const similar = token.length >= FUZZY_TOKEN_MIN ? [Prisma.sql`word_similarity(${token}, ${expression}) >= ${FUZZY_SIMILARITY}`] : [];
+  // A number is not misspelled: «47180» is not «47181».
+  const similar = token.length >= FUZZY_TOKEN_MIN && !/^\d+$/.test(token) ? [Prisma.sql`word_similarity(${token}, ${expression}) >= ${FUZZY_SIMILARITY}`] : [];
   return Prisma.sql`(${Prisma.join([...spellings, ...similar], " OR ")})`;
 }
 
 /** Every word of `value` in `expression` (already without accents or case), each approximately. */
 export const wordsIn = (expression: Prisma.Sql, value: string | undefined) =>
   value ? searchTokens(value).map((token) => tokenCondition(expression, token)) : [];
+
+/**
+ * The free text of a search, over the location and the texts of `c` and the
+ * number of `p`. «C-00123» is that comparable of the base. A number alone
+ * («47180», «155») is that comparable and also whatever has it written: a
+ * postal code, a street number or a lot (it used to find only the comparable
+ * numbered so, and nothing when there was none).
+ */
+export function searchTextConditions(value: string): Prisma.Sql[] {
+  const folio = parseComparableId(value);
+  const words = wordsIn(HAYSTACK, value);
+  if (folio === null) return words;
+  const numbered = Prisma.sql`p."IFolioComparable" = ${folio}`;
+  return isExplicitComparableId(value) ? [numbered] : [Prisma.sql`(${numbered} OR (${Prisma.join(words, " AND ")}))`];
+}
+
+/** Puts the comparable whose number was searched before the ones that only mention it; nothing for other texts. */
+export function searchedNumberFirst(value: string): Prisma.Sql {
+  const folio = parseComparableId(value);
+  return folio === null ? Prisma.empty : Prisma.sql`(p."IFolioComparable" IS NOT DISTINCT FROM ${folio}) DESC,`;
+}
 
 /**
  * The parts of the address a place filter looks in: «Colonia» and

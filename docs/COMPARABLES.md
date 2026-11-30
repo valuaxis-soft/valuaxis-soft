@@ -259,6 +259,11 @@ Sin migración: lo nuevo vive en tablas y columnas JSON que ya existían.
 - **Revisión en lote (13:44):** casillas para elegir comparables, «Seleccionar todos» y «Seleccionar los de <mercado>»; abajo, fija, una barra con el estado (cualquiera, con su color), «Marcar todas las casillas de la lista» y «Guardar revisión de N», una sola vez para todos (`PUT /api/avaluos/[id]/mercado/revision`). La revisión de uno por uno sigue igual.
 - **Mismas funciones en cada mercado (05:31):** venta, renta y terrenos comparten panel («Exportar Excel» aparece al haber comparables, como en rentas); maquinaria ahora también exporta sus ofertas a Excel. «Buscar comparables» y «Revisión de comparables» para las ofertas de maquinaria quedan fuera de este cambio: sus ofertas viven en el cálculo, no como comparables del avalúo.
 
+## Búsqueda por número y altas simultáneas (30 nov 2026)
+
+- **Buscar un número:** un texto de puros dígitos («47180», «155») o «c12» busca el comparable con ese número **y** lo que lo tenga escrito (código postal, número exterior, lote); el comparable con ese número va primero. Antes solo buscaba el número y, si no existía, no encontraba nada. «C-00123», con guion, sigue siendo solo ese comparable (`searchTextConditions`). Los números no se buscan por parecido: «47180» no encuentra «47181». El C.P. y el número de la ficha también se buscan aunque la ubicación escrita no los diga.
+- **Dos personas a la vez:** la fuente y el ID de anuncio son compartidos entre despachos; quien los escribe llama antes a `claimListings` (`listing-source.ts`), que nunca choca con otro guardado. Los ajustes del despacho guardados como campo personalizado usan `writeFirmField`. No usar `upsert` con `update: {}`: Prisma lo hace en dos pasos (leer y crear) y dos guardados simultáneos dan P2002.
+
 ## Pendiente
 
 - Coordenadas: `DireccionPropiedad` exige latitud y longitud, así que la dirección capturada (ahora por partes, con latitud y longitud a mano) se guarda solo en el snapshot hasta tener mapa y geocodificación.

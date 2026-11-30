@@ -3,6 +3,7 @@
  * identity of a comparable across sources and versions, relevance and the
  * note that says where an added comparable came from.
  */
+import { parseComparableId } from "../calculation/comparable-card";
 import type { ComparableSearchHit, ComparableSearchQuery, FoundComparable } from "./types";
 
 /** Letters or digits a search needs, at least. */
@@ -116,7 +117,11 @@ export function withinRanges(query: Pick<ComparableSearchQuery, "areaMin" | "are
  */
 export function rankAndDeduplicate(text: string, hits: ComparableSearchHit[], existing: Identity[] = []) {
   const seen = new Set(existing.flatMap(identityKeys));
-  const scored = hits.map((hit, index) => ({ hit, index, score: relevance(text, hit.comparable) }));
+  const wantedFolio = parseComparableId(text);
+  // The comparable whose number was searched goes before the ones that only mention it.
+  const scored = hits.map((hit, index) => ({
+    hit, index, score: wantedFolio !== null && hit.folio === wantedFolio ? Number.MAX_SAFE_INTEGER : relevance(text, hit.comparable),
+  }));
   scored.sort((a, b) =>
     b.score - a.score
     || (b.hit.capturedOn ?? "").localeCompare(a.hit.capturedOn ?? "")
