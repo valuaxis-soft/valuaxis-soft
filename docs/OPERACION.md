@@ -586,3 +586,16 @@ En local: `pnpm valuations:retention --dry-run`. Responde cuántos avalúos conc
 5. Revisar el log los primeros días: «No se pudieron quitar» debe ser 0 (si no, las copias quedaron como estaban; `docker logs valuos-app 2>&1 | grep "\[RETENTION\]"` dice el motivo, sin datos del avalúo) y «con error» en archivos, 0 (un objeto de S3 que no se pudo borrar; su renglón ya no existe).
 
 Los avisos enviados (de la inactividad, de las suspensiones y de las bajas) quedan en `devpware_avisos_correo`; la consulta está en [CUENTAS.md](CUENTAS.md#bitácora-de-avisos-por-correo).
+
+## 22. Duplicados y versiones hechos antes del 30 de noviembre de 2026 (una vez, al desplegar)
+
+Hasta el 30 de noviembre de 2026, «Duplicar» y la versión de una reapertura no copiaban los factores de costos que se guardan por tipo de construcción (FRe o factor de edad escritos a mano, estado de conservación, calificación Ross-Heidecke y factores agregados), así que **la copia podía dar otro valor que su original**; tampoco la precisión del cálculo, la «Mediana homologada», la imagen de portada, las del encabezado, datos y croquis, ni lo que el valuador puso en los renglones de los comparables. Las copias nuevas ya llevan todo. Para saber a qué valuadores avisar, después de desplegar:
+
+```bash
+docker exec valuos-app node --import tsx scripts/ops/revisar-copias.ts
+docker exec valuos-app node --import tsx scripts/ops/revisar-copias.ts --org <id>
+```
+
+En local: `pnpm valuations:review-copies`. **Solo lee** (su transacción es de solo lectura y no hay `--apply`) e imprime folios y conteos, sin datos del cliente. Primero salen las copias que pueden dar otro valor, con la marca `CONCLUIDO` en las que ya se emitieron; después, las que dan el mismo valor pero les falta algo. «Sin volver a guardar en costos» significa que el valor guardado sigue siendo el del original, pero el panel y el próximo guardado ya calculan sin esos factores. Se compara cada copia con su original como están hoy, así que un cambio hecho a propósito después de copiar también puede salir.
+
+Qué hacer con cada una: avisar al valuador con el folio del original y el de la copia. En un borrador captura de nuevo lo que falta, o duplica otra vez el original. Un avalúo concluido no cambia: lo decide el valuador. Nada se corrige solo.

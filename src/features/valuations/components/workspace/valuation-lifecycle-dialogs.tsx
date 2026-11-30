@@ -64,6 +64,16 @@ function useAdoptedValueBlock(valuationId: string | undefined, open: boolean, ex
 
 const NO_EXCLUSIONS: ReadonlySet<ReportApproach> = new Set();
 
+/** Concluding without a principal image printed «Imagen principal pendiente» and nothing said so (30 Nov 2026): it warns, it does not block. */
+export function CoverImagePendingNotice({ pending }: { pending: boolean }) {
+  if (!pending) return null;
+  return (
+    <p className="text-sm text-highlight-strong" role="status" data-cover-image-pending>
+      La carátula no tiene imagen principal: el dictamen se imprimirá con «Imagen principal pendiente». Puedes concluir de todos modos.
+    </p>
+  );
+}
+
 export function ConcludeValuationDialog({
   open,
   onOpenChange,
@@ -72,6 +82,7 @@ export function ConcludeValuationDialog({
   hasUnsavedChanges,
   valuationId,
   excluded = NO_EXCLUSIONS,
+  coverImagePending = false,
   warnings,
 }: {
   open: boolean;
@@ -83,6 +94,8 @@ export function ConcludeValuationDialog({
   valuationId?: string;
   /** The approaches left out of the dictamen: their markets do not hold the conclusion back. */
   excluded?: ReadonlySet<ReportApproach>;
+  /** The carátula has no principal image, so the dictamen prints «Imagen principal pendiente»: a warning, never a block. */
+  coverImagePending?: boolean;
   /** What does not match the calculation, listed: a warning, never a block. */
   warnings?: ReactNode;
 }) {
@@ -105,6 +118,7 @@ export function ConcludeValuationDialog({
               todos modos.
             </p>
           ) : null}
+          <CoverImagePendingNotice pending={coverImagePending} />
           {warnings}
           {blocked ? (
             <p className="text-sm font-medium text-destructive" role="alert" data-adopted-outside>

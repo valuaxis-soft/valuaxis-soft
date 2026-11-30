@@ -105,7 +105,7 @@ Las operaciones viven en `services/structure-transfer.ts` (puras) y el editor la
 
 - Crear un avalúo asegura una `VersionAvaluo` de trabajo. Guardar no crea versión nueva.
 - `POST /api/avaluos/:id/conclude` finaliza la versión de trabajo.
-- `POST /api/avaluos/:id/reopen` crea una nueva versión de trabajo con una copia completa de la final (`valuation-version-copy.service.ts`): secciones, árbol de nodos, valores, tablas, carátula y comparables.
+- `POST /api/avaluos/:id/reopen` crea una nueva versión de trabajo con una copia completa de la final (`valuation-version-copy.service.ts`): secciones, árbol de nodos, valores, tablas, carátula, comparables, todos los cálculos con sus corridas guardadas (`EjecucionCalculo`) y la precisión. «Duplicar» usa la misma copia y además relaciona el avalúo nuevo con los mismos archivos (portada, encabezado, Datos generales y croquis; un archivo se borra del almacenamiento solo cuando ya ningún avalúo lo muestra). **Regla:** la copia calcula e imprime lo mismo que su original. Lo que se guarda por id de renglón se renombra al de la copia: los factores de costos (por tipo de construcción) y todo lo que nombra un comparable por su id público (`cmp-<id>` en las tablas, fichas, fórmulas vivas, métodos estadísticos). Un dato nuevo guardado por id de renglón, o una tabla nueva de la versión, se agrega ahí; `tests/integration/valuation-duplicate.integration.ts` compara la copia completa y falla si un modelo nuevo no está decidido.
 - Un avalúo concluido se muestra con el contenido de su versión final.
 - Ninguna de las dos acciones tiene botón en la interfaz.
 

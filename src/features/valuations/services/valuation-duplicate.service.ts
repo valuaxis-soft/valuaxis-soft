@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
 import { consumeCreditOnCreation, NoCreditsError } from "@/features/billing/credits.service";
 import { getValuationDefaults } from "@/features/firm/firm.service";
+import { copyValuationFileRelations } from "@/features/files/services/valuation-file-relations";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { reserveNextValuationFolio } from "./valuation-folio.service";
 import { copyVersionContent } from "./valuation-version-copy.service";
@@ -80,6 +81,8 @@ export async function duplicateValuation(user: AuthUser, publicId: string) {
     });
     const toVersionId = await ensureWorkingVersion({ avaluoId: created.IdAvaluo, userId: user.id, tx });
     const copied = await copyVersionContent(tx, { fromVersionId, toVersionId });
+    // The images that hang from the valuation (cover, header, Datos generales, sketches): without them the copy printed «IMAGEN PRINCIPAL PENDIENTE».
+    await copyValuationFileRelations(tx, { fromPublicId: source.UIdentificadorPublico, toPublicId: created.UIdentificadorPublico, organizationId: user.organizationId });
     // The copy keeps the folio of its own on the carátula, not the original's.
     await tx.caratulaAvaluo.updateMany({ where: { IdVersionAvaluo: toVersionId }, data: { SNumeroAvaluo: folio, SFolio: folio } });
     return { id: created.UIdentificadorPublico, folio: created.SFolio, copied };

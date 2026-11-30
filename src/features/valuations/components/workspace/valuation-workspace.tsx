@@ -970,6 +970,7 @@ export function ValuationWorkspace({
         hasUnsavedChanges={hasUnsavedChanges}
         valuationId={valuationId ?? undefined}
         excluded={excludedApproaches}
+        coverImagePending={!principalCoverImage?.url}
         warnings={mismatches.length ? <ConclusionMismatchList {...mismatchActions} /> : null}
       />
       <ConclusionMismatchDialog
