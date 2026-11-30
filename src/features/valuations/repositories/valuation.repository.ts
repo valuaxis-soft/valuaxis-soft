@@ -29,7 +29,8 @@ import { COVER_IMAGE_FOCUS_CENTER, normalizeCoverImageFocus, type CoverImageFocu
 import { readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { readAppraisalSubject, type AppraisalClass } from "@/features/valuations/services/appraisal-subject";
 import { savedTitle } from "@/features/valuations/services/block-title";
-import { DOCUMENT_SAVE_KEY, saveMarkOf } from "@/features/valuations/services/save-marks";
+import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
+import { readSaveMark } from "@/features/valuations/services/save-marks.service";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
 
 export type ValuationListItem = {
@@ -61,8 +62,8 @@ export type ValuationDetail = ValuationListItem & {
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
-  /** How many times its document was saved, which the next save is based on (save-marks.ts). */
-  saveMark: number;
+  /** The mark of its document, which the next save is based on (save-marks.ts); null when it cannot be known. */
+  saveMark: number | null;
   /** The reviewer approved it «En revisión» (migration 059); null otherwise. */
   reviewApprovedAt?: Date | null;
   sections: ValuationSectionDto[];
@@ -388,6 +389,8 @@ export async function getValuationByPublicId(
 ): Promise<ValuationDetail | null> {
   // A malformed id is simply not found; Postgres would reject it as a UUID.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  // Before the document: a save in between is seen as later than what was read.
+  const saveMark = await readSaveMark({ publicId: id, organizationId, key: DOCUMENT_SAVE_KEY });
   const valuation = await prisma.avaluo.findFirst({
     where: {
       UIdentificadorPublico: id,
@@ -410,7 +413,7 @@ export async function getValuationByPublicId(
         })
       : null);
 
-  return mapValuationDetail(valuation, content, valuation.BBloqueado);
+  return mapValuationDetail(valuation, content, valuation.BBloqueado, saveMark);
 }
 
 /**
@@ -460,6 +463,7 @@ async function mapValuationDetail(
   valuation: AvaluoWithRelations,
   content: VersionTrabajo | null,
   concluded: boolean,
+  saveMark: number | null = null,
 ): Promise<ValuationDetail> {
   const { essence } = readAppraisalSubject(valuation.propiedadSujeto?.JCaracteristicas, valuation.tipoInmueble.SClave);
   const printVersion = printVersionOf(content?.JConfiguracionCalculo, concluded);
@@ -482,7 +486,7 @@ async function mapValuationDetail(
     status: valuation.estadoAvaluo.SClave.toLowerCase(),
     locked: valuation.BBloqueado,
     printVersion,
-    saveMark: saveMarkOf(content?.JConfiguracionCalculo, DOCUMENT_SAVE_KEY)?.n ?? 0,
+    saveMark,
     reviewApprovedAt: valuation.DFechaRevisionAprobada,
     createdAt: valuation.DFechaCreacion,
     updatedAt: valuation.DFechaModificacion,

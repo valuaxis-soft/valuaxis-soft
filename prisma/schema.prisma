@@ -4127,3 +4127,18 @@ model BitacoraConsentimiento {
   @@index([IdUsuario, DFechaEvento(sort: Desc)], map: "devpware_bitacora_consentimientos_IdUsuario_DFechaEvento_idx")
   @@map("devpware_bitacora_consentimientos")
 }
+
+/// Who saved each part of a valuation last, and the saves under way (save-marks.service.ts). Without
+/// foreign keys on purpose: their checks would wait for the document save, which locks the valuation.
+model GuardadoParte {
+  IdGuardadoParte Int      @id @default(autoincrement()) @map("IdGuardadoParte")
+  IdAvaluo        Int      @map("IdAvaluo")
+  SParte          String   @map("SParte") @db.VarChar(80)
+  SPestana        String   @map("SPestana") @db.VarChar(60)
+  IdUsuario       Int      @map("IdUsuario")
+  BTerminado      Boolean  @default(false) @map("BTerminado")
+  DFechaGuardado  DateTime @default(now()) @map("DFechaGuardado") @db.Timestamptz(3)
+
+  @@index([IdAvaluo, SParte], map: "devpware_guardados_partes_IdAvaluo_SParte_idx")
+  @@map("devpware_guardados_partes")
+}

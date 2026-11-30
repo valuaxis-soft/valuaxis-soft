@@ -18,7 +18,7 @@ import { previewGroupIds } from "../src/features/valuations/components/workspace
 import type { Apartado, AppSection, Block, Concept } from "../src/features/valuations/model";
 import { sectionPrintsNothing } from "../src/features/valuations/services/hidden-content";
 import { printableSectionGroups } from "../src/features/valuations/services/printable-sections";
-import { describeSaveConflict, saveConflictOf, saveMarkOf } from "../src/features/valuations/services/save-marks";
+import { describeSaveConflict } from "../src/features/valuations/services/save-marks";
 import { inSaveOrder, saveMark, setSaveMark } from "../src/lib/save-marks-client";
 
 const concept = (id: string, value = "x"): Concept => ({ id, label: "Dato", value, enabled: true });
@@ -92,23 +92,11 @@ test("a subbloque whose pair was deleted, hidden or prints nothing takes the wid
 
 /* ── B4 ─────────────────────────────────────────────────────────── */
 
-test("B4: a save based on an older state is said, with who and when; a tab never conflicts with itself", () => {
-  const mark = { n: 5, tab: "B", userId: 2, at: "2026-11-30T16:52:00.000Z" };
-  const configuration = { decimals: 4, guardados: { DOCUMENTO: mark, COSTOS: { n: "x" } } };
-  assert.deepEqual(saveMarkOf(configuration, "DOCUMENTO"), mark);
-  assert.equal(saveMarkOf(configuration, "COSTOS"), null);
-  assert.equal(saveMarkOf(null, "DOCUMENTO"), null);
-  const sent = { key: "DOCUMENTO", tab: "A", base: 4, userId: 1 };
-  const conflict = { ...saveConflictOf(mark, sent)!, name: "Ana Inventada" };
-  assert.deepEqual(conflict, { key: "DOCUMENTO", mark: 5, name: "Ana Inventada", sameUser: false, at: mark.at });
+test("B4: what another tab saved is said with who and when", () => {
+  const conflict = { key: "DOCUMENTO", mark: 5, name: "Ana Inventada", sameUser: false, at: "2026-11-30T16:52:00.000Z" };
   assert.match(describeSaveConflict(conflict, new Date("2026-11-30T18:00:00.000Z")), /^Ana Inventada guardó el documento hoy a las 10:52/);
   assert.match(describeSaveConflict(conflict, new Date("2026-12-02T18:00:00.000Z")), /el 30\/11\/2026/);
-  assert.equal(saveConflictOf(mark, { ...sent, base: 5 }), null, "it has seen it: «Guardar lo mío de todos modos» sends that base");
-  assert.equal(saveConflictOf(mark, { ...sent, tab: "B" }), null, "its own");
-  assert.equal(saveConflictOf(mark, { ...sent, base: null }), null, "a client that says no base saves as always");
-  assert.equal(saveConflictOf(null, sent), null);
-  const own = { ...saveConflictOf(mark, { ...sent, userId: 2 })!, name: "" };
-  assert.match(describeSaveConflict({ ...own, key: "INGRESOS" }), /^Guardaste el enfoque de ingresos desde otra pestaña/);
+  assert.match(describeSaveConflict({ ...conflict, key: "INGRESOS", name: "", sameUser: true }), /^Guardaste el enfoque de ingresos desde otra pestaña/);
 });
 
 test("B4: the saves of a part go one after the other, each based on the mark before", async () => {

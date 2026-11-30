@@ -1,13 +1,13 @@
 /**
  * Two tabs, or two people, on the same valuation (QA of 30 Nov 2026: the last
  * save won, silently). Each part that is saved whole (the document, each
- * calculation) keeps a mark: how many times it was saved, and who saved it
- * last, when, and from which tab. A tab sends the mark it read with what it
- * saves; saved from another tab since, the server does not write it and says
- * by whom and when, so the appraiser decides.
+ * calculation) keeps a mark: a number that only grows, and who saved it last,
+ * when, and from which tab. A tab sends the mark it read with what it saves;
+ * saved from another tab since, the server does not write it and says by whom
+ * and when, so the appraiser decides.
  *
- * Pure: the mark and the decision. The marks live in the version's
- * JConfiguracionCalculo (save-marks.service.ts).
+ * Pure: the names and the words. The marks are rows of their own
+ * (save-marks.service.ts).
  */
 export const SAVE_TAB_HEADER = "x-valuaxis-pestana";
 export const SAVE_BASE_HEADER = "x-valuaxis-base";
@@ -15,36 +15,10 @@ export const SAVE_BASE_HEADER = "x-valuaxis-base";
 export const SAVE_MARK_HEADER = "x-valuaxis-marca";
 export const STALE_SAVE_CODE = "STALE_SAVE";
 
-/** Key of `JConfiguracionCalculo` that holds the marks. */
-export const SAVE_MARKS_KEY = "guardados";
-
-/** Who, by id: the name is read when it has to be said. */
-export type SaveMark = { n: number; tab: string; userId: number; at: string };
-
 /** What another tab saved since: what the dialog says, and the mark to save over it knowingly. */
 export type SaveConflict = { key: string; mark: number; name: string; sameUser: boolean; at: string };
 
 export const DOCUMENT_SAVE_KEY = "DOCUMENTO";
-
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-export function saveMarkOf(configuration: unknown, key: string): SaveMark | null {
-  const mark = record(record(record(configuration)[SAVE_MARKS_KEY])[key]) as Partial<SaveMark>;
-  return typeof mark.n === "number" && Number.isInteger(mark.n) && typeof mark.tab === "string" && typeof mark.userId === "number" && typeof mark.at === "string"
-    ? { n: mark.n, tab: mark.tab, userId: mark.userId, at: mark.at }
-    : null;
-}
-
-/**
- * Whether a save based on `base` would write over one the tab never saw. One
- * that says no base (a client of before, a script) writes as always; the tab's
- * own saves never conflict with each other.
- */
-export function saveConflictOf(current: SaveMark | null, sent: { key: string; tab: string; base: number | null; userId: number }): Omit<SaveConflict, "name"> | null {
-  if (!current || sent.base === null || current.n <= sent.base || current.tab === sent.tab) return null;
-  return { key: sent.key, mark: current.n, sameUser: current.userId === sent.userId, at: current.at };
-}
 
 const PARTS: Array<[RegExp, string]> = [
   [/^DOCUMENTO$/, "el documento"],
