@@ -13,8 +13,12 @@
  * 1. Dictamen review of 14 Nov 2026: the construction section prints the
  *    concepts and images of its blocks, in the document's type (B-01, B-13),
  *    and long titles read whole instead of cut by their column (B-14).
+ * 2. Videos 8.16 and 8.17 (30 Nov 2026): a section that continues the one
+ *    before starts right under it though its first block asks for a new page,
+ *    and a table that goes on to another page repeats the title it is under
+ *    («Continuación: …»).
  */
-export const CURRENT_PRINT_VERSION = 1;
+export const CURRENT_PRINT_VERSION = 2;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

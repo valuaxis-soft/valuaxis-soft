@@ -91,7 +91,7 @@ test("V8.14: the machinery market has its part too, after the real estate market
     offers: [offer(0, 0.9), offer(1, 0.85)],
     justification: "La conservación se calificó en sitio.",
   });
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["Maquinaria y equipo"]);
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["Maquinaria en venta"]);
   assert.deepEqual(rows([block]).slice(0, 2).map((row) => row.slice(0, 2)), [["Edad FEd", "—"], ["FCo", "0.85 – 0.90"]]);
   const notes = ensureTableV2(block.apartados[0].tables[0] as TableContent).schema?.notes ?? [];
   assert.deepEqual(notes.map((note) => note.text), ["Justificación de los factores utilizados", "La conservación se calificó en sitio."]);

@@ -191,10 +191,10 @@ test("with the conservation applied once the item shows no FCo, and without atta
 
 test("the market page follows the book's sheet: offer level, comparables, characteristics against the subject, and the homologation", () => {
   const blocks = machineryMarketBlocks(workbookMarket, workbookCost.item, marketResult(workbookMarket));
-  assert.deepEqual(blocks.map((block) => [block.id, block.title]), [["motor-maquinaria-mercado", "ENFOQUE COMPARATIVO DE MERCADO"]]);
+  assert.deepEqual(blocks.map((block) => [block.id, block.title]), [["motor-maquinaria-mercado", "ENFOQUE COMPARATIVO DE MERCADO (MAQUINARIA EN VENTA)"]]);
   const [block] = blocks;
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
-    "BIENES SIMILARES EN VENTA", "DATOS DE COMPARABLES", "CARACTERÍSTICAS TÉCNICAS", "CÁLCULO DE V.N.R. HOMOLOGADO",
+    "BIENES SIMILARES EN VENTA", "DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS", "CÁLCULO DE V.N.R. HOMOLOGADO (MAQUINARIA EN VENTA)",
   ]);
   // The six options in two rows of three, as the sheet prints them (C15:V16).
   assert.deepEqual(tableOf(block, "motor-maquinaria-mercado-tabla-oferta").rows, [
@@ -229,7 +229,7 @@ test("the market page follows the book's sheet: offer level, comparables, charac
 test("offers still being written print their data without the homologation, and a long list keeps every offer", () => {
   const partial = { ...workbookMarket, offerLevel: null, offers: [{ ...emptyOffer(0), description: "Retroexcavadora" }] };
   const [block] = machineryMarketBlocks(partial, workbookCost.item, null);
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES", "CARACTERÍSTICAS TÉCNICAS"]);
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS"]);
   assert.deepEqual(machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, workbookCost.item, null), []);
 
   const many = { ...workbookMarket, offers: Array.from({ length: 30 }, (_, index) => ({ ...workbookMarket.offers[index % 5], ref: `C${index + 1}` })) };

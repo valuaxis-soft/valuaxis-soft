@@ -62,6 +62,7 @@ import {
   canGroupTableHeaders,
   headerGroupChoice,
   headerGroupEdge,
+  columnDropSide,
   moveColumnIntoHeaderGroup,
   moveColumnOutOfHeaderGroup,
   moveHeaderGroupBy,
@@ -182,6 +183,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
@@ -455,19 +457,21 @@ const GROUP_DRAG_PREFIX = "header-group:";
 
 type DropSide = "before" | "after";
 
-/** Where the pointer is: where it was pressed plus how far it went. */
-function pointerX(event: DragOverEvent | DragEndEvent): number | null {
-  const pressed = event.activatorEvent as PointerEvent | MouseEvent | null;
-  return pressed && typeof pressed.clientX === "number" ? pressed.clientX + event.delta.x : null;
+/**
+ * Whether the pointer is past the middle of the header it is over, as the
+ * collision measured it: in the window, so a table that scrolls while a
+ * column is dragged does not throw it off.
+ */
+function pastMiddle(event: DragMoveEvent | DragOverEvent | DragEndEvent): boolean {
+  return event.collisions?.[0]?.data?.pastMiddle === true;
 }
 
-/** The half of the header under the pointer: its left half drops before it, its right half after it. */
-function dropSide(event: DragOverEvent | DragEndEvent): DropSide {
-  const x = pointerX(event);
-  const over = event.over?.rect;
-  if (x === null || !over) return "before";
-  return x > over.left + over.width / 2 ? "after" : "before";
-}
+/**
+ * A wide table scrolls sideways only at its very edge while a column is
+ * dragged: with the library's fifth of its width on each side, in the split view
+ * the columns ran away from the pointer before it was dropped (video 8.17).
+ */
+const TABLE_AUTO_SCROLL = { canScroll: editorCanScroll, threshold: { x: 0.05, y: 0.2 } };
 
 /** Headers in two rows do not slide aside while a column is dragged: the header it lands on is outlined instead. */
 const NO_SHIFT: SortingStrategy = () => null;
@@ -485,7 +489,9 @@ function headerUnderPointer(
     const distance = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
     if (!best || distance < best.distance) best = { container, distance };
   }
-  return best ? [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance } }] : [];
+  if (!best) return [];
+  const rect = rects.get(best.container.id)!;
+  return [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance, pastMiddle: x > rect.left + rect.width / 2 } }];
 }
 
 /**
@@ -1582,11 +1588,17 @@ export function TableEditorItem({
 
   const handleDragOver = useCallback((event: DragOverEvent) => {
     const overId = event.over ? String(event.over.id) : null;
-    if (isColumnDrag(String(event.active.id))) {
-      setOverColId(overId);
-      setOverSide(dropSide(event));
-    } else setOverRowId(overId);
+    if (isColumnDrag(String(event.active.id))) setOverColId(overId);
+    else setOverRowId(overId);
   }, [isColumnDrag]);
+
+  // The side follows the pointer within a header too, so the rule shows where the column will land.
+  const handleDragMove = useCallback((event: DragMoveEvent) => {
+    const activeId = String(event.active.id);
+    const overId = event.over ? String(event.over.id) : null;
+    if (!overId || overId === activeId || !columnIdSet.has(activeId) || !columnIdSet.has(overId)) return;
+    setOverSide(columnDropSide(tableV2, activeId, overId, pastMiddle(event)));
+  }, [columnIdSet, tableV2]);
 
   const handleDragCancel = useCallback(() => {
     setActiveColId(null);
@@ -1627,8 +1639,8 @@ export function TableEditorItem({
       return;
     }
     if (columnIdSet.has(activeId)) {
-      // The column goes before or after the one it is dropped on, by the half under the pointer, and takes its zone.
-      const side = dropSide(event);
+      // The column goes before or after the one it is dropped on (columnDropSide), and takes its zone.
+      const side = columnDropSide(tableV2, activeId, overId, pastMiddle(event));
       onUpdate(table.id, v2Updater((v2) => moveTableColumnBeside(v2, activeId, overId, side)));
       // Left at the edge of a double header, in or out of it: the other choice is offered, without dragging again.
       offerHeaderGroupEdge(moveTableColumnBeside(tableV2, activeId, overId, side), activeId);
@@ -2052,8 +2064,9 @@ export function TableEditorItem({
         <DndContext
           sensors={sensors}
           collisionDetection={collisionDetection}
-          autoScroll={{ canScroll: editorCanScroll }}
+          autoScroll={TABLE_AUTO_SCROLL}
           onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}

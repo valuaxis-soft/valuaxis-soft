@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { api, SessionExpiredError } from "@/lib/api-client";
-import { pendingMutations, pendingMutationsSettled, subscribePendingMutations } from "@/lib/pending-mutations";
+import { lastMutationSavedAt, pendingMutations, pendingMutationsSettled, pendingSaves, subscribePendingMutations } from "@/lib/pending-mutations";
 import { updateCompanyHeaderFields } from "@/features/valuations/services/caratula-company-header";
 import { hasUntitledConcepts } from "@/features/valuations/services/caratula-blocks";
 import {
@@ -13,8 +13,9 @@ import {
   validateCaratula,
 } from "@/features/valuations/services/caratula-validation";
 import { buildSectionsPayload, valuationMetaPayload } from "../model/save-payload";
-import { isCalculationTypingField, leavingLinkHref, sendFocusedCalculationField, setLeaveGuard, type PendingExit } from "../model/navigation-guard";
-import { errorCodeOf, isSaveShortcut, shouldAutosave, statusAfterSave } from "../model/save-status";
+import { isCalculationTypingField, isDocumentTypingField, leavingLinkHref, sendFocusedCalculationField, setLeaveGuard, type PendingExit } from "../model/navigation-guard";
+import { errorCodeOf, isSaveShortcut, saveStateOf, shouldAutosave, statusAfterSave } from "../model/save-status";
+import { editorSnapshotChanged } from "../model/editor-history";
 import type { EditorState } from "./use-editor-state";
 import type { AppSection } from "@/features/valuations/model";
 
@@ -63,11 +64,11 @@ export function useValuationSave({
 }) {
   const router = useRouter();
   const {
-    caratula,
-    meta,
+    caratula: shownCaratula,
+    meta: shownMeta,
     saveStatus,
     savedSnapshotRef,
-    sections,
+    sections: shownSections,
     setCaratula,
     setSaveStatus,
     setSections,
@@ -81,6 +82,10 @@ export function useValuationSave({
   const hasUnsavedChanges = saveStatus === "dirty" || saveStatus === "error";
   // A calculation panel saving on its own (a comparable, a factor) still on its way: leaving now would lose it.
   const panelSaving = useSyncExternalStore(subscribePendingMutations, pendingMutations, () => 0) > 0;
+  // What the calculations save on their own shows on the save button too, for long enough to be seen.
+  const calculationSaving = useShownFor(useSyncExternalStore(subscribePendingMutations, pendingSaves, () => 0) > 0, SAVING_SHOWN_MS);
+  const calculationSavedAt = useSyncExternalStore(subscribePendingMutations, lastMutationSavedAt, () => null);
+  const [documentSavedAt, setDocumentSavedAt] = useState<number | null>(null);
   // A field of a panel typed in and still focused: it sends what it holds when it is left, so leaving from it
   // (the back arrow without taking the focus, Atrás, the command palette) lost it without asking (27 Nov 2026).
   const [unsentField, setUnsentField] = useState(false);
@@ -93,21 +98,28 @@ export function useValuationSave({
       unsentRef.current = unsent;
       setUnsentField(unsent);
     }, 0);
+    // A field of the document that wrote it as it was typed left nothing to send: only those that did not count.
+    let documentBefore: typeof snapshotRef.current = null;
+    const beforeInput = () => { documentBefore = snapshotRef.current; };
     const onInput = (event: Event) => {
-      if (!unsentRef.current && isCalculationTypingField(event.target)) mark(true);
+      if (unsentRef.current) return;
+      if (isCalculationTypingField(event.target)) mark(true);
+      else if (isDocumentTypingField(event.target) && snapshotRef.current === documentBefore) mark(true);
     };
     // Left, the field sends it: by the next task it is on its way, and `panelSaving` holds the editor from there.
     const onFocusOut = (event: FocusEvent) => {
-      if (isCalculationTypingField(event.target)) mark(false);
+      if (isCalculationTypingField(event.target) || isDocumentTypingField(event.target)) mark(false);
     };
     // Bubbling, after React has handled the event in its root.
+    document.addEventListener("beforeinput", beforeInput);
     document.addEventListener("input", onInput);
     document.addEventListener("focusout", onFocusOut);
     return () => {
+      document.removeEventListener("beforeinput", beforeInput);
       document.removeEventListener("input", onInput);
       document.removeEventListener("focusout", onFocusOut);
     };
-  }, []);
+  }, [snapshotRef]);
   /** Leaving now loses work: the editor asks first, wherever the appraiser goes. */
   const mustAskBeforeLeaving = hasUnsavedChanges || panelSaving || unsentField;
 
@@ -175,6 +187,10 @@ export function useValuationSave({
   const handleSave = async (options: { automatic?: boolean } = {}) => {
     if (!canEdit) return false;
     const automatic = options.automatic === true;
+    // The document as it is now, not as this render saw it: what was written since (a table's header sent by leaving
+    // it to save) would be put back as it was.
+    const current = snapshotRef.current ?? { caratula: shownCaratula, meta: shownMeta, sections: shownSections };
+    const { caratula, meta, sections } = current;
     const caratulaSection = sections.find((section) => section.id === "caratula");
     // Name the fields: "revisa los campos marcados" left the user looking for what stopped the save.
     const caratulaErrors = validateCaratula(caratula, meta);
@@ -223,6 +239,7 @@ export function useValuationSave({
       }
       if (!automatic) toast.success(saveDocument?.savedMessage ?? "Avalúo guardado correctamente");
       savedSnapshotRef.current = sentSnapshot;
+      setDocumentSavedAt(Date.now());
       setSaveStatus(statusAfterSave(sentSnapshot, snapshotRef.current));
       return true;
     } catch (err) {
@@ -242,11 +259,18 @@ export function useValuationSave({
     }
   };
 
+  /** «Guardar cambios» and Ctrl+S: what a focused field still holds is sent first, and the focus goes back to it. */
+  const saveNow = async () => {
+    const field = document.activeElement;
+    if (await sendFocusedCalculationField() && field instanceof HTMLElement && field.isConnected && document.activeElement === document.body) field.focus({ preventScroll: true });
+    return handleSave();
+  };
+
   // Ctrl+S (⌘S on a Mac) is the "Guardar" button, not the browser's "Guardar página".
   const saveFromShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!canEdit || !isSaveShortcut(event)) return;
     event.preventDefault();
-    if (!saving) void handleSave();
+    if (!saving) void saveNow();
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => saveFromShortcut(event);
@@ -265,7 +289,7 @@ export function useValuationSave({
     if (!autosaveEnabled || autosaveDelayMs === null) return;
     const timer = window.setTimeout(autosave, autosaveDelayMs);
     return () => window.clearTimeout(timer);
-  }, [autosaveDelayMs, autosaveEnabled, caratula, meta, sections]);
+  }, [autosaveDelayMs, autosaveEnabled, shownCaratula, shownMeta, shownSections]);
 
   /** Goes where the appraiser was going, without asking again. */
   const leave = (exit: PendingExit) => {
@@ -300,8 +324,10 @@ export function useValuationSave({
   const handleSaveAndExit = async () => {
     const exit = pendingExit;
     // A field still holding what was typed sends it first (the dialog usually took the focus already).
+    const before = snapshotRef.current;
     await sendFocusedCalculationField();
-    const ok = !hasUnsavedChanges || (await handleSave());
+    const sent = Boolean(before && snapshotRef.current && editorSnapshotChanged(before, snapshotRef.current));
+    const ok = !(hasUnsavedChanges || sent) || (await handleSave());
     // What the calculation panels were still saving arrives before leaving.
     await pendingMutationsSettled();
     if (ok && exit) leave(exit);
@@ -310,6 +336,9 @@ export function useValuationSave({
   const exitWithoutSaving = () => {
     if (pendingExit) leave(pendingExit);
   };
+
+  const savedAt = Math.max(documentSavedAt ?? 0, calculationSavedAt ?? 0) || null;
+  const saveState = saveStateOf({ saveStatus, unsentField, calculationSaving, savedAt });
 
   const setExitDialogOpen = (open: boolean) => {
     if (!open) setPendingExit(null);
@@ -323,9 +352,27 @@ export function useValuationSave({
     handleSaveAndExit,
     hasUnsavedChanges,
     pendingExit,
+    savedAt,
+    saveNow,
+    saveState,
     saving,
     sessionExpiredOpen,
     setExitDialogOpen,
     setSessionExpiredOpen,
   };
+}
+
+/** How long «Guardando…» shows at least: a calculation saves in an instant, and it was never seen. */
+const SAVING_SHOWN_MS = 700;
+
+/** True while `active` is, and for `ms` more. */
+function useShownFor(active: boolean, ms: number): boolean {
+  const [shown, setShown] = useState(active);
+  if (active && !shown) setShown(true);
+  useEffect(() => {
+    if (active || !shown) return;
+    const timer = window.setTimeout(() => setShown(false), ms);
+    return () => window.clearTimeout(timer);
+  }, [active, ms, shown]);
+  return active || shown;
 }

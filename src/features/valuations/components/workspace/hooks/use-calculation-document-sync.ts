@@ -118,7 +118,7 @@ export function useCalculationDocumentSync({
   const applyFactorAnnex = () => {
     // A market left out of the dictamen ("Agregar al informe") is left out of the annex too; the machinery market goes after them.
     const machineryMarket = lastMachinery.current?.applies && lastMachinery.current.configured.market ? lastMachinery.current.market : null;
-    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket);
+    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket, { vehicle });
     updateBySection("motor-anexo-factores", (key, section) =>
       key === "HOMOLOGACION"
         ? replaceGeneratedBlocks(section, (block) => block.id.startsWith(FACTOR_ANNEX_PREFIX), blocks, { placeholderIds: FACTOR_ANNEX_TEMPLATE_BLOCK_IDS })

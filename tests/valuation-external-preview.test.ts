@@ -15,7 +15,7 @@ import {
 const payload = { letterhead: { name: "Valuadores" } } as ExternalPreviewPayload;
 
 test("the preview window shows the editor's state, and waits for a current editor when the letterhead is missing", () => {
-  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload }, "a"), { kind: "show", payload });
+  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload }, "a"), { kind: "show", payload, changedAt: null });
   assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: {} }, "a"), { kind: "ignore" }, "an editor of an older version");
   assert.deepEqual(externalPreviewWindowAction({ type: "main-ready" }, "a"), { kind: "request-state" }, "an editor reloaded or signed in again");
 });
@@ -77,7 +77,7 @@ test("a window that opens (or reopens) goes straight to where the editor is; an 
 
 test("the editor's state reaches the window with the sections it shares pages with and the block followed", () => {
   const withFollow = { ...payload, group: [{ id: "datos" }, { id: "mercadoVenta" }], follow: { blockId: "b", startBlockId: "a" } } as ExternalPreviewPayload;
-  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: withFollow }, "a"), { kind: "show", payload: withFollow });
+  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: withFollow }, "a"), { kind: "show", payload: withFollow, changedAt: null });
 });
 
 /* ── Other preview windows open ─────────────────────────────────── */

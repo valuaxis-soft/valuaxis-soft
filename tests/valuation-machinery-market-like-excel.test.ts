@@ -36,7 +36,7 @@ import {
   type MachineryMarketDto,
   type MachineryOfferDto,
 } from "../src/features/valuations/calculation/machinery-types";
-import { isRenamableGeneratedTitle } from "../src/features/valuations/calculation/market-document";
+import { generatedTitlePatch, withAppraiserTitles } from "../src/features/valuations/calculation/generated-titles";
 import { offerFromListing } from "../src/features/valuations/comparable-search/machinery-offers";
 import { computeMachineryMarket } from "../src/features/valuations/engine/machinery";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
@@ -126,11 +126,11 @@ test("in the editor the structure is there with no offers, in the book's order, 
   assert.deepEqual(machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, subject, null), [], "the dictamen prints nothing yet");
   const [block] = machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, subject, null, { capture: true });
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
-    "BIENES SIMILARES EN VENTA", "DATOS DE COMPARABLES", "CARACTERÍSTICAS TÉCNICAS", "CÁLCULO DE V.N.R. HOMOLOGADO",
+    "BIENES SIMILARES EN VENTA", "DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS", "CÁLCULO DE V.N.R. HOMOLOGADO (MAQUINARIA EN VENTA)",
   ]);
   assert.ok(texts(tableIn(block, "oferta")).flat().every((value) => value !== "( X )"));
   assert.deepEqual(tableIn(block, "homologacion")!.columns.map((column) => column.name).slice(6), ["FEd", "FCo", "FMt", "FOt", "FOe", "FRe", "V.N.R. Unitario Instalado"]);
-  assert.equal(isRenamableGeneratedTitle(block.id), true, "its name is the appraiser's, as a real estate market's");
+  assert.equal(withAppraiserTitles(block, { ...block, ...generatedTitlePatch(block, "MERCADO PROPIO") }).title, "MERCADO PROPIO", "its name is the appraiser's, as a real estate market's");
 });
 
 test("the capture places each datum in its row: offers in the summary, the age and the life in the characteristics", () => {

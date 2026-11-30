@@ -1,5 +1,5 @@
 import { readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
-import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
+import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
@@ -138,6 +138,8 @@ export type BlockMetadata = {
   valueTitle?: string;
   /** A block the calculation writes only: the ids of the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  /** A block the calculation writes only: the titles the appraiser gave it and its subbloques. */
+  ownTitles?: OwnTitles;
 };
 
 export type ApartadoMetadata = {
@@ -354,8 +356,20 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
     ...(content.removedApartados?.length ? { removedApartados: readRemovedApartados(content.removedApartados) } : {}),
+    ...(readOwnTitles(content.ownTitles) ? { ownTitles: readOwnTitles(content.ownTitles) } : {}),
   };
 }
+
+/** The titles the appraiser gave a block of the calculation and its subbloques: both texts, short, a reasonable number. */
+function readOwnTitles(value: unknown): OwnTitles | undefined {
+  if (!isRecord(value)) return undefined;
+  const titles = Object.entries(value).slice(0, 50).flatMap(([key, entry]): Array<[string, { title: string; original: string }]> => {
+    if (key.length > 200 || !isRecord(entry) || typeof entry.title !== "string" || typeof entry.original !== "string" || !entry.title.trim()) return [];
+    return [[key, { title: entry.title.slice(0, OWN_TITLE_MAX), original: entry.original.slice(0, OWN_TITLE_MAX) }]];
+  });
+  return titles.length ? Object.fromEntries(titles) : undefined;
+}
+const OWN_TITLE_MAX = 220;
 
 /** The ids of the subbloques deleted from a block the calculation writes: strings, each once, a reasonable number. */
 function readRemovedApartados(value: unknown): string[] | undefined {
@@ -371,6 +385,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const pageOrientation = readConfigMetadata(config, (value) => (isRecord(value) && isPageOrientation(value.pageOrientation) ? value.pageOrientation : undefined));
   const valueTitle = readConfigMetadata(config, (value) => (isRecord(value) && typeof value.valueTitle === "string" && value.valueTitle.trim() ? value.valueTitle.trim().slice(0, VALUE_TITLE_MAX) : undefined));
   const removedApartados = readConfigMetadata(config, (value) => (isRecord(value) ? readRemovedApartados(value.removedApartados) : undefined));
+  const ownTitles = readConfigMetadata(config, (value) => (isRecord(value) ? readOwnTitles(value.ownTitles) : undefined));
   const photoGrid = readConfigMetadata(config, (value) => (isRecord(value) ? readPhotoGrid(value.photoGrid) : undefined));
   return {
     enabled: true,
@@ -387,6 +402,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(valueTitle ? { valueTitle } : {}),
     ...(removedApartados ? { removedApartados } : {}),
+    ...(ownTitles ? { ownTitles } : {}),
     ...(photoGrid ? { photoGrid } : {}),
   };
 }

@@ -33,6 +33,13 @@ export const COMPARABLE_TYPE_LABELS: Record<ComparableType, string> = {
   TERRENO_RENTA: "Terrenos en renta",
 };
 
+/**
+ * «(TERRENOS EN VENTA)», after the titles of a market's pages: the market is
+ * named alike in its tab, its titles, the factors and the dictamen (video
+ * 8.17, 00:10: «homogenizar esos nombres»).
+ */
+export const marketScope = (type: ComparableType) => `(${COMPARABLE_TYPE_LABELS[type].toLocaleUpperCase("es-MX")})`;
+
 export const isRentComparableType = (type: ComparableType) => type === "INMUEBLE_RENTA" || type === "TERRENO_RENTA";
 export const isLandComparableType = (type: ComparableType) => type === "TERRENO_VENTA" || type === "TERRENO_RENTA";
 

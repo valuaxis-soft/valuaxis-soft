@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   Calculator,
+  Check,
   CircleCheck,
   Columns2,
   EllipsisVertical,
@@ -33,9 +34,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { AppSection } from "@/features/valuations/model";
 import type { SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import type { ValuationSectionKey } from "@/features/valuations/sections/section-registry";
 import { ValuationNavigation } from "@/features/valuations/components/workspace/valuation-navigation";
 import type { ValuationMeta } from "@/features/valuations/services/valuation-constants";
 import type { SaveStatus } from "@/features/valuations/components/feedback/save-status-indicator";
+import { savedLabel, saveStateOf, type SaveState } from "@/features/valuations/components/workspace/model/save-status";
 import {
   toCompactPane,
   type CompactPane,
@@ -113,6 +116,7 @@ export function ValuationTopBar({
   iconMap,
   lifecycleAction = null,
   meta,
+  onAddPrebuiltSection,
   onAddSection,
   onCalculationMemory,
   onExport,
@@ -133,6 +137,8 @@ export function ValuationTopBar({
   redoAvailable,
   removedSections,
   saving,
+  savedAt = null,
+  saveState,
   saveStatus,
   splitLayout = "horizontal",
   undoAvailable,
@@ -152,6 +158,7 @@ export function ValuationTopBar({
   iconMap: Record<string, LucideIcon>;
   lifecycleAction?: ValuationLifecycleAction | null;
   meta: ValuationMeta;
+  onAddPrebuiltSection?: (key: ValuationSectionKey) => void;
   onAddSection?: (role: SectionDocumentRole) => void;
   /** Opens the calculation memory (memoria de cálculo), beside the dictamen. */
   onCalculationMemory: () => void;
@@ -176,14 +183,18 @@ export function ValuationTopBar({
   /** Registry sections the appraiser deleted, offered to restore in the list of sections. */
   removedSections?: AppSection[];
   saving: boolean;
+  /** When the last save was accepted, of the document or of a calculation (ms). */
+  savedAt?: number | null;
+  /** What the save button says, the calculations' own saves included (save-status.ts); from `saveStatus` when missing. */
+  saveState?: SaveState;
   saveStatus: SaveStatus;
   splitLayout?: SplitLayout;
   undoAvailable: boolean;
   valuationId: string | null;
   workspaceMode: WorkspaceMode;
 }) {
-  const hasPendingChanges =
-    saveStatus === "dirty" || saveStatus === "error";
+  const state = saveState ?? saveStateOf({ saveStatus, unsentField: false, calculationSaving: false, savedAt });
+  const hasPendingChanges = state === "pending";
 
   // Prevent browsers such as Firefox from restoring stale dynamic disabled
   // state across reloads before React hydration.
@@ -195,11 +206,16 @@ export function ValuationTopBar({
     autoComplete: "off",
   };
 
-  const saveLabel = saving
+  const saveLabel = state === "saving"
     ? "Guardando..."
     : hasPendingChanges
       ? "Guardar cambios pendientes"
       : "Guardar cambios";
+  const saveIcon = state === "saved" ? <Check data-icon="inline-start" /> : <Save data-icon="inline-start" />;
+  // Orange while there is something to save, its frame while it is being saved, and the hour once it is.
+  const saveClassName = state === "pending"
+    ? "border-highlight bg-highlight text-highlight-foreground hover:bg-highlight/85"
+    : state === "saving" ? "border-highlight text-highlight-strong" : undefined;
 
   return (
     // The section tabs go on a row of their own under the actions, wide enough to read every name whole
@@ -311,13 +327,13 @@ export function ValuationTopBar({
             title={saveLabel}
             className={cn(
               "h-10 min-w-10 flex-none px-0 sm:px-3",
-              hasPendingChanges &&
-                "border-highlight bg-highlight text-highlight-foreground hover:bg-highlight/85",
+              saveClassName,
             )}
+            data-save-state={state}
           >
-            <Save />
+            {state === "saved" ? <Check /> : <Save />}
             <span className="hidden sm:inline">
-              {saving ? "Guardando..." : "Guardar"}
+              {state === "saving" ? "Guardando..." : state === "saved" ? "Guardado" : "Guardar"}
             </span>
           </Button>
 
@@ -420,14 +436,14 @@ export function ValuationTopBar({
           onClick={onSave}
           title={autosaveNote}
           className={cn(
-            "flex-none whitespace-nowrap",
-            hasPendingChanges &&
-              "group/save min-w-38 border-highlight bg-highlight text-highlight-foreground hover:bg-highlight/85",
+            "group/save min-w-40 flex-none whitespace-nowrap",
+            saveClassName,
           )}
+          data-save-state={state}
         >
-          <Save data-icon="inline-start" />
+          {saveIcon}
 
-          {saving ? (
+          {state === "saving" ? (
             "Guardando..."
           ) : hasPendingChanges ? (
             <>
@@ -437,6 +453,11 @@ export function ValuationTopBar({
               <span className="hidden group-hover/save:inline">
                 Guardar cambios
               </span>
+            </>
+          ) : state === "saved" && savedAt !== null ? (
+            <>
+              <span className="tabular-nums group-hover/save:hidden">{savedLabel(savedAt)}</span>
+              <span className="hidden group-hover/save:inline">Guardar cambios</span>
             </>
           ) : (
             "Guardar cambios"
@@ -522,6 +543,7 @@ export function ValuationTopBar({
         activeSectionId={activeSectionId}
         enabledSections={enabledSections}
         iconMap={iconMap}
+        onAddPrebuiltSection={onAddPrebuiltSection}
         onAddSection={onAddSection}
         onRemoveSection={onRemoveSection}
         onRenameSection={onRenameSection}

@@ -862,6 +862,30 @@ export function moveTableColumnBeside(table: TableV2, columnId: string, targetCo
 }
 
 /**
+ * The side of the header it is dropped on a dragged column takes. Among
+ * columns under the same double header (or under none) it takes the place of
+ * the one it lands on, whichever way it comes: after it going right, before
+ * it going left. Its left half used to mean «before», which for the next
+ * column to the right is where the dragged one already is, so dragging to
+ * the right did nothing (video 8.17, 04:10). Into or out of a double header
+ * the half under the pointer still decides (video 8.13, 22:29), but a column
+ * dragged into one always moves: joining it where it already is, beside it,
+ * looked as if nothing had happened («Meter en el encabezado…» does that).
+ */
+export function columnDropSide(table: TableV2, columnId: string, targetColumnId: string, pastMiddle: boolean): "before" | "after" {
+  const shown = getDisplayColumns(table).map((column) => column.id);
+  const target = headerGroupOfColumn(table, targetColumnId);
+  if (headerGroupOfColumn(table, columnId)?.id !== target?.id) {
+    const half = pastMiddle ? "after" : "before";
+    const step = shown.indexOf(targetColumnId) - shown.indexOf(columnId);
+    if (target && step === 1) return "after";
+    if (target && step === -1) return "before";
+    return half;
+  }
+  return shown.indexOf(targetColumnId) > shown.indexOf(columnId) ? "after" : "before";
+}
+
+/**
  * The table with its columns in `order` (ids as shown) and each column in
  * the zone `zoneOf` gives it. `table.columns` follows the order shown, so
  * the stored order and the printed one never disagree.

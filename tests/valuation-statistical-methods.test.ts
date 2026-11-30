@@ -214,7 +214,7 @@ test("the dictamen prints the goal programming briefly, the conclusion last; dev
   assert.equal(block.id, "motor-estadistico-inmueble_venta");
   assert.equal(block.title, "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR");
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
-    "CRITERIOS, CODIFICACIÓN Y DATOS (INMUEBLES)", "CÁLCULO POR EL MÉTODO DE PROGRAMACIÓN POR METAS (INMUEBLES)",
+    "CRITERIOS, CODIFICACIÓN Y DATOS (INMUEBLES EN VENTA)", "CÁLCULO POR EL MÉTODO DE PROGRAMACIÓN POR METAS (INMUEBLES EN VENTA)",
   ]);
   // Video 5.3, 20:56: a small table, as wide as its content, and the conclusion at the end.
   const [brief, ...rest] = block.apartados[1].tables.map((table) => ensureTableV2(table) as TableV2);
@@ -251,7 +251,7 @@ test("the regression prints briefly: Y and Y estimated, then the equation, const
   assert.ok(legacy);
   const [block] = statisticalDocumentBlocks(dto(legacy));
   const apartado = block.apartados[1];
-  assert.equal(apartado.title, "CÁLCULO POR EL MÉTODO DE REGRESIÓN LINEAL MÚLTIPLE (INMUEBLES)");
+  assert.equal(apartado.title, "CÁLCULO POR EL MÉTODO DE REGRESIÓN LINEAL MÚLTIPLE (INMUEBLES EN VENTA)");
   const tables = apartado.tables.map((table) => ensureTableV2(table) as TableV2);
   assert.equal(tables.length, 1, "the table of products, the statistics, the ANOVA and the coefficients go to the memory (video 5.3, 18:03)");
   const [brief] = tables;
@@ -288,7 +288,7 @@ test("the regression prints briefly: Y and Y estimated, then the equation, const
 
   const withResidual = statisticalDocumentBlocks(dto({ ...legacy, settings: { ...legacy.settings, regression: { ...legacy.settings.regression, showResidual: true, title: "Mi regresión" } } }));
   const shown = withResidual[0].apartados[1];
-  assert.equal(shown.title, "MI REGRESIÓN (INMUEBLES)");
+  assert.equal(shown.title, "MI REGRESIÓN (INMUEBLES EN VENTA)");
   assert.equal((ensureTableV2(shown.tables[0]) as TableV2).columns.at(-1)?.name, "RESIDUO");
 });
 

@@ -156,7 +156,7 @@ function marketPart(market: Market) {
 }
 
 /** The machinery market's part: the FEd, which the age gives, then its factors; the justification it wrote. */
-function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification">) {
+function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification">, vehicle: boolean) {
   if (!market.offers.length) return [];
   const rows: Row[] = [
     ["Edad FEd", EMPTY, "Calculado con la edad, la vida útil y la calificación de conservación de cada oferta."],
@@ -166,7 +166,7 @@ function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumn
   const notes: TableNote[] = text
     ? [{ position: "table", justification: true, fromApproach: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, { position: "table", justification: true, fromApproach: true, text }]
     : [];
-  return [part("maquinaria", "Maquinaria y equipo", rows, notes)];
+  return [part("maquinaria", vehicle ? "Vehículos en venta" : "Maquinaria en venta", rows, notes)];
 }
 
 /**
@@ -174,12 +174,12 @@ function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumn
  * prints them, and the machinery market when there is one; none when no
  * market has comparables.
  */
-export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null): Block[] {
+export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean } = {}): Block[] {
   const parts = [
     ...[...markets]
       .sort((a, b) => PRINT_ORDER.indexOf(a.settings.comparableType) - PRINT_ORDER.indexOf(b.settings.comparableType))
       .flatMap(marketPart),
-    ...(machinery ? machineryPart(machinery) : []),
+    ...(machinery ? machineryPart(machinery, options.vehicle === true) : []),
   ];
   return parts.length ? [generatedBlock(FACTOR_ANNEX_PREFIX, "FACTORES DE HOMOLOGACIÓN", { apartados: parts })] : [];
 }

@@ -43,6 +43,7 @@ export function useExternalPreviewSync({
 }) {
   const externalPreviewChannelRef = useRef<BroadcastChannel | null>(null);
   const externalPreviewPayloadRef = useRef<ExternalPreviewPayload | null>(null);
+  const externalPreviewChangedAtRef = useRef(0);
   const externalPreviewWindowRef = useRef<Window | null>(null);
   // Whether the layout was external, so leaving it (not a reload) clears the stored choice.
   const wasExternalRef = useRef(false);
@@ -56,6 +57,7 @@ export function useExternalPreviewSync({
     externalPreviewChannelRef.current?.postMessage({
       type: "preview-state",
       payload,
+      changedAt: externalPreviewChangedAtRef.current,
     } satisfies ExternalPreviewMessage);
   }, []);
 
@@ -87,6 +89,7 @@ export function useExternalPreviewSync({
 
   useEffect(() => {
     externalPreviewPayloadRef.current = externalPreviewPayload;
+    externalPreviewChangedAtRef.current = Date.now();
     postExternalPreviewState();
   }, [externalPreviewPayload, postExternalPreviewState]);
 

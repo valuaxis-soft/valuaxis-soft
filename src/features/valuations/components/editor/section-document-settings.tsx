@@ -4,12 +4,14 @@ import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { stripLeadingRomanNumeral } from "@/features/valuations/components/datos-generales-display";
 import type { AppSection } from "@/features/valuations/model";
 import {
   SECTION_PAGE_BREAK_LABELS,
   canChooseDocumentRole,
   isSectionDocumentRole,
   isSectionPageBreak,
+  resolvePageBreak,
   sectionDocumentRole,
 } from "@/features/valuations/services/document-structure";
 import {
@@ -64,6 +66,9 @@ export function SectionDocumentSettings({
   const role = sectionDocumentRole(section, allSections);
   const choosesRole = canChooseDocumentRole(section);
   const pageBreak = section.pageBreak ?? "new-page";
+  // «Continuar…» is followed whatever its first block says: the panel says so when that block asks for a new page.
+  const firstBlock = section.blocks.find((block) => block.enabled);
+  const firstBlockBreaks = pageBreak === "continue" && firstBlock !== undefined && resolvePageBreak(firstBlock) === "new-page";
   const id = (name: string) => `section-${section.id}-${name}`;
 
   return (
@@ -136,7 +141,7 @@ export function SectionDocumentSettings({
           </NativeSelect>
           <FieldDescription>
             {pageBreak === "continue"
-              ? "En el dictamen empieza justo debajo de la sección anterior, sin dejar hueco."
+              ? `En el dictamen empieza justo debajo de la sección anterior, sin dejar hueco.${firstBlockBreaks ? ` El salto de página de su primer bloque (${stripLeadingRomanNumeral(firstBlock.title)}) no se aplica.` : ""}`
               : "En el dictamen empieza en una página nueva."}
           </FieldDescription>
         </Field>

@@ -90,8 +90,8 @@ test("land for rent is a market of its own, with its wording and its pages", () 
   const rents: MarketCalculationDto = { ...land, settings: { ...land.settings, comparableType: "TERRENO_RENTA", adoptedUnitValue: 25 } };
   const [block] = marketDocumentBlocks(rents, compute(rents));
   assert.equal(block.id, "motor-mercado-terreno_renta-enfoque");
-  assert.equal(block.title, "MERCADO DE RENTAS (TERRENOS)");
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN RENTA)", "HOMOLOGACIÓN (RENTAS DE TERRENOS)"]);
+  assert.equal(block.title, "MERCADO DE RENTAS (TERRENOS EN RENTA)");
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN RENTA)", "HOMOLOGACIÓN (TERRENOS EN RENTA)"]);
   const offers = printed(block.apartados[0].tables[1]);
   assert.deepEqual(offers.columns.slice(3), ["CONTACTO", "FECHA DE LA OFERTA", "SUPERFICIE DE TERRENO (m²)", "RENTA MENSUAL $", "$/m²/mes"], "land gives the offer date");
   assert.match(printed(block.apartados[0].tables[0]).rows[0][4], /SUPERFICIE: 140\.00 m² ; SERVICIOS: Completos ; RENTA MENSUAL: \$1,260,000\.00$/);
@@ -107,7 +107,7 @@ test("land and buildings for sale write their own pages side by side in the mark
   let market = section("mercadoVenta");
   market = withGeneratedBlocks(market, "TERRENO_VENTA", marketDocumentBlocks(land, compute(land)));
   market = withGeneratedBlocks(market, "INMUEBLE_VENTA", marketDocumentBlocks(buildings, compute(buildings)));
-  const order = ["ENFOQUE COMPARATIVO DE MERCADO (TERRENOS)", "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES)"];
+  const order = ["ENFOQUE COMPARATIVO DE MERCADO (TERRENOS EN VENTA)", "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES EN VENTA)"];
   assert.deepEqual(market.blocks.map((block) => block.title), order, "land first, as the books (VIII and X)");
   // Recomputing one leaves the other where it is.
   const again = withGeneratedBlocks(market, "TERRENO_VENTA", marketDocumentBlocks(land, compute(land)));

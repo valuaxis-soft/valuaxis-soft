@@ -20,11 +20,13 @@ const subscribeNever = () => () => {};
 /** False while rendering on the server and hydrating, true after: portals need document.body. */
 const useIsClient = () => useSyncExternalStore(subscribeNever, () => true, () => false);
 import type { AppSection } from "../model";
-import { ensureTableV2 } from "../services/table";
 import { splitTableRows, type DocumentTableFragment, type MeasuredTable } from "../services/table-pagination";
 import { BINDING_MARGIN_EXTRA_PX } from "../services/page-presentation";
 import { canMeasure, PAGINATION_STATE_ATTRIBUTE } from "../services/pagination-state";
+import { printsWith } from "../services/print-version";
+import { useDocumentTheme } from "./document-theme";
 import { usePagePresentation } from "./page-presentation-context";
+import { usePrintVersion } from "./print-version-context";
 
 export type DocumentFlowItem = {
   id: string;
@@ -48,6 +50,13 @@ export type DocumentFlowItem = {
    * rows with data-split-table-row so they can be measured.
    */
   renderTableFragment?: (fragment: DocumentTableFragment) => ReactNode;
+  /**
+   * The item is a table (or tables side by side): the title it is under,
+   * printed as «Continuación: …» over the rows of it that go on to another
+   * page, and over the whole of it when it follows another table of the same
+   * title (`followsTable`) and opens a page (video 8.17, 00:56 and 02:50).
+   */
+  continuation?: { title: string; followsTable: boolean };
 };
 
 /** An item on its page: whole, or the rows of its table that the page prints. */
@@ -55,9 +64,11 @@ export type PlacedDocumentFlowItem = {
   id: string;
   item: DocumentFlowItem;
   fragment?: DocumentTableFragment;
+  /** Its title is on an earlier page: it prints again over it, as «Continuación: …». */
+  continued?: boolean;
 };
 
-type PlacedItemRef = Pick<PlacedDocumentFlowItem, "id" | "fragment">;
+type PlacedItemRef = Pick<PlacedDocumentFlowItem, "id" | "fragment" | "continued">;
 
 /**
  * Canonical layout-only frame for each DocumentFlowItem.
@@ -90,6 +101,16 @@ function DocumentFlowItemFrame({
       data-table-fragment-clipped={fragment?.clipped ? "true" : undefined}
     >
       {children}
+    </div>
+  );
+}
+
+/** The title of what goes on from the page before, as the heading of a subbloque. Its box is measured and shown alike. */
+function ContinuationTitle({ title }: { title: string }) {
+  const theme = useDocumentTheme();
+  return (
+    <div className="flow-root" data-document-continuation={title}>
+      <h3 className={theme.apartadoTitle}>Continuación: {title}</h3>
     </div>
   );
 }
@@ -158,150 +179,16 @@ function hashStr(h: number, s: string): number {
   return h;
 }
 
-function hashNumber(h: number, n: number): number {
-  return ((h << 5) - h + (n | 0)) | 0;
-}
-
 /**
- * Compute a stable layout invalidation key from canonical document data.
- *
- * Changes for ANY semantically relevant rendered content change:
- * - Concept label, value, type, format, layout width
- * - Image src, caption, width, layout metadata
- * - Table columns, cell contents, structure
- * - Block title, enabled, pageBreak
- * - Apartado title, enabled
- *
- * Same semantic input → same key.
- * Different relevant content → different key.
+ * A key that changes with anything the section prints: the same content, the
+ * same key. It used to name the fields it looked at (titles, values, columns)
+ * and left out others that move what prints (a title set not to print, the
+ * room and the guide of the concepts, the style of the cells, the layout in
+ * columns), so those kept the pages of before until something else changed
+ * (video 8.17, 05:20).
  */
-export function computeDocumentLayoutKey(section: AppSection): string {
-  let h = 0;
-  for (const block of section.blocks) {
-    h = hashStr(h, block.id);
-    h = hashStr(h, block.title);
-    h = hashNumber(h, block.enabled ? 1 : 0);
-    h = hashNumber(h, block.startOnNewPage ? 1 : 0);
-    h = hashNumber(h, block.concepts.length);
-    for (const c of block.concepts) {
-      h = hashStr(h, c.id);
-      h = hashStr(h, c.label);
-      h = hashStr(h, c.value);
-      h = hashStr(h, c.type ?? "text");
-      h = hashStr(h, c.valueFormat ?? "");
-      h = hashStr(h, c.sourceUnit ?? "");
-      h = hashStr(h, c.customUnit ?? "");
-      h = hashStr(h, c.layoutSpan ?? "");
-    }
-    h = hashNumber(h, block.images.length);
-    for (const img of block.images) {
-      h = hashStr(h, img.id);
-      h = hashStr(h, img.src ?? "");
-      h = hashNumber(h, img.enabled ? 1 : 0);
-      h = hashNumber(h, img.captionEnabled ? 1 : 0);
-      h = hashStr(h, img.captionText ?? "");
-      h = hashStr(h, img.captionPosition ?? "");
-      h = hashStr(h, img.captionAlign ?? "");
-      h = hashStr(h, img.layoutWidth ?? "");
-      h = hashNumber(h, img.layoutWidthPercent ?? 0);
-      h = hashStr(h, JSON.stringify(img.captions ?? null));
-      h = hashNumber(h, img.rotation ?? 0);
-      h = hashStr(h, JSON.stringify(img.framing ?? null));
-    }
-    h = hashNumber(h, block.tables.length);
-    for (const t of block.tables) {
-      const t2 = ensureTableV2(t);
-      h = hashStr(h, t2.id);
-      h = hashStr(h, t2.title);
-      h = hashNumber(h, t2.enabled ? 1 : 0);
-      h = hashNumber(h, t2.columns.length);
-      for (const col of t2.columns) {
-        h = hashStr(h, col.id);
-        h = hashStr(h, col.name);
-      }
-      // Header groups and summary boxes change the height of the table too.
-      h = hashStr(h, JSON.stringify(t2.schema ?? null));
-      h = hashNumber(h, t2.rows.length);
-      for (const row of t2.rows) {
-        h = hashStr(h, row.id);
-        for (const col of t2.columns) {
-          const cell = row.cells[col.id];
-          if (!cell) {
-            h = hashStr(h, "");
-          } else if (cell.kind === "value") {
-            h = hashStr(h, "v");
-            h = hashStr(h, cell.value);
-          } else {
-            h = hashStr(h, "f");
-            h = hashStr(h, JSON.stringify(cell.formula.expression));
-          }
-        }
-      }
-    }
-    h = hashNumber(h, block.apartados.length);
-    for (const sb of block.apartados) {
-      h = hashStr(h, sb.id);
-      h = hashStr(h, sb.title);
-      h = hashNumber(h, sb.enabled ? 1 : 0);
-      h = hashNumber(h, sb.startOnNewPage ? 1 : 0);
-      h = hashNumber(h, sb.concepts.length);
-      for (const c of sb.concepts) {
-        h = hashStr(h, c.id);
-        h = hashStr(h, c.label);
-        h = hashStr(h, c.value);
-        h = hashStr(h, c.type ?? "text");
-        h = hashStr(h, c.valueFormat ?? "");
-        h = hashStr(h, c.sourceUnit ?? "");
-        h = hashStr(h, c.customUnit ?? "");
-        h = hashStr(h, c.layoutSpan ?? "");
-      }
-      h = hashNumber(h, sb.images.length);
-      for (const img of sb.images) {
-        h = hashStr(h, img.id);
-        h = hashStr(h, img.src ?? "");
-        h = hashNumber(h, img.enabled ? 1 : 0);
-        h = hashNumber(h, img.captionEnabled ? 1 : 0);
-        h = hashStr(h, img.captionText ?? "");
-        h = hashStr(h, img.captionPosition ?? "");
-        h = hashStr(h, img.captionAlign ?? "");
-        h = hashStr(h, img.layoutWidth ?? "");
-        h = hashNumber(h, img.layoutWidthPercent ?? 0);
-        h = hashStr(h, JSON.stringify(img.captions ?? null));
-        h = hashNumber(h, img.rotation ?? 0);
-        h = hashStr(h, JSON.stringify(img.framing ?? null));
-      }
-      h = hashNumber(h, sb.tables.length);
-      for (const t of sb.tables) {
-        const t2 = ensureTableV2(t);
-        h = hashStr(h, t2.id);
-        h = hashStr(h, t2.title);
-        h = hashNumber(h, t2.enabled ? 1 : 0);
-        h = hashNumber(h, t2.columns.length);
-        for (const col of t2.columns) {
-          h = hashStr(h, col.id);
-          h = hashStr(h, col.name);
-        }
-        h = hashStr(h, JSON.stringify(t2.schema ?? null));
-        h = hashNumber(h, t2.rows.length);
-        for (const row of t2.rows) {
-          h = hashStr(h, row.id);
-          for (const col of t2.columns) {
-            const cell = row.cells[col.id];
-            if (!cell) {
-              h = hashStr(h, "");
-            } else if (cell.kind === "value") {
-              h = hashStr(h, "v");
-              h = hashStr(h, cell.value);
-            } else {
-              h = hashStr(h, "f");
-              h = hashStr(h, JSON.stringify(cell.formula.expression));
-            }
-          }
-        }
-      }
-    }
-  }
-  return String(h);
+export function computeDocumentLayoutKey(section: Pick<AppSection, "blocks">): string {
+  return String(hashStr(0, JSON.stringify(section.blocks)));
 }
 
 type AutoPaginatedContentProps = Omit<
@@ -462,11 +349,17 @@ function AutoPaginatedDocumentFlowRun({
   pageClassName,
   fitOnOnePage,
 }: AutoPaginatedDocumentFlowProps & { landscape?: boolean }) {
+  // A dictamen concluded with earlier print rules repeats no title on its continuations (print-version.ts).
+  const repeatsTitles = printsWith(usePrintVersion(), 2);
+  const continuationTitles = repeatsTitles
+    ? [...new Set(items.flatMap((item) => (item.continuation ? [item.continuation.title] : [])))]
+    : [];
+  const repeatsTitlesRef = useRef(repeatsTitles);
   const measurePageRef = useRef<HTMLDivElement | null>(null);
   const measureContentRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef(items);
   const itemLayoutSignature = items
-    .map((item) => `${item.id}:${item.startOnNewPage ? "1" : "0"}`)
+    .map((item) => `${item.id}:${item.startOnNewPage ? "1" : "0"}${item.keepWithNext ? "k" : ""}${item.continuesPrevious ? "c" : ""}`)
     .join("|");
 
   // Keep latest signature in a ref so measurement reads the CURRENT revision,
@@ -482,7 +375,8 @@ function AutoPaginatedDocumentFlowRun({
     itemLayoutSignatureRef.current = itemLayoutSignature;
     landscapeRef.current = landscape;
     fitOnOnePageRef.current = fitOnOnePage;
-  }, [items, itemLayoutSignature, landscape, fitOnOnePage]);
+    repeatsTitlesRef.current = repeatsTitles;
+  }, [items, itemLayoutSignature, landscape, fitOnOnePage, repeatsTitles]);
 
   const [availableHeight, setAvailableHeight] = useState(DEFAULT_CONTENT_HEIGHT_PX);
   // Pagination stores ONLY item IDs per page (and the rows of a split table),
@@ -556,11 +450,19 @@ function AutoPaginatedDocumentFlowRun({
       return false;
     }
 
+    const continuationHeights = new Map(
+      Array.from(measurePage.querySelectorAll<HTMLElement>("[data-document-continuation]")).map((element): [string, number] => [
+        element.getAttribute("data-document-continuation") ?? "",
+        element.getBoundingClientRect().height,
+      ]),
+    );
+
     // Reconstruct measuredItems in canonical item order (by ID, not DOM order)
     const measuredItems = currentItems.map((item) => ({
       item,
       height: heightById.get(item.id)!,
       table: tableById.get(item.id),
+      ...(repeatsTitlesRef.current && item.continuation ? { continuationHeight: continuationHeights.get(item.continuation.title) } : {}),
     }));
 
     // On one page, reduced if need be, when the run asks for it and has no page break of its own.
@@ -573,7 +475,7 @@ function AutoPaginatedDocumentFlowRun({
       : splitMeasuredDocumentFlowItems(measuredItems, nextAvailableHeight);
     const nextScale = scale ?? 1;
     // Convert pages to ID-only arrays for comparison and storage
-    const nextPageIds = nextPages.map((page) => page.map(({ id, fragment }): PlacedItemRef => ({ id, fragment })));
+    const nextPageIds = nextPages.map((page) => page.map(({ id, fragment, continued }): PlacedItemRef => ({ id, fragment, ...(continued ? { continued } : {}) })));
 
     // Conservation invariant: paginated IDs must exactly equal current item
     // IDs (a split table counts once, on the page where it starts)
@@ -627,7 +529,7 @@ function AutoPaginatedDocumentFlowRun({
   useLayoutEffect(() => {
     measureAndPaginate();
     requestPagination();
-  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, isClient, measureAndPaginate, requestPagination]);
+  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, repeatsTitles, isClient, measureAndPaginate, requestPagination]);
 
   // Window/container resize and web fonts that finish loading: schedule measurement
   useEffect(() => {
@@ -639,6 +541,15 @@ function AutoPaginatedDocumentFlowRun({
       document.fonts?.removeEventListener("loadingdone", handleChange);
     };
   }, [requestPagination]);
+
+  // Whatever changes the height of what prints (a letter, a font, an image, a style the key does not carry) is measured again.
+  useEffect(() => {
+    const content = measureContentRef.current;
+    if (!isClient || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => requestPagination());
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [isClient, requestPagination]);
 
   const contextValue = useMemo(() => ({ requestPagination }), [requestPagination]);
 
@@ -687,8 +598,9 @@ function AutoPaginatedDocumentFlowRun({
     return resolved;
   })();
 
-  const renderPageItems = (pageItems: PlacedDocumentFlowItem[]) => pageItems.map(({ item, fragment }, index) => (
+  const renderPageItems = (pageItems: PlacedDocumentFlowItem[]) => pageItems.map(({ item, fragment, continued }, index) => (
     <DocumentFlowItemFrame fragment={fragment} itemId={item.id} joinsNext={pageItems[index + 1]?.item.continuesPrevious} key={item.id}>
+      {continued && item.continuation ? <ContinuationTitle title={item.continuation.title} /> : null}
       {fragment && item.renderTableFragment ? item.renderTableFragment(fragment) : item.node}
     </DocumentFlowItemFrame>
   ));
@@ -715,6 +627,11 @@ function AutoPaginatedDocumentFlowRun({
                 </DocumentFlowItemFrame>
               ))}
             </div>
+            {continuationTitles.length ? (
+              <div className={contentClassName} style={contentStyle}>
+                {continuationTitles.map((title) => <ContinuationTitle key={title} title={title} />)}
+              </div>
+            ) : null}
           </DocumentPreviewPage>
         </div>,
         document.body,
@@ -779,7 +696,7 @@ function samePageIds(left: PlacedItemRef[][], right: PlacedItemRef[][]): boolean
   return left.every((leftPage, pageIndex) => {
     const rightPage = right[pageIndex];
     if (!rightPage || leftPage.length !== rightPage.length) return false;
-    return leftPage.every((ref, itemIndex) => ref.id === rightPage[itemIndex].id && sameFragment(ref.fragment, rightPage[itemIndex].fragment));
+    return leftPage.every((ref, itemIndex) => ref.id === rightPage[itemIndex].id && Boolean(ref.continued) === Boolean(rightPage[itemIndex].continued) && sameFragment(ref.fragment, rightPage[itemIndex].fragment));
   });
 }
 
@@ -910,7 +827,8 @@ export function reconcileProvisionalPages(
 }
 
 export function splitMeasuredDocumentFlowItems(
-  measuredItems: Array<{ item: DocumentFlowItem; height: number; table?: MeasuredTable }>,
+  /** `continuationHeight`: of the title it repeats where it goes on (DocumentFlowItem.continuation); absent, it repeats none. */
+  measuredItems: Array<{ item: DocumentFlowItem; height: number; table?: MeasuredTable; continuationHeight?: number }>,
   availableHeight: number,
 ) {
   const pages: PlacedDocumentFlowItem[][] = [];
@@ -935,7 +853,12 @@ export function splitMeasuredDocumentFlowItems(
 
   for (const measuredItem of measuredItems) {
     const { item, itemHeight } = { item: measuredItem.item, itemHeight: measuredItem.height };
-    const table = measuredItem.table;
+    const repeated = item.continuation ? measuredItem.continuationHeight : undefined;
+    const repeatedHeight = repeated ?? 0;
+    // The rows that go on to another page have the title over their headers.
+    const table = measuredItem.table && { ...measuredItem.table, headerHeight: measuredItem.table.headerHeight + repeatedHeight };
+    // A table after another one of the same title that opens a page has its title over it too.
+    const opensContinued = () => repeated !== undefined && Boolean(item.continuation?.followsTable) && !currentPage.length;
 
     // Manual page break: always honor startOnNewPage
     if (item.startOnNewPage && currentPage.length) {
@@ -946,7 +869,7 @@ export function splitMeasuredDocumentFlowItems(
 
     // A table that does not fit breaks by rows: as many as fit stay on this
     // page and the rest continue, with the header repeated, on the next ones.
-    if (table && item.renderTableFragment && currentHeight + itemHeight > availableHeight) {
+    if (table && item.renderTableFragment && currentHeight + itemHeight + (opensContinued() ? repeatedHeight : 0) > availableHeight) {
       // The measured height carries the gap to the item before, which a table opening a page does not have.
       const tableHeight = table.leadHeight + table.rowHeights.reduce((sum, height) => sum + height, 0) + table.tailHeight;
       const measuredGap = Math.max(0, itemHeight - tableHeight);
@@ -954,19 +877,20 @@ export function splitMeasuredDocumentFlowItems(
         const gap = currentPage.length ? measuredGap : 0;
         return {
           gap,
-          split: splitTableRows(table, {
+          continued: opensContinued(),
+          split: splitTableRows(opensContinued() ? { ...table, leadHeight: table.leadHeight + repeatedHeight } : table, {
             remainingHeight: availableHeight - currentHeight - gap,
             pageHeight: availableHeight,
             atPageTop: !currentPage.length,
           }),
         };
       };
-      let { gap, split } = planSplit();
+      let { gap, continued, split } = planSplit();
       if (split.startsOnNewPage && currentPage.length) {
         breakPage();
-        // The titles carried over open the new page: the table starts under them.
-        if (currentPage.length) {
-          ({ gap, split } = planSplit());
+        // The titles carried over open the new page, or the title it continues does: the table starts under them.
+        if (currentPage.length || opensContinued()) {
+          ({ gap, continued, split } = planSplit());
           if (split.startsOnNewPage) split = { ...split, startsOnNewPage: false };
         }
       }
@@ -990,6 +914,7 @@ export function splitMeasuredDocumentFlowItems(
             ...(table.fitStep !== undefined ? { fitStep: table.fitStep } : {}),
             ...(fragment.clipped ? { clipped: true } : {}),
           },
+          ...(repeated !== undefined && (index > 0 || continued) ? { continued: true } : {}),
         });
         currentHeight += fragment.height + (index === 0 && !split.startsOnNewPage ? gap : 0);
       });
@@ -1001,7 +926,9 @@ export function splitMeasuredDocumentFlowItems(
     // across two physical Letter pages.
     if (currentPage.length && currentHeight + itemHeight > availableHeight) breakPage();
 
-    currentPage.push({ id: item.id, item });
+    const continued = opensContinued();
+    currentPage.push({ id: item.id, item, ...(continued ? { continued: true } : {}) });
+    if (continued) currentHeight += repeatedHeight;
     // Use raw measured height — no Math.min clamp.
     // An oversized item (itemHeight > availableHeight) occupies its own page
     // and its overflow is clipped by the physical Letter page boundary.

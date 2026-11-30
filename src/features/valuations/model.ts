@@ -331,6 +331,9 @@ export type Apartado = {
 /** How the chart of the values is drawn: vertical bars, bars in relief or horizontal bars. */
 export type ValueChartStyle = "bars" | "bars-3d" | "horizontal";
 
+/** By block or subbloque of a calculation: the title the appraiser gave it and the one the calculation gives. */
+export type OwnTitles = Record<string, { title: string; original: string }>;
+
 export type Block = {
   id: string;
   title: string;
@@ -375,6 +378,8 @@ export type Block = {
    * The calculation does not write them again; «Deshacer» brings them back.
    */
   removedApartados?: string[];
+  /** Only a block the calculation writes: its title and its subbloques' written by the appraiser, with the calculation's (generated-titles.ts). */
+  ownTitles?: OwnTitles;
   /** Video 8.14: a block of photographs (the comparables' fichas): how many a row and the size of each, in % of its cell. */
   photoGrid?: PhotoGridSettings;
 };

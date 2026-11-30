@@ -291,6 +291,8 @@ export function machineryMarketBlocks(
 ): Block[] {
   const capture = options.capture === true;
   const use = machineryUseLabels(options);
+  // Named as the real estate markets: what is for sale, in capitals, after its titles.
+  const scope = options.vehicle ? "(VEHÍCULOS EN VENTA)" : "(MAQUINARIA EN VENTA)";
   // A row of the characteristics reads the book's name, or the one the appraiser gave the datum in a column.
   const rowLabel = (key: string, book: string) => machineryOwnFieldLabel(market, key) ?? book;
   // Each offer keeps its place in the capture: the free characteristics carry one value per place.
@@ -318,7 +320,7 @@ export function machineryMarketBlocks(
   const withFolio = offers.some((offer) => offer.folio);
   const plainLabel = (key: string) => machineryFieldLabel(market, key, options);
 
-  apartados.push(generatedApartado(`${MARKET_PREFIX}-datos`, "DATOS DE COMPARABLES", {
+  apartados.push(generatedApartado(`${MARKET_PREFIX}-datos`, `DATOS DE COMPARABLES ${scope}`, {
     tables: [
       generatedTable(machineryMarketTableId("resumen"), "Resumen de comparables",
         [
@@ -404,7 +406,7 @@ export function machineryMarketBlocks(
     const statisticRows: TableSummaryRow[] = stats
       ? choice.order.filter((key) => !choice.hidden.includes(key)).map((key) => ({ id: key, label: `${statisticLabel(choice, key)}:`, value: machineryStatisticText(key, choice, stats, values) }))
       : [];
-    apartados.push(generatedApartado(`${MARKET_PREFIX}-homologacion`, "CÁLCULO DE V.N.R. HOMOLOGADO", {
+    apartados.push(generatedApartado(`${MARKET_PREFIX}-homologacion`, `CÁLCULO DE V.N.R. HOMOLOGADO ${scope}`, {
       tables: [generatedTable(machineryMarketTableId("homologacion"), "V.N.R. homologado",
         [
           { ...figureColumn("REF."), id: columns.ref },
@@ -450,7 +452,7 @@ export function machineryMarketBlocks(
     }));
   }
 
-  return [generatedBlock(MARKET_PREFIX, "ENFOQUE COMPARATIVO DE MERCADO", { apartados })];
+  return [generatedBlock(MARKET_PREFIX, `ENFOQUE COMPARATIVO DE MERCADO ${scope}`, { apartados })];
 }
 
 /** The sentence over the offer level, unless the appraiser writes another. */
