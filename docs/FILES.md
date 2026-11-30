@@ -35,7 +35,7 @@ Se sube en `/organizacion/despacho`. Es un `Archivo` de tipo `LOGOTIPO` relacion
 
 ## Dictamen en PDF
 
-`POST /api/avaluos/[id]/dictamen/pdf` imprime `/avaluos/<id>/dictamen` con un Chromium sin interfaz (`src/infrastructure/pdf/chromium-pdf.ts`), abierto con la sesión de quien lo pide, y espera a que carguen las imágenes y se estabilice la paginación. Cada PDF se guarda en `organizaciones/<uuid>/avaluos/<uuid>/exportaciones/pdf/`, se relaciona con el avalúo (`SEntidad` `AVALUO_DICTAMEN_PDF`) y queda en `ExportacionAvaluo` con el hash de su contenido. Se generan como máximo dos a la vez.
+`POST /api/avaluos/[id]/dictamen/pdf` imprime `/avaluos/<id>/dictamen` con un Chromium sin interfaz (`src/infrastructure/pdf/chromium-pdf.ts`), abierto con la sesión de quien lo pide, y espera a que se lean y carguen todas las imágenes (portada, logotipo, croquis y fotos: `data-stored-images` y `loadImages`, con reintentos) y se estabilice la paginación. Si una imagen no carga, el PDF no se emite y el error dice cuál (`PdfImagesError`, 30 nov 2026). Cada PDF se guarda en `organizaciones/<uuid>/avaluos/<uuid>/exportaciones/pdf/`, se relaciona con el avalúo (`SEntidad` `AVALUO_DICTAMEN_PDF`) y queda en `ExportacionAvaluo` con el hash de su contenido. Se generan como máximo dos a la vez.
 
 Chromium viene de `CHROMIUM_PATH`: la imagen de producción instala `/usr/bin/chromium`; en desarrollo se apunta a Chrome (ver `.env.example`). Abre la app en `INTERNAL_APP_URL`, que por omisión es `http://127.0.0.1:$PORT`.
 

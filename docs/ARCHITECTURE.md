@@ -30,3 +30,7 @@ La vista previa pagina midiendo el DOM real en tamaño carta. El PDF (`src/featu
 
 - `valuation-workspace.tsx` ya es solo coordinador: el estado y la lógica del editor viven en `components/workspace/hooks/` (historial, guardado, imágenes, ciclo de vida, vista externa) y `components/workspace/model/` (hidratación, payload de guardado, numeración). `valuation-workflow.service.ts` es un barrel sobre `services/valuation-workflow/`. Los hooks de mutaciones (`use-block-mutations`, `use-image-mutations`) siguen siendo grandes.
 - Quedan errores de lint de las reglas de React 19 (refs y `setState` durante el render) en el editor y la vista previa.
+
+## Dos pestañas o dos personas en el mismo avalúo
+
+Cada parte que se guarda completa (el documento y cada cálculo: costos, ingresos, conclusión, maquinaria, ajustes de cada mercado y métodos alternativos) lleva una marca en `VersionAvaluo.JConfiguracionCalculo.guardados` (`services/save-marks*.ts`): cuántas veces se guardó, quién, cuándo y desde qué pestaña. La pestaña manda la marca que leyó (`x-valuaxis-base`, `x-valuaxis-pestana`); si otra guardó después, la ruta (`withSaveMark`) responde 409 `STALE_SAVE` sin escribir y el editor pregunta (`save-conflict-dialog.tsx`): «Ver lo guardado», «Cargar lo guardado», «Guardar lo mío de todos modos» o «Ahora no». El autoguardado pregunta una vez y se detiene. Los comparables se guardan uno por uno y no llevan marca.
