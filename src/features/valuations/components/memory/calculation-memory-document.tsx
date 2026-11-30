@@ -267,30 +267,31 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
       {approach.steps.length ? (
         <>
         <TableCaption>Cálculo paso a paso</TableCaption>
-        <table className="w-full border-collapse text-[9px] leading-tight">
+        <table className="w-full table-fixed border-collapse text-[9px] leading-tight">
           <thead>
             <tr className="bg-slate-100 text-left text-slate-700">
-              <th className="w-7 border border-slate-300 px-1 py-0.5 text-center">Paso</th>
-              <th className="w-[24%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
-              <th className="w-[28%] border border-slate-300 px-1.5 py-0.5">Fórmula</th>
-              <th className="border border-slate-300 px-1.5 py-0.5">Datos</th>
-              <th className="w-[12%] border border-slate-300 px-1.5 py-0.5 text-right">Resultado</th>
+              <th className="w-[4%] border border-slate-300 px-0.5 py-0.5 text-center">Paso</th>
+              <th className="w-[24%] border border-slate-300 px-1 py-0.5">Concepto</th>
+              <th className="w-[26.5%] border border-slate-300 px-1 py-0.5">Fórmula</th>
+              <th className="border border-slate-300 px-1 py-0.5">Datos</th>
+              <th className="w-[13.5%] border border-slate-300 px-1 py-0.5 text-right">Resultado</th>
             </tr>
           </thead>
           <tbody>
             {approach.steps.map((step, index) => (
               <tr key={`${step.key}-${index}`} className="break-inside-avoid" data-step={step.key}>
                 <td className="border border-slate-300 px-1 py-0.5 text-center align-top text-slate-500">P{index + 1}</td>
-                <td className="border border-slate-300 px-1.5 py-0.5 align-top">{step.label}</td>
-                <td className="border border-slate-300 px-1.5 py-0.5 align-top">
+                <td className="border border-slate-300 px-1 py-0.5 align-top">{step.label}</td>
+                <td className="border border-slate-300 px-1 py-0.5 align-top">
                   <Formula>{step.formula}</Formula>
                   {step.rounding !== undefined ? <span className="block text-[8px] text-slate-500">{roundingText(step.rounding)}</span> : null}
                 </td>
-                <td className="border border-slate-300 px-1.5 py-0.5 align-top">
+                <td className="border border-slate-300 px-1 py-0.5 align-top">
                   <StepInputs inputs={step.inputs} />
                 </td>
-                <td className="border border-slate-300 px-1.5 py-0.5 text-right align-top">
-                  <span className={`font-semibold ${COMPUTED}`}>{step.value}</span>
+                <td className="border border-slate-300 px-1 py-0.5 text-right align-top">
+                  {/* A very long figure prints whole on its line, in a smaller letter. */}
+                  <span className={cn("font-semibold", COMPUTED, step.value.length <= 24 && "whitespace-nowrap", step.value.length > 16 && "text-[8px] tracking-tight")}>{step.value}</span>
                   {step.storedValue ? <span className="block text-[8px] text-red-700">Guardado: {step.storedValue}</span> : null}
                 </td>
               </tr>
@@ -308,8 +309,10 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
   );
 }
 
-/** Room of one of the two columns of a step's data, in em of its 9 px letter: the narrowest the step table leaves. */
-const HALF_DATA_EM = 13;
+/** Room of a step's data, in em of its letter: the narrowest the step table leaves. */
+const STEP_DATA_EM = 23.7;
+/** The left column of the data takes at least this share of it (`minmax(43%, …)`), so the columns of the steps line up. */
+const LEFT_SHARE = 0.43;
 
 /**
  * The data of a step. Short ones go in two columns, read down the left one
@@ -317,10 +320,12 @@ const HALF_DATA_EM = 13;
  * (video 8.16, 19:47).
  */
 function StepInputs({ inputs }: { inputs: MemoryStepInput[] }) {
-  const two = inputs.length > 1 && inputs.every((item) => textWidthEm(`${item.name}: ${item.value}`, false) <= HALF_DATA_EM);
+  const { left, right } = halvesRows(inputs);
+  const widest = (items: MemoryStepInput[]) => Math.max(...items.map((item) => textWidthEm(`${item.name}: ${item.value}`, false)));
+  const two = right.length > 0 && Math.max(widest(left), STEP_DATA_EM * LEFT_SHARE) + widest(right) <= STEP_DATA_EM;
   return (
     <div
-      className={two ? "grid grid-flow-col grid-cols-2 gap-x-2" : undefined}
+      className={two ? "grid grid-flow-col text-[8.5px] grid-cols-[minmax(43%,max-content)_minmax(0,1fr)] gap-x-2" : undefined}
       style={two ? { gridTemplateRows: `repeat(${halvesLineCount(inputs.length)}, auto)` } : undefined}
       data-step-inputs={two ? "halves" : undefined}
     >
