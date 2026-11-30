@@ -50,14 +50,14 @@ type EmailContent = { subject: string; text: string; html: string };
 
 export const verificationEmailContent = (input: VerificationEmailInput): EmailContent => ({
   subject: "Verifica tu correo en Valuaxis Soft",
-  text: buildVerificationEmailText(input.verificationUrl),
-  html: buildVerificationEmailHtml({ name: input.name, verificationUrl: input.verificationUrl }),
+  text: buildVerificationEmailText(input),
+  html: buildVerificationEmailHtml(input),
 });
 
 export const passwordResetEmailContent = (input: PasswordResetEmailInput): EmailContent => ({
   subject: "Restablece tu contraseña de Valuaxis Soft",
-  text: buildPasswordResetEmailText(input.resetUrl),
-  html: buildPasswordResetEmailHtml({ name: input.name, resetUrl: input.resetUrl }),
+  text: buildPasswordResetEmailText(input),
+  html: buildPasswordResetEmailHtml(input),
 });
 
 export const teamInvitationEmailContent = (input: TeamInvitationEmailInput): EmailContent => ({

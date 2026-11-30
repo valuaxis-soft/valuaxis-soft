@@ -1,3 +1,4 @@
+import { invitedOrganizationOf } from "../rules/registration.rules";
 import { prisma } from "@/infrastructure/database/prisma-client";
 
 export function findUserForLogin(email: string) {
@@ -46,16 +47,6 @@ export function incrementLoginFailures(userId: number, lockedUntil: Date | null)
   });
 }
 
-export function markEmailVerified(userId: number) {
-  return prisma.usuario.update({
-    where: { IdUsuario: userId },
-    data: {
-      BCorreoVerificado: true,
-      DFechaVerificacionCorreo: new Date(),
-    },
-  });
-}
-
 export function updatePassword(userId: number, passwordHash: string) {
   return prisma.usuario.update({
     where: { IdUsuario: userId },
@@ -66,4 +57,10 @@ export function updatePassword(userId: number, passwordHash: string) {
       DFechaBloqueoTemporal: null,
     },
   });
+}
+
+/** The firm whose invitation started this account's sign-up, if one did. */
+export async function findInvitedOrganization(userId: number) {
+  const user = await prisma.usuario.findUnique({ where: { IdUsuario: userId }, select: { JPerfilProfesional: true } });
+  return invitedOrganizationOf(user?.JPerfilProfesional);
 }

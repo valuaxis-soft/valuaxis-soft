@@ -31,7 +31,7 @@ Los documentos del abogado (We Law, 15 nov 2026) y lo que la plataforma hace con
 
 ## Registro (matriz 1.1 y 2)
 
-«Crear cuenta» pide nombre, apellidos, correo, teléfono, cédula profesional (si la tiene), especialidad, organización y contraseña. Debajo, el **aviso simplificado, Parte I, completo** (el borrador marcado, mientras no se publique) (en un recuadro con desplazamiento, con su versión y el enlace al integral), y las casillas, todas **sin marcar** al cargar y cada una por separado:
+«Crear cuenta» pide nombre, apellidos, correo, teléfono, cédula profesional (si la tiene), especialidad, organización (no, si llega desde la invitación de un despacho) y contraseña. Debajo, el **aviso simplificado, Parte I, completo** (el borrador marcado, mientras no se publique) (en un recuadro con desplazamiento, con su versión y el enlace al integral), y las casillas, todas **sin marcar** al cargar y cada una por separado:
 
 1. «Declaro que soy mayor de edad.» (Términos 4.1; texto de pantalla, versión 1).
 2. **Casilla 1**: el texto literal de la Parte II, casilla 1, de la versión mostrada, con enlace al aviso integral.

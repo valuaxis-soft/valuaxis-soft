@@ -15,12 +15,12 @@ export function GoogleLogo() {
   );
 }
 
-export function GoogleAuthButton() {
+export function GoogleAuthButton({ returnTo }: { returnTo?: string }) {
   const [pending, setPending] = useState(false);
 
   function handleGoogleAuth() {
     setPending(true);
-    window.location.assign("/api/auth/google");
+    window.location.assign(returnTo ? `/api/auth/google?returnTo=${encodeURIComponent(returnTo)}` : "/api/auth/google");
   }
 
   return (

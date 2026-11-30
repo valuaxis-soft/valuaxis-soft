@@ -57,6 +57,9 @@ export const rateLimits = {
   loginFailuresByAccountIp: createRateLimiter({ limit: MAX_LOGIN_FAILURES_PER_IP, windowMs: 15 * MINUTE }),
   passwordResetByIp: createRateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
   passwordResetByEmail: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
+  /** «Reenviar» and «cambiar mi correo» of the verification screen: each one sends an email. */
+  verificationByIp: createRateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
+  verificationByEmail: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
   register: createRateLimiter({ limit: 5, windowMs: 60 * MINUTE }),
   oauthStart: createRateLimiter({ limit: 20, windowMs: 10 * MINUTE }),
   upload: createRateLimiter({ limit: 60, windowMs: 10 * MINUTE }),

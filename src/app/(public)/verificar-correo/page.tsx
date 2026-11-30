@@ -11,14 +11,14 @@ export const metadata: Metadata = {
 export default async function VerificarCorreoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; sent?: string }>;
+  searchParams: Promise<{ token?: string; sent?: string; reenviar?: string }>;
 }) {
   const params = await searchParams;
 
   return (
     <AuthShell>
       <AuthCard title="Verificación de correo" description="Confirma que este correo te pertenece.">
-        <VerifyEmailStatus token={params.token} sent={params.sent} />
+        <VerifyEmailStatus token={params.token} sent={params.sent} resend={Boolean(params.reenviar)} />
       </AuthCard>
     </AuthShell>
   );

@@ -83,7 +83,7 @@ test("auth domain messages classify recoverable conflicts as warnings", () => {
   assert.equal(authErrorSeverity.EMAIL_ALREADY_REGISTERED, "warning");
   assert.equal(authErrorMessages.INVALID_CREDENTIALS, "El correo o la contraseña son incorrectos.");
   assert.equal(authErrorSeverity.INVALID_CREDENTIALS, "error");
-  assert.equal(authErrorMessages.EMAIL_NOT_VERIFIED, "Tu correo todavía no ha sido verificado. Revisa tu bandeja o solicita un nuevo enlace.");
+  assert.equal(authErrorMessages.EMAIL_NOT_VERIFIED, "Tu correo todavía no ha sido verificado. Revisa tu bandeja de entrada y la carpeta de spam o correo no deseado, o pide un enlace nuevo.");
   assert.equal(authErrorSeverity.ACCOUNT_USES_GOOGLE, "warning");
   assert.equal(authErrorSeverity.OAUTH_ACCOUNT_CONFLICT, "warning");
 });

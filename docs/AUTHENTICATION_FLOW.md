@@ -19,6 +19,12 @@ Separacion actual:
 - `features/auth/rules`
 - `features/auth/repositories`
 
+## Alta, invitación y verificación del correo
+
+- **«Crear cuenta» (`/registro`)** envía lo que tiene en su estado (`register-form.rules.ts`), no lo que traen las casillas del navegador: una respuesta con errores no borra ningún dato ni casilla. Las mismas reglas del servidor se revisan antes de enviar; el resumen de errores sale junto al botón y el primer campo con error recibe el foco. El texto a medio llenar vive en `sessionStorage` (solo esa pestaña; nunca la contraseña ni una casilla) y se borra en la pantalla de verificación.
+- **Invitación a un despacho:** el enlace del correo es `/organizacion/invitaciones/<token>`. Sin sesión lleva a `/registro?invitacion=<token>`: el correo de la invitación fijo, sin «Organización», y la liga para iniciar sesión si ya hay cuenta. El despacho que invitó se guarda en `JPerfilProfesional.invitacion`; al confirmar el correo, la cuenta usa su invitación pendiente de ese despacho (la más reciente, si se reenvió) y entra con su rol. El enlace por sí solo no une a nadie: hace falta demostrar el correo. Si la invitación ya venció o se canceló, la cuenta queda con su espacio personal. Con Google, la unión ocurre al volver de Google si el correo es el invitado.
+- **Verificación (`/verificar-correo`):** «Reenviar el enlace» (la respuesta es la misma exista o no la cuenta) y «cambiarlo» si se escribió mal, que pide la contraseña, solo toca cuentas sin verificar, invalida los enlaces enviados al correo anterior y queda en la auditoría (`PENDING_EMAIL_CHANGED`). Límites: 10 por hora por IP y 3 por hora por correo, más los bloqueos del inicio de sesión para la contraseña. Un enlace de verificación solo sirve para el correo al que se envió.
+
 ## Google OAuth
 
 Google OAuth esta integrado mediante proveedor encapsulado y sesiones propias.

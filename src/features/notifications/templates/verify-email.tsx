@@ -1,37 +1,37 @@
-export function buildVerificationEmailText(verificationUrl: string) {
+import { emailButton, emailDocument, emailPlainLink, emailTextFooter } from "./email-layout";
+import { escapeHtml } from "./escape-html";
+
+export type VerificationEmailContent = {
+  name: string;
+  verificationUrl: string;
+  /** The firm the person joins on confirming, when the account came from an invitation. */
+  joinsTeam?: string | null;
+};
+
+const joins = (team: string | null | undefined) => (team ? `Al confirmarlo entras al equipo de ${team}.` : null);
+
+export function buildVerificationEmailText(input: VerificationEmailContent) {
+  const team = joins(input.joinsTeam);
   return [
-    "Hola,",
+    `Hola ${input.name || "usuario"},`,
     "",
-    "Confirma tu correo en Valuaxis Soft abriendo este enlace:",
-    verificationUrl,
+    "Confirma tu correo en Valuaxis Soft para terminar la configuración de tu cuenta, abriendo este enlace:",
+    input.verificationUrl,
     "",
-    "Si no creaste esta cuenta, puedes ignorar este mensaje.",
+    ...(team ? [team, ""] : []),
+    "El enlace vence en 24 horas. Si no creaste esta cuenta, puedes ignorar este mensaje.",
+    ...emailTextFooter(),
   ].join("\n");
 }
 
-export function buildVerificationEmailHtml(input: { name: string; verificationUrl: string }) {
-  const name = escapeHtml(input.name || "usuario");
-  const verificationUrl = escapeHtml(input.verificationUrl);
-
-  return [
-    "<!doctype html>",
-    '<html lang="es">',
-    "<body>",
-    `<p>Hola ${name},</p>`,
+export function buildVerificationEmailHtml(input: VerificationEmailContent) {
+  const team = joins(input.joinsTeam);
+  return emailDocument("Verifica tu correo en Valuaxis Soft", [
+    `<p>Hola ${escapeHtml(input.name || "usuario")},</p>`,
     "<p>Confirma tu correo en Valuaxis Soft para terminar la configuración de tu cuenta.</p>",
-    `<p><a href="${verificationUrl}">Verificar correo</a></p>`,
-    `<p>Si el botón no funciona, copia y pega este enlace en tu navegador:<br>${verificationUrl}</p>`,
-    "<p>Si no creaste esta cuenta, puedes ignorar este mensaje.</p>",
-    "</body>",
-    "</html>",
-  ].join("");
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    team ? `<p>${escapeHtml(team)}</p>` : "",
+    emailButton("Verificar correo", input.verificationUrl),
+    emailPlainLink(input.verificationUrl),
+    "<p>El enlace vence en 24 horas. Si no creaste esta cuenta, puedes ignorar este mensaje.</p>",
+  ]);
 }

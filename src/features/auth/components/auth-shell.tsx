@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { ContourLines } from "@/components/brand/contour-lines";
+import { cn } from "@/lib/utils";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 
 const highlights = [
@@ -17,15 +18,17 @@ const order = (index: number): CSSProperties => ({ ["--vx-i" as string]: index }
 /**
  * Frame for the sign-in, sign-up and recovery pages: the brand panel on wide
  * screens and the form on paper. Layout only; each page keeps its own logic.
+ * The brand panel stays in place while a long form scrolls beside it; `wide`
+ * gives that form the room of its half (the sign-up, in two columns).
  * On arrival (CSS only, once, under 5 s) the photo settles, the contours drift
  * in and the panel text and the card rise into place (motion.css).
  */
-export function AuthShell({ children }: { children: ReactNode }) {
+export function AuthShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
     <div className="grid min-h-dvh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <aside
         aria-label="Valuaxis Soft"
-        className="relative isolate hidden overflow-hidden bg-ink p-10 text-ink-foreground lg:flex lg:flex-col xl:p-14"
+        className="relative isolate hidden overflow-hidden bg-ink p-10 text-ink-foreground lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col xl:p-14"
       >
         {/* Stock photo (docs/DISENO.md, "Imágenes") under an ink veil that keeps the text at AA. */}
         <Photo
@@ -59,18 +62,18 @@ export function AuthShell({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="text-sm text-ink-foreground/70">Software de avalúos inmobiliarios para valuadores en México.</p>
+        <p className="text-sm text-ink-foreground/70">Software de valuación de bienes.</p>
       </aside>
 
       {/* Touch-sized fields and full-width buttons (44 px) on these pages only. */}
       <main className="flex min-h-dvh items-center justify-center px-4 py-10 sm:px-8 [&_.w-full[data-slot=button]]:h-11 [&_[data-slot=input]]:h-11 [&_[data-slot=input]~[data-slot=button]]:size-10">
 
-        <div className="vx-auth-card grid w-full max-w-md gap-6">
+        <div className={cn("vx-auth-card grid w-full gap-6", wide ? "max-w-3xl" : "max-w-md")}>
           <div className="grid justify-items-center gap-2 text-center lg:hidden">
             <Link href="/" aria-label="Valuaxis Soft, ir al inicio" className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <ValuaxisLogo className="h-12" />
             </Link>
-            <p className="text-sm text-muted-foreground">Software de avalúos inmobiliarios en línea</p>
+            <p className="text-sm text-muted-foreground">Software de valuación de bienes</p>
           </div>
           {children}
           <nav aria-label="Legal" data-legal-footer="" className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

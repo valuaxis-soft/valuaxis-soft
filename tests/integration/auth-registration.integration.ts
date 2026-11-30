@@ -214,7 +214,7 @@ test("a registered user must verify their email before logging in, and the link 
   assert.equal(await prisma.sesion.count({ where: { IdUsuario: result.userId } }), 0);
 
   const token = tokenFromLink(mail.verification[0].verificationUrl);
-  assert.equal(await consumeEmailVerificationToken(token), true);
+  assert.ok(await consumeEmailVerificationToken(token));
   const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: result.userId } });
   assert.equal(user.BCorreoVerificado, true);
   assert.ok(user.DFechaVerificacionCorreo);
@@ -225,7 +225,7 @@ test("a registered user must verify their email before logging in, and the link 
   assert.equal(audit?.SResultado, "EXITOSO");
 
   // Single use.
-  assert.equal(await consumeEmailVerificationToken(token), false);
+  assert.equal(await consumeEmailVerificationToken(token), null);
 
   const afterVerification = await withCookies(jar, () =>
     authenticateWithPassword({ email: parsed.data.email, password: PASSWORD, ip }),
@@ -239,12 +239,12 @@ test("unknown, tampered and empty verification tokens are rejected without verif
   await createEmailVerificationToken({ userId: fixture.userId, email: fixture.email, name: "usuario" });
   const token = tokenFromLink(mail.verification[0].verificationUrl);
 
-  assert.equal(await consumeEmailVerificationToken(""), false);
-  assert.equal(await consumeEmailVerificationToken("no-es-un-token"), false);
-  assert.equal(await consumeEmailVerificationToken(`${token}x`), false);
-  assert.equal(await consumeEmailVerificationToken(token.slice(0, -1)), false);
+  assert.equal(await consumeEmailVerificationToken(""), null);
+  assert.equal(await consumeEmailVerificationToken("no-es-un-token"), null);
+  assert.equal(await consumeEmailVerificationToken(`${token}x`), null);
+  assert.equal(await consumeEmailVerificationToken(token.slice(0, -1)), null);
   // The stored hash itself is not a valid token.
-  assert.equal(await consumeEmailVerificationToken(hashToken(token)), false);
+  assert.equal(await consumeEmailVerificationToken(hashToken(token)), null);
 
   const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: fixture.userId } });
   assert.equal(user.BCorreoVerificado, false);
@@ -260,7 +260,7 @@ test("an expired verification token is rejected", async (t) => {
     data: { DFechaCreacion: new Date(Date.now() - 2 * 86_400_000), DFechaExpiracion: new Date(Date.now() - 1000) },
   });
 
-  assert.equal(await consumeEmailVerificationToken(token), false);
+  assert.equal(await consumeEmailVerificationToken(token), null);
   const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: fixture.userId } });
   assert.equal(user.BCorreoVerificado, false);
 });
@@ -276,6 +276,6 @@ test("asking for a new verification link invalidates the previous one", async (t
 
   const oldRecord = await prisma.tokenVerificacionCorreo.findUniqueOrThrow({ where: { STokenHash: hashToken(oldToken) } });
   assert.ok(oldRecord.DFechaRevocacion);
-  assert.equal(await consumeEmailVerificationToken(oldToken), false);
-  assert.equal(await consumeEmailVerificationToken(newToken), true);
+  assert.equal(await consumeEmailVerificationToken(oldToken), null);
+  assert.ok(await consumeEmailVerificationToken(newToken));
 });

@@ -6,6 +6,8 @@ import { headers } from "next/headers";
 import { documentRefs, getLegalAcceptanceContext, shownVersionsAreCurrent } from "@/features/legal/consent.service";
 import { registrationCookieHash } from "@/features/legal/registration-cookie";
 import { clientIp, rateLimits } from "@/security/rate-limit/rate-limiter";
+import { describeInvitation } from "@/features/team/team.service";
+import { invitationPath } from "../rules/registration.rules";
 import { authErrorMessages, authErrorSeverity, type AuthErrorCode } from "../constants/auth-errors";
 import type { GoogleRegistration } from "../oauth/google-registration";
 import { OAuthFlowError, startGoogleOAuth } from "../services/google-oauth.service";
@@ -33,6 +35,12 @@ async function requestContext() {
   };
 }
 
+/** The invitation the form started from, or null when it did not start from one. */
+async function invitationOf(formData: FormData) {
+  const token = formData.get("invitationToken");
+  return typeof token === "string" && token ? describeInvitation(token, null) : null;
+}
+
 export async function registerAction(_state: RegisterActionState, formData: FormData): Promise<RegisterActionState> {
   try {
     const parsed = parseRegisterInput(formData);
@@ -44,13 +52,20 @@ export async function registerAction(_state: RegisterActionState, formData: Form
     const legal = await getLegalAcceptanceContext();
     if (!shownVersionsAreCurrent(legal, parsed.data.consents.versionIds)) return failure("LEGAL_DOCUMENTS_CHANGED");
 
-    const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: await requestContext() });
+    const invited = await invitationOf(formData);
+    if (invited && invited.state !== "pendiente") return failure("INVITATION_NOT_PENDING");
+    // The invitation is for one email: the form shows it fixed, and here it is what counts.
+    if (invited && invited.email !== parsed.data.email) {
+      return failure("VALIDATION_ERROR", { email: [`La invitación es para ${invited.email}.`] });
+    }
+
+    const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: await requestContext() }, invited);
     if (!result.ok) {
       const code = result.reason;
       return failure(code, { email: [authErrorMessages[code]] });
     }
 
-    redirect("/verificar-correo?sent=1");
+    redirect(`/verificar-correo?sent=${result.emailSent ? "1" : "error"}`);
   } catch (error) {
     if (isRedirectError(error)) {
       throw error;
@@ -77,14 +92,19 @@ export async function startGoogleRegistrationAction(_state: RegisterActionState,
     const legal = await getLegalAcceptanceContext();
     if (!shownVersionsAreCurrent(legal, parsed.consents.versionIds)) return failure("LEGAL_DOCUMENTS_CHANGED");
 
+    const invited = await invitationOf(formData);
+    if (invited && invited.state !== "pendiente") return failure("INVITATION_NOT_PENDING");
+
     const context = await requestContext();
     const registration: GoogleRegistration = {
       profile: parsed.profile,
       optional: parsed.consents.optional,
       documents: documentRefs(legal.versions),
       ...context,
+      ...(invited ? { invitedOrganization: invited.organizationPublicId } : {}),
     };
-    const authorizationUrl = await startGoogleOAuth({ request: { headers: requestHeaders }, returnTo: null, registration });
+    const authorizationUrl = await startGoogleOAuth({ request: { headers: requestHeaders }, // Another Google account than the one invited: the invitation's page says so.
+      returnTo: invited ? invitationPath(String(formData.get("invitationToken"))) : null, registration });
     redirect(authorizationUrl.toString());
   } catch (error) {
     if (isRedirectError(error)) throw error;

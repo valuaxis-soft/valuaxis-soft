@@ -6,6 +6,7 @@
  * change the version whenever a text changes.
  */
 import { SUSPENSION_CAUSES, type SuspensionCause } from "@/features/account/standing/account-standing-rules";
+import { emailDocument } from "./email-layout";
 import { textToHtml } from "./escape-html";
 
 export const ACCOUNT_NOTICE_VERSION = "2026-11-25";
@@ -145,6 +146,6 @@ export function buildAccountNotice(input: AccountNoticeInput): AccountNoticeCont
   return {
     subject,
     text,
-    html: ["<!doctype html>", '<html lang="es">', "<body>", textToHtml(text), "</body>", "</html>"].join(""),
+    html: emailDocument(subject, [textToHtml(text)]),
   };
 }

@@ -10,7 +10,7 @@ export const authErrorMessages = {
   SERVER_ERROR: "No pudimos completar la acción por un problema técnico. Intenta nuevamente.",
   EMAIL_ALREADY_REGISTERED: "Ya existe una cuenta asociada a este correo. Inicia sesión o recupera tu contraseña.",
   ACCOUNT_USES_GOOGLE: "Este correo ya está vinculado con Google. Continúa con Google para acceder.",
-  EMAIL_NOT_VERIFIED: "Tu correo todavía no ha sido verificado. Revisa tu bandeja o solicita un nuevo enlace.",
+  EMAIL_NOT_VERIFIED: "Tu correo todavía no ha sido verificado. Revisa tu bandeja de entrada y la carpeta de spam o correo no deseado, o pide un enlace nuevo.",
   ACCOUNT_BLOCKED: "Esta cuenta está temporalmente bloqueada. Inténtalo más tarde.",
   ACCOUNT_INACTIVE: "Esta cuenta está inactiva. Solicita apoyo a un administrador.",
   ACCOUNT_CLOSED:
@@ -31,11 +31,16 @@ export const authErrorMessages = {
   RESOURCE_STATE_INVALID: "El recurso no está en un estado válido para esta acción.",
   INVALID_OR_EXPIRED_TOKEN: "El enlace no es válido o ya expiró.",
   PASSWORD_RESET_SENT: "Si existe una cuenta asociada a ese correo, enviaremos instrucciones para restablecer la contraseña.",
-  EMAIL_VERIFICATION_SENT: "Enviaremos un enlace de verificación si la cuenta puede recibirlo.",
+  EMAIL_VERIFICATION_SENT: "Si hay una cuenta por verificar con ese correo, le enviamos un enlace nuevo; los anteriores dejan de funcionar.",
   GOOGLE_NOT_CONFIGURED: "El acceso con Google todavía no está configurado.",
+  INVITATION_NOT_PENDING: "La invitación ya no está vigente. Pide que te la reenvíen, o crea tu cuenta sin ella desde «Crear cuenta».",
+  EMAIL_ALREADY_VERIFIED: "Este correo ya está verificado. Inicia sesión.",
   RATE_LIMITED: "Demasiados intentos. Espera unos minutos antes de volver a intentarlo.",
   LEGAL_DOCUMENTS_CHANGED: "Los documentos legales se actualizaron mientras llenabas el formulario. Revisa la versión nueva y vuelve a marcar las casillas.",
 } as const;
+
+/** On every screen that says an email was sent. */
+export const SPAM_FOLDER_NOTICE = "Revisa también tu carpeta de spam o correo no deseado.";
 
 export type AuthErrorCode = keyof typeof authErrorMessages;
 
@@ -75,6 +80,8 @@ export const authErrorSeverity = {
   PASSWORD_RESET_SENT: "success",
   EMAIL_VERIFICATION_SENT: "success",
   GOOGLE_NOT_CONFIGURED: "warning",
+  INVITATION_NOT_PENDING: "warning",
+  EMAIL_ALREADY_VERIFIED: "info",
   RATE_LIMITED: "warning",
   LEGAL_DOCUMENTS_CHANGED: "warning",
 } satisfies Record<AuthErrorCode, AuthFeedbackSeverity>;

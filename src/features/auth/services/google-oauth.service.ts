@@ -13,6 +13,7 @@ import { accountAccessBlocked } from "@/features/account/standing/account-standi
 import { createGoogleUserWithOnboarding, ensureUserOrganizationMembership } from "./oauth-onboarding.service";
 import { parseGoogleRegistration, type GoogleRegistration } from "../oauth/google-registration";
 import { appendConsentLog } from "@/features/legal/consent-log.repository";
+import { joinInvitedTeam } from "@/features/team/team.service";
 import { registrationFormRecord } from "@/features/legal/consent.service";
 
 export type OAuthErrorCode =
@@ -153,11 +154,12 @@ export async function completeGoogleOAuth(input: {
     throw new OAuthFlowError("oauth_email_unverified", "Google email is not verified.");
   }
 
+  const registration = parseGoogleRegistration(requestRecord.JRegistro);
   const result = await linkOrCreateGoogleUser({
     profile,
     providerId: requestRecord.IdProveedorIdentidad,
     requestId: requestRecord.IdSolicitudOAuth,
-    registration: parseGoogleRegistration(requestRecord.JRegistro),
+    registration,
     ip,
     userAgent,
   }).catch(async (error) => {
@@ -179,7 +181,13 @@ export async function completeGoogleOAuth(input: {
   // The account's last access, as a password sign-in writes it: the identity keeps its own, and the registry reads the account's.
   await prisma.usuario.update({ where: { IdUsuario: result.userId }, data: { DFechaUltimoAcceso: new Date() } });
 
-  const organization = await resolveDefaultOrganization(result.userId);
+  // Signed up from an invitation: Google proved the email, so the account enters the firm now (if the invitation is for it).
+  const invitedOrganization = registration?.invitedOrganization;
+  const joined = invitedOrganization ? await joinInvitedTeam(result.userId, invitedOrganization) : null;
+
+  const organization = joined
+    ? { organizationId: joined.organizationId }
+    : await resolveDefaultOrganization(result.userId);
   if (!organization) {
     await recordAccessAttempt({ userId: result.userId, email: profile.email, success: false, reason: "NO_ORGANIZATION", ip });
     await auditOAuthFailure("oauth_session_error", ip, userAgent, requestRecord.IdSolicitudOAuth.toString(), result.userId);
@@ -213,6 +221,7 @@ export async function completeGoogleOAuth(input: {
     metadata: { provider: "google", mode: result.mode },
   });
 
+  if (joined) return { redirectTo: "/dashboard", joined: { organizationId: joined.organizationId, userId: result.userId } };
   return { redirectTo: requestRecord.SURLRetorno ?? "/dashboard" };
 }
 

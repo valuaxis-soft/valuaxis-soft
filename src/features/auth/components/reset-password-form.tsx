@@ -6,6 +6,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Spinner } from "@/components/ui/spinner";
 import { resetPasswordAction, type ResetPasswordActionState } from "../actions/reset-password.action";
 import { AuthFeedback } from "./auth-feedback";
+import { submitKeepingValues } from "./submit-keeping-values";
 import { PasswordField } from "./password-field";
 import { PasswordStrength } from "./password-strength";
 
@@ -16,7 +17,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   const [password, setPassword] = useState("");
 
   return (
-    <form action={formAction} className="grid gap-5">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="grid gap-5">
       <input type="hidden" name="token" value={token ?? ""} />
       {!state.ok ? <AuthFeedback message={state.message} severity={state.severity} /> : null}
       <FieldGroup>

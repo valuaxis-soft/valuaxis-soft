@@ -5,7 +5,7 @@ import type { LegalVersion } from "@/features/legal/legal-document.repository";
 import { grantTrialCredits } from "@/features/billing/credits.service";
 import { hashPassword } from "./password.service";
 import { createEmailVerificationToken } from "./email-verification.service";
-import { buildOrganizationSlug, buildPersonalOrganizationName } from "../rules/registration.rules";
+import { buildOrganizationSlug, buildPersonalOrganizationName, invitedOrganizationField } from "../rules/registration.rules";
 import type { RegisterInput } from "../validations/register.schema";
 
 /**
@@ -13,7 +13,12 @@ import type { RegisterInput } from "../validations/register.schema";
  * the log entry of its acceptance (event ALTA, matrix 3.2): no account exists
  * without the evidence of what it accepted.
  */
-export async function registerLocalUser(input: RegisterInput, legal: { versions: readonly LegalVersion[]; context: ConsentRequestContext }) {
+export async function registerLocalUser(
+  input: RegisterInput,
+  legal: { versions: readonly LegalVersion[]; context: ConsentRequestContext },
+  /** The firm whose invitation started the sign-up: the account joins it on confirming its email. */
+  invitation: { organizationPublicId: string; organizationName: string } | null = null,
+) {
   const existing = await prisma.usuario.findFirst({
     // Deleted accounts included: the email stays unique, so it cannot be registered again.
     where: { SCorreo: input.email },
@@ -56,7 +61,7 @@ export async function registerLocalUser(input: RegisterInput, legal: { versions:
         SCorreo: input.email,
         SContrasenaHash: passwordHash,
         STelefono: input.phone,
-        JPerfilProfesional: { cedula: input.cedula ?? null, especialidad: input.specialty },
+        JPerfilProfesional: { cedula: input.cedula ?? null, especialidad: input.specialty, ...invitedOrganizationField(invitation?.organizationPublicId) },
       },
     });
 
@@ -108,15 +113,18 @@ export async function registerLocalUser(input: RegisterInput, legal: { versions:
     return createdUser;
   });
 
+  let emailSent = true;
   try {
     await createEmailVerificationToken({
       userId: user.IdUsuario,
       email: user.SCorreo,
       name: user.SNombre,
+      joinsTeam: invitation?.organizationName,
     });
   } catch {
-    // Email verification failure should not block registration
+    // Email verification failure should not block registration: the next screen offers to send it again.
+    emailSent = false;
   }
 
-  return { ok: true as const, userId: user.IdUsuario };
+  return { ok: true as const, userId: user.IdUsuario, emailSent };
 }

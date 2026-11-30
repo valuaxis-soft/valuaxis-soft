@@ -6,6 +6,7 @@ import { LoginForm } from "@/features/auth/components/login-form";
 import { SessionExpiredAlert } from "@/features/auth/components/session-expired-alert";
 import { ContinueWhenSignedIn } from "@/features/auth/components/session-sign-in-channel";
 import { getCurrentSession } from "@/features/auth/services/session.service";
+import { invitationTokenOfPath } from "@/features/auth/rules/registration.rules";
 import { safeRedirectPath } from "@/security/validation/redirect-safety";
 
 export const metadata: Metadata = {
@@ -24,6 +25,10 @@ export default async function IniciarSesionPage({
   const destination = safeRedirectPath(params.redirectTo);
   const session = await getCurrentSession();
   if (session) redirect(destination);
+
+  // An invitation's link without a session: most people invited have no account yet, so the sign-up opens, and from it the sign-in.
+  const invitationToken = params.reason === "required" ? invitationTokenOfPath(params.redirectTo) : null;
+  if (invitationToken) redirect(`/registro?invitacion=${encodeURIComponent(invitationToken)}`);
 
   return (
     <AuthShell>

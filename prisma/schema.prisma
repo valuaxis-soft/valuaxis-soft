@@ -351,7 +351,7 @@ model Usuario {
   /// index on STelefono WHERE BTelefonoVerificado, only in the migration (Prisma cannot express it).
   BTelefonoVerificado        Boolean   @default(false) @map("BTelefonoVerificado")
   DFechaVerificacionTelefono DateTime? @map("DFechaVerificacionTelefono") @db.Timestamptz(3)
-  /// What the person gave at sign-up besides name, email and phone (migration 064): `{ cedula?, especialidad }`.
+  /// What the person gave at sign-up besides name, email and phone (migration 064): `{ cedula?, especialidad, invitacion? }` (the firm that invited it).
   JPerfilProfesional         Json?     @map("JPerfilProfesional") @db.JsonB
 
   estadoUsuario                EstadoUsuario                 @relation(fields: [IdEstadoUsuario], references: [IdEstadoUsuario], onDelete: Restrict, onUpdate: Cascade)
