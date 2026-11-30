@@ -51,7 +51,7 @@ function TableCaption({ children }: { children: ReactNode }) {
 }
 
 function Formula({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <code className={`font-mono text-[8.5px] leading-tight [overflow-wrap:anywhere] text-slate-600 ${className}`}>{children}</code>;
+  return <code className={`font-mono text-[8px] leading-tight [overflow-wrap:anywhere] text-slate-600 ${className}`}>{children}</code>;
 }
 
 function Cover({ memory }: { memory: CalculationMemory }) {
@@ -271,8 +271,8 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
           <thead>
             <tr className="bg-slate-100 text-left text-slate-700">
               <th className="w-7 border border-slate-300 px-1 py-0.5 text-center">Paso</th>
-              <th className="w-[26%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
-              <th className="w-[27%] border border-slate-300 px-1.5 py-0.5">Fórmula</th>
+              <th className="w-[24%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
+              <th className="w-[28%] border border-slate-300 px-1.5 py-0.5">Fórmula</th>
               <th className="border border-slate-300 px-1.5 py-0.5">Datos</th>
               <th className="w-[12%] border border-slate-300 px-1.5 py-0.5 text-right">Resultado</th>
             </tr>
@@ -309,7 +309,7 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
 }
 
 /** Room of one of the two columns of a step's data, in em of its 9 px letter: the narrowest the step table leaves. */
-const HALF_DATA_EM = 12;
+const HALF_DATA_EM = 13;
 
 /**
  * The data of a step. Short ones go in two columns, read down the left one
@@ -384,7 +384,7 @@ function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] })
       </p>
       <div className="grid gap-4">
         {comparables.map((card) => (
-          <div key={card.comparable.id} data-memory-item className="text-[10px]">
+          <div key={card.comparable.id} data-memory-item className="break-inside-avoid text-[10px]">
             <ComparableCardView card={card} printable />
           </div>
         ))}
@@ -423,8 +423,7 @@ export function CalculationMemoryDocument({
   const chapters = memoryChapters(memory);
   return (
     <main data-print-memory className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
-      <style>{"@page { size: letter; margin: 10mm 12mm 14mm; } @media print { [data-print-memory] thead.memory-page-header { display: table-header-group; } }"}</style>
-      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:-mx-6 print:w-[calc(100%+3rem)] print:max-w-none print:shadow-none">
+      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none">
         <thead className="memory-page-header">
           <tr>
             <td>

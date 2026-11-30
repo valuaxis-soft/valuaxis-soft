@@ -3,6 +3,7 @@
  * in the alternative methods of the dictamen and in the calculation memory.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -92,6 +93,13 @@ test("a table of the memory longer than a page goes on in two halves again", () 
   const parts = memoryPages(halvesLineCount(200));
   assert.deepEqual(parts, [{ from: 0, to: 40 }, { from: 40, to: 80 }, { from: 80, to: 100 }]);
   assert.deepEqual(parts.flatMap(({ from, to }) => { const { left, right } = halvesRows(numbers(200), from, to); return [...left, ...right]; }), numbers(200));
+});
+
+test("the memory carries no <style> of its own: the CSP of production drops it and its page margins with it", () => {
+  assert.ok(!memoryHtml([]).includes("<style"));
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /@page memory \{\s*size: letter;\s*margin: 8mm 4mm 12mm;/);
+  assert.match(css, /\[data-print-memory\] \{\s*page: memory;/);
 });
 
 test("the data of a step go in two columns, down and then across; every value prints", () => {
