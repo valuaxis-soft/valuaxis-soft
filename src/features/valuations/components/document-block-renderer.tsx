@@ -316,6 +316,7 @@ export function documentBlockFlowItems(
         id: apId,
         startOnNewPage: apartadoBreak === "new-page",
         continuesPrevious: underTitle ?? (apartadoBreak === "continue" || (tight && apartadoBreak !== "new-page") ? true : undefined),
+        ...(compact ? { usesPageFoot: true } : {}),
         node: renderTitledRow(),
         renderTableFragment: apartadoRows.length && holdsOnlyATable(apartadoRows[0], subBlock) ? renderTitledRow : undefined,
         continuation: apartadoRows.length ? continuation(apartadoRows[0]) : undefined,
@@ -324,6 +325,7 @@ export function documentBlockFlowItems(
         items.push({
           id: `${apId}:${layoutRow.id}`,
           continuesPrevious: true,
+          ...(compact ? { usesPageFoot: true } : {}),
           node: renderFurtherRow(layoutRow, index + 1),
           renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
             ? (tableFragment) => renderFurtherRow(layoutRow, index + 1, tableFragment)
@@ -355,6 +357,7 @@ export function documentBlockFlowItems(
         id: pairId,
         startOnNewPage: pairedStartOnNewPage,
         continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
+        ...(compact ? { usesPageFoot: true } : {}),
         node: (
           <PairedApartados columns={sb1 && sb2 ? pairedChartColumns(sb1, sb2) : ONE_LEFT} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
             {sb1 ? renderPairedApartado(sb1) : null}

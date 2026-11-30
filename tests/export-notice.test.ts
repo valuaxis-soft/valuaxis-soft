@@ -30,6 +30,13 @@ test("the notice is the app's dialog, shown every time, with no «no volver a mo
   assert.doesNotMatch(notice, /window\.confirm|localStorage|sessionStorage|<Checkbox/);
 });
 
+test("«Cancelar» in the question of the missing images says nothing was made", () => {
+  const button = source("src/features/valuations/components/dictamen/download-dictamen-pdf-button.tsx");
+  assert.match(button, /if \(!\(await askMissing\(missing\)\)\) \{\s*toast\.info\(target\.cancelled\);\s*return false;/);
+  assert.match(button, /cancelled: "No se generó el PDF\."/);
+  assert.match(source("src/features/valuations/components/dictamen/send-dictamen-email-dialog.tsx"), /toast\.info\("No se generó el PDF ni se envió el correo\."\);\s*return;/);
+});
+
 test("every export of a concluded valuation asks first", () => {
   // PDF, memoria and .zip: the one download button of the app.
   const button = source("src/features/valuations/components/dictamen/download-dictamen-pdf-button.tsx");

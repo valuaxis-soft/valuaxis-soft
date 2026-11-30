@@ -43,6 +43,11 @@ export type DocumentFlowItem = {
    * stay alone at the foot of this one.
    */
   keepWithNext?: boolean;
+  /**
+   * Printed tight, by the calculation: whole, it may end inside the margin
+   * over the page's foot rather than go to the next page for a few points.
+   */
+  usesPageFoot?: boolean;
   node: ReactNode;
   /**
    * The item is one table that may break across pages by rows: renders the
@@ -350,11 +355,13 @@ function AutoPaginatedDocumentFlowRun({
   fitOnOnePage,
 }: AutoPaginatedDocumentFlowProps & { landscape?: boolean }) {
   // A dictamen concluded with earlier print rules repeats no title on its continuations (print-version.ts).
-  const repeatsTitles = printsWith(usePrintVersion(), 2);
+  const printVersion = usePrintVersion();
+  const repeatsTitles = printsWith(printVersion, 2);
   const continuationTitles = repeatsTitles
     ? [...new Set(items.flatMap((item) => (item.continuation ? [item.continuation.title] : [])))]
     : [];
   const repeatsTitlesRef = useRef(repeatsTitles);
+  const usesPageFootRef = useRef(false);
   const measurePageRef = useRef<HTMLDivElement | null>(null);
   const measureContentRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef(items);
@@ -376,7 +383,8 @@ function AutoPaginatedDocumentFlowRun({
     landscapeRef.current = landscape;
     fitOnOnePageRef.current = fitOnOnePage;
     repeatsTitlesRef.current = repeatsTitles;
-  }, [items, itemLayoutSignature, landscape, fitOnOnePage, repeatsTitles]);
+    usesPageFootRef.current = printsWith(printVersion, 2);
+  }, [items, itemLayoutSignature, landscape, fitOnOnePage, repeatsTitles, printVersion]);
 
   const [availableHeight, setAvailableHeight] = useState(DEFAULT_CONTENT_HEIGHT_PX);
   // Pagination stores ONLY item IDs per page (and the rows of a split table),
@@ -472,7 +480,11 @@ function AutoPaginatedDocumentFlowRun({
       : null;
     const nextPages = scale !== null
       ? [measuredItems.map(({ item }): PlacedDocumentFlowItem => ({ id: item.id, item }))]
-      : splitMeasuredDocumentFlowItems(measuredItems, nextAvailableHeight);
+      : splitMeasuredDocumentFlowItems(
+          measuredItems,
+          nextAvailableHeight,
+          usesPageFootRef.current ? Math.max(0, Number.parseFloat(computedContentStyle.paddingBottom || "0") - PAGE_FOOT_MIN_PX) : 0,
+        );
     const nextScale = scale ?? 1;
     // Convert pages to ID-only arrays for comparison and storage
     const nextPageIds = nextPages.map((page) => page.map(({ id, fragment, continued }): PlacedItemRef => ({ id, fragment, ...(continued ? { continued } : {}) })));
@@ -831,10 +843,15 @@ export function reconcileProvisionalPages(
   return result;
 }
 
+/** What an item that ends inside the page's bottom margin leaves free over the foot. */
+const PAGE_FOOT_MIN_PX = 12;
+
 export function splitMeasuredDocumentFlowItems(
   /** `continuationHeight`: of the title it repeats where it goes on (DocumentFlowItem.continuation); absent, it repeats none. */
   measuredItems: Array<{ item: DocumentFlowItem; height: number; table?: MeasuredTable; continuationHeight?: number }>,
   availableHeight: number,
+  /** Of the page's bottom margin, what the items that may use it (`usesPageFoot`) take. */
+  footHeight = 0,
 ) {
   const pages: PlacedDocumentFlowItem[][] = [];
   let currentPage: PlacedDocumentFlowItem[] = [];
@@ -865,6 +882,9 @@ export function splitMeasuredDocumentFlowItems(
     // A table after another one of the same title that opens a page has its title over it too.
     const opensContinued = () => repeated !== undefined && Boolean(item.continuation?.followsTable) && !currentPage.length;
 
+    // What this item, whole, may reach down to.
+    const limit = availableHeight + (item.usesPageFoot ? footHeight : 0);
+
     // Manual page break: always honor startOnNewPage
     if (item.startOnNewPage && currentPage.length) {
       pages.push(currentPage);
@@ -874,7 +894,7 @@ export function splitMeasuredDocumentFlowItems(
 
     // A table that does not fit breaks by rows: as many as fit stay on this
     // page and the rest continue, with the header repeated, on the next ones.
-    if (table && item.renderTableFragment && currentHeight + itemHeight + (opensContinued() ? repeatedHeight : 0) > availableHeight) {
+    if (table && item.renderTableFragment && currentHeight + itemHeight + (opensContinued() ? repeatedHeight : 0) > limit) {
       // The measured height carries the gap to the item before, which a table opening a page does not have.
       const tableHeight = table.leadHeight + table.rowHeights.reduce((sum, height) => sum + height, 0) + table.tailHeight;
       const measuredGap = Math.max(0, itemHeight - tableHeight);
@@ -930,7 +950,7 @@ export function splitMeasuredDocumentFlowItems(
     // Auto overflow: move ENTIRE item to next page when it doesn't fit.
     // A normal atomic item that fits on a fresh page must NEVER be split
     // across two physical Letter pages.
-    if (currentPage.length && currentHeight + itemHeight > availableHeight) breakPage();
+    if (currentPage.length && currentHeight + itemHeight > limit) breakPage();
 
     const continued = opensContinued();
     currentPage.push({ id: item.id, item, ...(continued ? { continued: true } : {}) });

@@ -22,6 +22,8 @@
  *      its first block asks for a new page (a section between them that
  *      prints nothing has no page of its own), and a table that goes on to
  *      another page repeats the title it is under («Continuación: …»).
+ *    - What the calculation prints tight may end inside the margin over the
+ *      page's foot rather than go to the next page for a few points.
  *    - The long, narrow tables of the alternative methods print in two halves
  *      side by side (table-halves.ts).
  */

@@ -10,10 +10,10 @@ import { useExportNotice } from "./export-notice";
 import { missingImagesOf, useMissingImagesChoice } from "./missing-images-choice";
 
 const DOCUMENTS = {
-  dictamen: { path: "dictamen/pdf", label: "Descargar PDF", filename: "Dictamen.pdf", generating: "Generando el dictamen…", done: "Dictamen descargado." },
-  memoria: { path: "memoria-calculo/pdf", label: "Memoria de cálculo", filename: "Memoria-de-calculo.pdf", generating: "Generando memoria…", done: "Memoria descargada." },
+  dictamen: { path: "dictamen/pdf", label: "Descargar PDF", filename: "Dictamen.pdf", generating: "Generando el dictamen…", done: "Dictamen descargado.", cancelled: "No se generó el PDF." },
+  memoria: { path: "memoria-calculo/pdf", label: "Memoria de cálculo", filename: "Memoria-de-calculo.pdf", generating: "Generando memoria…", done: "Memoria descargada.", cancelled: "No se generó el PDF de la memoria." },
   /** The dictamen and its calculation memory, together in one .zip. */
-  entregables: { path: "entregables", label: "Informe y memoria (.zip)", filename: "Entregables.zip", generating: "Generando el informe y la memoria…", done: "Informe y memoria descargados." },
+  entregables: { path: "entregables", label: "Informe y memoria (.zip)", filename: "Entregables.zip", generating: "Generando el informe y la memoria…", done: "Informe y memoria descargados.", cancelled: "No se generaron los PDF del informe y la memoria." },
 } as const;
 
 /**
@@ -36,7 +36,10 @@ export async function downloadValuationDocument(valuationId: string, kind: keyof
       const missing = missingImagesOf(response.status, body);
       if (missing) {
         toast.dismiss(notice);
-        if (!(await askMissing(missing))) return false;
+        if (!(await askMissing(missing))) {
+          toast.info(target.cancelled);
+          return false;
+        }
         toast.loading(target.generating, { id: notice });
         response = await request(true);
         body = response.ok ? null : await response.json().catch(() => null) as { error?: string } | null;

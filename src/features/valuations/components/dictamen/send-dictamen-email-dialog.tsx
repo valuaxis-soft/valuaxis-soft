@@ -41,7 +41,10 @@ export function SendDictamenEmailDialog({ valuationId, folio, firmName }: { valu
       let { response, body } = await request(false);
       const gone = missingImagesOf(response.status, body);
       if (gone) {
-        if (!(await missing.ask(gone))) return;
+        if (!(await missing.ask(gone))) {
+          toast.info("No se generó el PDF ni se envió el correo.");
+          return;
+        }
         ({ response, body } = await request(true));
       }
       if (!response.ok) {

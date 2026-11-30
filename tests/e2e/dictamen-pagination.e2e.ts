@@ -9,9 +9,15 @@ import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 import { figureColumn, generatedTable, textColumn } from "../../src/features/valuations/calculation/generated-content";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
+import type { AppSection } from "../../src/features/valuations/model";
 import { PAGINATION_PENDING_SELECTOR } from "../../src/features/valuations/services/pagination-state";
 import { serializeTableForSave } from "../../src/features/valuations/services/table-persistence";
-import { BASE_URL, call, createValuation, createWorld, describeCall, prisma, waitForServer, type World } from "./support";
+import { editGeneratedTable } from "../../src/features/valuations/calculation/generated-table-layout";
+import { INCOME_CAPTURE, incomeDocumentBlocks } from "../../src/features/valuations/calculation/income-document";
+import { DEFAULT_DEDUCTIONS, DEFAULT_RATE_TABLE, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "../../src/features/valuations/calculation/income-types";
+import { buildSectionsPayload } from "../../src/features/valuations/components/workspace/model/save-payload";
+import { computeIncomeApproach } from "../../src/features/valuations/engine/income";
+import { addRentMarket, BASE_URL, call, createValuation, createWorld, describeCall, incomePayload, prisma, waitForServer, type World } from "./support";
 
 const ROWS = 45;
 const LAST_TEXT = "Concepto después de la tabla";
@@ -146,6 +152,92 @@ test("a long, narrow table of the alternative methods prints in two halves on ev
     assert.ok(await halves() > 0);
     await prisma.versionAvaluo.updateMany({ where: { avaluo: { UIdentificadorPublico: id } }, data: { JConfiguracionCalculo: { dictamenPrintVersion: 1 } } });
     assert.equal(await halves(), 0);
+  } finally {
+    await launched.close();
+  }
+});
+
+/**
+ * Video 8.16: the income approach on one page. What pages it is the height
+ * measured off screen: it must be the one drawn, and the two side-by-side
+ * subbloques of the end go to the next page only when the first one, down to
+ * the margin over its foot, has no room for them.
+ */
+test("the income approach uses its page: the last subbloques go to the next one only when they do not fit", { skip: !process.env.CHROMIUM_PATH }, async () => {
+  const actor = world.a.valuador;
+  const id = await createValuation(actor, "Ingresos E2E");
+  await addRentMarket(actor, id);
+  const own = (key: string, ...cells: string[]) => ({ key, cells: [...cells, "", "", "", "", "", "", ""].slice(0, 7) });
+  const rateTable = [...DEFAULT_RATE_TABLE, own("propio-a", "VISTAS", "EXCELENTE", "BUENA"), own("propio-b", "calificación"), own("propio-c", "TOPOGRAFÍA", "PLANA"), own("propio-d", "calificación")];
+
+  const launched = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const context = await launched.newContext();
+    await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: BASE_URL }]);
+    const page = await context.newPage();
+    await page.addInitScript("globalThis.__name = (target) => target");
+    const moved: boolean[] = [];
+    // Each rentable unit is one line more: from well inside the page to past its end.
+    for (const units of [1, 2, 3, 4, 13, 14]) {
+      const saved = await call(actor, "PUT", `/api/avaluos/${id}/ingresos`, { json: {
+        ...incomePayload, deductions: DEFAULT_DEDUCTIONS, deductionsSplit: 5, rateTable, ratingColumns: [1, 0, 1, 0, 4, 0, 1, 0, 0], rounding: -4,
+        rentableUnits: Array.from({ length: units }, (_, index) => ({ description: `Local ${index + 1}`, area: 100, unitRent: 150 })),
+      } });
+      assert.equal(saved.status, 200, describeCall("PUT ingresos", saved));
+      // The pages the editor writes, the table of rents named by the appraiser.
+      const calculation = saved.data as IncomeCalculationDto;
+      const input = toIncomeEngineInput(calculation);
+      assert.ok(input.ok);
+      const blocks = incomeDocumentBlocks(calculation, computeIncomeApproach(input.input, incomeEngineConfig(calculation))).map((block) => ({
+        ...block,
+        apartados: block.apartados.map((apartado) => ({
+          ...apartado,
+          tables: apartado.tables.map((table) => table.id === INCOME_CAPTURE.units.table ? editGeneratedTable(table, (item) => ({ ...item, title: "Rentas del despacho" })) : table),
+        })),
+      }));
+      const full = await call(actor, "PUT", `/api/avaluos/${id}/full`, { json: { sections: buildSectionsPayload([{ id: "ingresos", label: "ENF. INGRESOS", title: "ENFOQUE DE INGRESOS", navLabel: "", navNumber: "", blocks }] as unknown as AppSection[]) } });
+      assert.equal(full.status, 200, describeCall("PUT full", full));
+      await page.goto(`${BASE_URL}/avaluos/${id}/dictamen`, { waitUntil: "networkidle" });
+      await page.waitForFunction((pending) => !document.querySelector(pending), PAGINATION_PENDING_SELECTOR, { timeout: 30_000 });
+      const state = await page.evaluate(() => {
+        const heights = (root: Element) => {
+          let bottom: number | null = null;
+          return Array.from(root.querySelectorAll<HTMLElement>("[data-document-flow-item-id]")).map((item) => {
+            const rect = item.getBoundingClientRect();
+            const gap = bottom === null ? 0 : Math.max(0, rect.top - bottom);
+            bottom = rect.bottom;
+            return { id: item.dataset.documentFlowItemId ?? "", height: rect.height + gap };
+          });
+        };
+        const ofIncome = '[data-document-flow-item-id*="motor-ingresos"]';
+        const measured = Array.from(document.querySelectorAll('[data-document-pagination-content="measurement"]')).find((root) => root.querySelector(ofIncome))!;
+        const pages = Array.from(document.querySelectorAll<HTMLElement>('[data-document-pagination-content="visible"]')).filter((root) => root.querySelector(ofIncome));
+        const first = pages[0].getBoundingClientRect();
+        const items = heights(measured);
+        return {
+          items: items.filter((item) => item.id.includes("motor-ingresos")),
+          drawn: pages.map((root) => heights(root).filter((item) => item.id.includes("motor-ingresos"))),
+          // Down to 12 px over the foot of the page.
+          room: first.bottom - 12 - pages[0].lastElementChild!.getBoundingClientRect().bottom,
+        };
+      });
+      const heightOf = new Map(state.items.map((item) => [item.id, item.height]));
+      for (const drawn of state.drawn) {
+        // The first of a page has no gap before it.
+        for (const item of drawn.slice(1)) assert.ok(Math.abs(item.height - heightOf.get(item.id)!) < 1, `${units} units: ${item.id} measured ${heightOf.get(item.id)}, drawn ${item.height}`);
+      }
+      assert.deepEqual(state.drawn.flat().map((item) => item.id), state.items.map((item) => item.id), "nothing is lost");
+      assert.ok(state.room >= -0.5, `${units} units: what stays on the page ends over its foot (${state.room})`);
+      const last = state.items[state.items.length - 1];
+      assert.match(last.id, /^pair-/, "the last item is the pair of subbloques");
+      moved.push(state.drawn.length > 1);
+      if (state.drawn.length > 1) {
+        const next = state.drawn[1][0];
+        assert.ok(heightOf.get(next.id)! > state.room, `${units} units: ${next.id} (${heightOf.get(next.id)}) fits in the ${state.room} free`);
+      }
+    }
+    assert.equal(moved[0], false, "two own criteria and a named table fit on one page");
+    assert.equal(moved.at(-1), true, "the sweep reaches the end of the page");
   } finally {
     await launched.close();
   }
