@@ -365,6 +365,49 @@ test("a new valuation starts from the firm's template, never with the data of th
   assert.equal((refused.body as { code?: string }).code, "TEMPLATE_MISSING");
 });
 
+test("QA 30 Nov: the conclusion's paragraph of one valuation never starts another, with any option; the dialog's promise holds in the database", async () => {
+  const secret = "Texto propio del valuador: el inmueble de la calle Inventada 45 vale por su esquina.";
+  for (const options of [{}, { includeData: true }, { includeImages: true }, { includeData: true, includeImages: true }]) {
+    const fixture = await createValuationFixture();
+    const jar = await signIn(fixture);
+    const written = (await load(fixture.publicId, fixture.organizationId)).map((section) => (section.id !== "conclusiones" ? section : {
+      ...section,
+      blocks: section.blocks.map((block) => ({
+        ...block,
+        apartados: block.apartados.map((apartado) => (apartado.id === "conclusiones-como-se-concluye"
+          ? { ...apartado, title: "CONSIDERACIONES DEL VALUADOR", concepts: apartado.concepts.map((concept) => (concept.type === "paragraph" ? { ...concept, value: secret } : concept)) }
+          : apartado)),
+      })),
+    }));
+    await save(fixture, written);
+    const name = JSON.stringify(options);
+    const template = (await call(jar, postTemplate, "POST", "/api/plantillas", { name, valuationId: fixture.publicId, ...options })).body!.data as ValuationTemplateSummary;
+    const content = ((await call(jar, getTemplate, "GET", `/api/plantillas/${template.id}`, undefined, template.id)).body!.data as { content: DocumentTemplateContent }).content;
+    assert.equal(JSON.stringify(content).includes(secret), Boolean(options.includeData), `${name}: only a template «con datos» keeps it, for «Importar»`);
+
+    const catalogs = await getValuationCreationCatalogs(fixture.organizationId);
+    const create = async () => {
+      const created = await call(jar, postValuation as Handler, "POST", "/api/avaluos", {
+        title: "Desde plantilla", clientName: "Cliente nuevo", appraisalTypeId: catalogs.appraisalTypes[0].id, propertyTypeId: catalogs.propertyTypes[0].id,
+        operationTypeId: catalogs.operationTypes[0].id, templateId: catalogs.templates.find((item) => item.publicId === template.id)!.id,
+      });
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      return load((created.body!.data as { publicId: string }).publicId, fixture.organizationId);
+    };
+    const sections = await create();
+    assert.doesNotMatch(JSON.stringify(sections), /Texto propio del valuador|Inventada 45/, name);
+    const reasoning = sections.find((section) => section.id === "conclusiones")!.blocks.flatMap((block) => block.apartados).find((apartado) => apartado.title === "CONSIDERACIONES DEL VALUADOR");
+    assert.match(reasoning!.concepts.find((concept) => concept.type === "paragraph")!.value, /^Se considera que el Valor/, "the subbloque as it was named, with the system's wording");
+
+    // As the template was stored until then: without saying whose its texts are.
+    const version = await prisma.versionPlantilla.findFirstOrThrow({ where: { plantillaAvaluo: { UIdentificadorPublico: template.id }, BActiva: true } });
+    const { valuationTexts: _unknown, ...legacy } = JSON.parse(JSON.stringify(content)) as DocumentTemplateContent;
+    const sectionsWithText = legacy.sections.map((section) => (section.id === "conclusiones" ? written.find((item) => item.id === "conclusiones")! : section));
+    await prisma.versionPlantilla.update({ where: { IdVersionPlantilla: version.IdVersionPlantilla }, data: { JConfiguracionGeneral: JSON.parse(JSON.stringify({ ...legacy, sections: sectionsWithText })) } });
+    assert.doesNotMatch(JSON.stringify(await create()), /Texto propio del valuador|Inventada 45/, `${name}, of before`);
+  }
+});
+
 test("a block imported from a template is saved as a copy of its own, and a block moved to another section is read back there", async () => {
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture);

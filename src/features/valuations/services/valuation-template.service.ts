@@ -14,7 +14,7 @@ import type { AuthUser } from "@/features/auth/model";
 import { getFirmDocumentPalette, withFirmDocumentPalette } from "@/features/firm/document-palette.service";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { principalCoverFileId } from "@/features/files/services/valuation-cover-image";
-import { initialSectionsFor } from "@/features/valuations/components/workspace/model/initial-hydration";
+import { initialSectionsFor, personalNamesOf } from "@/features/valuations/components/workspace/model/initial-hydration";
 import { getValuationByPublicId, newValuationSections } from "@/features/valuations/repositories/valuation.repository";
 import type { AppSection } from "@/features/valuations/model";
 import { initiallyHiddenSections } from "@/features/valuations/sections/section-registry";
@@ -24,6 +24,7 @@ import {
   buildDocumentTemplate,
   readDocumentTemplate,
   templateContainsData,
+  valuationTextsAfterEdit,
   type DocumentTemplateContent,
   type TemplateCoverImage,
 } from "./document-template";
@@ -209,6 +210,7 @@ export async function createValuationTemplate(input: {
     ...buildDocumentTemplate(initialSectionsFor(detail), {
       includeData: input.includeData,
       includeImages: input.includeImages,
+      personalNames: personalNamesOf(detail),
     }),
     ...(coverFileId ? { coverImage: { fileId: coverFileId } } : {}),
   };
@@ -314,9 +316,13 @@ async function insertTemplate(input: {
  * same cleaning as «Guardar como plantilla»). The images put there are the
  * template's own and stay; «Con imágenes» says whether it has any.
  */
-function editedTemplate(sections: AppSection[], includeData = false): DocumentTemplateContent {
-  const content = buildDocumentTemplate(sections, { includeImages: true, includeData });
-  return { ...content, includeImages: documentHasImages(content.sections) };
+function editedTemplate(sections: AppSection[], stored?: DocumentTemplateContent): DocumentTemplateContent {
+  const content = buildDocumentTemplate(sections, { includeImages: true, includeData: stored?.includeData ?? false, ownTexts: true });
+  return {
+    ...content,
+    includeImages: documentHasImages(content.sections),
+    valuationTexts: stored ? valuationTextsAfterEdit(stored, content.sections) : [],
+  };
 }
 
 /**
@@ -386,7 +392,7 @@ export async function saveValuationTemplateDocument(input: {
   // The editor does not show the carátula's image: the one the template kept stays.
   const content: DocumentTemplateContent = {
     // A template saved «con datos del inmueble» keeps them when edited.
-    ...editedTemplate(input.sections, stored.includeData),
+    ...editedTemplate(input.sections, stored),
     ...(stored.propertyTypeKey ? { propertyTypeKey: stored.propertyTypeKey } : {}),
     ...(stored.coverImage ? { coverImage: stored.coverImage } : {}),
   };
@@ -464,11 +470,11 @@ export async function deleteValuationTemplate(organizationId: number, publicId: 
  */
 export async function templateDocumentForCreation(
   client: Tx, templateId: number, organizationId: number,
-): Promise<{ sections: AppSection[]; coverImage: TemplateCoverImage | null } | null> {
+): Promise<{ sections: AppSection[]; valuationTexts?: string[]; coverImage: TemplateCoverImage | null } | null> {
   const row = await client.plantillaAvaluo.findFirst({
     where: { ...activeTemplateWhere(organizationId), IdPlantillaAvaluo: templateId },
     include: { versiones: latestVersion },
   });
   const content = readDocumentTemplate(row?.versiones[0]?.JConfiguracionGeneral);
-  return content ? { sections: content.sections, coverImage: content.coverImage ?? null } : null;
+  return content ? { sections: content.sections, valuationTexts: content.valuationTexts, coverImage: content.coverImage ?? null } : null;
 }

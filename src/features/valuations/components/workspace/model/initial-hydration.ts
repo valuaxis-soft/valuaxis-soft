@@ -50,6 +50,12 @@ const emptyCaratula: CaratulaFormData = {
   camposEncabezado: [],
 };
 
+/** The people of a valuation by the names it has for them: they never travel to a template or another valuation (personal-data.ts). */
+export function personalNamesOf(valuation: Pick<ValuationDetail, "client" | "caratula">): string[] {
+  const names = [valuation.client, valuation.caratula?.solicitante, valuation.caratula?.propietario].map((name) => name?.trim() ?? "");
+  return [...new Set(names.filter(Boolean))];
+}
+
 export function imageContentFromDocumentHeaderImage(image: DocumentHeaderImageResponse): ImageContent {
   return {
     id: image.id,

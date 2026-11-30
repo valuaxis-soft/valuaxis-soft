@@ -290,7 +290,7 @@ function newSectionFrom(source: AppSection): AppSection {
  */
 export function importStructure(sections: AppSection[], currentSectionId: string, plan: ImportPlan, options: ImportOptions = {}): ImportResult {
   if (plannedBlockCount(plan) === 0) return { changed: false, sections, reason: "Elige al menos un bloque, subbloque o sección." };
-  const copyOptions: CopyOptions = { includeData: options.includeData, includeImages: options.includeImages, withoutPersonalData: options.withoutPersonalData };
+  const copyOptions: CopyOptions = { includeData: options.includeData, includeImages: options.includeImages, withoutPersonalData: options.withoutPersonalData, personalNames: options.personalNames };
   const before = allConceptIds(sections);
   let next = sections;
   let focusSectionId: string | undefined;

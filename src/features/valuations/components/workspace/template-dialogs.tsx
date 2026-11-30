@@ -38,7 +38,8 @@ import {
   type ImportTreeSection,
 } from "@/features/valuations/services/structure-import";
 import { SUBBLOCK_TERM } from "../editor/block-toolbar";
-import { initialSectionsFor } from "./model/initial-hydration";
+import { importableTemplateSections } from "@/features/valuations/services/document-template";
+import { initialSectionsFor, personalNamesOf } from "./model/initial-hydration";
 import { useStructureTransfer } from "./structure-transfer-context";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Error desconocido");
@@ -147,7 +148,8 @@ export function SaveAsTemplateDialog({
           <DialogTitle>Guardar como plantilla</DialogTitle>
           <DialogDescription>
             Guarda las secciones, bloques y subbloques de este avalúo, con los títulos, tipos y formatos de sus conceptos, los
-            encabezados y fórmulas de sus tablas y los textos de Consideraciones. Los datos del inmueble se guardan solo si los
+            encabezados y fórmulas de sus tablas y los textos de Consideraciones; los demás textos, también los de la conclusión,
+            vuelven a los del sistema o quedan en blanco. Los datos del inmueble se guardan solo si los
             incluyes; los nombres de personas, teléfonos y correos nunca, y lo que escribe el cálculo tampoco.
           </DialogDescription>
         </DialogHeader>
@@ -235,7 +237,7 @@ export function importDataOptionTexts(kind: SourceKind, templateHasData = false)
   }
   if (kind === "template") {
     return {
-      includeData: "Esta plantilla se guardó sin datos del inmueble: solo trae los textos del valuador (Consideraciones, textos largos y párrafos). Para traer todos los datos, impórtalos «De otro avalúo» o guarda la plantilla con «Incluir datos del inmueble».",
+      includeData: "Esta plantilla se guardó sin datos del inmueble: solo trae los textos de Consideraciones, los del sistema y los que escribiste en la plantilla. Para traer todos los datos, impórtalos «De otro avalúo» o guarda la plantilla con «Incluir datos del inmueble».",
       autoLink: `${link} Como la plantilla no trae datos del cliente, los demás conceptos llegan vacíos para capturarlos. Al terminar te decimos cuántos se vincularon.`,
     };
   }
@@ -309,6 +311,8 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
   const [sourceSections, setSourceSections] = useState<AppSection[] | null>(null);
   /** The template chosen was saved «con datos del inmueble». */
   const [templateHasData, setTemplateHasData] = useState(false);
+  /** The people of the valuation it comes from: their names leave every text. */
+  const [personalNames, setPersonalNames] = useState<string[]>([]);
   const [selection, setSelection] = useState<ImportSelection>(EMPTY_SELECTION);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [includeData, setIncludeData] = useState(false);
@@ -356,10 +360,13 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
       if (kind === "template") {
         const template = await api.templates.get(id);
         setTemplateHasData(template.content.includeData);
-        setSourceSections(template.content.sections);
+        setPersonalNames([]);
+        setSourceSections(importableTemplateSections(template.content));
       } else {
         setTemplateHasData(false);
-        setSourceSections(initialSectionsFor(await api.templates.valuation(id)));
+        const valuation = await api.templates.valuation(id);
+        setPersonalNames(personalNamesOf(valuation));
+        setSourceSections(initialSectionsFor(valuation));
       }
     } catch (error) {
       toast.error(`No se pudo abrir: ${errorText(error)}`);
@@ -395,7 +402,7 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
     });
   const runImport = (conflict?: "append" | "replace") => {
     // Names of people, phones and emails never come with the data (video 8.5, 1:16).
-    if (transfer.importStructure(section.id, plan, { includeData: includeData || autoLink, includeImages, autoLink, conflict, withoutPersonalData: true })) close(false);
+    if (transfer.importStructure(section.id, plan, { includeData: includeData || autoLink, includeImages, autoLink, conflict, withoutPersonalData: true, personalNames })) close(false);
   };
   const conflicts = plan.sections.filter((item) => item.destinationHasContent);
 

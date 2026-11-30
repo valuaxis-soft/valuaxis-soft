@@ -1,9 +1,9 @@
 /**
  * Removes the client's and the property's data from the firms' templates
  * saved before 2 Nov 2026 with "Incluir datos" (such as "Departamentos
- * Jalisco"): every captured value goes blank except the appraiser's texts
- * (Consideraciones, long texts and paragraphs); formats, formulas, labels
- * and images stay. A dry run unless --apply is given.
+ * Jalisco"): every captured value goes blank except the texts of
+ * Consideraciones and the system's; formats, formulas, labels and images
+ * stay. One saved «con datos del inmueble» keeps them, as it says. A dry run unless --apply is given.
  *
  *   pnpm templates:clean                 lists what each template would lose
  *   pnpm templates:clean --apply         rewrites the version in use of each template
@@ -58,11 +58,19 @@ async function main() {
       console.log(`${name}: sin documento, se omite.`);
       continue;
     }
+    if (content.includeData && content.valuationTexts) {
+      console.log(`${name}: guardada «con datos del inmueble», se queda.`);
+      continue;
+    }
     if (!templateContainsData(content.sections)) {
       console.log(`${name}: sin datos de cliente.`);
       continue;
     }
-    const clean = buildDocumentTemplate(content.sections, { includeImages: content.includeImages });
+    const clean = {
+      ...buildDocumentTemplate(content.sections, { includeImages: content.includeImages }),
+      ...(content.propertyTypeKey ? { propertyTypeKey: content.propertyTypeKey } : {}),
+      ...(content.coverImage ? { coverImage: content.coverImage } : {}),
+    };
     const removed = valuesRemoved(content, clean);
     if (!apply) {
       console.log(`${name}: contiene datos; se vaciarían ${removed} valores capturados (dry run).`);

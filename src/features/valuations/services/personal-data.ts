@@ -31,6 +31,35 @@ export function isPersonalDataTitle(title: string): boolean {
 }
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
+const comparable = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * The text without the names given (the applicant, the owner, the client):
+ * written with or without accents or capitals. A single short word is left,
+ * so a client called «Banco» does not take the word out of every text.
+ */
+export function withoutNames(text: string, names: readonly string[]): string {
+  let next = text.normalize("NFC");
+  for (const name of names) {
+    const words = comparable(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (words.length < 2 && words.join("").length < 8) continue;
+    // Positions are kept: each letter of the text compares as one letter.
+    const plain = [...next].map((letter) => comparable(letter) || letter).map((letter) => (letter.length === 1 ? letter : letter[0])).join("");
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "gu");
+    const letters = [...next];
+    const matches = [...plain.matchAll(pattern)].reverse();
+    for (const match of matches) {
+      const start = [...plain.slice(0, match.index)].length;
+      letters.splice(start, [...match[0]].length, NAME_LEFT_OUT);
+    }
+    next = letters.join("");
+  }
+  return next;
+}
+
+/** What stays where a person's name was. */
+export const NAME_LEFT_OUT = "________";
+
 /** A run of digits with the separators phones are written with: a phone when it holds 10 to 13 digits. */
 const PHONE_CANDIDATE = /\+?\(?\d[\d\s().-]{8,}\d/g;
 

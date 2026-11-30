@@ -59,7 +59,7 @@ test("with images the template keeps the lasting address of each image, but not 
   assert.deepEqual(template.sections[1].blocks[0].images, []);
 });
 
-test("the template keeps the appraiser's texts: the whole Consideraciones section and the paragraphs and long texts anywhere", () => {
+test("the template keeps the texts of Consideraciones; the paragraphs and long texts of the other sections are the valuation's (30 Nov 2026)", () => {
   const sections: AppSection[] = [
     section("caratula", [block("caratula-block-1-datos", {
       concepts: [
@@ -86,8 +86,8 @@ test("the template keeps the appraiser's texts: the whole Consideraciones sectio
   assert.equal(clean[1].blocks[0].concepts[0].value, "El avalúo supone que…", "Consideraciones keeps its texts");
   assert.equal(clean[1].blocks[0].apartados[0].concepts[0].value, "Las medidas son las de escritura.");
   const conclusion = clean[2].blocks[0];
-  assert.deepEqual(conclusion.concepts.map((item) => [item.value, item.valueFormat]), [["", "mxn-mn"], ["Declaro que…", undefined], ["Texto libre", undefined]], "formats stay, texts stay, amounts go");
-  assert.deepEqual(conclusion.apartados[0].concepts.map((item) => item.value), ["Solo el inmueble.", ""]);
+  assert.deepEqual(conclusion.concepts.map((item) => [item.value, item.valueFormat]), [["", "mxn-mn"], ["", undefined], ["", undefined]], "formats stay, texts and amounts go");
+  assert.deepEqual(conclusion.apartados[0].concepts.map((item) => item.value), ["", ""]);
   assert.equal(templateContainsData(clean), false);
   assert.equal(templateContainsData(buildDocumentTemplate(sections, { includeImages: false }).sections), false);
 });
