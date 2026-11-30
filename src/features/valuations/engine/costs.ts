@@ -4,7 +4,7 @@
  * docs/fase0/metodologia/01-costos.md, so the results match the Excel books.
  */
 import type { EngineConfig } from "./config";
-import { ageFactor, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
+import { ageFactor, effectiveUsefulLife, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
 import { roundIfSet, shownAmount, shownFactor } from "./rounding";
 import { Trace } from "./trace";
 
@@ -293,11 +293,16 @@ type DemeritRow = Pick<ConstructionInput, "ref" | "age" | "usefulLife" | "conser
 /** Edad of the demerit factors: the captured one, or 1 − (edad / vida útil)^1.4 (R26, R47). */
 function recordAgeFactor(row: DemeritRow, key: string, config: EngineConfig, trace: Trace): number {
   const formula = ageFactor(row.age, row.usefulLife, config.ageFactor);
+  const exponent = config.ageFactor.exponent;
+  // An age at or past the useful life takes age + 1: the step says so, or its formula would not give its figure (FAL-50).
+  const life = effectiveUsefulLife(row.age, row.usefulLife, config.ageFactor.extendUsefulLife);
+  const extended = life !== row.usefulLife;
   return trace.record({
     key: `${key}.factorEdad`,
     label: `Factor de edad ${row.ref}`,
-    formula: row.ageFactor === undefined ? `1 − (edad / vida útil)^${config.ageFactor.exponent}` : "capturado por el valuador",
-    inputs: { edad: row.age, vidaUtil: row.usefulLife, ...(row.ageFactor === undefined ? {} : { formula }) },
+    formula: row.ageFactor !== undefined ? "capturado por el valuador"
+      : extended ? `1 − (edad / (edad + 1))^${exponent}, porque la edad alcanzó la vida útil` : `1 − (edad / vida útil)^${exponent}`,
+    inputs: { edad: row.age, vidaUtil: row.usefulLife, ...(extended && row.ageFactor === undefined ? { vidaUtilAplicada: life } : {}), ...(row.ageFactor === undefined ? {} : { formula }) },
     ...shownFactor(row.ageFactor ?? formula, config.displayedPrecision),
   });
 }

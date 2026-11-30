@@ -107,3 +107,10 @@ test("the data of a step go in two columns, down and then across; every value pr
   assert.match(html, /grid-template-rows:repeat\(15, auto\)/);
   for (const n of numbers(30)) assert.ok(html.includes(`>${n},000<`));
 });
+
+test("FAL-29: each entry of the memory's index is a link to its chapter", () => {
+  const html = memoryHtml([]);
+  const href = /data-memory-index[\s\S]*?href="#([^"]+)"/.exec(html)?.[1];
+  assert.ok(href);
+  assert.ok(html.includes(`id="${href}"`));
+});

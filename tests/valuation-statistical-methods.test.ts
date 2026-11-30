@@ -14,6 +14,7 @@ import {
   NO_CONTRIBUTION_NOTE,
   STATISTICAL_VALUE_NOTE,
   methodComparison,
+  notSignificantNote,
   regressionContributions,
   splitColumns,
   workedSplitTables,
@@ -488,4 +489,15 @@ test("a table wider than the page continues under with REF repeated; the ones wo
   assert.deepEqual([...workedSplitTables([worked])], [base]);
   assert.equal(statisticalDocumentBlocks(marked, workedSplitTables([worked]))[0].apartados[1].tables.length, 3);
   assert.equal(statisticalDocumentBlocks(marked, workedSplitTables([before]))[0].apartados[1].tables.length, 2);
+});
+
+test("FAL-39: the panel names the criteria whose coefficient is not told from zero, without recommending anything", () => {
+  const row = (name: string, p: number | null) => ({ constant: name, name, coefficient: 1, standardError: 1, t: 1, p, lower95: 0, upper95: 1 });
+  const fit = (rows: ReturnType<typeof row>[]) => ({ coefficientTable: rows }) as unknown as Parameters<typeof notSignificantNote>[0];
+  assert.equal(notSignificantNote(fit([row("Intercepción", 0.9), row("ÁREA", 0.01)])), null, "the intercept is not a criterion");
+  assert.equal(notSignificantNote(fit([row("ÁREA", null)])), null, "an exact fit has no probability");
+  assert.equal(
+    notSignificantNote(fit([row("Intercepción", 0.2), row("ÁREA", 0.01), row("SUP. TERRENO", 0.8)])),
+    "Con estos datos, el coeficiente de SUP. TERRENO (0.8000) no se distingue de cero: su probabilidad es de 0.05 o más.",
+  );
 });

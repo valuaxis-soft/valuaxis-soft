@@ -385,6 +385,20 @@ export const COEFFICIENTS_NOTE =
   "Probabilidad: la de obtener un estadístico t así de grande si el coeficiente fuera cero; menor a 0.05, el criterio pesa en el precio. Los límites son el intervalo de confianza al 95 %, como los reporta Excel.";
 
 /**
+ * The criteria whose coefficient is not told from zero at 95 %, named with
+ * their probability: a notice for the appraiser in the panel, never a block
+ * nor a recommendation (FAL-39). Null when there is none.
+ */
+export function notSignificantNote(fit: Pick<RegressionFit, "coefficientTable">): string | null {
+  const criteria = fit.coefficientTable.filter((row) => row.name !== "Intercepción" && row.p !== null && row.p >= 0.05);
+  if (!criteria.length) return null;
+  const names = criteria.map((row) => `${row.name} (${figure(row.p, 4)})`).join(", ");
+  return criteria.length > 1
+    ? `Con estos datos, los coeficientes de ${names} no se distinguen de cero: su probabilidad es de 0.05 o más.`
+    : `Con estos datos, el coeficiente de ${names} no se distingue de cero: su probabilidad es de 0.05 o más.`;
+}
+
+/**
  * Excel's coefficients table: a row for the intercept and one per variable
  * with the coefficient, its standard error, t, the probability and the 95 %
  * limits. The statistics are blank when the fit is exact.

@@ -84,9 +84,13 @@ function Cover({ memory }: { memory: CalculationMemory }) {
   );
 }
 
+/** Where each chapter starts, so the index jumps to it on screen and in the PDF (FAL-29). */
+const chapterAnchor = (index: number) => `memoria-${index + 1}`;
+const COMPARABLES_ANCHOR = "memoria-comparables";
+
 /**
  * The índice: the chapters of the memory with what each one holds, in the
- * order they print. The pages are laid out by the browser when printing, so
+ * order they print, each a link to its place. The pages are laid out by the browser when printing, so
  * the index lists the contents without page numbers.
  */
 function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparables: number }) {
@@ -95,9 +99,9 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
     <section data-memory-item data-memory-index className="mb-5 break-inside-avoid">
       <h2 className="mb-1 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">Índice</h2>
       <ol className="list-decimal columns-2 gap-8 pl-5 text-[10px]">
-        {chapters.map((chapter) => (
+        {chapters.map((chapter, index) => (
           <li key={chapter.heading} className="break-inside-avoid pb-0.5">
-            <span className="font-semibold">{chapter.heading}</span>
+            <a className="font-semibold hover:underline" href={`#${chapterAnchor(index)}`}>{chapter.heading}</a>
             {chapter.document.length || chapter.approaches.length ? (
               <ul className="list-disc pl-4 text-[9.5px] text-slate-600">
                 {chapter.document.some((item) => item.kind === "concept") ? <li>Conceptos calculados con fórmula</li> : null}
@@ -109,7 +113,7 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
             ) : null}
           </li>
         ))}
-        {comparables ? <li className="break-inside-avoid"><span className="font-semibold">Memoria técnica de comparables</span> ({comparables})</li> : null}
+        {comparables ? <li className="break-inside-avoid"><a className="font-semibold hover:underline" href={`#${COMPARABLES_ANCHOR}`}>Memoria técnica de comparables</a> ({comparables})</li> : null}
       </ol>
     </section>
   );
@@ -382,7 +386,7 @@ function DataTable({ table }: { table: MemoryDataTable }) {
 function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] }) {
   if (!comparables.length) return null;
   return (
-    <section className="mt-4 break-before-page" data-memory-comparables>
+    <section className="mt-4 scroll-mt-24 break-before-page" id={COMPARABLES_ANCHOR} data-memory-comparables>
       <h2 className="mb-1 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">Memoria técnica de comparables</h2>
       <p className="mb-3 text-[9.5px] text-slate-600">
         La ficha de cada comparable que usa el avalúo, con los datos capturados, sus fotografías y su fuente. La liga del anuncio queda activa en el PDF.
@@ -447,8 +451,8 @@ export function CalculationMemoryDocument({
               <Index chapters={chapters} comparables={comparables.length} />
 
               {chapters.length ? (
-                chapters.map((chapter) => (
-                  <section key={chapter.heading} className="mb-4" data-memory-chapter={chapter.heading}>
+                chapters.map((chapter, index) => (
+                  <section key={chapter.heading} id={chapterAnchor(index)} className="mb-4 scroll-mt-24" data-memory-chapter={chapter.heading}>
                     <h2 className="mb-2 break-after-avoid border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">
                       {chapter.heading}
                     </h2>
