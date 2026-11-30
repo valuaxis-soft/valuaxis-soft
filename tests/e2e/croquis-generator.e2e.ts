@@ -120,6 +120,8 @@ async function closeGenerator(page: Page, answer?: string) {
   if (answer) {
     const dialog = page.locator("[data-croquis-close-dialog]");
     await dialog.getByText("Hay cambios que aún no están en la imagen").waitFor();
+    // Its entrance, so the capture shows it.
+    await page.waitForTimeout(600);
     await shot(page, `pregunta-${answer.toLowerCase().replaceAll(" ", "-")}`);
     await dialog.getByRole("button", { name: answer }).click();
   }
