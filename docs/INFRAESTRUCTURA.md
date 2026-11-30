@@ -5,7 +5,7 @@ Relevado el 23 de septiembre de 2026 con los scripts de solo lectura `scripts/in
 ## Servidor
 
 - **VPS Hostinger KVM 4,** hostname `valuos-vps`, IP 168.231.74.90. Ubuntu 24.04, 4 vCPU, 16 GB de RAM, 200 GB de disco.
-- **Acceso:** SSH como root solo con llave, sin contraseña. fail2ban activo. `ufw` permite únicamente 22, 80 y 443.
+- **Acceso:** SSH solo con llave y con usuario propio del grupo `ssh-users`; root no entra por SSH salvo desde la consola web del proveedor. fail2ban activo. `ufw` permite únicamente 22, 80 y 443. Política completa en [ACCESOS.md](ACCESOS.md), sección 5.
 - **Dominio de la app:** https://valuaxissoft.com
 
 ## Contenedores
@@ -23,7 +23,7 @@ Todo corre con Docker Compose y `restart: unless-stopped`, así que los contened
 
 | Ruta | Contenido |
 |---|---|
-| `/opt/apps/valuos/repository` | Código desplegado. Hoy es el commit `c2ddd48`. |
+| `/opt/apps/valuos/repository` | Código desplegado. |
 | `/opt/apps/valuos/deployment` | `compose.production.yml`, `compose.migrated-db.yml`, `dockerfiles/Dockerfile.production` |
 | `/opt/apps/valuos/secrets/production.env` | Variables de entorno reales. No se versionan. |
 | `/opt/platform/proxy/compose.yml` | Proxy |
@@ -51,19 +51,10 @@ Datos reales al 23 sep 2026: 10 organizaciones, 11 usuarios, 19 avalúos, ningun
 
 ## Propiedad de las cuentas
 
-Todas las cuentas son de Álvaro Gutiérrez (Valuadores de los Altos), confirmado el 23 de septiembre de 2026: la cuenta de AWS (S3 y SES), el cliente de Google OAuth, el dominio `devpware.network`, el VPS de Hostinger y el dominio `valuaxissoft.com`. El proveedor anterior y el equipo de imSoft trabajan con accesos que Álvaro otorga.
+Todas las cuentas son del dueño de la cuenta, confirmado el 23 de septiembre de 2026: la cuenta de AWS (S3 y SES), el cliente de Google OAuth, el dominio `devpware.network`, el VPS de Hostinger y el dominio `valuaxissoft.com`. El proveedor anterior y el equipo de imSoft trabajan con accesos que otorga el dueño de la cuenta.
 
 ## Respaldos
 
 - **Hostinger, automático:** respaldo semanal del VPS completo, guardado fuera del servidor (en hPanel: VPS → Snapshots y respaldos). Se conservan los dos más recientes, de unos 15 GB cada uno; restaurar tarda alrededor de 1 h 10 min.
 - **Hostinger, snapshot manual:** uno a la vez, vence al día siguiente. Sirve como red de seguridad antes de un mantenimiento, no como respaldo de largo plazo.
-- **Base de datos:** volcados manuales antes de cada despliegue en `/srv/backups/valuos/` (ver [OPERACION.md](OPERACION.md)). Todavía no hay una tarea programada ni una copia diaria fuera del servidor.
-
-## Pendientes
-
-1. Respaldo diario de `devpware_avaluos_local` fuera del servidor.
-2. Revisar quién tiene acceso a cada cuenta y que cada persona use su propio usuario con los permisos mínimos (usuarios IAM en AWS en lugar de llaves compartidas).
-3. Enviar correos desde un dominio de Valuaxis.
-4. Retirar el contenedor de Postgres 17 y las bases sin uso, después de respaldarlas.
-5. Aplicar las 30 actualizaciones y reiniciar en una ventana de bajo uso, con respaldo previo.
-6. Quitar de `production.env` las variables que no se usan, sobre todo `INITIAL_ADMIN_PASSWORD`.
+- **Base de datos:** volcado diario con `valuaxis-db-backup.timer`, volcados manuales antes de cada despliegue en `/srv/backups/valuos/` y copia cifrada fuera del servidor. Diseño y procedimientos en [RESPALDOS.md](RESPALDOS.md).
