@@ -134,6 +134,18 @@ test("a long, narrow table of the alternative methods prints in two halves on ev
     assert.ok(methods.every((grid) => grid.left.length - grid.right.length <= 1), "each page splits its rows evenly");
     assert.deepEqual(methods.flatMap((grid) => [...grid.left, ...grid.right]), Array.from({ length: rows }, (_, index) => `m${index + 1}`));
     assert.ok(grids.filter((grid) => grid.left[0]?.startsWith("c")).every((grid) => !grid.halves), "the other sections stay as they are");
+
+    // Concluded with the print rules of before, it reprints as it was issued; concluded now, in halves.
+    const concluded = await call(actor, "POST", `/api/avaluos/${id}/conclude`);
+    assert.equal(concluded.status, 200, describeCall("POST conclude", concluded));
+    const halves = async () => {
+      await page.goto(`${BASE_URL}/avaluos/${id}/dictamen`, { waitUntil: "networkidle" });
+      await page.waitForFunction((pending) => !document.querySelector(pending), PAGINATION_PENDING_SELECTOR, { timeout: 30_000 });
+      return page.locator("main[data-print-document] article [data-table-halves]").count();
+    };
+    assert.ok(await halves() > 0);
+    await prisma.versionAvaluo.updateMany({ where: { avaluo: { UIdentificadorPublico: id } }, data: { JConfiguracionCalculo: { dictamenPrintVersion: 1 } } });
+    assert.equal(await halves(), 0);
   } finally {
     await launched.close();
   }

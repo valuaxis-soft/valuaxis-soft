@@ -31,7 +31,9 @@ import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns,
 import { useLayoutInvalidation } from "./document-preview-page";
 import { TABLE_HEADER_BAND, TABLE_HEADER_RULE, TABLE_TEXT_SIZE } from "./document-theme";
 import type { NumberPresentation } from "../services/number-presentation";
+import { printsWith } from "../services/print-version";
 import { useNumberPresentation } from "./number-presentation-context";
+import { usePrintVersion } from "./print-version-context";
 
 const EMPTY_VALUE = "No se proporcionó";
 
@@ -486,7 +488,9 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const wrapperRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   // Two halves only for a table with one row of headers that the appraiser did not make as wide as the page.
-  const halvable = useContext(TableHalvesContext) && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
+  // A dictamen concluded before them prints as it did (print rules, entry 2).
+  const halved = printsWith(usePrintVersion(), 2);
+  const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
   const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
   // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
   const lines = halves ? halvedLines(printable, fragment) : (fragment ? printable.slice(fragment.from, fragment.to) : printable).map((row) => ({ row, right: undefined }));
