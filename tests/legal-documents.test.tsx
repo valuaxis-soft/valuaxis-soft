@@ -39,7 +39,7 @@ import {
 import { LEGAL_FOOTER_LINKS } from "../src/features/legal/legal-links";
 import { parseLegalInline, parseLegalMarkdown } from "../src/features/legal/legal-markdown";
 import { legalTextHash } from "../src/features/legal/legal-text-hash";
-import { COOKIE_INVENTORY, arcoEmailFrom } from "../src/features/legal/privacy-facts";
+import { BROWSER_STORAGE_INVENTORY, COOKIE_INVENTORY, arcoEmailFrom } from "../src/features/legal/privacy-facts";
 import { THIRD_PARTY_NOTICES } from "../src/features/legal/third-party-notices";
 
 const MIGRATION = "prisma/migrations/20261125000000_064_documentos_legales/migration.sql";
@@ -264,6 +264,16 @@ test("the cookies listed are the ones the code sets; none for analytics or ads",
   assert.deepEqual(COOKIE_INVENTORY.map((cookie) => cookie.name), [AUTH_SESSION_COOKIE, "valuaxis_oauth", "valuaxis_registro"]);
   assert.match(readFileSync("src/features/auth/oauth/oauth-binding-cookie.ts", "utf8"), /OAUTH_BINDING_COOKIE = "valuaxis_oauth"/);
   assert.match(readFileSync("src/features/legal/registration-cookie.ts", "utf8"), /REGISTRATION_COOKIE = "valuaxis_registro"/);
+});
+
+test("what is kept in the browser is listed too, and the draft of a valuation only lasts as long as its tab", () => {
+  const names = BROWSER_STORAGE_INVENTORY.map((item) => item.name).join(", ");
+  for (const key of ["valuaxis:borrador", "valuaxis:ultima-pagina", "valuaxis:lugar-editor", "valuoWorkspaceMode", "valuoSplitLayout", "valuo_register_form_data", "valuaxis:phone-reminder-dismissed-until"]) {
+    assert.ok(names.includes(key), key);
+  }
+  const draft = readFileSync("src/features/valuations/components/workspace/model/local-draft.ts", "utf8");
+  assert.match(draft, /window\.sessionStorage/);
+  assert.doesNotMatch(draft, /window\.localStorage/);
 });
 
 test("footers link the five documents and «Avisos de terceros», which lists OpenStreetMap and Google Maps", () => {

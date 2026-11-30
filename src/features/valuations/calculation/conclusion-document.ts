@@ -135,11 +135,11 @@ export function withManualConclusionEdit(sectionKey: string, concept: Concept, p
  * printed it; the others with the rounding of the conclusion. The panel lists
  * it too, so both read the same amount.
  */
-export function summaryRowFigure(calculation: Pick<ConclusionCalculationDto, "rounding">, source: string, value: number | null | undefined): number | null {
+export function summaryRowFigure(calculation: Pick<ConclusionCalculationDto, "rounding" | "issuedIncomeRounding">, source: string, value: number | null | undefined): number | null {
   if (value === null || value === undefined) return null;
   const config = conclusionEngineConfig(calculation).rounding;
   // One figure per value (FAL-14, FAL-45): a row of an approach lists its value as the approach printed it, like the approach concepts.
-  const asItsApproach = config.summaryRoundsApproaches === false && (source === "costos" || source === "ingresos" || source.startsWith("mercado"));
+  const asItsApproach = config.summaryRoundsApproaches === false && (source === "costos" || (source === "ingresos" && !config.summaryRoundsIncome) || source.startsWith("mercado"));
   return roundIfSet(value, asItsApproach ? null : config.conclusion);
 }
 

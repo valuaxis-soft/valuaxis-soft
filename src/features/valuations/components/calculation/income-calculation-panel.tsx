@@ -87,6 +87,8 @@ type Draft = {
   rateFromMarket: string;
   weightedRate: string;
   rounding: RoundingDigits;
+  /** Chosen on the value; otherwise it follows the conclusion's. */
+  roundingChosen: boolean;
 };
 
 /** The draft of what the server holds; a field typed as a formula reads back as typed. */
@@ -123,6 +125,7 @@ const plainDraftOf = (input: IncomeInputDto): Draft => ({
   rateFromMarket: asPercent(input.rateFromMarket),
   weightedRate: asPercent(input.weightedRate),
   rounding: input.rounding,
+  roundingChosen: input.roundingChosen === true,
 });
 
 /** What the panel saves, with the formulas typed in its numeric fields (deductions without a concept are not saved). */
@@ -181,6 +184,7 @@ const valuesOf = (draft: Draft): IncomeInputDto => {
     rateFromMarket: fromPercent(draft.rateFromMarket),
     weightedRate: fromPercent(draft.weightedRate),
     rounding: draft.rounding,
+    roundingChosen: draft.roundingChosen,
   };
 };
 
@@ -197,6 +201,7 @@ const savedInputOf = (calculation: IncomeCalculationDto): IncomeInputDto => ({
   rateFromMarket: calculation.rateFromMarket,
   weightedRate: calculation.weightedRate,
   rounding: calculation.rounding,
+  roundingChosen: calculation.roundingChosen === true,
   formulas: calculation.formulas ?? {},
 });
 
@@ -459,7 +464,7 @@ export function IncomeCalculationPanel(props: {
     setRateRows(rateRows.map((row, index) => (index === rowIndex ? { ...row, cells: row.cells.map((item, at) => (at === cell ? value : item)) } : row)), false);
   const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : engineInput.reason;
   const rounding = (
-    <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} onChange={(digits) => commit({ rounding: digits })}>
+    <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} followed={!draft.roundingChosen} onChange={(digits) => commit({ rounding: digits, roundingChosen: true })}>
       <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" title={result ? `= Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : undefined} data-income-value="">
         {valueText}
       </span>

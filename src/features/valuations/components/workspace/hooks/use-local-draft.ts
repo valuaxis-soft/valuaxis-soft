@@ -7,7 +7,7 @@ import { clearDrafts, draftKey, draftStorage, draftToOffer, dropDrafts, keepDraf
 import type { EditorState } from "./use-editor-state";
 
 /**
- * Keeps in the browser what was not saved when the page goes away, and offers
+ * Keeps in the tab what was not saved when the page goes away, and offers
  * it when the valuation is opened again (FAL-36; model/local-draft.ts). A
  * field still being typed in is sent first, as leaving it does: what belongs
  * to the document goes into the draft, and what a calculation saves on its
@@ -116,7 +116,7 @@ export function useLocalDraft({
     if (!offer) return;
     const storage = draftStorage();
     replaceDocument(offer.draft.snapshot);
-    // Still in the browser until the document is saved: a second reload would lose it otherwise.
+    // Still in the tab until the document is saved: a second reload would lose it otherwise.
     if (storage) {
       dropDrafts(storage, key, offer.draft.session, Date.now());
       keepDraft(storage, key, { ...offer.draft, session: sessionOf(), at: Date.now(), saving: false });

@@ -405,7 +405,12 @@ export function useCalculationDocumentSync({
     onIncomeCalculation,
     onMachineryCalculation,
     onStatisticalCalculation: applyStatistical,
-    onConclusionCalculation: applyConclusion,
+    onConclusionCalculation: (calculation: ConclusionCalculationDto) => {
+      // The income value follows the conclusion's rounding until one is chosen on it: its page follows too.
+      const roundingChanged = lastConclusion.current !== null && lastConclusion.current?.rounding !== calculation.rounding;
+      applyConclusion(calculation);
+      if (roundingChanged) void refresh({ income: true });
+    },
     conclusionSources,
     conclusionCalculation,
     suggestedSubjectAreas: { land: findSubjectLandArea(sections), built: findSubjectBuiltArea(sections) },

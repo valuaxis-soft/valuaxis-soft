@@ -79,6 +79,7 @@ Las rutas de API no revisan la aceptación (solo las páginas): una cuenta deten
 - Cada aceptación y cambio con su fecha (hora del centro de México) y las versiones, cada una con su enlace.
 - Derechos ARCO: el correo sale del aviso integral vigente (sección 1); mientras tenga el espacio en blanco dice «se publicará con el aviso de privacidad».
 - Cookies: `valuaxis_session` (8 h desde la última actividad, hasta 7 días), `valuaxis_oauth` (10 min, solo al entrar con Google) y `valuaxis_registro` (1 h, solo al crear la cuenta). No hay analítica ni publicidad; si se agregan píxeles, antes se actualiza el aviso y se pone un banner para rechazarlos (matriz 1.10).
+- Lo que se guarda en el navegador además de las cookies: `BROWSER_STORAGE_INVENTORY` (`privacy-facts.ts`). El borrador del editor (30 nov 2026) va en `sessionStorage`, dura lo que la pestaña. El aviso integral, 9.1, solo nombra cookies técnicas de sesión: pendiente que el abogado decida si menciona este almacenamiento (el de preferencias de pantalla ya existía).
 
 ## Publicar (lo hace una persona)
 

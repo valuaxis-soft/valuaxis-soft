@@ -8,8 +8,12 @@ import type { AuthUser } from "@/features/auth/model";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { concludeValue } from "../engine/conclusion";
 import { ENGINE_VERSION } from "../engine/config";
+import { roundIfSet } from "../engine/rounding";
 import { Trace } from "../engine/trace";
-import { asRecord, catalogId, decimal, findValuation, formulasOrThrow, writableVersion, type Tx } from "./access";
+import {
+  asRecord, catalogId, conclusionDigits, decimal, findValuation, formulasOrThrow, issuedWithEarlierIncomeRounding, writableVersion, type Tx,
+} from "./access";
+import { incomeRoundingOf } from "./income-types";
 import { storedFormulas } from "./captured-formulas";
 import type { ConclusionSettingsPayload } from "./conclusion-schemas";
 import { MACHINERY_PROPERTY_TYPE } from "./machinery-types";
@@ -61,11 +65,20 @@ export const exclusionKey = (excluded: ReadonlySet<ReportApproach>) => REPORT_AP
  * the rent market and the statistical methods of the market for sale
  * (buildings, else land). An approach left out of the dictamen is null.
  */
+/** The income value as its section prints it: with the rounding chosen on it or, until one is, the conclusion's (FAL-45). */
+async function incomeValue(tx: Tx, versionId: number): Promise<number | null> {
+  const approach = await tx.enfoqueIngreso.findUnique({ where: { IdVersionAvaluo: versionId }, select: { NValorCapitalizacion: true, JConfiguracion: true } });
+  const value = decimal(approach?.NValorCapitalizacion);
+  if (value === null) return null;
+  const [issued, digits] = await Promise.all([issuedWithEarlierIncomeRounding(tx, versionId), conclusionDigits(tx, versionId)]);
+  return roundIfSet(value, incomeRoundingOf(asRecord(approach?.JConfiguracion ?? null), issued ? null : digits).rounding);
+}
+
 async function availableValues(tx: Tx, versionId: number, excluded: ReadonlySet<ReportApproach>): Promise<Record<SummarySource, number | null>> {
   const [costs, markets, income, statistical] = await Promise.all([
     tx.enfoqueCosto.findUnique({ where: { IdVersionAvaluo: versionId }, select: { NValorFisicoTotal: true } }),
     tx.enfoqueMercado.findMany({ where: { IdVersionAvaluo: versionId }, select: { NValorMercado: true, tipoComparable: { select: { SClave: true } } } }),
-    tx.enfoqueIngreso.findUnique({ where: { IdVersionAvaluo: versionId }, select: { NValorCapitalizacion: true } }),
+    incomeValue(tx, versionId),
     tx.metodoEstadistico.findMany({ where: { IdVersionAvaluo: versionId }, select: { STipoComparable: true, NValorRegresion: true, NValorMetas: true } }),
   ]);
   const market = (key: string) => decimal(markets.find((row) => row.tipoComparable.SClave === key && row.NValorMercado !== null)?.NValorMercado);
@@ -75,7 +88,7 @@ async function availableValues(tx: Tx, versionId: number, excluded: ReadonlySet<
     "mercado-inmuebles": excluded.has("mercado-inmuebles") ? null : market("INMUEBLE_VENTA"),
     "mercado-terrenos": excluded.has("mercado-terrenos") ? null : market("TERRENO_VENTA"),
     "mercado-rentas": excluded.has("mercado-rentas") ? null : market("INMUEBLE_RENTA") ?? market("TERRENO_RENTA"),
-    ingresos: excluded.has("ingresos") ? null : decimal(income?.NValorCapitalizacion),
+    ingresos: excluded.has("ingresos") ? null : income,
     regresion: decimal(sale?.NValorRegresion),
     metas: decimal(sale?.NValorMetas),
   };
@@ -118,22 +131,23 @@ async function approachValues(tx: Tx, versionId: number): Promise<Pick<Conclusio
       where: { IdVersionAvaluo: versionId, tipoComparable: { SClave: { in: ["INMUEBLE_VENTA", "TERRENO_VENTA"] } } },
       select: { NValorMercado: true, tipoComparable: { select: { SClave: true } } },
     }),
-    tx.enfoqueIngreso.findUnique({ where: { IdVersionAvaluo: versionId }, select: { NValorCapitalizacion: true } }),
+    incomeValue(tx, versionId),
   ]);
   const marketValue = (key: string) => decimal(markets.find((row) => row.tipoComparable.SClave === key && row.NValorMercado !== null)?.NValorMercado);
   // The market value comes from buildings, else from land, among the markets that stay in the dictamen.
   const { values, marketSource } = valuesForConclusion({
     costos: decimal(costs?.NValorFisicoTotal),
-    ingresos: decimal(income?.NValorCapitalizacion),
+    ingresos: income,
     markets: { buildings: marketValue("INMUEBLE_VENTA"), land: marketValue("TERRENO_VENTA") },
   }, excluded);
   return { values, marketSource, excluded: excludedList };
 }
 
 async function load(tx: Tx, versionId: number) {
-  const [summary, { values, marketSource, excluded }] = await Promise.all([
+  const [summary, { values, marketSource, excluded }, issuedIncomeRounding] = await Promise.all([
     tx.resumenValor.findUnique({ where: { IdVersionAvaluo: versionId } }),
     approachValues(tx, versionId),
+    issuedWithEarlierIncomeRounding(tx, versionId),
   ]);
   const available = await availableValues(tx, versionId, new Set(excluded));
   const configuration = asRecord(summary?.JConfiguracion ?? null) as {
@@ -148,6 +162,7 @@ async function load(tx: Tx, versionId: number) {
     ...(summaryRows ? { summaryRows } : {}),
     ...(configuration.concludedNameFromRow === true ? { concludedNameFromRow: true } : {}),
     ...(configuration.valueChart === true ? { valueChart: true } : {}),
+    ...(issuedIncomeRounding ? { issuedIncomeRounding } : {}),
     method: configuration.method ?? defaultMethod(values),
     justification: summary?.SJustificacion ?? null,
     ...(configuration.rounding === undefined ? {} : { rounding: configuration.rounding }),

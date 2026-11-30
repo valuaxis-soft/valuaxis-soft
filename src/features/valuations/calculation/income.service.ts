@@ -10,7 +10,7 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { ENGINE_VERSION } from "../engine/config";
 import { computeIncomeApproach } from "../engine/income";
 import { Trace } from "../engine/trace";
-import { asRecord, catalogId, decimal, findValuation, formulasOrThrow, versionPrecision, writableVersion, type Tx } from "./access";
+import { asRecord, catalogId, conclusionDigits, decimal, findValuation, formulasOrThrow, issuedWithEarlierIncomeRounding, versionPrecision, writableVersion, type Tx } from "./access";
 import { storedFormulas } from "./captured-formulas";
 import { recomputeConclusion } from "./conclusion.service";
 import { loadRentMarket } from "./market.service";
@@ -21,6 +21,7 @@ import {
   INCOME_PERCENT_FIELDS,
   RATE_TABLE_OPTIONS,
   incomeEngineConfig,
+  incomeRoundingOf,
   rateTableOf,
   ratingColumnsFor,
   toIncomeEngineInput,
@@ -63,12 +64,19 @@ function storedRateTable(value: unknown): RateTableRowDto[] | null {
   return rows.length === value.length ? rows.map((row) => ({ key: row.key, cells: Array.from({ length: RATE_TABLE_OPTIONS + 1 }, (_, index) => row.cells[index] ?? "") })) : null;
 }
 
+/** The rounding the value takes until one is chosen on it: the conclusion's; none in a dictamen issued before (FAL-45). */
+const incomeFollowedDigits = async (tx: Tx, versionId: number) =>
+  ((await issuedWithEarlierIncomeRounding(tx, versionId)) ? null : conclusionDigits(tx, versionId));
+
 async function loadInput(tx: Tx, versionId: number) {
-  const approach = await tx.enfoqueIngreso.findUnique({
-    where: { IdVersionAvaluo: versionId },
-    include: { deduccionesIngreso: { orderBy: { IOrden: "asc" } } },
-  });
-  if (!approach) return { input: { ...DEFAULT_INCOME, formulas: {} }, configured: false };
+  const [approach, digits] = await Promise.all([
+    tx.enfoqueIngreso.findUnique({
+      where: { IdVersionAvaluo: versionId },
+      include: { deduccionesIngreso: { orderBy: { IOrden: "asc" } } },
+    }),
+    incomeFollowedDigits(tx, versionId),
+  ]);
+  if (!approach) return { input: { ...DEFAULT_INCOME, ...incomeRoundingOf({}, digits), formulas: {} }, configured: false };
   const configuration = asRecord(approach.JConfiguracion) as Partial<IncomeInputDto>;
   const rateTable = storedRateTable(configuration.rateTable);
   const split = configuration.deductionsSplit;
@@ -87,7 +95,7 @@ async function loadInput(tx: Tx, versionId: number) {
       appliedRate: decimal(approach.NTasaMercado),
       rateFromMarket: optionalRate(configuration.rateFromMarket),
       weightedRate: optionalRate(configuration.weightedRate),
-      rounding: typeof configuration.rounding === "number" ? configuration.rounding : null,
+      ...incomeRoundingOf(configuration, digits),
       formulas: storedFormulas(configuration.formulas),
     } satisfies IncomeInputDto,
   };
@@ -105,6 +113,11 @@ export async function getIncomeCalculation(publicId: string, organizationId: num
   });
 }
 
+function storedRounding(payload: Pick<IncomeInputPayload, "rounding" | "roundingChosen">) {
+  const chosen = payload.roundingChosen ?? typeof payload.rounding === "number";
+  return chosen ? { rounding: payload.rounding ?? null, roundingChosen: true } : { rounding: null };
+}
+
 export async function saveIncomeCalculation(publicId: string, user: AuthUser, payload: IncomeInputPayload) {
   return prisma.$transaction(async (tx) => {
     const { versionId } = await writableVersion(tx, publicId, user);
@@ -119,7 +132,8 @@ export async function saveIncomeCalculation(publicId: string, user: AuthUser, pa
       deductionsSplit: payload.deductionsSplit ?? null,
       rateFromMarket: payload.rateFromMarket ?? null,
       weightedRate: payload.weightedRate ?? null,
-      rounding: payload.rounding ?? null,
+      // Only a choice is kept: «Sin redondeo» says so, and one that follows the conclusion is not stored.
+      ...storedRounding(payload),
       formulas: formulasOrThrow({
         next: { ...payload, rateFromMarket: payload.rateFromMarket ?? null, weightedRate: payload.weightedRate ?? null },
         sent: payload.formulas,
@@ -182,7 +196,8 @@ async function recomputeIncomeValues(tx: Tx, versionId: number) {
       NRentaNetaAnual: result.netAnnualRent,
       NTasaResultante: result.tableRate,
       NTasaAplicada: result.appliedRate,
-      NValorCapitalizacion: result.value,
+      // A value that follows the conclusion's rounding is kept exact: the conclusion rounds it when it reads it, with its digits of then.
+      NValorCapitalizacion: input.roundingChosen ? result.value : result.unroundedValue,
     },
   });
   const deductions = await tx.deduccionIngreso.findMany({ where: { IdEnfoqueIngreso: approach.IdEnfoqueIngreso } });

@@ -34,7 +34,8 @@ const ROUNDS_ITS_OWN: ReadonlySet<Approach> = new Set(["costos", "mercado", "ing
 export function concludeValue(input: ConclusionInput, config: EngineConfig, trace = new Trace()): ConclusionResult {
   const digits = config.rounding.conclusion;
   // One figure per value (FAL-14, FAL-45): each approach is listed as it printed its value, with the rounding chosen there.
-  const roundsAgain = (approach: Approach) => config.rounding.summaryRoundsApproaches !== false || !ROUNDS_ITS_OWN.has(approach);
+  const roundsAgain = (approach: Approach) => config.rounding.summaryRoundsApproaches !== false || !ROUNDS_ITS_OWN.has(approach)
+    || (approach === "ingresos" && config.rounding.summaryRoundsIncome === true);
   const summary: Partial<Record<Approach, number | null>> = {};
   for (const [approach, value] of Object.entries(input.values) as [Approach, number | null][]) {
     const rounding = roundsAgain(approach) ? digits : null;

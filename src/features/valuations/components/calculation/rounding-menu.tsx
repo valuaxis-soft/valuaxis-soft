@@ -47,15 +47,17 @@ export function RoundingMenu(props: {
   label: string;
   value: RoundingDigits;
   onChange: (digits: RoundingDigits) => void;
+  /** Not chosen on this value: the conclusion's, which it follows until one is chosen, also the same one. */
+  followed?: boolean;
   readOnly?: boolean;
   /** The figure as it shows; the menu goes beside it. */
   children: ReactNode;
   className?: string;
 }) {
-  const title = `Redondeo del ${props.label}: ${roundingLabel(props.value).toLowerCase()}. Clic derecho o «⋯» para cambiarlo.`;
+  const title = `Redondeo del ${props.label}: ${roundingLabel(props.value).toLowerCase()}${props.followed ? ", el de la conclusión" : ""}. Clic derecho o «⋯» para cambiarlo.`;
   const choose = (key: string) => {
     const digits = digitsOf(key);
-    if (digits !== props.value) props.onChange(digits);
+    if (digits !== props.value || props.followed) props.onChange(digits);
   };
   if (props.readOnly) {
     return <span className={cn("inline-flex items-center gap-1", props.className)} title={title}>{props.children}</span>;

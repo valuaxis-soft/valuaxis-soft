@@ -1,9 +1,10 @@
 /**
- * What the appraiser had not saved when the page went away (F5, the tab
- * closed, the browser gone): kept in this browser and offered when the
- * valuation is opened again, never put back by itself (FAL-36). Keyed by the
- * person and the valuation, deleted when it is saved, discarded, restored
- * and saved, on signing out, or after a week.
+ * What the appraiser had not saved when the page went away (F5, the browser's
+ * Atrás to another site, a hang): kept in the tab (sessionStorage, gone when
+ * it closes; the integral notice, 9.1, speaks of nothing that stays in the
+ * device) and offered when the valuation is opened again in it, never put
+ * back by itself (FAL-36). Keyed by the person and the valuation, deleted
+ * when it is saved, discarded, restored and saved, or on signing out.
  */
 import type { EditorSnapshot } from "./editor-history";
 
@@ -71,7 +72,7 @@ export function dropDrafts(storage: DraftStorage, key: string, session: string, 
   writeDrafts(storage, key, readDrafts(storage, key, now).filter((item) => item.session !== session));
 }
 
-/** Signing out leaves no document in the browser; a week later neither. */
+/** Signing out leaves no document in the tab; a week later neither. */
 export function clearDrafts(storage: DraftStorage, options: { olderThan?: number } = {}) {
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((key): key is string => Boolean(key?.startsWith(PREFIX)));
   for (const key of keys) {
@@ -103,16 +104,16 @@ export function draftToOffer(drafts: readonly LocalDraft[], current: EditorSnaps
   return null;
 }
 
-/** The browser's storage, or null where it is blocked. */
+/** The tab's storage, or null where it is blocked. */
 export function draftStorage(): Storage | null {
   try {
-    return window.localStorage;
+    return window.sessionStorage;
   } catch {
     return null;
   }
 }
 
-/** «Cerrar sesión»: no document stays in this browser. */
+/** «Cerrar sesión»: no document stays in this tab. */
 export function forgetLocalDrafts() {
   const storage = draftStorage();
   if (storage) clearDrafts(storage);

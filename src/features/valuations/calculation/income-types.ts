@@ -164,8 +164,10 @@ export type IncomeInputDto = {
   rateFromMarket: number | null;
   /** III) Tasa ponderada: printed for reference, it does not enter the calculation. */
   weightedRate: number | null;
-  /** How the capitalized value is rounded (Excel ROUND digits); null, not rounded, as the books. */
+  /** How the capitalized value is rounded (Excel ROUND digits); null, not rounded. Until one is chosen, the conclusion's, as the summary rounded it. */
   rounding: RoundingDigits;
+  /** The rounding is the appraiser's, «Sin redondeo» included; otherwise the value follows the conclusion's (FAL-45). */
+  roundingChosen?: boolean;
   /** Formulas typed in the numeric fields, by path ("rentableUnits.0.area"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
 };
@@ -292,6 +294,17 @@ export const DEFAULT_INCOME: IncomeInputDto = {
   weightedRate: null,
   rounding: null,
 };
+
+/**
+ * The rounding of the capitalized value (FAL-45). One chosen on the value is
+ * the one; until then it takes the conclusion's, the one the summary printed
+ * income with, so its section and the summary read that same figure. A null
+ * kept before the choice was recorded is not a choice: it was the default.
+ */
+export function incomeRoundingOf(stored: { rounding?: unknown; roundingChosen?: unknown }, conclusionDigits: RoundingDigits): { rounding: RoundingDigits; roundingChosen: boolean } {
+  if (typeof stored.rounding === "number") return { rounding: stored.rounding, roundingChosen: true };
+  return stored.roundingChosen === true ? { rounding: null, roundingChosen: true } : { rounding: conclusionDigits, roundingChosen: false };
+}
 
 /** Two figures the same to the cent: an area or rent typed as the market's, whatever its float noise. */
 const sameFigure = (a: number, b: number) => Math.abs(a - b) < 0.005;

@@ -43,6 +43,8 @@ export type EngineConfig = {
      * 23 Nov 2026, FAL-14): off in the system's default; missing, as the books.
      */
     summaryRoundsApproaches?: boolean;
+    /** A dictamen concluded before income had one figure (print rules 2): its summary rounds the income value, as it was issued. */
+    summaryRoundsIncome?: boolean;
   };
   /**
    * "Calcular con la precisión mostrada", as Excel's precision as displayed:

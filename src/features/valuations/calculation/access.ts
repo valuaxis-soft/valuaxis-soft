@@ -6,6 +6,8 @@
 import { Prisma } from "@prisma/client";
 
 import type { AuthUser } from "@/features/auth/model";
+import { DEFAULT_ENGINE_CONFIG, type RoundingDigits } from "../engine/config";
+import { printVersionOf, printsWith } from "../services/print-version";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
 import { ensureWorkingVersion } from "../services/valuation-workflow/working-version";
 import { reconcileFormulas, type CapturedFormulas } from "./captured-formulas";
@@ -27,6 +29,22 @@ export async function firmComparableMonths(tx: Tx, organizationId: number): Prom
 export async function versionPrecision(tx: Tx, versionId: number): Promise<CalculationPrecision> {
   const version = await tx.versionAvaluo.findUnique({ where: { IdVersionAvaluo: versionId }, select: { JConfiguracionCalculo: true } });
   return precisionOf(version?.JConfiguracionCalculo ?? null);
+}
+
+/**
+ * Concluded with print rules before 2, when the summary rounded the income
+ * value that its section printed as it was (FAL-45): it stays as issued.
+ */
+export async function issuedWithEarlierIncomeRounding(tx: Tx, versionId: number): Promise<boolean> {
+  const version = await tx.versionAvaluo.findUnique({ where: { IdVersionAvaluo: versionId }, select: { JConfiguracionCalculo: true, DFechaFinalizacion: true } });
+  return Boolean(version) && !printsWith(printVersionOf(version!.JConfiguracionCalculo, version!.DFechaFinalizacion !== null), 2);
+}
+
+/** The digits the conclusion of a version rounds to: the appraiser's, or the starting ones; null, none. */
+export async function conclusionDigits(tx: Tx, versionId: number): Promise<RoundingDigits> {
+  const summary = await tx.resumenValor.findUnique({ where: { IdVersionAvaluo: versionId }, select: { JConfiguracion: true } });
+  const stored = asRecord(summary?.JConfiguracion ?? null).rounding;
+  return stored === null || typeof stored === "number" ? stored : DEFAULT_ENGINE_CONFIG.rounding.conclusion;
 }
 
 export async function findValuation(tx: Tx, publicId: string, organizationId: number) {
