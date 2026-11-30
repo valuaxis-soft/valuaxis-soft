@@ -240,11 +240,11 @@ const NO_OP = () => {};
 
 test("video 8.5, 7:00 and 11:03: one control per croquis, «Encuadrar en el mapa», saying what it does; the box over the map is the image", () => {
   const rows = [
-    { kind: "macro" as const, zoom: 14, outside: [] },
-    { kind: "micro" as const, zoom: 17, outside: [] },
+    { kind: "macro" as const, zoom: 14, outside: [], included: 0 },
+    { kind: "micro" as const, zoom: 17, outside: [], included: 0 },
   ];
   const html = renderToStaticMarkup(
-    <CroquisFramesSection rows={rows} active="macro" placed mapReady comparables={0} canEdit alikeZoom={null} onFrameOnMap={NO_OP} onFitComparables={NO_OP} />,
+    <CroquisFramesSection rows={rows} active="macro" placed mapReady canEdit alikeZoom={null} onFrameOnMap={NO_OP} onFitComparables={NO_OP} />,
   );
   assert.doesNotMatch(html, /Tomar del mapa|Ver encuadre/, "the two buttons that confused him are gone");
   assert.match(html, /El recuadro punteado del mapa es la imagen de macrolocalización: lo que queda dentro es exactamente lo que sale en el croquis/);
@@ -252,7 +252,7 @@ test("video 8.5, 7:00 and 11:03: one control per croquis, «Encuadrar en el mapa
   assert.match(html, /data-croquis-frame="macro"[\s\S]*En el mapa: muévelo para encuadrarlo[\s\S]*data-croquis-frame="micro"[\s\S]*Encuadrar en el mapa/);
   assert.equal((html.match(/Encuadrar en el mapa<\/button>/g) ?? []).length, 1);
   // Not placed yet: nothing to frame.
-  assert.match(renderToStaticMarkup(<CroquisFramesSection rows={rows} active="micro" placed={false} mapReady comparables={0} canEdit alikeZoom={null} onFrameOnMap={NO_OP} onFitComparables={NO_OP} />), /Ubica el inmueble para encuadrar los croquis/);
+  assert.match(renderToStaticMarkup(<CroquisFramesSection rows={rows} active="micro" placed={false} mapReady canEdit alikeZoom={null} onFrameOnMap={NO_OP} onFitComparables={NO_OP} />), /Ubica el inmueble para encuadrar los croquis/);
   // «Generar» takes what the screen shows for the croquis the map frames, the stored frame for the other.
   const onScreen = { offset: [0.004, -0.002] as LatLon, zoom: 13 };
   const stored = { offset: [0, 0] as LatLon, zoom: 15 };

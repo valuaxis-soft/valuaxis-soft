@@ -20,10 +20,12 @@ type Drag = { name: string; mode: "move" | "turn"; grab: { x: number; y: number 
 
 /** The base map of the frame as the server draws it for the stored croquis (GET /api/mapas/base-croquis). */
 // `v` changes with the look of the base map, so a browser that kept yesterday's base for a day asks for the new one.
-const croquisBaseUrl = (center: LatLon, zoom: number) => `/api/mapas/base-croquis?lat=${center[0].toFixed(6)}&lon=${center[1].toFixed(6)}&zoom=${zoom}&v=${CROQUIS_BASE_STYLE}`;
+export const croquisBaseUrl = (center: LatLon, zoom: number) => `/api/mapas/base-croquis?lat=${center[0].toFixed(6)}&lon=${center[1].toFixed(6)}&zoom=${zoom}&v=${CROQUIS_BASE_STYLE}`;
 
 /**
- * «Letreros» of one croquis (V5.7-14): the frame of the image as a sketch
+ * «Letreros» of one croquis (V5.7-14), only while Google's map cannot be
+ * shown (video 8.16: on the map the names are moved and turned right there,
+ * so this second window is not needed): the frame of the image as a sketch
  * (the OpenStreetMap base the stored image is drawn on, the highlighted
  * streets and the pin, at the image's size) with the street
  * names where the image prints them. Each name follows its street; dragging

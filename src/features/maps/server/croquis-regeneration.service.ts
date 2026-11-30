@@ -24,7 +24,7 @@ import { keyFromStoredImageUrl } from "@/features/files/services/stored-image-ur
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
 
-import { includesComparables, pinsOfMarkets } from "../croquis";
+import { comparablesChoice, pinsOfChoice } from "../croquis";
 import { readCroquisMarker, withLegacyCroquisMarker, type CroquisImageMarker } from "../croquis-marker";
 import { frameCenter } from "../map-styles";
 import { readSubjectCroquisSettings, readSubjectLocation } from "../subject-location";
@@ -156,14 +156,15 @@ export async function regenerateCroquis(options: CroquisRegenerationOptions): Pr
         }
         try {
           const frame = marker.frame ?? settings[marker.kind];
-          pins ??= settings.comparablesOnMap || settings.includeComparables ? await valuationPins(valuation.IdVersionTrabajo ?? valuation.IdVersionFinal) : [];
+          const choice = comparablesChoice(marker.kind, settings, { generated: marker.comparables });
+          if (choice.on) pins ??= await valuationPins(valuation.IdVersionTrabajo ?? valuation.IdVersionFinal);
           const jpeg = await render({
             kind: marker.kind,
             center: frameCenter(frame, location.point),
             zoom: frame.zoom,
             subject: location.point,
             northArrow: settings.northArrow,
-            pins: includesComparables(marker.kind, settings) ? pinsOfMarkets(pins, settings.markets[marker.kind]) : [],
+            pins: pinsOfChoice(pins ?? [], choice),
             streets: settings.streets,
             labels: marker.labels ?? settings.labels[marker.kind] ?? [],
             lines: settings.lines,
