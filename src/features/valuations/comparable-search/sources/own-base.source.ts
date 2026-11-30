@@ -11,8 +11,8 @@ import { addressFromRecord, parseComparableId, type ComparableAddress, type Oper
 import { reusedEvidenceOf, type ReusedComparableEvidence } from "../../calculation/market.service";
 import { searchTokens } from "../normalize";
 import {
-  AREA, BUILT_AREA, CONSULTED, FIRM_BASE_FROM, HAYSTACK, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
-  landUseCondition, placeCondition, postalCodeCondition, rangeCondition, streetTypeCondition, tokenCondition,
+  AREA, BUILT_AREA, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
+  landUseCondition, placeCondition, postalCodeCondition, rangeCondition, searchConditions, streetTypeCondition,
 } from "../own-base-sql";
 import { comparableClassOfType } from "../../calculation/comparable-classes";
 import type { ComparableSearchContext, ComparableSearchQuery, ComparableSearchResult, ComparableSearchSource, FoundComparable } from "../types";
@@ -110,7 +110,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 async function search(query: ComparableSearchQuery, context: ComparableSearchContext): Promise<ComparableSearchResult[]> {
   const filters = query.filters ?? {};
-  // "C-00123" looks for that comparable of the base; other text, for its words.
+  // "C-00123" looks for that comparable of the base; an address or a number of a portal, for its listing; other text, for its words.
   const wantedFolio = parseComparableId(query.text);
   const tokens = wantedFolio ? [] : searchTokens(query.text);
   if (!wantedFolio && !tokens.length && !query.filters && [query.areaMin, query.areaMax, query.priceMin, query.priceMax].every((item) => item === null)) {
@@ -125,8 +125,7 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
     // The markets of a valuation are of real estate: machinery never shows in them, and vice versa.
     ...classCondition(comparableClassOfType(query.type)),
     ...kindCondition(filters.kind),
-    ...(wantedFolio ? [Prisma.sql`p."IFolioComparable" = ${wantedFolio}`] : []),
-    ...tokens.map((token) => tokenCondition(HAYSTACK, token)),
+    ...searchConditions(query.text, wantedFolio),
     ...placeCondition("state", filters.state),
     ...placeCondition("municipality", filters.municipality),
     ...placeCondition("neighborhood", filters.neighborhood),

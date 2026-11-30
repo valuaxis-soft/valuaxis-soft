@@ -28,12 +28,12 @@ export type ConclusionResult = {
   valueInWords: string;
 };
 
-/** The approaches that round their own value (the physical value, the comparative value), in the system and in the books. */
-const ROUNDS_ITS_OWN: ReadonlySet<Approach> = new Set(["costos", "mercado"]);
+/** The approaches that round their own value (the physical value, the comparative value, the capitalized value), each with the rounding chosen on it. */
+const ROUNDS_ITS_OWN: ReadonlySet<Approach> = new Set(["costos", "mercado", "ingresos"]);
 
 export function concludeValue(input: ConclusionInput, config: EngineConfig, trace = new Trace()): ConclusionResult {
   const digits = config.rounding.conclusion;
-  // One figure per value (FAL-14): the cost and market values are listed as their approach printed them.
+  // One figure per value (FAL-14, FAL-45): each approach is listed as it printed its value, with the rounding chosen there.
   const roundsAgain = (approach: Approach) => config.rounding.summaryRoundsApproaches !== false || !ROUNDS_ITS_OWN.has(approach);
   const summary: Partial<Record<Approach, number | null>> = {};
   for (const [approach, value] of Object.entries(input.values) as [Approach, number | null][]) {

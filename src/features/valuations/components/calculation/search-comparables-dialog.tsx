@@ -285,7 +285,7 @@ export function SearchComparablesDialog({
                 type="search"
                 autoFocus
                 autoComplete="off"
-                maxLength={120}
+                maxLength={500}
                 placeholder="Por ejemplo: Arandas centro"
                 aria-describedby="comparable-search-hint"
                 {...field("text")}

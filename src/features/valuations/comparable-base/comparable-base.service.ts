@@ -17,8 +17,9 @@ import { comparableValidity, type ComparableValidity } from "../calculation/comp
 import { isRentComparableType, type ComparableType } from "../calculation/market-types";
 import { searchTokens } from "../comparable-search/normalize";
 import {
-  AREA, BUILT_AREA, COMPARABLE_POINT, CONSULTED, FIRM_BASE_FROM, HAYSTACK, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
-  landUseCondition, likePattern, placeCondition, postalCodeCondition, rangeCondition, streetTypeCondition, wordsIn,
+  AREA, BUILT_AREA, COMPARABLE_POINT, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition,
+  jsonNumber, kindCondition, landUseCondition, likePattern, placeCondition, postalCodeCondition, rangeCondition, streetTypeCondition,
+  wordsIn, searchConditions,
 } from "../comparable-search/own-base-sql";
 import { suggestionsFrom, type ComparableSuggestions } from "./comparable-suggestions";
 import { COMPARABLE_LIST_PAGE_SIZE, type ComparableListParams, type ComparableSort, type CountMode } from "./comparable-list-params";
@@ -222,7 +223,7 @@ export function comparableBaseConditions(params: ComparableListParams, today: st
   const range = rangeCondition;
   const clientWords = searchTokens(params.client);
   return [
-    ...(folio ? [Prisma.sql`p."IFolioComparable" = ${folio}`] : wordsIn(HAYSTACK, params.q)),
+    ...searchConditions(params.q, folio),
     // Used in a valuation of that client: any capture of the comparable, not only the latest.
     ...(clientWords.length ? [Prisma.sql`EXISTS (
       SELECT 1 FROM "captures" u

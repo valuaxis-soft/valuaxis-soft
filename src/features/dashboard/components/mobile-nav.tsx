@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { POPUP_OVERLAY_CLASS } from "@/components/ui/dialog";
+import { forgetLocalDrafts } from "@/features/valuations/components/workspace/model/local-draft";
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { NAV_ICONS } from "@/features/dashboard/components/nav-icons";
 import { Avatar, roleLabel } from "@/features/dashboard/components/user-menu";
@@ -154,7 +155,7 @@ export function MobileNav({
                 {roleLabel(role)} · {email}
               </p>
             </div>
-            <form action={logoutAction}>
+            <form action={logoutAction} onSubmit={forgetLocalDrafts}>
               <button
                 type="submit"
                 aria-label="Cerrar sesión"

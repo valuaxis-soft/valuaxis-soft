@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
@@ -80,6 +80,10 @@ import {
 import { createCustomSection, newId } from "./model/content-factories";
 import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import { LocalDraftNotice } from "./local-draft-notice";
+import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
+import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
+import { useLocalDraft } from "./hooks/use-local-draft";
 import { revealEditorFocus } from "./model/editor-focus-reveal";
 import { adjacentPreviewSectionId, previewSectionPosition } from "./model/preview-navigation";
 import { flattenSectionConcepts, resolveSectionConceptsForDisplay } from "./model/section-content";
@@ -128,6 +132,9 @@ export { resequenceSections } from "./model/section-numbering";
  * (history, save, images, lifecycle, external preview) and lays out the
  * top bar, editor and preview panels.
  */
+const subscribeNothing = () => () => undefined;
+const noPage = () => null;
+
 export function ValuationWorkspace({
   currentUser,
   letterhead,
@@ -238,6 +245,11 @@ export function ValuationWorkspace({
     return () => window.removeEventListener(OPEN_SECTION_EVENT, listener);
   }, []);
 
+  // The back arrow returns to the page he came from, with its filters; the dashboard when the tab has none (FAL-44).
+  const cameFrom = useSyncExternalStore(subscribeNothing, lastPage, noPage);
+  const exitHref = template ? "/organizacion/plantillas" : cameFrom ?? "/dashboard";
+  const forgetDraftRef = useRef<() => void>(() => undefined);
+
   const liveFormulasRef = useRef<(owners: string[]) => void>(() => undefined);
   // The calculations' pages are not steps of the document's undo: after an undo or a redo they are written again.
   const resyncCalculationsRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -257,16 +269,28 @@ export function ValuationWorkspace({
     setSessionExpiredOpen,
     pendingExit,
   } = useValuationSave({
-    autosaveDelayMs: autosaveDelayMs(autosaveSeconds), canEdit, editor, setActiveSectionId, valuationId,
+    autosaveDelayMs: autosaveDelayMs(autosaveSeconds), canEdit, editor, setActiveSectionId, valuationId, exitHref,
+    onExitWithoutSaving: () => forgetDraftRef.current(),
     ...(template ? {
       saveDocument: { save: template.save, savedMessage: "Plantilla guardada. Los avalúos nuevos y «Importar» ya la usan así." },
-      exitHref: "/organizacion/plantillas",
     } : {}),
     // The calculation sync comes later in this component; the save reaches it through this ref.
     onLiveFormulas: (owners) => liveFormulasRef.current(owners),
   });
   const openSessionExpired = () => setSessionExpiredOpen(true);
   useSessionHeartbeat({ hasUnsavedChanges, onSessionExpired: openSessionExpired });
+
+  const localDraft = useLocalDraft({
+    canEdit, editor, saving, hasUnsavedChanges, serverSavedAt: initialValuation?.updatedAt ?? null, userId: currentUser.id, valuationId: template ? null : valuationId,
+  });
+  useEffect(() => {
+    forgetDraftRef.current = localDraft.forget;
+  });
+  const restoreDraft = () => {
+    localDraft.restore();
+    // The calculations saved on their own since: their pages follow them, not the draft.
+    void resyncCalculationsRef.current();
+  };
 
   const images = useImageMutations({ ...editor, canEdit, valuationId });
   const { documentHeaderImage, principalCoverImage } = images;
@@ -286,6 +310,12 @@ export function ValuationWorkspace({
   // The top bar stays put and the editor keeps its place across views.
   const workspaceRef = useRef<HTMLElement>(null);
   useEditorViewport(workspaceRef, activeSection.id);
+  useEditorPlaceMemory({
+    valuationId: template ? null : valuationId,
+    activeSectionId: activeSection.id,
+    sectionIds: enabledSections.map((section) => section.id),
+    openSection: handleActiveSectionChange,
+  });
   useMarginWheel(workspaceRef);
   // What the preview shows: the section browsed to, or the active one.
   const rawPreviewSection =
@@ -818,6 +848,7 @@ export function ValuationWorkspace({
             onAddSection={addSection}
             onCalculationMemory={() => void handleCalculationMemory()}
             onExport={handleExportPdf}
+            exitLabel={returnPageLabel(exitHref)}
             onExit={handleExit}
             onRemoveSection={canEdit ? setRemovingSectionId : undefined}
             onRenameSection={handleRenameSection}
@@ -867,6 +898,7 @@ export function ValuationWorkspace({
               deliverablesOf={valuationId && hasPermission(currentUser, AUTH_PERMISSIONS.exportValuations) ? valuationId : null}
             />
           ) : null}
+          <LocalDraftNotice offer={localDraft.offer} onDiscard={localDraft.discard} onRestore={restoreDraft} />
           {template ? <TemplateEditingNotice /> : null}
           {unaccreditedNotice ? <UnaccreditedEditorAlert issuerIsCurrentUser={unaccreditedNotice.issuerIsCurrentUser} /> : null}
         </div>

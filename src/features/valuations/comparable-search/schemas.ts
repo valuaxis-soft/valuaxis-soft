@@ -7,6 +7,8 @@ import { COMPARABLE_TYPES, isLandComparableType, isRentComparableType, type Comp
 import { SEARCH_TEXT_MIN, searchText } from "./normalize";
 import type { ComparableSearchFilters, ComparableSearchQuery } from "./types";
 
+/** The address of a listing is long. */
+export const SEARCH_TEXT_MAX = 500;
 export const SEARCH_LIMIT_DEFAULT = 20;
 export const SEARCH_LIMIT_MAX = 50;
 
@@ -44,7 +46,7 @@ const NO_TEXT = "Escribe la zona, colonia, municipio o calle que buscas, o usa u
  */
 export const comparableSearchQuerySchema = z.object({
   tipo: z.enum(COMPARABLE_TYPES, "Tipo de comparable inválido"),
-  q: z.string(NO_TEXT).trim().max(120, "La búsqueda es demasiado larga.").optional(),
+  q: z.string(NO_TEXT).trim().max(SEARCH_TEXT_MAX, "La búsqueda es demasiado larga.").optional(),
   supMin: bound,
   supMax: bound,
   precioMin: bound,

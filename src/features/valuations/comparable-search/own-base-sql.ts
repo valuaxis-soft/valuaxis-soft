@@ -7,7 +7,7 @@ import { Prisma } from "@prisma/client";
 
 import type { ComparableClass } from "../calculation/comparable-classes";
 import { LEGACY_KIND_PATTERNS } from "../calculation/comparable-kinds";
-import { FUZZY_SIMILARITY, FUZZY_TOKEN_MIN, searchTokens, tokenSpellings } from "./normalize";
+import { FUZZY_SIMILARITY, FUZZY_TOKEN_MIN, listingSearch, searchTokens, tokenSpellings } from "./normalize";
 import { APPROXIMATE_CACHE_FIELD_KEY, APPROXIMATE_TTL_DAYS } from "../comparable-base/comparable-location.service";
 
 /**
@@ -52,6 +52,38 @@ export const HAYSTACK = Prisma.sql`unaccent(lower(concat_ws(' ',
   c."JPropiedadSnapshot"->>'landUse', c."JPropiedadSnapshot"->>'landUseKey', c."JPropiedadSnapshot"->>'zone',
   c."JPropiedadSnapshot"->>'services', c."JPropiedadSnapshot"->>'notes', c."JPropiedadSnapshot"->>'constructionType',
   c."JPublicacionSnapshot"->>'sourceName', c."JPublicacionSnapshot"->>'contactName')))`;
+
+/** The address of the listing, as it is compared (normalize.urlKey). */
+const LISTING_URL = Prisma.sql`regexp_replace(regexp_replace(lower(btrim(COALESCE(c."JPublicacionSnapshot"->>'url', ''))), '^https?://(www\\.)?', ''), '#.*$', '')`;
+
+/**
+ * The comparable of a listing, by its address or its number in the portal
+ * (FAL-38): the number captured in its card («ID de publicación»), or the one
+ * its address carries. Null when the text is neither.
+ */
+export function listingCondition(text: string): Prisma.Sql | null {
+  const wanted = listingSearch(text);
+  if (!wanted) return null;
+  if (wanted.kind === "url") {
+    return Prisma.sql`(${Prisma.join([
+      Prisma.sql`regexp_replace(split_part(${LISTING_URL}, '?', 1), '/+$', '') = ${wanted.page}`,
+      ...wanted.params.map((param) => Prisma.sql`${LISTING_URL} LIKE ${likePattern(param)}`),
+    ], " AND ")})`;
+  }
+  const inUrl = `(^|[^a-z0-9])${wanted.id.replace(/[.]/g, "\\.")}([^a-z0-9]|$)`;
+  return Prisma.sql`(lower(btrim(COALESCE(c."JPublicacionSnapshot"->'details'->>'publicationId', ''))) = ${wanted.id} OR ${LISTING_URL} ~ ${inUrl})`;
+}
+
+/**
+ * «Buscar»: a number of the base («C-00123»), a listing by its address or its
+ * number, or words. A bare number may be either of the first two.
+ */
+export function searchConditions(text: string, folio: number | null): Prisma.Sql[] {
+  const listing = listingCondition(text);
+  const own = folio ? [Prisma.sql`p."IFolioComparable" = ${folio}`] : wordsIn(HAYSTACK, text);
+  if (!listing) return own;
+  return [own.length ? Prisma.sql`(${listing} OR (${Prisma.join(own, " AND ")}))` : listing];
+}
 
 /** The area of the comparable's type: land, built or rentable. */
 export const AREA = Prisma.sql`COALESCE(c."NSuperficieTerrenoCapturada", c."NSuperficieConstruccionCapturada", c."NSuperficieRentableCapturada")`;

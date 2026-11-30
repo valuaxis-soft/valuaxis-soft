@@ -395,6 +395,30 @@ export type ConstructionCostDto = {
 /** A construction as the engine and the dictamen see it: the type with its cost columns. */
 export type ConstructionDto = ConstructionTypeDto & ConstructionCostDto;
 
+type AgedRow = { ref: string; age: number | null; usefulLife: number | null; ageFactor: number | null };
+
+/**
+ * What the cost approach says of the rows whose age reached their useful life
+ * (VUR 0), under their table while they are captured (FAL-50): which life the
+ * age factor takes then. Null when there are none. The calculation memory
+ * says it in the step of each factor.
+ */
+export function exhaustedLifeNote(rows: readonly AgedRow[]): string | null {
+  const exhausted = rows.filter((row) => row.age !== null && row.usefulLife !== null && row.usefulLife > 0 && row.age >= row.usefulLife);
+  if (!exhausted.length) return null;
+  const names = (list: readonly AgedRow[]) => {
+    const refs = list.map((row) => row.ref);
+    return refs.length > 1 ? `${refs.slice(0, -1).join(", ")} y ${refs.at(-1)}` : refs[0];
+  };
+  const computed = exhausted.filter((row) => row.ageFactor === null);
+  const typed = exhausted.filter((row) => row.ageFactor !== null);
+  return [
+    `${names(exhausted)}: vida útil remanente (VUR) 0, la edad alcanzó la vida útil.`,
+    ...(computed.length ? [`El factor de edad${typed.length ? ` de ${names(computed)}` : ""} se calcula con una vida útil igual a la edad + 1; la memoria de cálculo lo anota.`] : []),
+    ...(typed.length ? [`El factor de edad${computed.length ? ` de ${names(typed)}` : ""} es el que escribiste.`] : []),
+  ].join(" ");
+}
+
 /** Remaining useful life, as the books: total minus age, never below zero. */
 export function remainingUsefulLife(type: Pick<ConstructionTypeDto, "age" | "usefulLife">): number | null {
   return type.usefulLife !== null && type.age !== null ? Math.max(type.usefulLife - type.age, 0) : null;

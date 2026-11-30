@@ -131,22 +131,24 @@ export function withManualConclusionEdit(sectionKey: string, concept: Concept, p
 }
 
 /**
- * The figure a row of the resumen prints, with the rounding of the
- * conclusion: the panel lists it too, so both read the same amount.
+ * The figure a row of the resumen prints: an approach's, as the approach
+ * printed it; the others with the rounding of the conclusion. The panel lists
+ * it too, so both read the same amount.
  */
 export function summaryRowFigure(calculation: Pick<ConclusionCalculationDto, "rounding">, source: string, value: number | null | undefined): number | null {
   if (value === null || value === undefined) return null;
   const config = conclusionEngineConfig(calculation).rounding;
-  // One figure per value (FAL-14): a row of the cost or market approach lists it as its approach printed it, like the approach concepts.
-  const asItsApproach = config.summaryRoundsApproaches === false && (source === "costos" || source.startsWith("mercado"));
+  // One figure per value (FAL-14, FAL-45): a row of an approach lists its value as the approach printed it, like the approach concepts.
+  const asItsApproach = config.summaryRoundsApproaches === false && (source === "costos" || source === "ingresos" || source.startsWith("mercado"));
   return roundIfSet(value, asItsApproach ? null : config.conclusion);
 }
 
 /**
  * Key → value of the conclusion section concepts (the rows of the resumen go
- * by their id). Every value of the resumen prints with the rounding of the
- * conclusion, the rows the appraiser chose too (FAL-03, FAL-45: they printed
- * $3,148,754.45 under «A decenas de miles»).
+ * by their id). The value of an approach reads the same in its section, in
+ * the resumen and, when it concludes, in the conclusion: its rounding is the
+ * one chosen on the value (FAL-45: income printed $3,148,754.45 in its
+ * section and $3,150,000.00 in the resumen).
  */
 export function conclusionValues(calculation: ConclusionCalculationDto, result: ConclusionResult): Record<string, ConclusionConceptValue> {
   const approach = (value: number | null | undefined) => (value === null || value === undefined ? NOT_APPLICABLE : amount(value, "mxn"));

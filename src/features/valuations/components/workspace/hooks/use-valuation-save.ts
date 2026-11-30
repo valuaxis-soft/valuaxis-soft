@@ -31,6 +31,7 @@ export function useValuationSave({
   onLiveFormulas,
   saveDocument,
   exitHref = "/dashboard",
+  onExitWithoutSaving,
   setActiveSectionId,
   valuationId,
 }: {
@@ -42,6 +43,8 @@ export function useValuationSave({
   saveDocument?: { save: (sections: AppSection[]) => Promise<void>; savedMessage: string };
   /** Where «Atrás» and «Guardar y salir» go. */
   exitHref?: string;
+  /** «Salir sin guardar»: the changes are left, also the copy kept in the browser. */
+  onExitWithoutSaving?: () => void;
   /** The appraiser's autosave wait (Mi cuenta → Autoguardado); null: off. */
   autosaveDelayMs: number | null;
   canEdit: boolean;
@@ -334,6 +337,7 @@ export function useValuationSave({
   };
 
   const exitWithoutSaving = () => {
+    onExitWithoutSaving?.();
     if (pendingExit) leave(pendingExit);
   };
 

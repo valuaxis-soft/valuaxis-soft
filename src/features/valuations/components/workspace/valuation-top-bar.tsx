@@ -137,6 +137,7 @@ export function ValuationTopBar({
   redoAvailable,
   removedSections,
   saving,
+  exitLabel = "Volver al dashboard",
   savedAt = null,
   saveState,
   saveStatus,
@@ -163,6 +164,8 @@ export function ValuationTopBar({
   /** Opens the calculation memory (memoria de cálculo), beside the dictamen. */
   onCalculationMemory: () => void;
   onExport: () => void;
+  /** Where the arrow goes, in words. */
+  exitLabel?: string;
   onExit: () => void;
   onRemoveSection?: (sectionId: string) => void;
   onRenameSection?: (sectionId: string, title: string) => void;
@@ -226,8 +229,8 @@ export function ValuationTopBar({
         <Button
           type="button"
           size="icon-lg"
-          aria-label={template ? "Volver a Plantillas" : "Volver al dashboard"}
-          title={template ? "Volver a Plantillas" : "Volver al dashboard"}
+          aria-label={template ? "Volver a Plantillas" : exitLabel}
+          title={template ? "Volver a Plantillas" : exitLabel}
           onClick={onExit}
           className="max-lg:size-10"
         >

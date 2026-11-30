@@ -107,7 +107,9 @@ type RawParam = string | string[] | undefined;
 
 const first = (value: RawParam) => (Array.isArray(value) ? value[0] : value);
 const all = (value: RawParam) => (Array.isArray(value) ? value : value === undefined ? [] : [value]);
-const textOf = (value: RawParam) => (first(value) ?? "").replace(/\s+/g, " ").trim().slice(0, TEXT_MAX_LENGTH).trim();
+/** The search takes the address of a listing. */
+const SEARCH_MAX_LENGTH = 500;
+const textOf = (value: RawParam, max = TEXT_MAX_LENGTH) => (first(value) ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
 
 function pageOf(value: RawParam) {
   const raw = first(value)?.trim() ?? "";
@@ -142,7 +144,7 @@ export function parseComparableListParams(searchParams: Record<string, RawParam>
   return {
     view: oneOf(searchParams.vista, COMPARABLE_VIEWS) ?? "lista",
     page: pageOf(searchParams.page),
-    q: textOf(searchParams.q),
+    q: textOf(searchParams.q, SEARCH_MAX_LENGTH),
     client: textOf(searchParams.cliente),
     state: textOf(searchParams.estado),
     municipality: textOf(searchParams.municipio),

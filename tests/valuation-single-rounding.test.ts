@@ -2,9 +2,9 @@
  * FAL-14 of the audit of week 8: the machinery valuation printed its physical
  * value as $1,987,000.00 in Costos («A miles») and $1,990,000.00 in the
  * conclusion, rounded a second time to tens of thousands. One figure per
- * value across the dictamen: the summary lists the cost and market values as
- * their approach rounded them; only the concluded value takes the
- * conclusion's rounding, and income, which has no rounding of its own.
+ * value across the dictamen: the summary lists each approach as it rounded its
+ * value (income too, FAL-45, since it has a rounding of its own); only the
+ * concluded value takes the conclusion's rounding.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -20,12 +20,12 @@ test("machinery: the physical value of Costos is the one the summary lists; the 
   assert.equal(result.value, 1_040_000);
 });
 
-test("a house: market and costs as their approach printed them, income and the concluded value with the conclusion's rounding", () => {
+test("a house: each approach as it printed its value, the concluded value with the conclusion's rounding", () => {
   const result = concludeValue(
     { values: { costos: 8_010_000, mercado: 7_390_400, ingresos: 3_148_754.45 }, method: { kind: "single", approach: "mercado" } },
     DEFAULT_ENGINE_CONFIG,
   );
-  assert.deepEqual(result.summary, { costos: 8_010_000, mercado: 7_390_400, ingresos: 3_150_000 });
+  assert.deepEqual(result.summary, { costos: 8_010_000, mercado: 7_390_400, ingresos: 3_148_754.45 });
   assert.equal(result.value, 7_390_000, "the conclusion «A decenas de miles», the appraiser's choice");
   const unrounded = concludeValue(
     { values: { costos: 8_010_000, mercado: 7_390_400, ingresos: null }, method: { kind: "single", approach: "mercado" } },

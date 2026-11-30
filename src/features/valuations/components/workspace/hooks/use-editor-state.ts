@@ -186,6 +186,9 @@ export function useEditorState({
     savedSnapshotRef.current = { caratula, meta, sections };
   }, [valuationId, caratula, meta, sections]);
 
+  /** The whole document, put back from a draft kept in the browser: one step of «Deshacer», to be saved. */
+  const replaceDocument = (snapshot: EditorSnapshot) => updateEditorState(() => snapshot);
+
   const updateMeta = (patch: Partial<ValuationMeta>) => {
     updateEditorState((current) => ({
       ...current,
@@ -270,6 +273,7 @@ export function useEditorState({
     caratula,
     meta,
     redoEditorChange,
+    replaceDocument,
     saveStatus,
     savedSnapshotRef,
     sections,

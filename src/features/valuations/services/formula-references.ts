@@ -51,6 +51,10 @@ type FormulaEntryPlace = {
   blockId: string;
   /** The title of the subbloque that holds it, or of its block. */
   blockTitle: string;
+  /** Its place in the document, among the concepts and the tables together. */
+  order: number;
+  /** Of a section taken out of the valuation: still read by the formulas that name it, not offered to new ones. */
+  removed: boolean;
   /** The block that holds it, by its title, and its subbloque when it is in one: where «Buscar valor» shows it. */
   place: { block: string; apartado?: string };
   /** Written by a calculation of the engine: a source of references, never a place for formulas. */
@@ -179,6 +183,7 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   };
   const tableNames = new Set<string>();
   const conceptNames = new Set<string>();
+  let order = 0;
 
   for (const section of sections) {
     for (const block of section.blocks) {
@@ -191,6 +196,8 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
           blockId: block.id,
           blockTitle: title,
           place: container.place,
+          order: order++,
+          removed: section.removed === true,
           generated,
         };
         const content = container;
@@ -224,6 +231,36 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
     }
   }
   return index;
+}
+
+export type FormulaPlaceGroup = { key: string; block: string; apartado?: string; concepts: FormulaConceptEntry[]; tables: FormulaTableEntry[] };
+export type FormulaSectionGroup = { id: string; title: string; places: FormulaPlaceGroup[] };
+
+/**
+ * What «Buscar valor» lists: section › block › subbloque, in the order of the
+ * valuation's tabs and of each block as the editor shows it, the concepts and
+ * the tables together (FAL-48: a section with tables only went after all the
+ * ones with a concept).
+ */
+export function formulaPlaceGroups(concepts: readonly FormulaConceptEntry[], tables: readonly FormulaTableEntry[]): FormulaSectionGroup[] {
+  const sections = new Map<string, FormulaSectionGroup & { byKey: Map<string, FormulaPlaceGroup> }>();
+  const groupOf = (entry: FormulaEntryPlace) => {
+    let section = sections.get(entry.sectionId);
+    if (!section) sections.set(entry.sectionId, (section = { id: entry.sectionId, title: entry.sectionTitle, places: [], byKey: new Map() }));
+    const key = `${entry.blockId}›${entry.place.apartado ?? ""}`;
+    let group = section.byKey.get(key);
+    if (!group) {
+      section.byKey.set(key, (group = { key, block: entry.place.block, apartado: entry.place.apartado, concepts: [], tables: [] }));
+      section.places.push(group);
+    }
+    return group;
+  };
+  const inOrder = [
+    ...concepts.map((entry) => ({ entry, add: () => groupOf(entry).concepts.push(entry) })),
+    ...tables.map((entry) => ({ entry, add: () => groupOf(entry).tables.push(entry) })),
+  ].sort((left, right) => left.entry.order - right.entry.order);
+  for (const { add } of inOrder) add();
+  return [...sections.values()].map(({ id, title, places }) => ({ id, title, places }));
 }
 
 export const EMPTY_FORMULA_INDEX: FormulaIndex = buildFormulaIndex([]);
@@ -503,6 +540,14 @@ export function formulaTextProblem(text: string): string | null {
 
 /** Whether a written value asks to be computed. */
 export const isFormulaText = (text: string) => text.trimStart().startsWith("=");
+
+/** Why what was typed as a formula is not one (an unknown function, a missing parenthesis, a cell that does not exist); null for a lone «=». */
+export function unreadFormulaReason(text: string, scope: FormulaScope): string | null {
+  if (!formulaSource(text)) return null;
+  const compiled = compileFormula(text, scope);
+  // It reads now (a table or a concept it names was added since): entering it applies it.
+  return compiled.ok ? "Entra a la celda y presiona Enter para aplicarla." : compiled.message;
+}
 
 /** The concept a formula only reads (=[Superficie total de terreno]), which can be linked instead; null for anything else. */
 export function referencedConceptOnly(formula: TableFormula | undefined): string | null {

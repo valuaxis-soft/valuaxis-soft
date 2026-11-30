@@ -23,6 +23,7 @@ import {
 } from "@/features/valuations/calculation/statistical-types";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
 import { isFormulaText } from "@/features/valuations/services/formula-references";
+import { isTypedFigure } from "@/features/valuations/services/table";
 import { liveFormulaText, readableFormulaText } from "@/features/valuations/services/live-formulas";
 import { cn } from "@/lib/utils";
 import { CALC_HEAD, CALC_HEAD_CELL, CALC_ROW, CALC_TABLE, CALC_TABLE_FRAME } from "./calculation-table-style";
@@ -129,7 +130,7 @@ function GridCell(props: {
   const choose = (source: SubjectSource) => put(source.value);
   /** The level the text typed so far begins, in the spelling of the scale. */
   const completion = (typed: string) => {
-    if (!typed.trim() || props.numeric) return null;
+    if (!typed.trim() || props.numeric || isTypedFigure(typed)) return null;
     const wanted = normalizedLevel(typed);
     return props.suggestions?.find((item) => normalizedLevel(item).startsWith(wanted) && normalizedLevel(item) !== wanted) ?? null;
   };

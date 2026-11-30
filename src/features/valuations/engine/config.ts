@@ -37,7 +37,7 @@ export type EngineConfig = {
     conclusion: RoundingDigits;
     /**
      * Whether the summary rounds again, with the conclusion's digits, the
-     * value of an approach that rounds its own (costs and market), as the
+     * value of an approach that rounds its own (costs, market, income), as the
      * books do (933,000 in the cost sheet, 930,000 in the summary). The
      * appraiser asked for one figure per value across the dictamen (audit of
      * 23 Nov 2026, FAL-14): off in the system's default; missing, as the books.

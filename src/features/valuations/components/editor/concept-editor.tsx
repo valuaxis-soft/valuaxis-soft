@@ -70,7 +70,7 @@ import { conceptDatePatch } from "@/features/valuations/services/header-dates";
 import { TextMarksField, type MarkedTextField } from "./text-marks-toolbar";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
 import { ConceptSelectionCheckbox } from "./concept-selection";
-import { compileFormula, conceptReferenceText, formulaToText, isFormulaText, referencedConceptOnly } from "@/features/valuations/services/formula-references";
+import { compileFormula, conceptReferenceText, formulaToText, isFormulaText, referencedConceptOnly, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import { conceptTakesFormula } from "@/features/valuations/services/valuation-formulas";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
 import { useNumberPresentation } from "../number-presentation-context";
@@ -1170,6 +1170,7 @@ function ConceptValueInput({
   const formulaText = concept.formula && takesFormula ? `=${formulaToText(concept.formula, { index })}` : null;
   // What was typed as a formula and could not be read as one stays as written, to be corrected.
   const unreadFormula = formulaText === null && takesFormula && isFormulaText(concept.value);
+  const unreadReason = unreadFormula ? unreadFormulaReason(concept.value, { index }) : null;
   const { inputRef, draftText, writingFormula, change, onFocus, onBlur, onKeyDown, onMouseDown } = useFormulaField({
     fieldKey: `concept:${concept.id}`,
     storedFormulaText: () => formulaText ?? (unreadFormula ? concept.value : null),
@@ -1200,7 +1201,7 @@ function ConceptValueInput({
           writingFormula && "ring-2 ring-blue-500",
           failed && draftText === null && "text-destructive dark:text-red-400",
         )}
-        title={unreadFormula ? "Esta fórmula no se pudo leer: corrígela o bórrala." : formulaText ?? undefined}
+        title={unreadReason ? `Esta fórmula no se pudo leer: ${unreadReason} En el dictamen se imprime «—».` : formulaText ?? undefined}
         value={draftText ?? value}
         onChange={(event) => {
           if (takesFormula && change(event.target.value)) return;
@@ -1219,6 +1220,9 @@ function ConceptValueInput({
       />
       {formulaText !== null ? (
         <FunctionSquare aria-label="Valor calculado con una fórmula" className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-blue-500" />
+      ) : null}
+      {unreadReason && draftText === null ? (
+        <p className="pt-0.5 text-xs text-destructive dark:text-red-400" data-unread-formula="">{unreadReason}</p>
       ) : null}
     </div>
   );

@@ -3,13 +3,16 @@
 import { leaveIntercepted } from "@/features/valuations/components/workspace/model/navigation-guard";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { LucideIcon } from "lucide-react";
-import { CornerDownLeft, Keyboard, Plus, Search } from "lucide-react";
+import { CornerDownLeft, FileText, Keyboard, Plus, Search } from "lucide-react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { POPUP_OVERLAY_CLASS, POPUP_SURFACE_CLASS, POPUP_TITLE_CLASS } from "@/components/ui/dialog";
 import { NAV_ICONS } from "@/features/dashboard/components/nav-icons";
 import { NEW_VALUATION_HREF, type AppNavigation, type NavItem } from "@/features/dashboard/navigation";
+import { SHORTCUT_QUIET_MS, createShortcutReader, isEditorPath, isTypingTarget, type ShortcutMatch } from "@/features/dashboard/shortcut-reader";
+import type { ValuationSearchHit } from "@/features/valuations/repositories/valuation-list.repository";
+import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 /** Any component can open the palette: window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail: { mode } })). */
@@ -29,11 +32,6 @@ type Command = {
 
 /** Lowercase without accents, so "avaluos" finds "Avalúos". */
 const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-function isTypingTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
 
 const subscribeNothing = () => () => {};
 /** "⌘" on Apple devices, "Ctrl" elsewhere; the server and the first render say "Ctrl". */
@@ -87,11 +85,49 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["?"], label: "Ver estos atajos" },
 ];
 
+/** How long the typing rests before the valuations are looked for. */
+const SEARCH_DELAY_MS = 180;
+
+/** The valuations that match what is typed (FAL-26); the ones of an earlier text never show for another. */
+function useValuationSearch(text: string): { hits: ValuationSearchHit[]; searching: boolean } {
+  const wanted = text.length >= 2 ? text : "";
+  const [found, setFound] = useState<{ text: string; hits: ValuationSearchHit[] }>({ text: "", hits: [] });
+  useEffect(() => {
+    if (!wanted) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      api.valuations.search(wanted)
+        .then((hits) => { if (current) setFound({ text: wanted, hits }); })
+        // Without an answer the palette offers the search in the list, as always.
+        .catch(() => { if (current) setFound({ text: wanted, hits: [] }); });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [wanted]);
+  const answered = found.text === wanted;
+  return { hits: wanted && answered ? found.hits : [], searching: Boolean(wanted) && !answered };
+}
+
+/** The valuations found, as the palette lists them. */
+export function valuationCommands(hits: readonly ValuationSearchHit[], go: (href: string) => void): Command[] {
+  return hits.map((hit) => ({
+    id: `valuation-${hit.id}`,
+    group: "Avalúos",
+    label: [hit.folio, hit.title].filter(Boolean).join(" · "),
+    hint: [hit.client, hit.location].filter(Boolean).join(" · ") || undefined,
+    icon: FileText,
+    run: () => go(`/workspace?id=${hit.id}`),
+  }));
+}
+
 /**
  * "Buscar o ir a…": a command palette (Ctrl/⌘ K) with the destinations the
  * person can open, "Nuevo avalúo", the theme and a search in avalúos or
  * comparables; plus the keyboard shortcuts of the private area. Shortcuts never
- * fire while typing in a field or with another dialog open.
+ * fire while typing (in a field or out of it: shortcut-reader.ts), in the
+ * editor or with another dialog open.
  */
 export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
   // Rendered inside the app the router navigates; in a static render, the page does.
@@ -131,62 +167,71 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
   );
 
   useEffect(() => {
-    let pendingG = 0;
+    const reader = createShortcutReader({
+      goKeys: new Set(destinations.flatMap((item) => item.shortcut ?? [])),
+      canCreate: navigation.canCreateValuation,
+    });
+    let waiting: number | undefined;
+    const runShortcut = (match: ShortcutMatch) => {
+      if (match.kind === "help") show("shortcuts");
+      else if (match.kind === "new") go(NEW_VALUATION_HREF);
+      else if (match.kind === "go") {
+        const target = destinations.find((item) => item.shortcut === match.key);
+        if (target) go(target.href);
+      } else {
+        const search = document.querySelector<HTMLInputElement>("[data-page-search]");
+        if (search) {
+          search.focus();
+          search.select();
+        } else show("commands");
+      }
+    };
+    /** A letter only means something out of the fields, the dialogs and the editor. */
+    const takesLetters = (target: EventTarget | null) => !isTypingTarget(target) && !isEditorPath(window.location.pathname)
+      && !document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
     const onKeyDown = (event: KeyboardEvent) => {
+      window.clearTimeout(waiting);
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         if (openRef.current) setOpen(false);
         else show("commands");
         return;
       }
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-
-      const key = event.key.toLowerCase();
-      if (pendingG && Date.now() - pendingG < 1500) {
-        pendingG = 0;
-        const target = destinations.find((item) => item.shortcut === key);
-        if (target) {
-          event.preventDefault();
-          go(target.href);
-        }
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.repeat || !takesLetters(event.target)) {
+        reader.reset();
         return;
       }
-      if (key === "g") {
-        pendingG = Date.now();
+      const now = Date.now();
+      const read = reader.read(event.key, now);
+      if (!read) return;
+      event.preventDefault();
+      if (read.at <= now) {
+        runShortcut(read.match);
         return;
       }
-      if (event.key === "/") {
-        event.preventDefault();
-        const search = document.querySelector<HTMLInputElement>("[data-page-search]");
-        if (search) {
-          search.focus();
-          search.select();
-        } else show("commands");
-        return;
-      }
-      if (event.key === "?") {
-        event.preventDefault();
-        show("shortcuts");
-        return;
-      }
-      if (key === "n" && navigation.canCreateValuation) {
-        event.preventDefault();
-        go(NEW_VALUATION_HREF);
-      }
+      // Alone for a moment, it is a shortcut; followed by another key, it was text.
+      waiting = window.setTimeout(() => {
+        if (takesLetters(document.activeElement)) runShortcut(read.match);
+      }, SHORTCUT_QUIET_MS);
     };
     const onOpen = (event: Event) => show((event as CustomEvent<{ mode?: PaletteMode }>).detail?.mode ?? "commands");
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
     return () => {
+      window.clearTimeout(waiting);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
     };
   }, [destinations, go, navigation.canCreateValuation, show]);
 
+  const searchesValuations = destinations.some((item) => item.key === "avaluos");
+  const text = query.trim();
+  const { hits, searching } = useValuationSearch(open && mode === "commands" && searchesValuations ? text : "");
+  const foundValuations = useMemo(() => valuationCommands(hits, go), [go, hits]);
+  // The folio typed goes first, so Enter opens it; a word that a title happens to contain, after the places it names.
+  const folioFound = hits.some((hit) => fold(hit.folio).includes(fold(text)));
+
   const commands = useMemo<Command[]>(() => {
-    const text = query.trim();
     const list: Command[] = [];
     if (navigation.canCreateValuation) {
       list.push({ id: "new", group: "Acciones", label: "Nuevo avalúo", hint: "Empieza un avalúo desde una plantilla", icon: Plus, keys: ["N"], run: () => go(NEW_VALUATION_HREF) });
@@ -206,7 +251,9 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
 
     const needle = fold(text);
     const matches = needle ? list.filter((command) => fold(`${command.label} ${command.hint ?? ""}`).includes(needle)) : list;
-    if (text && destinations.some((item) => item.key === "avaluos")) {
+    if (folioFound) matches.unshift(...foundValuations);
+    else matches.push(...foundValuations);
+    if (text && searchesValuations) {
       matches.push({
         id: "search-valuations",
         group: "Buscar",
@@ -219,13 +266,24 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
         id: "search-comparables",
         group: "Buscar",
         label: `Buscar «${text}» en comparables`,
-        hint: "Por ubicación, uso, fuente o número",
+        hint: "Por ubicación, uso, fuente, número, liga o ID del anuncio",
         icon: Search,
         run: () => go(`/comparables?q=${encodeURIComponent(text)}`),
       });
     }
     return matches;
-  }, [destinations, go, navigation.canCreateValuation, query, show]);
+  }, [destinations, folioFound, foundValuations, go, navigation.canCreateValuation, searchesValuations, show, text]);
+
+  const [runWhenFound, setRunWhenFound] = useState<string | null>(null);
+  const runFirst = useEffectEvent(() => {
+    setRunWhenFound(null);
+    if (open) commands[0]?.run();
+  });
+  useEffect(() => {
+    if (runWhenFound === null || runWhenFound !== text || searching) return;
+    const timer = window.setTimeout(runFirst, 0);
+    return () => window.clearTimeout(timer);
+  }, [runWhenFound, searching, text]);
 
   const activeIndex = Math.min(active, Math.max(commands.length - 1, 0));
   const optionId = (index: number) => `${listId}-option-${index}`;
@@ -239,7 +297,9 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
       setActive((activeIndex - 1 + commands.length) % Math.max(commands.length, 1));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      commands[activeIndex]?.run();
+      // A folio typed and Enter at once: its valuation opens as soon as it is found.
+      if (searching && active === 0 && (/\d/.test(text) || commands[0]?.group === "Buscar")) setRunWhenFound(text);
+      else commands[activeIndex]?.run();
     }
   };
 
@@ -256,7 +316,7 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
               <div>
                 <DialogPrimitive.Title className={POPUP_TITLE_CLASS}>Atajos de teclado</DialogPrimitive.Title>
                 <DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">
-                  Funcionan fuera de los campos de texto. «G» y luego la letra, una tras otra.
+                  Funcionan fuera de los campos de texto y del editor de avalúos, con la letra sola. «G» y luego la letra, una tras otra.
                 </DialogPrimitive.Description>
               </div>
               <dl className="grid gap-1">
@@ -300,7 +360,7 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
                   aria-label="Escribe a dónde quieres ir o qué buscar"
                   placeholder="Escribe a dónde ir o un folio, cliente, colonia…"
                   className="h-14 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-                  maxLength={100}
+                  maxLength={500}
                 />
               </div>
               <div id={listId} role="listbox" aria-label="Resultados" className="min-h-0 flex-1 overflow-y-auto p-2">

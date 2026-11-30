@@ -149,7 +149,8 @@ test("the words still linked read the value written by hand; other words are lis
 });
 
 test("the panel lists each value with the figure it prints", () => {
-  assert.equal(summaryRowFigure({}, "ingresos", 3674000), 3670000);
+  assert.equal(summaryRowFigure({}, "ingresos", 3674000), 3674000, "as its approach printed it");
+  assert.equal(summaryRowFigure({}, "regresion", 3674000), 3670000);
   assert.equal(summaryRowFigure({}, "ingresos", null), null);
 });
 

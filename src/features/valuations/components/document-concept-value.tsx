@@ -5,7 +5,8 @@ import {
   formatConceptValueForDocument,
   getConceptUrlHref,
 } from "@/features/valuations/services/concept-value-format";
-import { isFormulaErrorLabel, PRINTED_FORMULA_ERROR } from "@/features/valuations/services/table-formula-engine";
+import { conceptTakesFormula } from "@/features/valuations/services/valuation-formulas";
+import { isFormulaErrorLabel, isUnreadFormulaText, PRINTED_FORMULA_ERROR } from "@/features/valuations/services/table-formula-engine";
 import { hasTextMarks, parseTextMarks } from "@/features/valuations/services/text-marks";
 import { useNumberPresentation } from "./number-presentation-context";
 
@@ -36,6 +37,8 @@ export function DocumentConceptValue({
 }) {
   const presentation = useNumberPresentation();
   if (isFormulaErrorLabel(concept.value)) return PRINTED_FORMULA_ERROR;
+  // A formula that cannot be read prints «—» too, never as written (FAL-09).
+  if (conceptTakesFormula(concept) && isUnreadFormulaText(concept.value)) return PRINTED_FORMULA_ERROR;
   const value = formatConceptValueForDocument(concept, presentation);
   const href = getConceptUrlHref(concept);
 

@@ -26,6 +26,7 @@ import { formatConceptValueForDocument } from "@/features/valuations/services/co
 import {
   EMPTY_FORMULA_INDEX,
   buildFormulaIndex,
+  formulaPlaceGroups,
   cellReferenceText,
   columnLetter,
   conceptReferenceText,
@@ -575,29 +576,15 @@ function FormulaValuePicker({
   // Section › block › subbloque, in the order of the valuation's sections and of each block as the editor shows it (video 7.3, 5:38).
   const groups = useMemo(() => {
     if (!open) return [];
-    type PlaceGroup = { key: string; block: string; apartado?: string; concepts: FormulaConceptEntry[]; tables: FormulaTableEntry[] };
-    const bySection = new Map<string, { id: string; title: string; places: Map<string, PlaceGroup> }>();
-    const group = (entry: FormulaConceptEntry | FormulaTableEntry) => {
-      let section = bySection.get(entry.sectionId);
-      if (!section) bySection.set(entry.sectionId, (section = { id: entry.sectionId, title: entry.sectionTitle, places: new Map() }));
-      const key = `${entry.blockId}›${entry.place.apartado ?? ""}`;
-      let place = section.places.get(key);
-      if (!place) section.places.set(key, (place = { key, block: entry.place.block, apartado: entry.place.apartado, concepts: [], tables: [] }));
-      return place;
-    };
-    for (const entry of index.concepts) {
-      if (`concept:${entry.id}` === session?.fieldKey) continue;
-      // A number for a formula (a text like "Jalisco" would only produce #VALOR!); a text, as written.
-      if (kind === "number" ? !conceptHasNumericValue(entry.concept) : !pickableText(entry.concept)) continue;
-      if (matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "")) group(entry).concepts.push(entry);
-    }
-    for (const entry of index.tables) {
-      if (!entry.table.rows.length) continue;
-      if (matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "")) group(entry).tables.push(entry);
-    }
-    return [...bySection.values()]
-      .map((section) => ({ ...section, places: [...section.places.values()].filter((place) => place.concepts.length || place.tables.length) }))
-      .filter((section) => section.places.length);
+    const listed = (entry: FormulaConceptEntry | FormulaTableEntry) =>
+      !entry.removed && matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "");
+    return formulaPlaceGroups(
+      index.concepts.filter((entry) => `concept:${entry.id}` !== session?.fieldKey
+        // A number for a formula (a text like "Jalisco" would only produce #VALOR!); a text, as written.
+        && (kind === "number" ? conceptHasNumericValue(entry.concept) : pickableText(entry.concept))
+        && listed(entry)),
+      index.tables.filter((entry) => entry.table.rows.length > 0 && listed(entry)),
+    );
   }, [index, kind, open, query, session?.fieldKey]);
 
   // The signers' data are texts of the carátula, with no concept of their own (video 8.16, 15:54: «no puedo encontrar al valuador»).

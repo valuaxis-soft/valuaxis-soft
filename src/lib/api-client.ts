@@ -5,6 +5,7 @@ import type {
   MarketCalculationDto,
   MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import { keepsAlive } from "./page-leaving";
 import { trackMutation } from "./pending-mutations";
 import type { ComparableImportPreview, ImportBaseCounts } from "@/features/valuations/calculation/comparable-import";
 import type { ImportDestination } from "@/features/valuations/calculation/comparable-master";
@@ -55,6 +56,7 @@ import type { CriterionScope, SavedConservationCriterion } from "@/features/firm
 import type { DraftInput } from "@/features/ai/draft-writing";
 import type { ListingProposal } from "@/features/ai/listing-extraction";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
+import type { ValuationSearchHit } from "@/features/valuations/repositories/valuation-list.repository";
 import type { AppSection } from "@/features/valuations/model";
 import type { ValuationHistory } from "@/features/valuations/services/valuation-history";
 import type { CroquisKind, CroquisSettings } from "@/features/maps/croquis";
@@ -223,6 +225,7 @@ export function failedRequestMessage(status: number) {
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
     headers: { "Content-Type": "application/json", ...options?.headers },
+    ...(keepsAlive(options?.body) ? { keepalive: true } : {}),
     ...options,
   }), url);
 
@@ -254,6 +257,8 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
 
 export const api = {
   valuations: {
+    /** The valuations of the firm that match a folio, a title, a client or an address (command palette). */
+    search: (text: string) => request<ValuationSearchHit[]>(`/avaluos/buscar?q=${encodeURIComponent(text)}`),
     update: (id: ApiId, data: JsonRecord) =>
       request<JsonRecord>(`/avaluos/${id}`, {
         method: "PUT",

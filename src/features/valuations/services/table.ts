@@ -1596,10 +1596,14 @@ export function isHomologationFactorColumn(table: Pick<TableV2, "schema">, colum
  * with `typed`, as a spreadsheet offers while typing: without case or
  * accents, each value once, in the order of the rows. Formulas offer nothing.
  */
+/** Digits with their signs, separators and units («1», «$ 1,250.», «10 %», «.5»): a figure being typed, not the start of a text. */
+export const isTypedFigure = (text: string) => /^[-+$(]?\s*\$?\s*[\d.,]+\s*%?$/.test(text.trim()) && /\d|^[.,]/.test(text.trim());
+
 export function columnValueSuggestions(table: TableV2, columnId: string, rowId: string, typed: string, limit = 5): string[] {
   const key = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const prefix = key(typed.trimStart());
-  if (!prefix || prefix.startsWith("=")) return [];
+  // A number is written as typed: «1» and Enter under «12a» took «12a» (FAL-08).
+  if (!prefix || prefix.startsWith("=") || isTypedFigure(prefix)) return [];
   const seen = new Set<string>();
   const found: string[] = [];
   for (const row of table.rows) {

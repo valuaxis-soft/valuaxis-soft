@@ -90,6 +90,7 @@ import {
   cellReferenceText,
   columnLetter,
   compileFormula,
+  unreadFormulaReason,
   formulaToText,
   isFormulaText,
 } from "../../services/formula-references";
@@ -867,6 +868,7 @@ function EditableTableCell({
   const formulaText = cell?.kind === "formula" ? `=${formulaToText(cell.formula, { index, table: tableV2 })}` : null;
   // What was typed as a formula and could not be read as one stays as written, to be corrected.
   const unreadFormula = cell?.kind === "value" && isFormulaText(cell.value);
+  const unreadReason = unreadFormula ? unreadFormulaReason(cell.value, { index, table: tableV2 }) : null;
   const isFormulaTarget = formulaMode?.targetRowId === row.id && formulaMode?.targetColumnId === column.id;
   const isFormulaSource = formulaMode?.sources.some((s) => s.rowId === row.id && s.columnId === column.id);
   // A factor of a homologation shows two decimals; it is written and computed with all of them.
@@ -965,7 +967,7 @@ function EditableTableCell({
   const title = missingData ? MISSING_DATA_HINT
     : result && !result.ok
     ? `${formulaErrorMessage(result.error)} En el dictamen se imprime «—». ${formulaText ?? ""}`
-    : unreadFormula ? "Esta fórmula no se pudo leer: corrígela o bórrala."
+    : unreadReason ? `Esta fórmula no se pudo leer: ${unreadReason} En el dictamen se imprime «—».`
     : numericProblem ? `${numericProblem}: lo escrito no entra en los cálculos.`
     : formulaText ?? (hidden ? "Oculta en el dictamen" : undefined);
   // The color of the reference that names this cell, in the formula being written anywhere.
@@ -1295,6 +1297,9 @@ function EditableTableCell({
             )}
           </div>
           )}
+          {unreadReason && draftText === null && !formulaMode ? (
+            <p className="px-1 pb-0.5 text-left text-[10px] leading-tight whitespace-normal text-destructive dark:text-red-400" data-unread-formula="">{unreadReason}</p>
+          ) : null}
           {suggestions.length > 0 && anchor && focused ? createPortal(
             <ul
               className="fixed z-50 max-h-48 overflow-y-auto rounded-md border bg-popover py-1 text-xs text-popover-foreground shadow-md"

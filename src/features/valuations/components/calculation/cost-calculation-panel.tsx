@@ -27,6 +27,7 @@ import {
   costColumnsOf,
   costEngineConfig,
   emptyConstructionCost,
+  exhaustedLifeNote,
   emptyInstallation,
   findConstructionType,
   installationHasData,
@@ -447,6 +448,12 @@ const figure = (value: number | null | undefined, digits = 2) =>
   (value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { maximumFractionDigits: digits }));
 const FORMULA_HINT = "Vacío: se calcula con la fórmula del Excel. Escribe un valor para sustituirla; bórralo para volver a la fórmula.";
 /** Why a factor with a formula shows a dash: what it still needs. */
+/** Under a table of costs: the rows with VUR 0 and the useful life their age factor takes (FAL-50). It does not print. */
+function ExhaustedLifeNote({ rows }: { rows: Parameters<typeof exhaustedLifeNote>[0] }) {
+  const note = exhaustedLifeNote(rows);
+  return note ? <p className="basis-full pt-1 text-xs text-muted-foreground" role="note" data-exhausted-life="">{note}</p> : null;
+}
+
 const PENDING_FORMULA_HINT = "Se calcula en cuanto el renglón tiene edad, vida útil y Cons. (o su estado de conservación).";
 
 const LAND_REFERENCE_SOURCE = {
@@ -1501,9 +1508,14 @@ export function CostCalculationPanel(props: {
         <div className="flex flex-wrap items-center gap-2 empty:hidden" data-testid="cost-add-rows">
           <CaptureSlot at={{ table: at.constructions.table, part: "footer" }} fallback>
             {addRowButton("constructions", "Construcción")}
+            <ExhaustedLifeNote rows={input.constructions.map((row) => {
+              const type = calculation.constructions.find((item) => item.ref === row.ref);
+              return { ref: row.ref, age: type?.age ?? null, usefulLife: type?.usefulLife ?? null, ageFactor: row.ageFactor };
+            })} />
           </CaptureSlot>
           <CaptureSlot at={{ table: at.installations.table, part: "footer" }} fallback>
             {addRowButton("installations", "Instalación")}
+            <ExhaustedLifeNote rows={input.installations} />
           </CaptureSlot>
           {/* Without indirects, they are added at the end of the approach, where D) goes; here only while there is no such place. */}
           {draft.indirects.length || !physicalTable ? (
