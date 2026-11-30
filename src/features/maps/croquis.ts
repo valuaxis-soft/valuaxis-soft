@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { COMPARABLE_TYPES, type ComparableType } from "@/features/valuations/calculation/market-types";
 
+import { DRAWN_PARTS } from "./croquis-pending";
 import { freeLinesSchema, readFreeLines } from "./free-lines";
 import { DEFAULT_STREET_HIGHLIGHTS, MAX_LABEL_PLACEMENTS, croquisLabelPlacementSchema, streetHighlightsSchema, type CroquisLabelPlacement, type StreetLabel } from "./highlights";
 import { DEFAULT_NORTH_ARROW, MACRO_FRAME, MAP_CORNERS, MAP_TYPES, MICRO_FRAME, NORTH_ARROW_STYLES, ZOOM_STEP, isZoomStep, type CroquisFrame, type MapCorner, type MapType, type NorthArrow } from "./map-styles";
@@ -86,9 +87,26 @@ export const comparablesChoiceSchema = z.object({ on: z.boolean(), markets: mark
 /** «Incluir comparables» of each map on its own; a map without an entry follows the two older switches. */
 const croquisIncludedSchema = z.object({ macro: z.boolean(), micro: z.boolean(), comparables: z.boolean() }).partial();
 
-/** The choices kept for croquis already in the document; the oldest make room for the new ones. */
-export const MAX_IMAGE_CHOICES = 60;
-const imageChoicesSchema = z.record(z.string().min(1).max(120), comparablesChoiceSchema).refine((value) => Object.keys(value).length <= MAX_IMAGE_CHOICES, "Demasiados croquis.");
+/** What an image was drawn with, as short marks (`drawnParts`). */
+export const drawnPartsSchema = z.partialRecord(z.enum(DRAWN_PARTS), z.string().max(16));
+
+/**
+ * A croquis of the document as the appraiser left it in the generator
+ * (30 nov 2026): newer than its image's marker, so closing without
+ * generating loses nothing. `base` is what an image of before this date was
+ * drawn with, taken the first time it changes (newer images say it in their marker).
+ */
+const croquisDraftSchema = z.object({
+  frame: frameSchema.optional(),
+  labels: labelListSchema.optional(),
+  comparables: comparablesChoiceSchema.optional(),
+  base: z.object({ frame: frameSchema, parts: drawnPartsSchema }).optional(),
+});
+export type CroquisDraft = z.infer<typeof croquisDraftSchema>;
+
+/** The drafts kept; the oldest make room for the new ones. */
+export const MAX_DRAFTS = 60;
+const draftsSchema = z.record(z.string().min(1).max(120), croquisDraftSchema).refine((value) => Object.keys(value).length <= MAX_DRAFTS, "Demasiados croquis.");
 
 /** The longest name of the subject in the legend. */
 export const MAX_SUBJECT_LEGEND = 40;
@@ -118,8 +136,8 @@ export const croquisSettingsSchema = z.object({
   markets: croquisMarketsSchema.default({}),
   /** Video 8.16: «Incluir comparables» of each map; settings stored before have none (they follow `includeComparables` and `comparablesOnMap`). */
   included: croquisIncludedSchema.default({}),
-  /** Video 8.16: the comparables of each croquis of the document, by its image, as its boxes were left: two macro croquis (one per market) do not share them. */
-  imageChoices: imageChoicesSchema.default({}),
+  /** Video 8.16: each croquis of the document, by its image, as it was left: two macro croquis (one per market) do not share their boxes, names or frame. */
+  drafts: draftsSchema.default({}),
   /** Video 8.14: the subject's name in the legend («Bien sujeto», «Bien valuado»…); empty is «Inmueble valuado». */
   subjectLegend: z.string().trim().max(MAX_SUBJECT_LEGEND).default(""),
 });
@@ -140,7 +158,7 @@ export const DEFAULT_CROQUIS_SETTINGS: CroquisSettings = {
   labels: {},
   markets: {},
   included: {},
-  imageChoices: {},
+  drafts: {},
   subjectLegend: "",
 };
 
@@ -168,7 +186,7 @@ export function readCroquisSettings(value: unknown): CroquisSettings {
     labels: pick(labelPlacementsSchema, "labels", DEFAULT_CROQUIS_SETTINGS.labels),
     markets: pick(croquisMarketsSchema, "markets", DEFAULT_CROQUIS_SETTINGS.markets),
     included: pick(croquisIncludedSchema, "included", DEFAULT_CROQUIS_SETTINGS.included),
-    imageChoices: pick(imageChoicesSchema, "imageChoices", DEFAULT_CROQUIS_SETTINGS.imageChoices),
+    drafts: pick(draftsSchema, "drafts", DEFAULT_CROQUIS_SETTINGS.drafts),
     subjectLegend: pick(z.string().trim().max(MAX_SUBJECT_LEGEND), "subjectLegend", DEFAULT_CROQUIS_SETTINGS.subjectLegend),
   };
 }
@@ -237,16 +255,22 @@ export function includesComparables(kind: CroquisKind, settings: Pick<CroquisSet
  * of the document, by its image), else as it was generated, else its kind's.
  */
 export function comparablesChoice(kind: CroquisKind, settings: CroquisSettings, image: { id?: string; generated?: ComparablesChoice } = {}): ComparablesChoice {
-  const own = image.id ? settings.imageChoices[image.id] : undefined;
+  const own = image.id ? settings.drafts[image.id]?.comparables : undefined;
   return own ?? image.generated ?? { on: includesComparables(kind, settings), markets: settings.markets[kind] ?? [] };
 }
 
+/** The settings with a change of the draft of a croquis of the document. */
+export function withDraft(settings: Pick<CroquisSettings, "drafts">, imageId: string, patch: CroquisDraft): Pick<CroquisSettings, "drafts"> {
+  const others = Object.entries(settings.drafts).filter(([id]) => id !== imageId);
+  // The latest goes last; the base stays the first one taken.
+  const own = settings.drafts[imageId];
+  return { drafts: { ...Object.fromEntries(others.slice(Math.max(0, others.length - MAX_DRAFTS + 1))), [imageId]: { ...own, ...patch, ...(own?.base ? { base: own.base } : {}) } } };
+}
+
 /** The settings with a croquis' choice: its image's when it is already in the document, its kind's otherwise. */
-export function withComparablesChoice(settings: CroquisSettings, kind: CroquisKind, choice: ComparablesChoice, imageId?: string): Pick<CroquisSettings, "included" | "markets" | "imageChoices"> {
-  const { included, markets, imageChoices } = settings;
-  if (!imageId) return { included: { ...included, [kind]: choice.on }, markets: { ...markets, [kind]: choice.markets }, imageChoices };
-  const kept = Object.entries(imageChoices).filter(([id]) => id !== imageId).slice(1 - MAX_IMAGE_CHOICES);
-  return { included, markets, imageChoices: { ...Object.fromEntries(kept), [imageId]: choice } };
+export function withComparablesChoice(settings: CroquisSettings, kind: CroquisKind, choice: ComparablesChoice, imageId?: string): Partial<CroquisSettings> {
+  if (imageId) return withDraft(settings, imageId, { comparables: choice });
+  return { included: { ...settings.included, [kind]: choice.on }, markets: { ...settings.markets, [kind]: choice.markets } };
 }
 
 /** The boxes that show ticked: the markets of the choice the valuation has, none when the map carries no comparables. */

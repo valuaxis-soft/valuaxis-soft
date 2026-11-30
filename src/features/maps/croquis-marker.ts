@@ -9,7 +9,8 @@
  */
 import { z } from "zod";
 
-import { CROQUIS_IMAGE_IDS, CROQUIS_KINDS, comparablesChoiceSchema, type ComparablesChoice, type CroquisKind } from "./croquis";
+import { CROQUIS_IMAGE_IDS, CROQUIS_KINDS, comparablesChoiceSchema, drawnPartsSchema, type ComparablesChoice, type CroquisKind } from "./croquis";
+import type { DrawnParts } from "./croquis-pending";
 import { MAX_LABEL_PLACEMENTS, croquisLabelPlacementSchema, type CroquisLabelPlacement } from "./highlights";
 import { isZoomStep, type CroquisFrame } from "./map-styles";
 
@@ -21,6 +22,8 @@ export interface CroquisImageMarker {
   labels?: CroquisLabelPlacement[];
   /** Video 8.16: the comparables it was generated with; absent, the valuation's for its kind. */
   comparables?: ComparablesChoice;
+  /** What it was drawn with besides its frame and names, so the generator can say what is not in the image yet; absent in the images of before. */
+  drawn?: DrawnParts;
 }
 
 export const croquisMarkerSchema = z.object({
@@ -29,6 +32,7 @@ export const croquisMarkerSchema = z.object({
   labels: z.array(croquisLabelPlacementSchema).max(MAX_LABEL_PLACEMENTS).optional(),
   // A choice that cannot be read is no choice; the croquis keeps its marker.
   comparables: comparablesChoiceSchema.optional().catch(undefined),
+  drawn: drawnPartsSchema.optional().catch(undefined),
 });
 
 /** The marker as stored; anything else (an image that is not a croquis, a damaged value) is no marker. */

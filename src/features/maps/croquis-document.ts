@@ -146,6 +146,8 @@ export interface GeneratedCroquis {
   kind: CroquisKind;
   src: string;
   marker: CroquisImageMarker;
+  /** The id of its image when it is a new one. */
+  id?: string;
 }
 
 /**
@@ -159,7 +161,7 @@ export function withInsertedCroquis(sections: readonly AppSection[], at: Croquis
   const block = section?.blocks.find((item) => item.id === at.blockId);
   if (!section || !block || croquisInsertLock(section.id) || isGeneratedBlock(block) || !generated.length) return { sections: [...sections], imageIds: [] };
   if (at.apartadoId && !block.apartados.some((apartado) => apartado.id === at.apartadoId)) return { sections: [...sections], imageIds: [] };
-  const images = generated.map((item) => newCroquisImage(item.marker, item.src));
+  const images = generated.map((item) => newCroquisImage(item.marker, item.src, item.id));
   const macro = images.find((image) => image.croquis?.kind === "macro");
   const micro = images.find((image) => image.croquis?.kind === "micro");
   let updated: Block;
@@ -251,7 +253,7 @@ export function withCroquisImage(sections: readonly AppSection[], placement: Cro
   const existing = findCroquisImage(sections, placement.kind);
   if (existing) return { sections: withUpdatedCroquis(sections, existing.id, placement.src, placement.marker).sections, placed: true };
   const block = targetBlock(section) ?? emptyBlock(section.title);
-  const fresh = newCroquisImage(placement.marker, placement.src);
+  const fresh = newCroquisImage(placement.marker, placement.src, placement.id);
   let updated: Block;
   if (placement.replaceImageId && block.images.some((image) => image.id === placement.replaceImageId)) updated = withImageReplacing(block, fresh, placement.replaceImageId);
   else {
@@ -313,6 +315,8 @@ export type CroquisTarget =
   | { mode: "section"; captures: readonly CroquisKind[] }
   /** «Agregar → Croquis de localización» in a block or subbloque, or «Generar otro croquis» after one. */
   | { mode: "insert"; at: CroquisLocation; captures: readonly CroquisKind[] }
+  /** The croquis «Agregar» has just inserted, while the generator stays open: what changes next is theirs, and generating again replaces them. */
+  | { mode: "inserted"; at: CroquisLocation; captures: readonly CroquisKind[]; imageIds: Partial<Record<CroquisKind, string>> }
   /** One croquis already in the document, generated again. */
   | { mode: "image"; imageId: string };
 
@@ -346,6 +350,21 @@ export function placeGeneratedCroquis(
     const item = generated[0];
     if (!found || !item) return { sections: null, missing: all, at: null };
     return { sections: withUpdatedCroquis(sections, target.imageId, item.src, item.marker).sections, missing: [], at: locationOf(found) };
+  }
+  if (target.mode === "inserted") {
+    // One the appraiser undid or deleted meanwhile goes in again.
+    let current: AppSection[] = [...sections];
+    const lost: GeneratedCroquis[] = [];
+    for (const item of generated) {
+      const id = target.imageIds[item.kind];
+      const result = id ? withUpdatedCroquis(current, id, item.src, item.marker) : null;
+      if (result?.updated) current = result.sections;
+      else lost.push(item);
+    }
+    const again = lost.length ? withInsertedCroquis(current, target.at, lost) : null;
+    if (again?.imageIds.length) current = again.sections;
+    const missing = lost.length && !again?.imageIds.length ? lost.map((item) => item.kind) : [];
+    return missing.length === generated.length ? { sections: null, missing: all, at: null } : { sections: current, missing, at: target.at };
   }
   if (target.mode === "insert") {
     const inserted = withInsertedCroquis(sections, target.at, generated);

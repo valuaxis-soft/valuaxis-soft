@@ -43,6 +43,8 @@ import {
   pinsOutsideFrame,
   printedLabels,
   withComparablesChoice,
+  withDraft,
+  type CroquisDraft,
   type ComparablePin,
   type ComparablesChoice,
   type PrintedLabel,
@@ -51,6 +53,7 @@ import {
   type CroquisSettings,
 } from "../croquis";
 import type { GeneratedCroquis } from "../croquis-document";
+import { drawnParts, isOwnItem, pendingItems, pendingText, type CroquisState } from "../croquis-pending";
 import type { CroquisImageMarker } from "../croquis-marker";
 import { croquisStreets } from "../croquis-streets";
 import {
@@ -109,8 +112,10 @@ import {
   CroquisFramesSection,
   CroquisLabelToolbar,
   CroquisLabelsSection,
+  PendingCroquisNotice,
   ScreenOnlyMapNotice,
   generationFrame,
+  type PendingCroquis,
 } from "./croquis-generator-parts";
 import { CroquisLabelEditor, croquisBaseUrl } from "./croquis-label-editor";
 import { FreeLinesPanel } from "./free-lines-panel";
@@ -132,6 +137,27 @@ const SAME_VERTEX_PIXELS = 4;
 const FRAME_SAVE_DELAY_MS = 800;
 /** Read only from the map's events and the handlers, never while rendering. */
 const clock = () => Date.now();
+/**
+ * The saves of the generator, one after another across its openings: one
+ * opened right after closing reads what the one before was still saving.
+ */
+let saveQueue: Promise<unknown> = Promise.resolve();
+
+/** The frame a croquis opens with: its own, else the valuation's; the untouched map of comparables fits them all (FAL-10). */
+function openingFrame(kind: CroquisKind, own: CroquisFrame | undefined, settings: CroquisSettings, subject: LatLon | null, comparables: readonly ComparablePin[]): CroquisFrame {
+  if (own) return own;
+  const stored = settings[kind];
+  const untouched = stored.zoom === COMPARABLES_FRAME.zoom && stored.offset[0] === 0 && stored.offset[1] === 0;
+  return kind === "comparables" && untouched && subject && comparables.length ? comparablesFitFrame(subject, comparables) : stored;
+}
+
+/** What this opening started from, or was left with by the last «Generar»: what «Descartar cambios» returns to. */
+interface Session {
+  settings: CroquisSettings;
+  location: SubjectLocationDto["location"];
+  states: Partial<Record<CroquisKind, CroquisState>>;
+}
+
 /** The zooms a croquis frame goes between with − and + (a state to a block). */
 const MIN_FRAME_ZOOM = 3;
 const MAX_FRAME_ZOOM = 20;
@@ -186,8 +212,12 @@ export interface CroquisGeneratorBodyProps {
   replacementsFor?: (kinds: readonly CroquisKind[]) => Partial<Record<CroquisKind, ImageContent>>;
   /** The editor's «Deshacer». */
   onUndo: () => void;
-  /** Called once the croquis are in the document. */
+  /** Closes the generator. */
   onDone: () => void;
+  /** Asked before the window closes; false keeps it open. */
+  registerCloseGuard: (guard: (() => boolean) | null) => void;
+  /** The saved settings changed from outside this opening («Descartar cambios» or its «Deshacer»): it reads them again. */
+  onRestored: () => void;
 }
 
 /**
@@ -219,6 +249,8 @@ export function CroquisGeneratorBody({
   onGenerateAnother,
   onUndo,
   onDone,
+  registerCloseGuard,
+  onRestored,
 }: CroquisGeneratorBodyProps) {
   const [data, setData] = useState<SubjectLocationDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -262,21 +294,47 @@ export function CroquisGeneratorBody({
   const pendingMove = useRef<{ center: LatLon; zoom: number; at: number } | null>(null);
   /** The first frame was shown: from then on the map's moves are the active croquis' frame. */
   const framing = useRef(false);
+  const placementsRef = useRef(placements);
+  const settingsRef = useRef<CroquisSettings>(DEFAULT_CROQUIS_SETTINGS);
+  const [session, setSession] = useState<Session | null>(null);
+  /** How each croquis opened: what an image of before its marker said it was drawn with. */
+  const firstStates = useRef<Session["states"]>({});
+  /** «Hay cambios que aún no están en la imagen», asked when closing. */
+  const [askClose, setAskClose] = useState(false);
   /** After «Generar», what went where; the generator stays open for another (video 8.5, 7:35). */
   const [done, setDone] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    api.valuations.location
-      .get(valuationId)
+    saveQueue
+      .then(() => api.valuations.location.get(valuationId))
       .then((dto) => {
         if (cancelled) return;
+        // As he left each croquis the last time, newer than the image it was generated with.
+        const draftOf = (kind: CroquisKind): CroquisDraft => dto.croquis.drafts[imageIds[kind] ?? ""] ?? {};
+        const opened: Partial<Record<CroquisKind, CroquisFrame>> = {};
+        const names: CroquisLabelPlacements = {};
+        const states: Session["states"] = {};
+        for (const { kind } of CROQUIS_KINDS) {
+          const draft = draftOf(kind);
+          const own = draft.frame ?? markers[kind]?.frame;
+          if (own) opened[kind] = own;
+          names[kind] = draft.labels ?? (markers[kind] ? (markers[kind]?.labels ?? []) : (dto.croquis.labels[kind] ?? []));
+          const choice = comparablesChoice(kind, dto.croquis, { id: imageIds[kind], generated: markers[kind]?.comparables });
+          states[kind] = {
+            frame: openingFrame(kind, own, dto.croquis, dto.location?.point ?? null, dto.comparables),
+            labels: names[kind] ?? [],
+            parts: drawnParts({ ...dto.croquis, pins: pinsOfChoice(dto.comparables, choice), subject: dto.location?.point ?? null }),
+          };
+        }
         setData(dto);
-        setPlacements((current) => {
-          const next = { ...current };
-          for (const { kind } of CROQUIS_KINDS) if (!next[kind]) next[kind] = dto.croquis.labels[kind] ?? [];
-          return next;
-        });
+        setFrames(opened);
+        placementsRef.current = names;
+        setPlacements(names);
+        settingsRef.current = dto.croquis;
+        const start: Session = { settings: dto.croquis, location: dto.location, states };
+        firstStates.current = states;
+        setSession(start);
         setSearch((current) => current || address || dto.address);
       })
       .catch((error: unknown) => {
@@ -304,10 +362,14 @@ export function CroquisGeneratorBody({
   const subject = data?.location?.point ?? null;
   const settings = data?.croquis ?? DEFAULT_CROQUIS_SETTINGS;
   /** The settings as last changed, so changes made one right after another (or from a toast's «Deshacer») build on each other. */
-  const settingsRef = useRef(settings);
   useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
+    if (data) settingsRef.current = settings;
+  }, [data, settings]);
+  /** The images, markers and their way to a draft, as they are now, for what saves a moment later. */
+  const imagesRef = useRef({ imageIds, markers });
+  useEffect(() => {
+    imagesRef.current = { imageIds, markers };
+  });
   // V7.1-22: the map of comparables has its streets too, as the croquis.
   const withStreets = captures.length > 0;
   const comparables = useMemo<readonly ComparablePin[]>(() => data?.comparables ?? [], [data]);
@@ -325,11 +387,7 @@ export function CroquisGeneratorBody({
    * takes the one that shows every comparable.
    */
   const frameOf = (kind: CroquisKind) => {
-    const own = frames[kind];
-    if (own) return own;
-    const stored = settings[kind];
-    const untouched = stored.zoom === COMPARABLES_FRAME.zoom && stored.offset[0] === 0 && stored.offset[1] === 0;
-    return kind === "comparables" && untouched && subject && comparables.length ? comparablesFitFrame(subject, comparables) : stored;
+    return openingFrame(kind, frames[kind], settings, subject, comparables);
   };
 
   const report = (error: unknown, fallback: string) => {
@@ -339,12 +397,11 @@ export function CroquisGeneratorBody({
 
   // MAP-01: the pin and the settings used to save in two requests at once, and the second could carry the old pin.
   // They now go one after the other, and only the last answer replaces what the panel shows: an earlier one would undo a change still on its way.
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingSaves = useRef(0);
   const save = useCallback(
     (input: Parameters<typeof api.valuations.location.save>[1]) => {
       pendingSaves.current += 1;
-      saveQueue.current = saveQueue.current.then(async () => {
+      const saving = saveQueue.then(async () => {
         try {
           const saved = await api.valuations.location.save(valuationId, input);
           // The croquis settings stay as they are on screen: the answer is what was sent, and a name or a letrero still being typed or dragged is newer.
@@ -355,7 +412,8 @@ export function CroquisGeneratorBody({
           pendingSaves.current -= 1;
         }
       });
-      return saveQueue.current;
+      saveQueue = saving;
+      return saving;
     },
     [valuationId],
   );
@@ -366,7 +424,7 @@ export function CroquisGeneratorBody({
       // A new place: every croquis of this opening centers on it, at the zoom it had, and the map shows the one it frames.
       const centered = Object.fromEntries(captures.map((kind) => [kind, { offset: [0, 0] as LatLon, zoom: frameOf(kind).zoom }])) as Partial<Record<CroquisKind, CroquisFrame>>;
       setFrames((current) => ({ ...current, ...centered }));
-      updateSettings(centered);
+      updateSettings(withFrames(settingsRef.current, centered));
       framing.current = true;
       moveMapTo(centered[active] ?? frameOf(active), point);
     } else if (framing.current && mode === "google") {
@@ -377,8 +435,40 @@ export function CroquisGeneratorBody({
     void save({ location: { point: [point[0], point[1]], address: foundAddress, source } });
   };
 
+  /** The settings with these frames: each kind's, where the next croquis of it starts, and the drafts of the croquis already in the document. */
+  const withFrames = (from: CroquisSettings, changed: Partial<Record<CroquisKind, CroquisFrame>>): CroquisSettings => {
+    let next = { ...from, ...changed };
+    for (const [kind, frame] of Object.entries(changed) as [CroquisKind, CroquisFrame][]) {
+      const id = imagesRef.current.imageIds[kind];
+      if (id) next = { ...next, ...withDraft(next, id, { frame: { offset: [frame.offset[0], frame.offset[1]], zoom: frame.zoom } }) };
+    }
+    return next;
+  };
+  /** The same with the names of the croquis whose names changed. */
+  const withLabels = (from: CroquisSettings, kinds: Iterable<CroquisKind>): CroquisSettings => {
+    let next = from;
+    for (const kind of kinds) {
+      const labels = placementsRef.current[kind] ?? [];
+      next = { ...next, labels: { ...next.labels, [kind]: labels } };
+      const id = imagesRef.current.imageIds[kind];
+      if (id) next = { ...next, ...withDraft(next, id, { labels }) };
+    }
+    return next;
+  };
+  /** An image of before this date does not say what it was drawn with: it is how the croquis opened, kept the first time something changes. */
+  const withBases = (from: CroquisSettings): CroquisSettings => {
+    let next = from;
+    for (const { kind } of CROQUIS_KINDS) {
+      const { imageIds: ids, markers: marks } = imagesRef.current;
+      const id = ids[kind];
+      const opened = firstStates.current[kind];
+      if (!id || !opened || marks[kind]?.drawn || next.drafts[id]?.base) continue;
+      next = { ...next, ...withDraft(next, id, { base: { frame: marks[kind]?.frame ?? opened.frame, parts: opened.parts } }) };
+    }
+    return next;
+  };
   const updateSettings = (patch: Partial<CroquisSettings>) => {
-    const next = { ...settingsRef.current, ...patch };
+    const next = withBases({ ...settingsRef.current, ...patch });
     settingsRef.current = next;
     setData((current) => (current ? { ...current, croquis: next } : current));
     void save({ croquis: next });
@@ -514,9 +604,10 @@ export function CroquisGeneratorBody({
   const [asPrinted, setAsPrinted] = useState(false);
 
   // FAL-35: the names placed by hand save with the valuation's settings, a moment after the last move.
-  const placementsRef = useRef(placements);
   const labelsSaveTimer = useRef<number | null>(null);
+  const changedLabels = useRef(new Set<CroquisKind>());
   const changePlacements = (patch: CroquisLabelPlacements) => {
+    for (const kind of Object.keys(patch) as CroquisKind[]) changedLabels.current.add(kind);
     const next = { ...placementsRef.current, ...patch };
     placementsRef.current = next;
     setPlacements(next);
@@ -524,7 +615,9 @@ export function CroquisGeneratorBody({
     if (labelsSaveTimer.current !== null) window.clearTimeout(labelsSaveTimer.current);
     labelsSaveTimer.current = window.setTimeout(() => {
       labelsSaveTimer.current = null;
-      updateSettings({ labels: { ...settingsRef.current.labels, ...placementsRef.current } });
+      const changed = [...changedLabels.current];
+      changedLabels.current.clear();
+      updateSettings(withLabels(settingsRef.current, changed));
     }, LABELS_SAVE_DELAY_MS);
   };
   /** A name moved or turned on the map, in the croquis the map frames; the other croquis of the opening keeps its own. */
@@ -703,17 +796,31 @@ export function CroquisGeneratorBody({
   const frameSaveTimer = useRef<number | null>(null);
   const pendingFrame = useRef<Partial<Record<CroquisKind, CroquisFrame>>>({});
   // Closing the generator right after a change (a name moved, a frame, a line's name) saves what was waiting for its moment.
+  /** Stops what was waiting; the settings with it, or null when nothing was. */
+  const takeWaiting = () => {
+    const waiting = [labelsSaveTimer, frameSaveTimer, lineNameTimer].filter((timer) => timer.current !== null);
+    for (const timer of waiting) {
+      window.clearTimeout(timer.current!);
+      timer.current = null;
+    }
+    if (!waiting.length) return null;
+    const next = withBases(withLabels(withFrames(settingsRef.current, pendingFrame.current), changedLabels.current));
+    pendingFrame.current = {};
+    changedLabels.current.clear();
+    settingsRef.current = next;
+    return next;
+  };
+  const takeWaitingRef = useRef(takeWaiting);
   useEffect(() => {
-    const timers = [labelsSaveTimer, frameSaveTimer, lineNameTimer];
-    return () => {
-      const waiting = timers.filter((timer) => timer.current !== null);
-      for (const timer of waiting) {
-        window.clearTimeout(timer.current!);
-        timer.current = null;
-      }
-      if (waiting.length) void save({ croquis: { ...settingsRef.current, ...pendingFrame.current, labels: { ...settingsRef.current.labels, ...placementsRef.current } } });
-    };
-  }, [save]);
+    takeWaitingRef.current = takeWaiting;
+  });
+  useEffect(
+    () => () => {
+      const waiting = takeWaitingRef.current();
+      if (waiting) void save({ croquis: waiting });
+    },
+    [save],
+  );
   const changeFrame = (kind: CroquisKind, frame: CroquisFrame) => {
     setFrames((current) => ({ ...current, [kind]: frame }));
     if (!canEdit) return;
@@ -723,7 +830,7 @@ export function CroquisGeneratorBody({
       frameSaveTimer.current = null;
       const waiting = pendingFrame.current;
       pendingFrame.current = {};
-      updateSettings(waiting);
+      updateSettings(withFrames(settingsRef.current, waiting));
     }, FRAME_SAVE_DELAY_MS);
   };
 
@@ -763,7 +870,7 @@ export function CroquisGeneratorBody({
     const frame = comparablesFitFrame(subject, pins);
     setActiveKind(kind);
     setFrames((current) => ({ ...current, [kind]: frame }));
-    updateSettings({ [kind]: frame });
+    updateSettings(withFrames(settingsRef.current, { [kind]: frame }));
     moveMapTo(frame, subject);
     toast(`Encuadre de ${croquisKind(kind).title.toLowerCase()} ajustado a ${pins.length === 1 ? "su comparable" : `los ${pins.length} comparables que lleva`} (zoom ${formatZoom(frame.zoom)})`);
   };
@@ -798,17 +905,21 @@ export function CroquisGeneratorBody({
   };
   const changeChoice = (kind: CroquisKind, choice: ComparablesChoice) => updateSettings(withComparablesChoice(settingsRef.current, kind, choice, imageIds[kind]));
 
-  const generateCroquis = async (replacements: Partial<Record<CroquisKind, ImageContent>>, options: { asNew?: boolean } = {}) => {
-    if (!subject || applying) return;
+  const generateCroquis = async (replacements: Partial<Record<CroquisKind, ImageContent>>, options: { asNew?: boolean; kinds?: readonly CroquisKind[] } = {}) => {
+    if (!subject || applying) return false;
+    const kinds = options.kinds ?? captures;
     setApplying(true);
     setDone(null);
     // The croquis the map frames is exactly what the screen shows now, even if the map has not stopped yet (video 8.5, 11:03).
     const onScreen = framing.current && mode === "google" && !pendingMove.current ? frameFromView(liveView.current, subject) : null;
     try {
+      // The server draws with the pin as it is saved.
+      await saveQueue;
       const generated: GeneratedCroquis[] = [];
+      const states: Session["states"] = {};
       const omitted: string[] = [];
       const outside: string[] = [];
-      for (const kind of captures) {
+      for (const kind of kinds) {
         const frame = generationFrame(kind, active, onScreen, frameOf(kind));
         const labelPlacements = placements[kind] ?? [];
         const choice = choiceOf(kind);
@@ -827,12 +938,24 @@ export function CroquisGeneratorBody({
           markets: choice.markets,
           subjectLegend: settings.subjectLegend,
         });
-        generated.push({ kind, src: image.url, marker: { kind, frame, ...(labelPlacements.length ? { labels: labelPlacements } : {}), comparables: choice } });
+        const parts = drawnParts({ ...settings, pins: included, subject });
+        states[kind] = { frame, labels: labelPlacements, parts };
+        generated.push({ kind, src: image.url, marker: { kind, frame, ...(labelPlacements.length ? { labels: labelPlacements } : {}), comparables: choice, drawn: parts } });
         if (omittedStreets.length) omitted.push(`${croquisKind(kind).title}: ${omittedStreets.join(", ")}`);
         if (omittedPins.length) outside.push(`${croquisKind(kind).title}: ${omittedPins.length} de ${included.length} (${omittedPins.join(", ")})`);
       }
       keepChoicesForNext();
       const missing = onGenerated(generated, replacements, options);
+      // The drafts of the images that take the new picture are what it was drawn with: until the document is saved they are the newer ones.
+      if (!options.asNew) {
+        updateSettings(
+          generated.reduce((current, { kind, marker }) => {
+            const id = imageIds[kind];
+            return id ? { ...current, ...withDraft(current, id, { frame: marker.frame && { offset: [marker.frame.offset[0], marker.frame.offset[1]], zoom: marker.frame.zoom }, labels: marker.labels ?? [], comparables: marker.comparables }) } : current;
+          }, settingsRef.current),
+        );
+      }
+      setSession((current) => ({ settings: settingsRef.current, location: data?.location ?? null, states: { ...current?.states, ...states } }));
       const placed = generated.filter((item) => !missing.includes(item.kind));
       const replaced = placed.filter((item) => replacements[item.kind]);
       const titles = (items: readonly { kind: CroquisKind }[]) => items.map((item) => croquisKind(item.kind).title).join(" y ");
@@ -863,11 +986,99 @@ export function CroquisGeneratorBody({
         });
       }
       if (placed.length && isScreenOnlyMapType(settings.mapType)) toast.info("El croquis se guardó con el mapa de calles", { description: SATELLITE_NOTICE, duration: 12_000 });
+      return placed.length === generated.length;
     } catch (error) {
       report(error, "No se pudo generar el croquis.");
+      return false;
     } finally {
       setApplying(false);
     }
+  };
+
+  /* What each croquis of this opening has that its image does not (30 nov 2026). */
+  const stateOf = (kind: CroquisKind): CroquisState => ({
+    frame: frameOf(kind),
+    labels: placements[kind] ?? [],
+    parts: drawnParts({ ...settings, pins: pinsOf(kind), subject }),
+  });
+  /** What its image was drawn with; null when it has none. */
+  const imageStateOf = (kind: CroquisKind): CroquisState | null => {
+    const marker = markers[kind];
+    const id = imageIds[kind];
+    const opened = session?.states[kind];
+    if (!marker || !id || !opened) return null;
+    const base = settings.drafts[id]?.base;
+    return { frame: marker.frame ?? base?.frame ?? opened.frame, labels: marker.labels ?? [], parts: marker.drawn ?? base?.parts ?? opened.parts };
+  };
+  const pending: PendingCroquis[] = canEdit && subject
+    ? captures.flatMap((kind) => {
+        const image = imageStateOf(kind);
+        const items = image ? pendingItems(stateOf(kind), image) : [];
+        return items.length ? [{ kind, items }] : [];
+      })
+    : [];
+  const pendingKinds = pending.map((item) => item.kind);
+  /** The ones changed since it opened (or since the last «Generar»): closing asks about those; what was already pending only shows. */
+  const changedNow = pending.filter(({ kind }) => {
+    const opened = session?.states[kind];
+    return opened && pendingItems(stateOf(kind), opened).length > 0;
+  });
+  const canDiscard = changedNow.length > 0 || pending.some(({ items }) => items.some(isOwnItem));
+
+  useEffect(() => {
+    registerCloseGuard(() => {
+      if (applying) {
+        toast("El croquis se está generando; espera un momento para cerrar.");
+        return false;
+      }
+      if (!changedNow.length) return true;
+      setAskClose(true);
+      return false;
+    });
+    return () => registerCloseGuard(null);
+  });
+  const requestClose = () => {
+    if (changedNow.length) setAskClose(true);
+    else onDone();
+  };
+
+  const generatePending = async (thenClose: boolean) => {
+    const generated = await generateCroquis({}, { kinds: pendingKinds });
+    if (generated && thenClose) onDone();
+  };
+
+  /**
+   * «Descartar cambios»: the frame, the names and the comparables of the
+   * pending croquis go back to their image's; what they share with the rest
+   * of the valuation (streets, lines, north, pin), to how it was on opening.
+   * «Deshacer» brings the changes back.
+   */
+  const discardChanges = (close: boolean) => {
+    if (!session || !data) return;
+    takeWaiting();
+    const before = settingsRef.current;
+    const beforeLocation = data.location;
+    let next: CroquisSettings = { ...session.settings, clean: before.clean, mapType: before.mapType, drafts: before.drafts };
+    for (const kind of pendingKinds) {
+      const image = imageStateOf(kind);
+      const id = imageIds[kind];
+      if (!image || !id) continue;
+      const comparables = markers[kind]?.comparables ?? comparablesChoice(kind, session.settings, {});
+      next = { ...next, ...withDraft(next, id, { frame: { offset: [image.frame.offset[0], image.frame.offset[1]], zoom: image.frame.zoom }, labels: [...image.labels], comparables }) };
+    }
+    const locationInput = (location: SubjectLocationDto["location"]) => location && { point: [location.point[0], location.point[1]] as [number, number], address: location.address, source: location.source };
+    const movedPin = JSON.stringify(session.location?.point) !== JSON.stringify(beforeLocation?.point);
+    const saved = save({ croquis: next, ...(movedPin ? { location: locationInput(session.location) } : {}) });
+    if (close) onDone();
+    else void saved.then(onRestored);
+    toast("Cambios descartados", {
+      description: `${pendingKinds.map((kind) => croquisKind(kind).title).join(" y ")} queda como en su imagen.`,
+      action: {
+        label: "Deshacer",
+        onClick: () => void save({ croquis: before, ...(movedPin ? { location: locationInput(beforeLocation) } : {}) }).then(onRestored),
+      },
+      duration: 15_000,
+    });
   };
 
   const generatesComparables = captures.length === 1 && captures[0] === "comparables";
@@ -986,6 +1197,12 @@ export function CroquisGeneratorBody({
         <p className="text-xs text-muted-foreground">
           Se coloca en <span className="font-medium text-foreground">{destination}</span>.
         </p>
+        <PendingCroquisNotice
+          pending={pending}
+          disabled={!canEdit || applying}
+          onGenerate={() => void generatePending(false)}
+          onDiscard={canDiscard ? () => discardChanges(false) : undefined}
+        />
         {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
 
         {onCapturesChange ? (
@@ -1207,7 +1424,7 @@ export function CroquisGeneratorBody({
           {done ? (
             <CroquisDoneNotice
               message={done}
-              onClose={onDone}
+              onClose={requestClose}
               onAnother={
                 onGenerateAnother
                   ? () => {
@@ -1230,6 +1447,49 @@ export function CroquisGeneratorBody({
           </Button>
         </div>
       </div>
+
+      <AlertDialog open={askClose} onOpenChange={setAskClose}>
+        <AlertDialogContent data-croquis-close-dialog="">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hay cambios que aún no están en la imagen</AlertDialogTitle>
+            <AlertDialogDescription>
+              {changedNow.map(({ kind, items }) => `${croquisKind(kind).title}: ${pendingText(items)}`).join(". ")}. Si los conservas, al abrir otra vez el generador siguen
+              como los dejaste. Si los descartas, el encuadre, los letreros y los comparables vuelven a los de la imagen, y las calles, los trazos, el norte y el pin, a como estaban al abrir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap">
+            <AlertDialogCancel>Seguir editando</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setAskClose(false);
+                discardChanges(true);
+              }}
+            >
+              Descartar cambios
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAskClose(false);
+                onDone();
+              }}
+            >
+              Cerrar y conservar los cambios
+            </Button>
+            <AlertDialogAction
+              onClick={() => {
+                setAskClose(false);
+                void generatePending(true);
+              }}
+            >
+              Generar ahora
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
         <AlertDialogContent>

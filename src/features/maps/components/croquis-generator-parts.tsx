@@ -22,6 +22,7 @@ import {
   type CroquisKind,
   type PrintedLabel,
 } from "../croquis";
+import { pendingText, type PendingItem } from "../croquis-pending";
 import { SATELLITE_NOTICE, ZOOM_STEP, formatZoom, isScreenOnlyMapType, type CroquisFrame, type MapType } from "../map-styles";
 
 /**
@@ -357,6 +358,55 @@ export function CroquisLabelToolbar({
       <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Dejar de editar el letrero" onClick={onClose}>
         <X />
       </Button>
+    </div>
+  );
+}
+
+/** A croquis with changes its stored image does not have yet. */
+export interface PendingCroquis {
+  kind: CroquisKind;
+  items: readonly PendingItem[];
+}
+
+/**
+ * On opening and while working: which croquis has changes its image does not
+ * show. They are saved; generating puts them in the image.
+ */
+export function PendingCroquisNotice({
+  pending,
+  disabled,
+  onGenerate,
+  onDiscard,
+}: {
+  pending: readonly PendingCroquis[];
+  disabled: boolean;
+  onGenerate: () => void;
+  /** Absent: nothing to return to (the changes are the whole valuation's, from another time). */
+  onDiscard?: () => void;
+}) {
+  if (!pending.length) return null;
+  return (
+    <div className="grid gap-2 rounded-md border border-highlight/45 bg-highlight/15 px-3 py-2 text-[13px] text-foreground" role="status" data-croquis-pending="">
+      <div>
+        <p className="font-medium">Hay cambios que aún no están en la imagen</p>
+        <ul className="text-xs">
+          {pending.map(({ kind, items }) => (
+            <li key={kind} data-croquis-pending-kind={kind}>
+              <span className="font-medium">{croquisKind(kind).title}:</span> {pendingText(items)}.
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled} onClick={onGenerate}>
+          Generar ahora
+        </Button>
+        {onDiscard ? (
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={disabled} onClick={onDiscard}>
+            Descartar cambios
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

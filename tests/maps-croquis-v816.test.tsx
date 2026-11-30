@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ComparableMarketsChoice, CroquisFramesSection, CroquisLabelsSection } from "../src/features/maps/components/croquis-generator-parts";
 import {
   DEFAULT_CROQUIS_SETTINGS,
-  MAX_IMAGE_CHOICES,
+  MAX_DRAFTS,
   comparablePins,
   comparablesChoice,
   croquisSettingsSchema,
@@ -23,10 +23,13 @@ import {
   tickedMarkets,
   withComparablesChoice,
   withComparablesIncluded,
+  withDraft,
   withMarketTicked,
   type ComparablesChoice,
 } from "../src/features/maps/croquis";
 import { readCroquisMarker } from "../src/features/maps/croquis-marker";
+import { newCroquisImage, placeGeneratedCroquis } from "../src/features/maps/croquis-document";
+import { drawnParts, pendingItems, pendingText, type CroquisState } from "../src/features/maps/croquis-pending";
 import { withPlacedLabel } from "../src/features/maps/highlights";
 import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../src/features/maps/static-map";
 import type { LatLon } from "../src/features/maps/types";
@@ -82,8 +85,8 @@ test("each map has its own choice: macro and micro no longer share «Incluir com
   assert.equal(readCroquisMarker({ kind: "macro", comparables: { on: "sí" } })?.kind, "macro", "a damaged choice does not lose the croquis");
   // The oldest make room, so the settings always save.
   let many = own;
-  for (let index = 0; index < MAX_IMAGE_CHOICES + 5; index += 1) many = { ...many, ...withComparablesChoice(many, "macro", generated, `imagen-${index}`) };
-  assert.equal(Object.keys(many.imageChoices).length, MAX_IMAGE_CHOICES);
+  for (let index = 0; index < MAX_DRAFTS + 5; index += 1) many = { ...many, ...withComparablesChoice(many, "macro", generated, `imagen-${index}`) };
+  assert.equal(Object.keys(many.drafts).length, MAX_DRAFTS);
   assert.ok(croquisSettingsSchema.safeParse(many).success);
 });
 
@@ -137,4 +140,51 @@ test("the small «Letreros» window only stays for when Google's map does not lo
   const panel = readFileSync("src/features/maps/components/location-panel.tsx", "utf8");
   assert.match(panel, /mode === "failed"\s*\? captures\.map/);
   assert.match(panel, /mode !== "failed" \? \(\s*<CroquisLabelsSection/);
+});
+
+test("what is not in the image yet: each change is named, a rounding of the map is none, and what an old image does not say is not guessed", () => {
+  const settings = readCroquisSettings({});
+  const parts = drawnParts({ ...settings, pins: PINS, subject: SUBJECT });
+  const image: CroquisState = { frame: { offset: [0, 0], zoom: 15.25 }, labels: [{ name: "A", point: SUBJECT, angle: 0 }, { name: "B", point: SUBJECT, angle: 10 }], parts };
+  assert.deepEqual(pendingItems({ ...image, frame: { offset: [1e-6, -1e-6], zoom: 15.25 }, labels: [...image.labels].reverse() }, image), []);
+  // Stored and read back, a coordinate may come with another last digit.
+  assert.deepEqual(pendingItems({ ...image, labels: [{ ...image.labels[0], point: [SUBJECT[0] + 4e-15, SUBJECT[1] - 1.5e-14] }, image.labels[1]] }, image), []);
+  assert.deepEqual(pendingItems({ ...image, frame: { offset: [0.001, 0], zoom: 15.25 } }, image), ["frame"]);
+  assert.deepEqual(pendingItems({ ...image, labels: [{ name: "A", point: SUBJECT, angle: 45 }, image.labels[1]] }, image), ["labels"]);
+  const changed = {
+    pins: drawnParts({ ...settings, pins: PINS.slice(1), subject: SUBJECT }),
+    streets: drawnParts({ ...settings, streets: { ...settings.streets, streets: [{ name: "Avenida Inventada", category: "principal" }] }, pins: PINS, subject: SUBJECT }),
+    lines: drawnParts({ ...settings, lines: [{ id: "l", color: "#000000", weight: 4, points: [SUBJECT, [20, -103]] }], pins: PINS, subject: SUBJECT }),
+    north: drawnParts({ ...settings, northArrow: { style: "flecha", corner: "bottom-left" }, pins: PINS, subject: SUBJECT }),
+    legend: drawnParts({ ...settings, subjectLegend: "Bien sujeto", pins: PINS, subject: SUBJECT }),
+    subject: drawnParts({ ...settings, pins: PINS, subject: [20.7, -103.4] }),
+  };
+  for (const [part, value] of Object.entries(changed)) assert.deepEqual(pendingItems({ ...image, parts: value }, image), [part]);
+  assert.deepEqual(pendingItems({ ...image, parts: changed.streets }, { ...image, parts: {} }), []);
+  assert.equal(pendingText(["frame", "labels", "pins"]), "encuadre, letreros y comparables");
+  // What the marker carries reads back.
+  assert.deepEqual(readCroquisMarker({ kind: "macro", drawn: parts })?.drawn, parts);
+});
+
+test("the arrangement of a croquis survives closing: its draft is kept per image and read back, and its first base stays", () => {
+  let settings = readCroquisSettings({});
+  const base = { frame: { offset: [0, 0] as const, zoom: 15 }, parts: { streets: "abc" } };
+  settings = { ...settings, ...withDraft(settings, "a", { base }) };
+  settings = { ...settings, ...withDraft(settings, "a", { labels: [{ name: "A", point: SUBJECT, angle: 45 }] }) };
+  settings = { ...settings, ...withDraft(settings, "a", { frame: { offset: [0.001, 0], zoom: 16 }, base: { ...base, parts: { streets: "otro" } } }) };
+  settings = { ...settings, ...withComparablesChoice(settings, "macro", { on: true, markets: ["TERRENO_VENTA"] }, "a") };
+  const read = readCroquisSettings(JSON.parse(JSON.stringify(settings)));
+  assert.deepEqual(read.drafts.a, { base, labels: [{ name: "A", point: SUBJECT, angle: 45 }], frame: { offset: [0.001, 0], zoom: 16 }, comparables: { on: true, markets: ["TERRENO_VENTA"] } });
+});
+
+test("a croquis just inserted is generated again in its place, and goes in again when it was undone", () => {
+  const block = { id: "b", title: "Bloque", sectionLabel: "", enabled: true, required: false, concepts: [], apartados: [], tables: [], images: [newCroquisImage({ kind: "macro" }, "/uno.jpg", "img-1")] };
+  const sections = [{ id: "terreno", title: "Terreno", blocks: [block] }] as unknown as Parameters<typeof placeGeneratedCroquis>[0];
+  const at = { sectionId: "terreno", blockId: "b" };
+  const target = { mode: "inserted" as const, at, captures: ["macro" as const], imageIds: { macro: "img-1" } };
+  const again = placeGeneratedCroquis(sections, target, [{ kind: "macro", src: "/dos.jpg", marker: { kind: "macro" }, id: "img-2" }]);
+  assert.deepEqual(again.sections![0].blocks[0].images.map((image) => [image.id, image.src]), [["img-1", "/dos.jpg"]]);
+  const undone = [{ ...sections[0], blocks: [{ ...block, images: [] }] }] as unknown as typeof sections;
+  const inserted = placeGeneratedCroquis(undone, target, [{ kind: "macro", src: "/dos.jpg", marker: { kind: "macro" }, id: "img-2" }]);
+  assert.deepEqual(inserted.sections![0].blocks[0].images.map((image) => image.id), ["img-2"]);
 });

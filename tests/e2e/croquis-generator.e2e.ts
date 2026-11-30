@@ -113,8 +113,16 @@ async function openGenerator(page: Page, comparables = false) {
   await page.waitForTimeout(1500);
 }
 
-async function closeGenerator(page: Page) {
+/** Closes the window; with changes that are not in the image it asks, and `answer` is the button pressed. Without `answer`, it must not ask. */
+async function closeGenerator(page: Page, answer?: string) {
+  await page.waitForTimeout(400);
   await page.locator("[data-croquis-dialog] [data-slot=dialog-close]").last().click();
+  if (answer) {
+    const dialog = page.locator("[data-croquis-close-dialog]");
+    await dialog.getByText("Hay cambios que aún no están en la imagen").waitFor();
+    await shot(page, `pregunta-${answer.toLowerCase().replaceAll(" ", "-")}`);
+    await dialog.getByRole("button", { name: answer }).click();
+  }
   await page.locator("[data-croquis-dialog]").waitFor({ state: "detached" });
 }
 
@@ -272,7 +280,7 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
 
   // A change made on a croquis already in the document, closed without generating, is also as he left it.
   await box(page, "macro", /Terrenos en venta/).click();
-  await closeGenerator(page);
+  await closeGenerator(page, "Cerrar y conservar los cambios");
   await openGenerator(page);
   assert.deepEqual(await ticked(page, "macro"), [true, true, true, false]);
   assert.deepEqual(await ticked(page, "micro"), [true, true, false, true]);
@@ -291,7 +299,7 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
   assert.deepEqual(await pinsOnScreen(page), { INMUEBLE_VENTA: 5 });
   await shot(page, "07c-desde-su-imagen");
 
-  // The map of comparables has its own boxes.
+  // The map of comparables has its own boxes. Back to what its image has: nothing to ask.
   await closeGenerator(page);
   await openGenerator(page, true);
   assert.deepEqual(await ticked(page, "comparables"), [true, true, true, true]);
@@ -420,6 +428,182 @@ test("the names are moved and turned on the map with the mouse, and the image pr
       assert.ok([0, 1, 2].every((index) => data[offset + index] > 225), `${name}: its band at ${along.toFixed(0)} px (${data[offset]},${data[offset + 1]},${data[offset + 2]})`);
     }
   }
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
+
+/** The images as the valuations worked on before have them: their markers say only the kind, the frame and the names. */
+async function withOldMarkers(id: string) {
+  const { IdVersionTrabajo } = await prisma.avaluo.findFirstOrThrow({ where: { UIdentificadorPublico: id }, select: { IdVersionTrabajo: true } });
+  let stripped = 0;
+  for (const section of await prisma.seccionDocumento.findMany({ where: { IdVersionAvaluo: IdVersionTrabajo! }, select: { IdSeccionDocumento: true, JConfiguracion: true } })) {
+    const text = JSON.stringify(section.JConfiguracion, function (this: unknown, key, value) {
+      if (key !== "croquis" || typeof value !== "object" || value === null || !("kind" in value)) return value;
+      stripped += 1;
+      const { kind, frame, labels } = value as Record<string, unknown>;
+      return { kind, frame, labels };
+    });
+    await prisma.seccionDocumento.update({ where: { IdSeccionDocumento: section.IdSeccionDocumento }, data: { JConfiguracion: JSON.parse(text ?? "null") ?? undefined } });
+  }
+  return stripped;
+}
+
+const pendingOf = async (page: Page) => {
+  const notice = page.locator("[data-croquis-pending]");
+  return (await notice.count()) ? Promise.all((await notice.locator("li").all()).map((item) => item.innerText())) : [];
+};
+
+test("nothing arranged on a generated croquis is lost on closing: it is kept, said, discarded with undo or generated", { skip: SKIP, timeout: 300_000 }, async (t) => {
+  const id = await seed();
+  const { page, errors } = await openPage(id);
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  await generate(page, "20-imagen");
+  assert.deepEqual(await pendingOf(page), [], "just generated");
+  await closeGenerator(page);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.waitForTimeout(3000);
+  const openImage = async (index = 0) => {
+    await page.getByRole("button", { name: "Croquis", exact: true }).nth(index).click();
+    await page.locator("[data-stub-marker='Inmueble sujeto']").waitFor();
+    await page.waitForTimeout(1500);
+  };
+
+  // Opened and closed without touching anything: no question.
+  await openImage();
+  assert.deepEqual(await pendingOf(page), []);
+  await closeGenerator(page);
+
+  // A name turned, the frame moved, a box and the width of the streets.
+  await openImage();
+  const start = await labelOnScreen(page, LINE);
+  await drag(page, start.handle!, { x: start.center!.x + 60, y: start.center!.y - 60 });
+  await page.mouse.move(400, 800);
+  await drag(page, { x: 400, y: 800 }, { x: 440, y: 770 });
+  await box(page, "macro", /Terrenos en venta/).click();
+  await page.getByLabel("Grosor de calle de frente").fill("9");
+  await settle(page);
+  assert.deepEqual(await pendingOf(page), ["Macrolocalización: encuadre, letreros, comparables y calles resaltadas."]);
+  await page.locator("[data-croquis-pending]").scrollIntoViewIfNeeded();
+  await shot(page, "21-cambios-pendientes");
+  const left = { line: await labelOnScreen(page, LINE), boxes: await ticked(page, "macro"), pins: await pinsOnScreen(page) };
+  // Closed at once after another move, the question first; «Seguir editando» stays.
+  await page.locator("[data-croquis-dialog] [data-slot=dialog-close]").last().click();
+  await page.getByRole("button", { name: "Seguir editando" }).click();
+  assert.equal(await page.locator("[data-croquis-dialog]").count(), 1);
+  await page.waitForTimeout(500);
+  await closeGenerator(page, "Cerrar y conservar los cambios");
+
+  const asLeft = async (why: string) => {
+    const line = await labelOnScreen(page, LINE);
+    assert.ok(Math.hypot(line.center!.x - left.line.center!.x, line.center!.y - left.line.center!.y) < 1.5 && Math.hypot(line.handle!.x - left.line.handle!.x, line.handle!.y - left.line.handle!.y) < 1.5, why);
+    assert.deepEqual([await ticked(page, "macro"), await pinsOnScreen(page)], [left.boxes, left.pins], why);
+    assert.deepEqual(await pendingOf(page), ["Macrolocalización: encuadre, letreros, comparables y calles resaltadas."], why);
+  };
+  // Right after closing, and after loading the page again.
+  await openImage();
+  await asLeft("reopened");
+  await shot(page, "22-reabierto-pendiente");
+  await closeGenerator(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: /CROQUIS/ }).click({ timeout: 90_000 });
+  await openGenerator(page);
+  await asLeftFromSection();
+  await closeGenerator(page);
+  async function asLeftFromSection() {
+    // The section's access names each one: the micro shares the streets only.
+    assert.deepEqual(await pendingOf(page), ["Macrolocalización: encuadre, letreros, comparables y calles resaltadas.", "Microlocalización: calles resaltadas."]);
+  }
+
+  // Discarded: as its image; «Deshacer» brings it all back.
+  await openImage();
+  await asLeft("after the reload");
+  await box(page, "macro", /Inmuebles en renta/).click();
+  await settle(page);
+  await closeGenerator(page, "Descartar cambios");
+  await page.getByText("Cambios descartados").waitFor();
+  await openImage();
+  assert.deepEqual(await ticked(page, "macro"), [true, true, true, true]);
+  assert.deepEqual(await pendingOf(page), ["Macrolocalización: calles resaltadas."], "the streets changed another day are the whole valuation's");
+  const back = await labelOnScreen(page, LINE);
+  assert.ok(Math.hypot(back.center!.x - start.center!.x, back.center!.y - start.center!.y) < 1.5 && Math.hypot(back.handle!.x - start.handle!.x, back.handle!.y - start.handle!.y) < 1.5, "the name and the frame are the image's");
+  await shot(page, "23-descartado");
+  await page.getByRole("button", { name: "Deshacer" }).last().click();
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await ticked(page, "macro"), [true, false, true, false]);
+  assert.match((await pendingOf(page))[0], /encuadre, letreros, comparables/);
+  await shot(page, "24-descarte-deshecho");
+
+  // «Generar ahora» when closing: the image takes them and nothing is pending.
+  const turned = await labelOnScreen(page, LINE);
+  await drag(page, turned.center!, { x: turned.center!.x, y: turned.center!.y + 40 });
+  await settle(page);
+  const stored = page.waitForResponse((response) => response.request().method() === "POST" && /\/croquis$/.test(response.url()));
+  await closeGenerator(page, "Generar ahora");
+  const request = (await stored).request().postDataJSON();
+  assert.deepEqual([request.kind, request.markets], ["macro", ["INMUEBLE_VENTA", "TERRENO_RENTA"]]);
+  assert.ok(Math.abs(request.labels.find((item: { name: string }) => item.name === LINE).angle + 45) < 1.5);
+  await openImage();
+  assert.deepEqual(await pendingOf(page), []);
+  await closeGenerator(page);
+
+  // A croquis just added: what is arranged after generating is its own too.
+  await openImage();
+  await page.getByRole("button", { name: "Generar croquis de localización" }).click();
+  await page.getByRole("button", { name: "Agregar como croquis nuevo" }).click();
+  await page.locator("[data-croquis-done]").waitFor({ timeout: 60_000 });
+  await settle(page);
+  const added = await labelOnScreen(page, LINE);
+  await drag(page, added.handle!, { x: added.center!.x + 80, y: added.center!.y + 10 });
+  await settle(page);
+  assert.deepEqual(await pendingOf(page), ["Macrolocalización: letreros."]);
+  await closeGenerator(page, "Cerrar y conservar los cambios");
+  const count = await page.getByRole("button", { name: "Croquis", exact: true }).count();
+  const pending: string[][] = [];
+  for (let index = 0; index < count; index += 1) {
+    await openImage(index);
+    pending.push(await pendingOf(page));
+    await closeGenerator(page);
+  }
+  assert.equal(pending.filter((items) => items.join() === "Macrolocalización: letreros.").length, 1, JSON.stringify(pending));
+  assert.deepEqual(pending[0], [], "the first macro is not touched");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.waitForTimeout(2500);
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
+
+test("a croquis generated before this keeps its changes too, and says which", { skip: SKIP, timeout: 240_000 }, async (t) => {
+  const id = await seed();
+  const { page, errors } = await openPage(id);
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  await generate(page, "30-imagen");
+  await closeGenerator(page);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.waitForTimeout(3000);
+  assert.ok((await withOldMarkers(id)) >= 2);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openGenerator(page);
+  assert.deepEqual(await pendingOf(page), []);
+  assert.deepEqual(await ticked(page, "macro"), [true, true, true, true]);
+  const start = await labelOnScreen(page, LINE);
+  await box(page, "macro", /Terrenos en venta/).click();
+  await drag(page, start.center!, { x: start.center!.x - 50, y: start.center!.y + 60 });
+  await page.getByLabel("Grosor de calle de frente").fill("9");
+  await settle(page);
+  await closeGenerator(page, "Cerrar y conservar los cambios");
+  await openGenerator(page);
+  assert.deepEqual(await pendingOf(page), ["Macrolocalización: letreros, comparables y calles resaltadas.", "Microlocalización: calles resaltadas."]);
+  assert.deepEqual(await ticked(page, "macro"), [true, false, true, true]);
+  const kept = await labelOnScreen(page, LINE);
+  assert.ok(Math.hypot(kept.center!.x - start.center!.x + 50, kept.center!.y - start.center!.y - 60) < 1.5);
+  await shot(page, "31-croquis-de-antes");
+  await page.locator("[data-croquis-pending]").getByRole("button", { name: "Descartar cambios" }).click();
+  await page.getByText("Cambios descartados").waitFor();
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await ticked(page, "macro"), [true, true, true, true]);
+  assert.ok(!(await pendingOf(page)).join().includes("letreros"));
   assert.deepEqual(errors, []);
   await page.context().close();
 });

@@ -1,11 +1,12 @@
 "use client";
 
 import { MapPinned } from "lucide-react";
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { EditorConfigPanel } from "@/features/valuations/components/editor/editor-config-panel";
+import { newId } from "@/features/valuations/components/workspace/model/content-factories";
 import type { AppSection } from "@/features/valuations/model";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 
@@ -96,22 +97,36 @@ export function CroquisGeneratorProvider({
 
   const resolved = target ? resolveTarget(sections, target) : null;
 
+  /** The generator's say before closing: false while it asks about changes that are not in the image. */
+  const closeGuard = useRef<(() => boolean) | null>(null);
+  const registerCloseGuard = useCallback((guard: (() => boolean) | null) => {
+    closeGuard.current = guard;
+  }, []);
+
   const onGenerated = (
-    generated: readonly GeneratedCroquis[],
+    drawn: readonly GeneratedCroquis[],
     replacements: Partial<Record<CroquisKind, { id: string }>>,
     options: { asNew?: boolean } = {},
   ): CroquisKind[] => {
-    if (!target) return generated.map((item) => item.kind);
+    if (!target) return drawn.map((item) => item.kind);
+    const generated = drawn.map((item) => ({ ...item, id: newId() }));
     // «Agregar como croquis nuevo»: the croquis opened from an image goes beside it, and the image stays (video 8.5, 8:28).
     const found = options.asNew && target.mode === "image" ? findCroquisById(sections, target.imageId) : null;
-    const effective: CroquisTarget = found
+    const effective: CroquisTarget = options.asNew && target.mode === "inserted"
+      ? { mode: "insert", at: target.at, captures: generated.map((item) => item.kind) }
+      : found
       ? { mode: "insert", at: { sectionId: found.sectionId, blockId: found.blockId, ...(found.apartadoId ? { apartadoId: found.apartadoId } : {}) }, captures: generated.map((item) => item.kind) }
       : target;
     const placed = placeGeneratedCroquis(sections, effective, generated, replacements);
     if (placed.sections) {
       updateSections((current) => placeGeneratedCroquis(current, effective, generated, replacements).sections ?? current);
       lastPlace.current = placed.at;
-      if (effective !== target) setTarget(effective);
+      if (effective.mode === "insert") {
+        setTarget({ mode: "inserted", at: effective.at, captures: effective.captures, imageIds: Object.fromEntries(generated.map((item) => [item.kind, item.id])) });
+      } else if (effective.mode === "inserted") {
+        const again = generated.filter((item) => !findCroquisById(sections, effective.imageIds[item.kind] ?? ""));
+        if (again.length) setTarget({ ...effective, imageIds: { ...effective.imageIds, ...Object.fromEntries(again.map((item) => [item.kind, item.id])) } });
+      }
     }
     return placed.missing;
   };
@@ -125,7 +140,7 @@ export function CroquisGeneratorProvider({
   return (
     <CroquisGeneratorContext.Provider value={api}>
       {children}
-      <Dialog open={Boolean(target && resolved)} onOpenChange={(next) => (next ? null : setTarget(null))}>
+      <Dialog open={Boolean(target && resolved)} onOpenChange={(next) => (next || closeGuard.current?.() === false ? null : setTarget(null))}>
         <DialogContent
           className="flex h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none sm:p-0"
           data-croquis-dialog=""
@@ -151,7 +166,7 @@ export function CroquisGeneratorProvider({
               address={address}
               captures={resolved.captures}
               onCapturesChange={target.mode === "insert" ? (captures) => setTarget({ ...target, captures }) : undefined}
-              canAddAsNew={target.mode === "image"}
+              canAddAsNew={target.mode === "image" || target.mode === "inserted"}
               onGenerateAnother={generateAnother}
               markers={resolved.markers}
               imageIds={resolved.imageIds}
@@ -160,6 +175,8 @@ export function CroquisGeneratorProvider({
               replacementsFor={target.mode === "section" ? (kinds) => croquisReplacements(sections, kinds) : undefined}
               onUndo={onUndo}
               onDone={() => setTarget(null)}
+              registerCloseGuard={registerCloseGuard}
+              onRestored={() => setOpening((count) => count + 1)}
             />
           ) : null}
         </DialogContent>
@@ -180,6 +197,18 @@ function resolveTarget(sections: readonly AppSection[], target: CroquisTarget) {
       markers: { [marker.kind]: marker } as Partial<Record<CroquisKind, CroquisImageMarker>>,
       imageIds: { [marker.kind]: found.image.id } as Partial<Record<CroquisKind, string>>,
       destination: `${placeName(sections, found)} (${found.image.title?.trim() || croquisKind(marker.kind).caption})`,
+    };
+  }
+  if (target.mode === "inserted") {
+    const found = target.captures.flatMap((kind) => {
+      const image = findCroquisById(sections, target.imageIds[kind] ?? "")?.image;
+      return image ? [[kind, image] as const] : [];
+    });
+    return {
+      captures: target.captures,
+      markers: Object.fromEntries(found.map(([kind, image]) => [kind, image.croquis])) as Partial<Record<CroquisKind, CroquisImageMarker>>,
+      imageIds: Object.fromEntries(found.map(([kind, image]) => [kind, image.id])) as Partial<Record<CroquisKind, string>>,
+      destination: placeName(sections, target.at),
     };
   }
   const markers: Partial<Record<CroquisKind, CroquisImageMarker>> = {};
