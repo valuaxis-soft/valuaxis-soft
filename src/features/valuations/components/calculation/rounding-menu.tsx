@@ -71,7 +71,7 @@ export function RoundingMenu(props: {
             <ContextMenuLabel>Redondeo del {props.label}</ContextMenuLabel>
             <ContextMenuRadioGroup value={keyOf(props.value)}>
               {ROUNDING_OPTIONS.map((option) => (
-                <ContextMenuRadioItem key={option.label} value={keyOf(option.digits)} onClick={() => choose(keyOf(option.digits))}>
+                <ContextMenuRadioItem key={option.label} value={keyOf(option.digits)} closeOnClick onClick={() => choose(keyOf(option.digits))}>
                   {option.label}
                 </ContextMenuRadioItem>
               ))}
@@ -92,7 +92,7 @@ export function RoundingMenu(props: {
             <DropdownMenuLabel>Redondeo del {props.label}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={keyOf(props.value)} onValueChange={(key) => choose(String(key))}>
               {ROUNDING_OPTIONS.map((option) => (
-                <DropdownMenuRadioItem key={option.label} value={keyOf(option.digits)}>{option.label}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem key={option.label} value={keyOf(option.digits)} closeOnClick>{option.label}</DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>

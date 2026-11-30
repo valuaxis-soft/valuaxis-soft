@@ -7,6 +7,7 @@
  * (construction-capture.ts).
  */
 import { demeritPreview, type CostApproachResult } from "../engine/costs";
+import { roundIfSet } from "../engine/rounding";
 import type { Trace } from "../engine/trace";
 import type { Apartado, Block, TableContent } from "../model";
 import { ensureTableV2, type TableSummaryBox } from "../services/table";
@@ -17,10 +18,12 @@ import {
   costEngineConfig,
   conservationText,
   costAdditionsOf,
+  costHasCapture,
   effectiveConservation,
   extraFactorLabel,
   extraFactorsOf,
   landReferenceArea,
+  type CostBoxAmount,
   type CostCalculationDto,
   type DemeritColumnsDto,
 } from "./cost-types";
@@ -45,6 +48,9 @@ import {
 import { GENERATED_BLOCK_PREFIX } from "./market-document";
 
 const PREFIX = `${GENERATED_BLOCK_PREFIX}costos-enfoque`;
+
+/** «D) COSTOS INDIRECTOS»: its subbloque, deleted with the indirects it holds (video 8.16, 22:15). */
+export const COST_INDIRECTS_APARTADO_ID = `${PREFIX}-indirectos`;
 
 /** Template blocks of the cost section that the generated blocks stand in for. */
 export const COST_TEMPLATE_BLOCK_IDS = [
@@ -71,9 +77,11 @@ const remainingLife = (usefulLife: number | null, age: number | null) =>
 export const installationName = (row: { description: string; costName?: string | null }) => row.costName?.trim() || row.description;
 
 /**
- * The block of the cost section. None while nothing is captured; the
- * installations captured print as soon as they are, with what they have
- * (video 7.4, 24:21): their figures fill in when their value is written.
+ * The block of the cost section. None while nothing is captured; from then
+ * on the land, every construction and every installation print as they are,
+ * at $0.00 while their value is empty or zero (video 8.16, 06:50: «no porque
+ * tengan cero me deben de ocultar esto… es parte de calcularlo y
+ * evidenciarlo»): only what the appraiser hides is left out.
  */
 export function costDocumentBlocks(
   calculation: CostCalculationDto,
@@ -84,14 +92,13 @@ export function costDocumentBlocks(
 ): Block[] {
   const capture = Boolean(options.capture);
   const capturedInstallations = calculation.installations;
-  if ((!result || !trace) && !capturedInstallations.length && !capture) return [];
+  if ((!result || !trace) && !costHasCapture(calculation) && !capture) return [];
   const value = (key: string) => trace?.find(key)?.value;
   const input = (key: string, name: string) => {
     const found = trace?.find(key)?.inputs[name];
     return typeof found === "number" ? found : undefined;
   };
   const amount = (key: string) => money(value(key) ?? 0);
-  // The land and the constructions print only with their values, that is, with a result.
   const totals: CostApproachResult = result ?? { land: 0, constructions: 0, specialInstallations: 0, otherAssets: 0, indirects: 0, physicalValue: 0 };
   const columns = costColumnsOf(calculation.columns);
   // Factors with the decimals of the valuation (two unless it chose four).
@@ -100,11 +107,31 @@ export function costDocumentBlocks(
   // Being captured, the Cons. cell holds what is written in it («Nuevo = 0.98»), so its column is as wide as that; printed, the factor.
   const consCell = (row: { conservation: number | null; conservationRating?: number | null; conservationState?: string | null }) =>
     (capture && row.conservationState && row.conservation !== null ? conservationText(row) : factor(effectiveConservation(row)));
+  // An amount of a box written with the rounding the appraiser chose for it (none: as calculated).
+  const boxAmount = (key: CostBoxAmount, found: number | undefined) => money(roundIfSet(found ?? 0, calculation.rounding?.boxes?.[key] ?? null));
+  // Edad and FRe of a row that does not enter the calculation yet, as the calculation would give them.
+  const config = costEngineConfig(calculation);
+  const demeritOf = (
+    key: string,
+    row: CostCalculationDto["constructions"][number] | CostCalculationDto["installations"][number],
+    table: DemeritColumnsDto,
+  ) => {
+    if (value(`${key}.vnrParcial`) !== undefined) return { age: value(`${key}.factorEdad`), resultant: value(`${key}.factorResultante`) };
+    const extras = extraFactorsOf(row, table);
+    const preview = demeritPreview({
+      ref: row.ref, age: row.age, usefulLife: row.usefulLife, conservation: effectiveConservation(row), otherFactor: row.otherFactor,
+      ...(row.ageFactor === null ? {} : { ageFactor: row.ageFactor }),
+      ...(row.resultantFactor === null ? {} : { resultantFactor: row.resultantFactor }),
+      ...(extras.length ? { extraFactors: extras } : {}),
+    }, config);
+    return { age: preview.ageFactor, resultant: preview.resultantFactor };
+  };
   const apartados: Apartado[] = [];
 
-  if (value("costos.terreno.valor") !== undefined || capture) {
-    const land = calculation.land;
-    const area = land.subjectArea ?? calculation.market.subjectArea ?? 0;
+  const land = calculation.land;
+  const area = land.subjectArea ?? calculation.market.subjectArea ?? 0;
+  // The land prints with its surface or its unit value, the other at zero while it is not there.
+  if (area > 0 || (land.unitValue ?? 0) > 0 || capture) {
     const referenceArea = input("costos.terreno.factorSuperficie", "loteTipo") ?? area;
     const againstSubject = landReferenceArea(calculation).source === "subject";
     const group = "Factores de Homologación";
@@ -125,17 +152,18 @@ export function costDocumentBlocks(
         { summaryBoxes: [
           // Homologated against the subject (no lote tipo), the measure is the subject's and says so.
           { id: "lote-tipo", position: "top", align: "start", rows: [{ label: againstSubject ? "Lote Sujeto:" : "Lote Tipo:", value: squareMetres(referenceArea) }] },
-          { id: "valor-mercado", position: "top", align: "end", rows: [{ label: "Valor comparativo de Mercado ($/m²):", value: amount("costos.terreno.valorUnitario") }] },
+          { id: "valor-mercado", position: "top", align: "end", rows: [{ label: "Valor comparativo de Mercado ($/m²):", value: boxAmount("landMarket", value("costos.terreno.valorUnitario")) }] },
           { id: "superficie", position: "bottom", align: "start", rows: [{ label: "Superficie valuada:", value: squareMetres(area) }] },
-          { id: "medio", position: "bottom", align: "center", rows: [{ label: "Valor Unitario Medio ($/m²):", value: amount("costos.terreno.valorUnitarioNeto") }] },
+          { id: "medio", position: "bottom", align: "center", rows: [{ label: "Valor Unitario Medio ($/m²):", value: boxAmount("landMean", value("costos.terreno.valorUnitarioNeto")) }] },
           { id: "valor", position: "bottom", align: "end", rows: [{ label: "A) Valor del Terreno:", value: money(totals.land), emphasis: "strong" }] },
         ] })],
     }));
   }
 
-  const constructions = calculation.constructions.filter((row) => capture || value(`costos.construcciones.${row.ref}.vnrParcial`) !== undefined);
+  const constructions = calculation.constructions;
   // Being captured, B) is always on the page, with no row yet: it is where a construction is added (video 8.14, 42:27:
-  // «me desaparecieron… B», the page showed only A and C while the valuation had no construction type).
+  // «me desaparecieron… B», the page showed only A and C while the valuation had no construction type). Its rows print
+  // with or without their unit value (video 8.16, 06:48: B vanished while it was empty).
   if (constructions.length || capture) {
     const builtArea = constructions.reduce((sum, row) => sum + (row.area ?? 0), 0);
     const type = [figureColumn("Ref."), textColumn("Tipo de Construcción"), figureColumn("Superficie Construida (m²)")];
@@ -150,8 +178,8 @@ export function costDocumentBlocks(
             const key = `costos.construcciones.${row.ref}`;
             return [
               row.ref, row.description || EMPTY, figure(row.area), whole(row.age), whole(row.usefulLife), remainingLife(row.usefulLife, row.age),
-              consCell(row), factor(value(`${key}.factorEdad`)), factor(row.otherFactor),
-              ...extraFactorsOf(row, columns.constructions).map((extra) => factor(extra)), factor(value(`${key}.factorResultante`)),
+              consCell(row), factor(demeritOf(key, row, columns.constructions).age), factor(row.otherFactor),
+              ...extraFactorsOf(row, columns.constructions).map((extra) => factor(extra)), factor(demeritOf(key, row, columns.constructions).resultant),
               percent(row.completion), percent(row.undivided),
             ];
           }),
@@ -168,39 +196,26 @@ export function costDocumentBlocks(
             return [
               row.ref, row.description || EMPTY, figure(row.area),
               money(row.unitReplacementCost ?? 0), amount(`${key}.vrnParcial`),
-              factor(value(`${key}.factorResultante`)),
+              factor(demeritOf(key, row, columns.constructions).resultant),
               amount(`${key}.vnrUnitario`), amount(`${key}.vnrParcial`),
             ];
           }),
           { rowKeys: constructions.map((row) => row.ref), summaryBoxes: [
-            { id: "subtotal", position: "bottom", align: "end", rows: [{ label: "Subtotal:", value: money(input("costos.construcciones.valor", "subtotal") ?? totals.constructions) }] },
+            { id: "subtotal", position: "bottom", align: "end", rows: [{ label: "Subtotal:", value: boxAmount("constructionsSubtotal", input("costos.construcciones.valor", "subtotal") ?? totals.constructions) }] },
             { id: "superficie", position: "bottom", align: "start", rows: [{ label: "Superficie valuada:", value: squareMetres(builtArea) }] },
-            { id: "medio", position: "bottom", align: "center", rows: [{ label: "Valor Unitario Medio ($/m²):", value: amount("costos.construcciones.valorUnitarioMedio") }] },
+            { id: "medio", position: "bottom", align: "center", rows: [{ label: "Valor Unitario Medio ($/m²):", value: boxAmount("constructionsMean", value("costos.construcciones.valorUnitarioMedio")) }] },
             { id: "valor", position: "bottom", align: "end", rows: [{ label: "B) Valor de las Construcciones:", value: money(totals.constructions), emphasis: "strong" }] },
           ] }),
       ],
     }));
   }
 
-  // An installation that does not enter the calculation yet prints what it has: its Edad and FRe as the calculation would give them, dashes for its values.
+  // An installation that does not enter the calculation yet prints what it has: its Edad and FRe as the calculation would give them, and its values at zero.
   const installations = capturedInstallations;
   const valued = installations.filter((row) => value(`costos.instalaciones.${row.ref}.vnrParcial`) !== undefined);
   if (installations.length) {
-    const config = costEngineConfig(calculation);
-    const demerit = (row: (typeof installations)[number]) => {
-      const key = `costos.instalaciones.${row.ref}`;
-      if (value(`${key}.vnrParcial`) !== undefined) return { age: value(`${key}.factorEdad`), resultant: value(`${key}.factorResultante`) };
-      const extras = extraFactorsOf(row, columns.installations);
-      const preview = demeritPreview({
-        ref: row.ref, age: row.age, usefulLife: row.usefulLife, conservation: effectiveConservation(row), otherFactor: row.otherFactor,
-        ...(row.ageFactor === null ? {} : { ageFactor: row.ageFactor }),
-        ...(row.resultantFactor === null ? {} : { resultantFactor: row.resultantFactor }),
-        ...(extras.length ? { extraFactors: extras } : {}),
-      }, config);
-      return { age: preview.ageFactor, resultant: preview.resultantFactor };
-    };
+    const demerit = (row: (typeof installations)[number]) => demeritOf(`costos.instalaciones.${row.ref}`, row, columns.installations);
     const totalNewValue = valued.reduce((sum, row) => sum + (value(`costos.instalaciones.${row.ref}.vrnParcial`) ?? 0), 0);
-    const priced = (row: (typeof installations)[number], key: string) => value(`costos.instalaciones.${row.ref}.vnrParcial`) !== undefined ? amount(key) : EMPTY;
     const item = [figureColumn("P/C"), figureColumn("Ref."), textColumn("Descripción"), figureColumn("Unidad"), figureColumn("Cant.")];
     const itemCells = (row: (typeof installations)[number]) => [row.share, row.ref, installationName(row) || EMPTY, row.unit || EMPTY, figure(row.quantity)];
     apartados.push(generatedApartado(`${PREFIX}-instalaciones`, "C) INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (IE, EA, OC)", {
@@ -229,12 +244,11 @@ export function costDocumentBlocks(
           ],
           installations.map((row) => {
             const key = `costos.instalaciones.${row.ref}`;
-            const isValued = value(`${key}.vnrParcial`) !== undefined;
             return [
               ...itemCells(row),
-              isValued || row.unitReplacementCost !== null ? money(row.unitReplacementCost ?? 0) : EMPTY, priced(row, `${key}.vrnParcial`),
+              money(row.unitReplacementCost ?? 0), amount(`${key}.vrnParcial`),
               factor(demerit(row).resultant),
-              priced(row, `${key}.vnrUnitario`), priced(row, `${key}.vnrParcial`),
+              amount(`${key}.vnrUnitario`), amount(`${key}.vnrParcial`),
             ];
           }),
           { rowKeys: installations.map((row) => row.ref), summaryBoxes: [
@@ -243,7 +257,7 @@ export function costDocumentBlocks(
               id: "vrn",
               position: "bottom",
               align: "center",
-              rows: [{ id: "total", label: "Valor de Reposición Nuevo (V.R.N.):", value: valued.length ? money(totalNewValue) : EMPTY }],
+              rows: [{ id: "total", label: "Valor de Reposición Nuevo (V.R.N.):", value: boxAmount("newValue", totalNewValue) }],
             },
             {
               id: "sumas",
@@ -251,9 +265,9 @@ export function costDocumentBlocks(
               align: "end",
               // Their ids are their places of before, so a label the appraiser renamed stays on its row.
               rows: [
-                { id: "0", label: "Suma Privativa (P):", value: valued.length ? amount("costos.instalaciones.privativas") : EMPTY },
-                { id: "1", label: "Suma Común (C):", value: valued.length ? amount("costos.instalaciones.comunes") : EMPTY },
-                { id: "2", label: "Valor Neto de Reposición (V.N.R.):", value: valued.length && result ? money(input("costos.instalaciones.valor", "subtotal") ?? result.specialInstallations) : EMPTY },
+                { id: "0", label: "Suma Privativa (P):", value: boxAmount("privateSum", value("costos.instalaciones.privativas")) },
+                { id: "1", label: "Suma Común (C):", value: boxAmount("commonSum", value("costos.instalaciones.comunes")) },
+                { id: "2", label: "Valor Neto de Reposición (V.N.R.):", value: boxAmount("netValue", input("costos.instalaciones.valor", "subtotal") ?? totals.specialInstallations) },
               ],
             },
             {
@@ -262,7 +276,7 @@ export function costDocumentBlocks(
               align: "end",
               rows: [{
                 label: "C) Valor de Instalaciones Especiales, Elementos Accesorios y Obras Complementarias:",
-                value: valued.length && result ? money(result.specialInstallations) : EMPTY,
+                value: money(totals.specialInstallations),
                 emphasis: "strong",
               }],
             },
@@ -271,35 +285,24 @@ export function costDocumentBlocks(
     }));
   }
 
-  // The engine numbers the indirects it receives: the rows with a concept and a percentage.
+  // The engine numbers the indirects it receives: the rows with a concept and a percentage. The others print after them, at zero.
   const entersIndirects = (row: (typeof calculation.indirects)[number]) => Boolean(row.concept.trim()) && (row.percentage ?? 0) > 0;
   const valuedIndirects = calculation.indirects.filter(entersIndirects);
-  if (capture && calculation.indirects.length && !result?.indirects) {
-    // Being captured: the rows as they are, the ones that already enter the calculation first, as it numbers them.
-    const rows = [...valuedIndirects, ...calculation.indirects.filter((row) => !entersIndirects(row))];
-    apartados.push(generatedApartado(`${PREFIX}-indirectos`, "D) COSTOS INDIRECTOS", {
-      tables: [generatedTable(`${PREFIX}-tabla-indirectos`, "Indirectos", INDIRECT_COLUMNS,
-        rows.map((row) => [row.concept, row.percentage === null ? EMPTY : percent(row.percentage, 2), EMPTY, EMPTY]))],
-    }));
-  }
-
-  // Without a result (only installations without their value), the page shows them and no physical value yet.
-  if (!result) return apartados.length ? [generatedBlock(PREFIX, "ENFOQUE FÍSICO O DE COSTOS", { apartados })] : [];
-
-  if (result.indirects) {
-    const pendingIndirects = capture ? calculation.indirects.filter((row) => !entersIndirects(row)) : [];
-    const indirects = valuedIndirects;
+  const pendingIndirects = calculation.indirects.filter((row) => !entersIndirects(row) && (capture || row.concept.trim() !== ""));
+  const hasIndirects = valuedIndirects.length + pendingIndirects.length > 0;
+  if (hasIndirects) {
+    const base = (row: (typeof calculation.indirects)[number]) => row.base || totals.constructions + totals.specialInstallations;
     // Letter D and the wording of the appraiser's TCH book ("D) Costos Indirectos"); the table prints here, not in an annex.
-    apartados.push(generatedApartado(`${PREFIX}-indirectos`, "D) COSTOS INDIRECTOS", {
+    apartados.push(generatedApartado(COST_INDIRECTS_APARTADO_ID, "D) COSTOS INDIRECTOS", {
       tables: [generatedTable(`${PREFIX}-tabla-indirectos`, "Indirectos", INDIRECT_COLUMNS,
         [
-          ...indirects.map((row, index) => {
+          ...valuedIndirects.map((row, index) => {
             const key = `costos.indirectos.${index + 1}`;
-            return [row.concept, percent(row.percentage ?? 0, 2), money(input(key, "base") ?? 0), amount(key)];
+            return [row.concept, percent(row.percentage ?? 0, 2), money(input(key, "base") ?? base(row)), amount(key)];
           }),
-          ...pendingIndirects.map((row) => [row.concept, row.percentage === null ? EMPTY : percent(row.percentage, 2), EMPTY, EMPTY]),
+          ...pendingIndirects.map((row) => [row.concept, percent(row.percentage ?? 0, 2), money(base(row)), money(0)]),
         ],
-        { summaryBoxes: [{ id: "valor", position: "bottom", align: "end", rows: [{ label: "D) Costos Indirectos:", value: money(result.indirects), emphasis: "strong" }] }] })],
+        { summaryBoxes: [{ id: "valor", position: "bottom", align: "end", rows: [{ label: "D) Costos Indirectos:", value: money(totals.indirects), emphasis: "strong" }] }] })],
     }));
   }
 
@@ -311,10 +314,10 @@ export function costDocumentBlocks(
   // construcciones y valor de las instalaciones»; the sum said A+C and nobody saw that B was not there).
   const additions = costAdditionsOf(calculation.columns);
   const parts = [
-    { letter: "A", label: "A) Valor del Terreno:", amount: result.land },
-    { letter: "B", label: "B) Valor de las Construcciones:", amount: result.constructions },
-    { letter: "C", label: "C) Valor de Instalaciones Especiales:", amount: result.specialInstallations },
-    ...(result.indirects ? [{ letter: "D", label: "D) Costos Indirectos:", amount: result.indirects }] : []),
+    { letter: "A", label: "A) Valor del Terreno:", amount: totals.land },
+    { letter: "B", label: "B) Valor de las Construcciones:", amount: totals.constructions },
+    { letter: "C", label: "C) Valor de Instalaciones Especiales:", amount: totals.specialInstallations },
+    ...(hasIndirects ? [{ letter: "D", label: "D) Costos Indirectos:", amount: totals.indirects }] : []),
     // The values the appraiser added, each with the next letter (E, F…), as lines of the same summary that the sum adds.
     ...additions.map((item, index) => {
       const letter = String.fromCharCode("E".charCodeAt(0) + index);
@@ -325,7 +328,7 @@ export function costDocumentBlocks(
   // Instalaciones Especiales, Elementos Accesorios y Obras Complementarias:», as N65 of his book).
   const lastTable = last.tables.at(-1);
   const folded = lastTable ? ensureTableV2(lastTable).schema?.summaryBoxes?.find((box) => box.id === PART_BOX)?.rows[0]?.label : undefined;
-  const foldedLetter = ({ [`${PREFIX}-terreno`]: "A", [`${PREFIX}-construcciones`]: "B", [`${PREFIX}-instalaciones`]: "C", [`${PREFIX}-indirectos`]: "D" } as Record<string, string>)[last.id];
+  const foldedLetter = ({ [`${PREFIX}-terreno`]: "A", [`${PREFIX}-construcciones`]: "B", [`${PREFIX}-instalaciones`]: "C", [COST_INDIRECTS_APARTADO_ID]: "D" } as Record<string, string>)[last.id];
   const closing: TableSummaryBox = {
     id: COST_PHYSICAL_VALUE_BOX,
     position: "bottom",
@@ -337,9 +340,11 @@ export function costDocumentBlocks(
         id: "id" in part ? part.id : part.letter,
         label: folded && part.letter === foldedLetter ? folded : part.label,
         value: money(part.amount),
+        // Every concluded value in bold, its label and its figure (video 8.16, 08:47).
+        emphasis: "bold" as const,
       })),
       // As the appraiser's current book closes the page (Bugambilias, video of 20 Oct 2026; REAL_ARANDAS).
-      { id: "total", label: `VALOR FÍSICO DE REPOSICIÓN (${parts.map((part) => part.letter).join("+")}):`, value: money(result.physicalValue), emphasis: "total" },
+      { id: "total", label: `VALOR FÍSICO DE REPOSICIÓN (${parts.map((part) => part.letter).join("+")}):`, value: money(totals.physicalValue), emphasis: "total" },
     ],
   };
   // Each part once, as his TCH book closes the page (VI. ENF. COSTOS: N65 C), N67 D), N69 VALOR FÍSICO (A+B+C+D)):
@@ -439,6 +444,29 @@ export function costCaptureColumns(columns: { constructions: DemeritColumnsDto; 
       amount: generatedColumnId(3),
     },
   };
+}
+
+/** Where each amount of the boxes that is not a concluded value prints: the table and the row of its box. */
+export const COST_BOX_PLACES: Record<CostBoxAmount, { table: string; box: string }> = {
+  landMarket: { table: `${PREFIX}-tabla-terreno`, box: "valor-mercado.0" },
+  landMean: { table: `${PREFIX}-tabla-terreno`, box: "medio.0" },
+  constructionsSubtotal: { table: `${PREFIX}-tabla-construcciones-valores`, box: "subtotal.0" },
+  constructionsMean: { table: `${PREFIX}-tabla-construcciones-valores`, box: "medio.0" },
+  newValue: { table: `${PREFIX}-tabla-instalaciones-valores`, box: "vrn.total" },
+  privateSum: { table: `${PREFIX}-tabla-instalaciones-valores`, box: "sumas.0" },
+  commonSum: { table: `${PREFIX}-tabla-instalaciones-valores`, box: "sumas.1" },
+  netValue: { table: `${PREFIX}-tabla-instalaciones-valores`, box: "sumas.2" },
+};
+
+/** The figure of a row of a box of the pages, as it prints; null when the pages do not have it. */
+export function costBoxText(blocks: Block[], place: { table: string; box: string }): string | null {
+  const table = blocks.flatMap((block) => block.apartados.flatMap((apartado) => apartado.tables)).find((item) => item.id === place.table);
+  if (!table) return null;
+  for (const box of ensureTableV2(table).schema?.summaryBoxes ?? []) {
+    const row = box.rows.find((item, index) => `${box.id}.${item.id ?? index}` === place.box);
+    if (row) return row.value;
+  }
+  return null;
 }
 
 /** The own box of a part (A, B, C or D), «valor»: folded into the physical value when it closes the same table. */

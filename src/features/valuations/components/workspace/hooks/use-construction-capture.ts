@@ -6,6 +6,9 @@ import {
   asCaptureTable,
   captureReadable,
   captureTablesOf,
+  conservationCells,
+  conservationCostOf,
+  conservationTablesOf,
   findCaptureTable,
   isCaptureMarked,
   isCaptureUnlinked,
@@ -16,17 +19,25 @@ import {
   serverItems,
   syncedFromTable,
   withCaptureTables,
+  withConservationTexts,
   withConstructionTables,
+  withCostConservation,
   withLinkedCaptureTable,
   type CaptureKind,
+  type ConservationCell,
   type InstallationItem,
   type SyncedItem,
   type TypeItem,
 } from "@/features/valuations/calculation/construction-capture";
 import {
+  conservationCriterionOfColumns,
   costColumnsOf,
   costInputOf,
+  effectiveConservation,
+  emptyConstructionCost,
   emptyInstallation,
+  readConservationWord,
+  type ConservationPick,
   type ConstructionCostDto,
   type CostCalculationDto,
   type InstallationDto,
@@ -87,6 +98,8 @@ export function useConstructionCapture({
     return { skip: false, text };
   };
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // The conservation of each row the last time the table and the cost approach were one, by table and row.
+  const conservationSeen = useRef(new Map<string, string>());
   // The cost columns of what was taken out of the table, by reference, to bring them back with it.
   const removedConstructions = useRef(new Map<string, ConstructionCostDto>());
   const removedInstallations = useRef(new Map<string, InstallationDto>());
@@ -94,6 +107,7 @@ export function useConstructionCapture({
   useEffect(() => {
     synced.current = { types: null, installations: null };
     costsRef.current = null;
+    conservationSeen.current.clear();
     removedConstructions.current.clear();
     removedInstallations.current.clear();
   }, [valuationId]);
@@ -105,9 +119,22 @@ export function useConstructionCapture({
    * are written.
    */
   const withCostCapture = (section: AppSection, calculation: CostCalculationDto): AppSection => {
+    const previous = costsRef.current;
     costsRef.current = calculation;
     setCosts(calculation);
     if (!active) return section;
+    const tables = withCaptureTablesOf(section, calculation);
+    // The conservation, by its name, one with the cost approach in every table that lists the types or the installations.
+    const pending = (cell: ConservationCell) => {
+      const seen = conservationSeen.current.get(conservationKey(cell));
+      return seen !== undefined && seen !== cell.text;
+    };
+    const next = withCostConservation(tables, calculation, previous, pending);
+    for (const cell of conservationCellsOf(next)) if (!pending(cell)) conservationSeen.current.set(conservationKey(cell), cell.text);
+    return next;
+  };
+
+  const withCaptureTablesOf = (section: AppSection, calculation: CostCalculationDto): AppSection => {
     if (saving.current > 0) {
       return withCaptureTables(section, (table) => {
         const converted = asCaptureTable(table, calculation);
@@ -223,6 +250,65 @@ export function useConstructionCapture({
     }
   };
 
+  /** The conservation of some types or installations, saved in the cost approach. */
+  const saveConservation = async (id: string, picks: Array<{ kind: CaptureKind; ref: string; pick: ConservationPick }>) => {
+    const current = costsRef.current;
+    if (!current || !picks.length) return;
+    const input = costInputOf(current);
+    const pickOf = (kind: CaptureKind, ref: string) => picks.find((item) => item.kind === kind && refKey(item.ref) === refKey(ref))?.pick;
+    const excluded = new Set((costColumnsOf(current.columns).excludedTypes ?? []).map(refKey));
+    const constructions = input.constructions.map((row) => ({ ...row, ...pickOf("types", row.ref) }));
+    // A type the cost approach has not saved yet enters it with its conservation, as it would on its own.
+    for (const { kind, ref, pick } of picks) {
+      if (kind !== "types" || excluded.has(refKey(ref)) || constructions.some((row) => refKey(row.ref) === refKey(ref))) continue;
+      const type = current.types.find((item) => refKey(item.ref) === refKey(ref));
+      if (type) constructions.push({ ...emptyConstructionCost(type.ref), ...pick });
+    }
+    const installations = input.installations.map((row) => ({ ...row, ...pickOf("installations", row.ref) }));
+    saving.current += 1;
+    try {
+      const next = await api.costs.save(id, { ...input, constructions, installations });
+      saving.current -= 1;
+      onCostsSaved(next);
+    } catch (error) {
+      saving.current -= 1;
+      reportError(error, "el estado de conservación");
+    }
+  };
+
+  /** What was written (or undone) in the conservation of the tables since they were one with the cost approach. */
+  const saveWrittenConservation = async (id: string, section: AppSection) => {
+    const current = costsRef.current;
+    if (!current) return;
+    const columns = costColumnsOf(current.columns);
+    const linked = captureTablesOf(section);
+    const picks = conservationCellsOf(section).flatMap((cell) => {
+      const key = conservationKey(cell);
+      const seen = conservationSeen.current.get(key);
+      const cost = conservationCostOf(cell.kind, cell.ref, current);
+      // Written before its row was a type or an installation of the cost approach: it goes as soon as it is one.
+      const waiting = linked.has(cell.tableId) && cell.text.trim() !== "" && cost !== undefined && effectiveConservation(cost) === null;
+      if (seen === cell.text && !waiting) return [];
+      conservationSeen.current.set(key, cell.text);
+      if (seen === undefined && !waiting) return [];
+      const pick = readConservationWord(cell.text, conservationCriterionOfColumns(cell.kind === "types" ? columns.constructions : columns.installations), cost ?? null);
+      // The same factor written another way (0.9 and 0.90) changes nothing; a word that is no state stays the appraiser's.
+      if (!pick || (cost && pick.conservation === effectiveConservation(cost) && (pick.conservationState ?? null) === (cost.conservationState ?? null))) return [];
+      return [{ kind: cell.kind, ref: cell.ref, pick }];
+    });
+    await saveConservation(id, picks);
+  };
+
+  /** A state picked in the list of a conservation cell: its word in the cell and its factor in the cost approach, at once. */
+  const pickConservation = (cell: ConservationCell, pick: ConservationPick) => {
+    if (!active || !valuationId) return;
+    const id = valuationId;
+    const text = pick.conservationState ?? "";
+    conservationSeen.current.set(conservationKey(cell), text);
+    updateConstructionSection((section) => withConservationTexts(section, [{ tableId: cell.tableId, rowId: cell.rowId, columnId: cell.columnId, text }]));
+    queue.current = queue.current.then(() => saveConservation(id, [{ kind: cell.kind, ref: cell.ref, pick }])).catch(() => undefined);
+  };
+
   const save = useEffectEvent(() => {
     if (!active || !valuationId) return;
     const id = valuationId;
@@ -233,6 +319,8 @@ export function useConstructionCapture({
       await saveTypes(id, section);
       const latest = constructionSection(sectionsRef.current);
       if (latest) await saveInstallations(id, latest);
+      const written = constructionSection(sectionsRef.current);
+      if (written) await saveWrittenConservation(id, written);
     }).catch(() => undefined);
   });
 
@@ -240,7 +328,10 @@ export function useConstructionCapture({
   const section = constructionSection(sections);
   const captureKey = useMemo(() => {
     if (!section) return "";
-    return KINDS.map((kind) => JSON.stringify(findCaptureTable(section, kind) ?? null)).join("|");
+    return [
+      ...KINDS.map((kind) => JSON.stringify(findCaptureTable(section, kind) ?? null)),
+      JSON.stringify(conservationCellsOf(section)),
+    ].join("|");
   }, [section]);
   useEffect(() => {
     if (!captureKey) return;
@@ -298,10 +389,30 @@ export function useConstructionCapture({
     }
   };
 
+  /**
+   * The same on a table of his own that lists the construction types (video
+   * 8.16, 05:43): it becomes their capture. The types it lists keep what
+   * Costos has for them; the save a moment after the edit sends what it says.
+   */
+  const linkTypes = (tableId: string) => {
+    const current = costsRef.current;
+    const latest = constructionSection(sectionsRef.current);
+    if (!active || !current || !latest) return;
+    const linked = withLinkedCaptureTable(latest, tableId, "types", current);
+    const table = findCaptureTable(linked, "types");
+    if (!table || table.id !== tableId) return;
+    synced.current.types = syncedFromTable(table, serverItems("types", current));
+    updateConstructionSection((section) => withLinkedCaptureTable(section, tableId, "types", current));
+    toast.success("Tabla vinculada con Costos: es la captura de los tipos de construcción.");
+  };
+
   const context: ConstructionCaptureContextValue = {
     tables: section && active ? captureTablesOf(section) : new Map(),
     linkable: section && active ? linkableTablesOf(section) : new Set(),
     linkInstallations: (tableId) => void linkInstallations(tableId),
+    linkTypes,
+    conservation: section && active ? conservationTablesOf(section) : new Map(),
+    pickConservation,
     costs,
     setExcludedTypes,
     relink: (kind) => {
@@ -311,6 +422,17 @@ export function useConstructionCapture({
   };
 
   return { withCostCapture, context };
+}
+
+const conservationKey = (cell: Pick<ConservationCell, "tableId" | "rowId">) => `${cell.tableId}|${cell.rowId}`;
+
+/** The conservation of every row of the section one with the cost approach. */
+function conservationCellsOf(section: AppSection): ConservationCell[] {
+  const tables = section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]);
+  return [...conservationTablesOf(section)].flatMap(([tableId, kind]) => {
+    const table = tables.find((item) => item.id === tableId);
+    return table && !isCaptureUnlinked(table) ? conservationCells(table, kind) : [];
+  });
 }
 
 const costOnly = (row: ConstructionCostDto): ConstructionCostDto => ({

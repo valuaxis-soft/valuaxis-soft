@@ -29,6 +29,8 @@ export type EngineConfig = {
       installations: RoundingDigits;
       otherAssets: RoundingDigits;
       physicalValue: RoundingDigits;
+      /** D) Costos indirectos; missing, not rounded (as the books). */
+      indirects?: RoundingDigits;
     };
     market: { comparativeValue: RoundingDigits };
     /** Each approach value in the summary and the concluded value. */
@@ -116,7 +118,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
 
 /** Roundings an appraiser chose for a valuation; a missing key keeps the default. */
 export type RoundingOverrides = {
-  costs?: Partial<Pick<EngineConfig["rounding"]["costs"], "land" | "constructions" | "installations" | "physicalValue">>;
+  costs?: Partial<Pick<EngineConfig["rounding"]["costs"], "land" | "constructions" | "installations" | "physicalValue" | "indirects">>;
   market?: RoundingDigits;
   conclusion?: RoundingDigits;
 };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { capturedFormulasSchema } from "./captured-formulas";
-import { CONSERVATION_CRITERIA, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, isConservationRating } from "./cost-types";
+import { CONSERVATION_CRITERIA, COST_BOX_AMOUNTS, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, isConservationRating } from "./cost-types";
 import { roundingSchema, surfacePowerSchema } from "./market-schemas";
 
 const text = (max: number) => z.string().trim().max(max);
@@ -115,7 +115,12 @@ export const costInputSchema = z.object({
     percentage: z.number().finite().min(0, "El porcentaje de un indirecto va de 0 % a 100 %.").max(1, "El porcentaje de un indirecto va de 0 % a 100 %.").nullable(),
     base: amount,
   })).max(20),
-  rounding: z.object({ land: roundingSchema, constructions: roundingSchema, installations: roundingSchema, physicalValue: roundingSchema }).optional(),
+  rounding: z.object({
+    land: roundingSchema, constructions: roundingSchema, installations: roundingSchema, physicalValue: roundingSchema,
+    // Missing in older clients: D and the other amounts of the boxes are not rounded.
+    indirects: roundingSchema.optional(),
+    boxes: z.partialRecord(z.enum(COST_BOX_AMOUNTS), roundingSchema).optional(),
+  }).optional(),
   columns: z.object({
     constructions: demeritColumns,
     installations: demeritColumns,

@@ -97,7 +97,37 @@ export type CaptureHeaderRename = {
   /** The data of the card the table may show as a column, and whether each already is one («Dato de la ficha»). */
   linkable?: () => Array<{ key: string; label: string; linked: boolean }>;
   link?: (key: string) => void;
+  /**
+   * The rows of the calculation the appraiser may take out («Eliminar fila»,
+   * video 8.16, 26:25); the others are hidden, as before. Taken out, the
+   * calculation drops the row when `takesRowRemoval` says so; otherwise it
+   * only leaves the table, and comes back with «Volver a mostrar».
+   */
+  rowRemovable?: (rowId: string) => boolean;
+  takesRowRemoval?: (rowId: string) => boolean;
+  removeRows?: (rowIds: string[]) => void;
+  /** Rows added to the table become the calculation's (a row of the rate table): the table does not keep them as its own. */
+  takesRowInsert?: () => boolean;
+  insertRows?: (rows: CaptureInsertedRow[]) => void;
+  /** The trash of the table takes its content out of the calculation (the indirects, video 8.16, 22:57). */
+  tableRemoval?: () => CaptureTableRemoval | null;
 };
+
+/** What a panel does with the rows of its tables, as it renders now: set after each render, read by the menus of the tables. */
+export class CaptureRowActions<T> {
+  private actions: T | null = null;
+
+  get = () => this.actions;
+
+  set(actions: T | null) {
+    this.actions = actions;
+  }
+}
+
+/** A row added to a table of the capture: after which row it goes (null, first; `last`, after every one) and its texts, by the place of the calculation's columns. */
+export type CaptureInsertedRow = { id: string; after: string | null; last?: boolean; cells: string[] };
+
+export type CaptureTableRemoval = { title: string; description: string; confirmLabel: string; run: () => void };
 
 /** What the panel declared and where the tables left room for it, for one section of the editor. */
 export class CaptureStore {
@@ -226,6 +256,12 @@ export function useCaptureColumns(table: string, columns: CaptureHeaderRename) {
     boxRowManaged: (rowKey) => latest.current.boxRowManaged?.(rowKey) ?? false,
     linkable: latest.current.linkable ? () => latest.current.linkable?.() ?? [] : undefined,
     link: (key) => latest.current.link?.(key),
+    rowRemovable: (rowId) => latest.current.rowRemovable?.(rowId) ?? false,
+    takesRowRemoval: (rowId) => latest.current.takesRowRemoval?.(rowId) ?? false,
+    removeRows: (rowIds) => latest.current.removeRows?.(rowIds),
+    takesRowInsert: () => latest.current.takesRowInsert?.() ?? false,
+    insertRows: (rows) => latest.current.insertRows?.(rows),
+    tableRemoval: () => latest.current.tableRemoval?.() ?? null,
   }), [store, table]);
 }
 

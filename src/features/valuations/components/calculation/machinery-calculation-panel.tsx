@@ -1168,7 +1168,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: homologationTable, part: "notes" }} fallback>
-        <FactorJustificationCapture readOnly={readOnly}>
+        <FactorJustificationCapture readOnly={readOnly} filled={Boolean(draft.justification.trim())}>
           <fieldset disabled={readOnly} className="grid gap-1">
             <FieldLabel htmlFor="machinery-market-justification" className="sr-only">Justificación de los factores utilizados</FieldLabel>
             <JustificationField
