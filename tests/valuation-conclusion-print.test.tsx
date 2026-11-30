@@ -41,7 +41,12 @@ function legacy(section: AppSection): AppSection {
     blocks: [
       { ...conclusion, concepts: [...part(0), ...part(3), ...part(2).filter((concept) => concept.label === "Observaciones finales")], apartados: [] },
       declarations,
-      { ...declarations, id: "conclusiones-block-3-firmas", title: "FIRMAS", concepts: part(4) },
+      { ...declarations, id: "conclusiones-block-3-firmas", title: "FIRMAS", concepts: [
+        { id: "firmas-1", label: "Valuador", value: "", enabled: true, calculationKey: "conclusion:signer-name" },
+        { id: "firmas-2", label: "Cédula profesional", value: "", enabled: true, calculationKey: "conclusion:signer-cedula" },
+        { id: "firmas-3", label: "Registro", value: "", enabled: true },
+        { id: "firmas-4", label: "Firma", value: "", enabled: true },
+      ] },
     ],
   };
 }

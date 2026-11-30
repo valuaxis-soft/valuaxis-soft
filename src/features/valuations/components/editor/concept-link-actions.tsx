@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { linkableConcepts, suggestLink } from "@/features/valuations/services/concept-link-suggestions";
 import { conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
+import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
+import { useDocumentSigners } from "./document-signers-context";
 import { useStructureTransfer } from "../workspace/structure-transfer-context";
 import { conceptPreview } from "./concept-creation-control";
 
@@ -43,6 +45,9 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
     .filter((item) => item.concept.id !== conceptId && (item.concept.label.trim() || item.concept.value.trim()))
     .filter((item) => !(target?.valueKey && item.concept.valueKey === target.valueKey))
     .filter((item) => !needle || `${item.concept.label} ${conceptPreview(item.concept.value)} ${item.location}`.toLowerCase().includes(needle));
+  // Who signs the carátula: their name, cédula, especialidad and cargo (video 8.16, 15:54).
+  const signers = useDocumentSigners();
+  const signerData = open ? signerEntries(signers.signatures).filter((entry) => !needle || `${entry.label} ${entry.value} ${entry.signer} ${SIGNER_SEARCH_WORDS}`.toLowerCase().includes(needle)) : [];
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) setSearch("");
@@ -65,6 +70,19 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
           onChange={(event) => setSearch(event.target.value)}
         />
         <div className="grid max-h-[55vh] gap-2 overflow-y-auto pr-1" data-link-candidates="">
+          {signerData.map((entry) => (
+            <div key={entry.key} className="grid gap-1.5 rounded-md border bg-card p-2.5" data-link-signer={entry.key}>
+              <span className="text-sm font-medium">{entry.label}</span>
+              <p className="text-sm wrap-break-word text-foreground/90">{entry.value}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 text-xs text-muted-foreground">{SIGNERS_PLACE} › {entry.signer}</p>
+                <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-sm" onClick={() => { signers.linkDatum(conceptId, entry.key); close(false); }}>
+                  <Link data-icon="inline-start" />
+                  Vincular dato
+                </Button>
+              </div>
+            </div>
+          ))}
           {candidates.length ? candidates.slice(0, LISTED).map(({ concept, location }) => (
             <div key={concept.id} className="grid gap-1.5 rounded-md border bg-card p-2.5" data-link-candidate={concept.id}>
               <div className="flex items-start gap-2">
@@ -80,7 +98,7 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
                 </Button>
               </div>
             </div>
-          )) : <p className="text-sm text-muted-foreground">{needle ? "Ningún concepto coincide con la búsqueda." : "No hay otros conceptos en el avalúo."}</p>}
+          )) : signerData.length ? null : <p className="text-sm text-muted-foreground">{needle ? "Ningún concepto coincide con la búsqueda." : "No hay otros conceptos en el avalúo."}</p>}
         </div>
       </DialogContent>
     </Dialog>

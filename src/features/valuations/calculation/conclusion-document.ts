@@ -10,10 +10,12 @@
  * it again (auditoría, nov 2026: a "Valor concluido" written by hand came back
  * as the calculation's on every sync).
  */
+import { amountInWords } from "../engine/amount-in-words";
 import { APPROACH_LABELS, type Approach, type ConclusionResult } from "../engine/conclusion";
 import { roundIfSet } from "../engine/rounding";
 import type { AppSection, Block, Concept, ConceptValueFormat } from "../model";
 import { appraisedGoodWording } from "../services/appraised-good-wording";
+import { followsSigners } from "../services/document-signers";
 import type { ValuationSignature } from "../services/valuation-signatures";
 import { SUMMARY_SOURCE_LABELS, conclusionEngineConfig, summaryRowValues, type ConclusionCalculationDto } from "./conclusion-types";
 import { MACHINERY_PROPERTY_TYPE } from "./machinery-types";
@@ -108,6 +110,8 @@ const isConcludedConcept = (concept: Pick<Concept, "label" | "calculationKey">) 
 /** Whether the conclusion writes this concept of the section (by canonical key), linked or not. */
 export function isConclusionCalculatedConcept(sectionKey: string, concept: Pick<Concept, "id" | "label" | "calculationKey">): boolean {
   if (sectionKey === "CONCLUSIONES" && concept.id.startsWith(SUMMARY_CONCEPT_PREFIX)) return true;
+  // A signature or a datum of a signer follows the carátula's signatures wherever it is.
+  if (followsSigners(concept)) return true;
   return SECTION_KEYS[sectionKey]?.has(conceptCalculationKey(concept) ?? "") ?? false;
 }
 
@@ -127,6 +131,18 @@ export function withManualConclusionEdit(sectionKey: string, concept: Concept, p
 }
 
 /**
+ * The figure a row of the resumen prints, with the rounding of the
+ * conclusion: the panel lists it too, so both read the same amount.
+ */
+export function summaryRowFigure(calculation: Pick<ConclusionCalculationDto, "rounding">, source: string, value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const config = conclusionEngineConfig(calculation).rounding;
+  // One figure per value (FAL-14): a row of the cost or market approach lists it as its approach printed it, like the approach concepts.
+  const asItsApproach = config.summaryRoundsApproaches === false && (source === "costos" || source.startsWith("mercado"));
+  return roundIfSet(value, asItsApproach ? null : config.conclusion);
+}
+
+/**
  * Key → value of the conclusion section concepts (the rows of the resumen go
  * by their id). Every value of the resumen prints with the rounding of the
  * conclusion, the rows the appraiser chose too (FAL-03, FAL-45: they printed
@@ -134,14 +150,10 @@ export function withManualConclusionEdit(sectionKey: string, concept: Concept, p
  */
 export function conclusionValues(calculation: ConclusionCalculationDto, result: ConclusionResult): Record<string, ConclusionConceptValue> {
   const approach = (value: number | null | undefined) => (value === null || value === undefined ? NOT_APPLICABLE : amount(value, "mxn"));
-  const config = conclusionEngineConfig(calculation).rounding;
-  const rounding = config.conclusion;
-  // One figure per value (FAL-14): a row of the cost or market approach lists it as its approach printed it, like the approach concepts.
-  const rowRounding = (source: string) => (config.summaryRoundsApproaches === false && (source === "costos" || source.startsWith("mercado")) ? null : rounding);
   const rows = summaryRowValues(calculation);
   return {
     ...(rows.length
-      ? Object.fromEntries(rows.map((row, index) => [summaryConceptId(index), approach(row.value === null ? null : roundIfSet(row.value, rowRounding(row.source)))]))
+      ? Object.fromEntries(rows.map((row, index) => [summaryConceptId(index), approach(summaryRowFigure(calculation, row.source, row.value))]))
       : {
           [CONCLUSION_KEYS.costos]: approach(result.summary.costos ?? calculation.values.costos),
           [CONCLUSION_KEYS.mercado]: approach(result.summary.mercado ?? calculation.values.mercado),
@@ -316,6 +328,11 @@ export function conclusionSourceOf(concept: Pick<Concept, "id" | "label" | "calc
 }
 
 
+/** What the calculation gives a concept it fills now, from the values by key (or by id, the rows of the resumen); null when it gives none. */
+export function conclusionExpectedOf(concept: Pick<Concept, "id" | "label" | "calculationKey">, values: Record<string, ConclusionConceptValue>): ConclusionConceptValue | null {
+  return values[concept.id] ?? values[conceptCalculationKey(concept) ?? ""] ?? null;
+}
+
 /** Key → value of the carátula conclusion concepts. */
 export function caratulaConclusionValues(result: ConclusionResult): Record<string, ConclusionConceptValue> {
   return {
@@ -357,8 +374,74 @@ function fillConcepts(concepts: Concept[], values: Record<string, ConclusionConc
   return changed ? next : concepts;
 }
 
+/** A figure as the concept holds it ("8530000.00", or "$8,530,000.00 M.N." written by hand); null for a text such as "NO APLICA". */
+export function conceptAmount(value: string): number | null {
+  const compact = value.replace(/[$,\s]|M\.?N\.?/gi, "");
+  if (!/^-?\d+(\.\d+)?$/.test(compact)) return null;
+  const number = Number(compact);
+  return Number.isFinite(number) ? number : null;
+}
+
+const sectionConcepts = (section: AppSection) => containersOf(section).flatMap((container) => container.concepts);
+
+/**
+ * The values with the words of the figure the conclusion prints (video 8.16,
+ * 09:25: the value said one amount and its words another): where the
+ * concluded value was written by hand, the words still linked read it, not
+ * the calculation's.
+ */
+export function withWordsOfPrintedValue(section: AppSection, values: Record<string, ConclusionConceptValue>): Record<string, ConclusionConceptValue> {
+  if (values[CONCLUSION_KEYS.words] === undefined) return values;
+  const written = sectionConcepts(section).find((concept) => isConcludedConcept(concept) && concept.calculationUnlinked && concept.enabled !== false);
+  const figure = written ? conceptAmount(written.value) : null;
+  return figure === null || figure < 0 ? values : { ...values, [CONCLUSION_KEYS.words]: amountInWords(figure) };
+}
+
+/**
+ * Concepts that share their datum («Vincular con…») with one the calculation
+ * fills, settled after it wrote: they take its value, and two the calculation
+ * fills with different values stop sharing it (a concluded value linked to
+ * the market approach printed the market's when it concluded with costs).
+ */
+export function withSharedValuesSettled(sections: AppSection[], isFilled: (section: AppSection, concept: Concept) => boolean): AppSection[] {
+  const source = new Map<string, Concept>();
+  const apart = new Set<string>();
+  for (const section of sections) {
+    for (const concept of sectionConcepts(section)) {
+      if (!concept.valueKey || concept.calculationUnlinked || !isFilled(section, concept)) continue;
+      const first = source.get(concept.valueKey);
+      if (!first) source.set(concept.valueKey, concept);
+      else if (first.value !== concept.value) apart.add(concept.id);
+    }
+  }
+  if (!source.size) return sections;
+  let changed = false;
+  const settle = (concept: Concept): Concept => {
+    const owner = concept.valueKey ? source.get(concept.valueKey) : undefined;
+    if (!owner || owner.id === concept.id) return concept;
+    if (apart.has(concept.id)) {
+      changed = true;
+      const { valueKey: _shared, ...own } = concept;
+      return own;
+    }
+    if (concept.value === owner.value) return concept;
+    changed = true;
+    return { ...concept, value: owner.value };
+  };
+  const next = sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block): Block => ({
+      ...block,
+      concepts: block.concepts.map(settle),
+      apartados: block.apartados.map((apartado) => ({ ...apartado, concepts: apartado.concepts.map(settle) })),
+    })),
+  }));
+  return changed ? next : sections;
+}
+
 /** Sets the values of the concepts whose keys match, in every block and apartado of the section. */
-export function withConceptValues(section: AppSection, values: Record<string, ConclusionConceptValue>): AppSection {
+export function withConceptValues(section: AppSection, given: Record<string, ConclusionConceptValue>): AppSection {
+  const values = withWordsOfPrintedValue(section, given);
   let changed = false;
   const blocks = section.blocks.map((block): Block => {
     const concepts = fillConcepts(block.concepts, values);

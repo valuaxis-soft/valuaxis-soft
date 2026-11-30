@@ -559,7 +559,7 @@ export function BlockFlowRenderer({
                 contentBefore={boundarySlotsByRowId?.get(structuralRow.id)?.before}
                 contentAfter={boundarySlotsByRowId?.get(structuralRow.id)?.after}
               >
-                <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                <div className="group/pair grid grid-cols-1 gap-1 sm:grid-cols-2" data-paired="">
                   {sb1 ? (
                     <BfApartadoDropZones
                       apartadoId={item0.apartadoId}

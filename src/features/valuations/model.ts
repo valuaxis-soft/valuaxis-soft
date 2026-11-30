@@ -326,7 +326,12 @@ export type Apartado = {
   valueChart?: boolean;
   /** Its style; absent, vertical bars. */
   valueChartStyle?: ValueChartStyle;
+  /** Its size, in % of the width it has (video 8.16, 10:25); absent, the usual one. */
+  valueChartWidth?: number;
 };
+
+/** The sizes a chart of the values takes; beside the values it never takes more than half the page. */
+export const VALUE_CHART_WIDTH = { min: 28, max: 100, beside: 42, besideMax: 50, alone: 56 } as const;
 
 /** How the chart of the values is drawn: vertical bars, bars in relief or horizontal bars. */
 export type ValueChartStyle = "bars" | "bars-3d" | "horizontal";

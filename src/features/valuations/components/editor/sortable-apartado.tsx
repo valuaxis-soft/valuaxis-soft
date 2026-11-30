@@ -57,7 +57,7 @@ export function SortableApartado({
       )}
     >
       {/* The same room on the right as the handle takes on the left (video 5.6, 2:00). */}
-      <div className="flex items-start gap-1 pr-8">
+      <div className="flex items-start gap-1 pr-8 group-data-[paired]/pair:pr-0">
         <Button
           type="button"
           size="icon-sm"

@@ -36,12 +36,14 @@ import {
 import { conclusionInput, type ConclusionCalculationDto } from "../src/features/valuations/calculation/conclusion-types";
 import { conclusionBlockFlowItems } from "../src/features/valuations/components/conclusion-preview-modules";
 import { documentBlockFlowItems } from "../src/features/valuations/components/document-block-renderer";
+import { DocumentSignaturesProvider } from "../src/features/valuations/components/document-signatures-context";
 import { concludeValue } from "../src/features/valuations/engine/conclusion";
 import { DEFAULT_ENGINE_CONFIG } from "../src/features/valuations/engine/config";
 import { computeCostApproach } from "../src/features/valuations/engine/costs";
 import { Trace } from "../src/features/valuations/engine/trace";
 import type { AppSection, Block, Concept } from "../src/features/valuations/model";
 import { conclusionesSection } from "../src/features/valuations/sections/conclusiones";
+import { withSignerValues } from "../src/features/valuations/services/document-signers";
 import { NUMERIC_VALUE_FORMAT_OPTIONS, formatNumericValue } from "../src/features/valuations/services/concept-value-format";
 import { LAYOUT_STEPS, refreshDocumentLayout, revertLayoutRefresh } from "../src/features/valuations/services/layout-refresh";
 import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
@@ -223,12 +225,12 @@ const FIRMAS = [{ name: "Arq. Persona Inventada", cedula: "1234567", role: "Valu
 
 function synced(section: AppSection = structuredClone(conclusionesSection), dto = calculation): AppSection {
   const result = concludeValue(conclusionInput(dto), DEFAULT_ENGINE_CONFIG);
-  return withConceptValues(withConceptValues(withSummaryRowConcepts(section, dto), conclusionValues(dto, result)), signatureConceptValues(FIRMAS));
+  return withSignerValues(withConceptValues(withConceptValues(withSummaryRowConcepts(section, dto), conclusionValues(dto, result)), signatureConceptValues(FIRMAS)), FIRMAS);
 }
 
 const render = (block: Block) => {
   const items = conclusionBlockFlowItems(block, { firmas: FIRMAS }, (printed, options) => documentBlockFlowItems(printed, { renderTitleBar: true, ...options }));
-  return renderToStaticMarkup(createElement(Fragment, null, ...items.map((item) => createElement(Fragment, { key: item.id }, item.node))));
+  return renderToStaticMarkup(createElement(DocumentSignaturesProvider, { signatures: FIRMAS }, ...items.map((item) => createElement(Fragment, { key: item.id }, item.node))));
 };
 
 test("video 8.15: the conclusion is one block of subbloques in his order, the concluded value a subbloque with no printed title", () => {
@@ -247,13 +249,15 @@ test("video 8.15: the conclusion is one block of subbloques in his order, the co
 test("each subbloque prints in its place: resumen, chart, how it concludes, the value with its words, then the signature", () => {
   const html = render(synced().blocks[0]);
   const at = (marker: string) => html.indexOf(marker);
-  for (const marker of ["data-conclusion-summary-rows", "data-conclusion-chart-subblock", "Se considera que el Valor", "data-concluded-value-box", "data-conclusion-signatures"]) {
+  for (const marker of ["data-conclusion-summary-rows", "data-conclusion-chart-subblock", "Se considera que el Valor", "data-concluded-value-box", "data-document-signature"]) {
     assert.ok(at(marker) > -1, marker);
   }
-  assert.ok(at("data-conclusion-summary-rows") < at("data-conclusion-chart-subblock"));
-  assert.ok(at("data-conclusion-chart-subblock") < at("Se considera que el Valor"));
+  // The chart at the left of the values, in the same row (video 8.16, 09:49).
+  assert.ok(at("data-conclusion-chart-subblock") < at("data-conclusion-summary-rows"));
+  assert.match(html, /grid-template-columns:42% minmax\(0, 1fr\)/);
+  assert.ok(at("data-conclusion-summary-rows") < at("Se considera que el Valor"));
   assert.ok(at("Se considera que el Valor") < at("data-concluded-value-box"));
-  assert.ok(at("data-concluded-value-box") < at("data-conclusion-signatures"));
+  assert.ok(at("data-concluded-value-box") < at("data-document-signature"));
   assert.ok(html.includes("$8,260,000.00 M.N.") && html.includes("(OCHO MILLONES DOSCIENTOS SESENTA MIL PESOS 00/100 M.N.)"));
   assert.ok(html.includes("Arq. Persona Inventada"));
   // Each value once: the market row and the box (video 8.15, 3:36: «no necesito tener tantas veces esto»).
@@ -266,8 +270,8 @@ test("each subbloque prints in its place: resumen, chart, how it concludes, the 
 test("moving a subbloque moves it in the dictamen; hiding one hides it", () => {
   const block = synced().blocks[0];
   const [resumen, grafica, ...rest] = block.apartados;
-  const moved = render({ ...block, apartados: [grafica, resumen, ...rest] });
-  assert.ok(moved.indexOf("data-conclusion-chart-subblock") < moved.indexOf("data-conclusion-summary-rows"));
+  const below = render({ ...block, blockFlow: undefined, apartados: [resumen, grafica, ...rest] });
+  assert.ok(below.indexOf("data-conclusion-summary-rows") < below.indexOf("data-conclusion-chart-subblock"));
   const hidden = render({ ...block, apartados: block.apartados.map((apartado) => (apartado.valueChart ? { ...apartado, enabled: false } : apartado)) });
   assert.ok(!hidden.includes("data-conclusion-chart"));
   const noValue = render({ ...block, apartados: block.apartados.map((apartado) => (apartado.title === "VALOR CONCLUIDO" ? { ...apartado, enabled: false } : apartado)) });

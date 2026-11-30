@@ -56,7 +56,7 @@ test("a concept's right-click menu offers what its ⋮ menu and the selection do
   const groups = conceptContextMenu(textConcept);
   assert.deepEqual(groups.map((group) => group.map((item) => item.label)), [
     ["Negrita (N)", "Cursiva (K)", "Subrayado (S)"],
-    ["Formato del valor", "Tipo de dato", "Formato de fecha", "Renglón", "Espacio antes", "Espacio después", "Unir líneas"],
+    ["Formato del valor", "Tipo de dato", "Formato de fecha", "Renglón", "Espacio antes", "Espacio después", "Unir líneas", "Quitar espacios y renglones de más"],
     ["Subir concepto", "Bajar concepto", "Duplicar", "Mover a…", "Seleccionar varios…"],
     ["Vincular con…", "Desvincular"],
     ["Eliminar concepto…"],

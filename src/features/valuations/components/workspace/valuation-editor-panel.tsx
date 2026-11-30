@@ -61,6 +61,8 @@ import {
   ContentCreationControl,
 } from "../editor/content-creation-control";
 
+import { blockChartRows } from "../conclusion-preview-modules";
+import { cleanText, hasTextToClean } from "@/features/valuations/services/text-cleanup";
 import { CaratulaEditor, CalculatedValuesEditor } from "../editor/caratula-editor";
 import { ThirdPartyDataNotice } from "../legal-notice";
 import { ValuationSettingsPanel } from "../editor/valuation-settings-panel";
@@ -131,7 +133,7 @@ import {
 } from "@/features/valuations/sections/terreno";
 import { cn, countLabel } from "@/lib/utils";
 import { stripLeadingRomanNumeral } from "../datos-generales-display";
-import { pinFullLinkResolution, type ExistingConceptRelationMode } from "@/features/valuations/concept-links";
+import { pinFullLinkResolution, type ExistingConceptRelationMode, resolveEffectiveConcept } from "@/features/valuations/concept-links";
 import { canRemoveSection, SECTION_TITLE_MAX } from "@/features/valuations/services/section-edit-operations";
 import { blockContentHidden, blockPrintsNothing } from "@/features/valuations/services/hidden-content";
 import { pageBreakPatch, resolvePageBreak, resolvePageOrientation } from "@/features/valuations/services/document-structure";
@@ -331,12 +333,11 @@ export function ValuationEditorPanel(props: {
   const sectionCapabilities = getSectionEditorCapabilities(section);
   const [renaming, setRenaming] = useState(false);
   const sectionKey = getCanonicalSectionKey(section.id);
-  const calculationLink = sectionKey === "CONCLUSIONES" || sectionKey === "CARATULA"
-    ? {
-        isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
-        onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
-      }
-    : null;
+  // In every section: a signature or a datum of a signer follows the carátula's signatures wherever it is.
+  const calculationLink = {
+    isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
+    onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
+  };
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
@@ -791,6 +792,7 @@ function SortableBlockEditor(props: {
       <ActionStrip
         capabilities={blockCapabilities}
         locks={{ add: locks.add, subblock: locks.subblock }}
+        signatureAddress={{ sectionId: section.id, blockId: block.id }}
         readOnly={readOnly}
         conceptControl={
           <ConceptCreationControl
@@ -943,6 +945,7 @@ function SortableBlockEditor(props: {
             props.onUpdateBlock(section.id, block.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(block), conceptIds, tagStyle) })
           }
           onApplyTextMark={(conceptIds, mark) => props.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark))}
+          onCleanText={(conceptIds) => props.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
           onDuplicate={(conceptIds) => props.onDuplicateConcepts(section.id, block.id, conceptIds)}
           onRemove={(conceptIds) => props.onRemoveConcepts(section.id, block.id, conceptIds)}
           renderMove={(conceptIds, done) => (
@@ -1102,6 +1105,8 @@ function ContentApartadoEditor({
   move: { onMoveUp: () => void; onMoveDown: () => void; canMoveUp: boolean; canMoveDown: boolean };
 }) {
   const croquisGenerator = useCroquisGenerator();
+  // The chart of the values draws what prints: a concept linked to another, as it shows.
+  const shownConcepts = (concepts: Concept[]) => concepts.map((concept) => resolveEffectiveConcept(concept, allWorkspaceConcepts));
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title.
   const apartadoPrintTitle = (item: Apartado) => ({
     printed: !item.titleHidden,
@@ -1154,6 +1159,7 @@ function ContentApartadoEditor({
         actions={
           <ContentCreationControl
               capabilities={capabilities}
+              signatureAddress={{ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }}
               conceptControl={
                 <ConceptCreationControl
                   conceptReferences={conceptReferences}
@@ -1192,6 +1198,7 @@ function ContentApartadoEditor({
           editor.onUpdateApartado(section.id, block.id, subBlock.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(subBlock), conceptIds, tagStyle) })
         }
         onApplyTextMark={(conceptIds, mark) => editor.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark), subBlock.id)}
+        onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch, subBlock.id)}
         onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds, subBlock.id)}
         onRemove={(conceptIds) => editor.onRemoveConcepts(section.id, block.id, conceptIds, subBlock.id)}
         renderMove={(conceptIds, done) => (
@@ -1205,8 +1212,12 @@ function ContentApartadoEditor({
       {subBlock.valueChart ? (
         <ValueChartStyleControl
           style={subBlock.valueChartStyle ?? "bars"}
+          width={subBlock.valueChartWidth}
+          beside={sharesItsRow(block, subBlock.id)}
+          rows={blockChartRows({ ...block, concepts: shownConcepts(block.concepts), apartados: block.apartados.map((item) => ({ ...item, concepts: shownConcepts(item.concepts) })) })}
           readOnly={readOnly}
           onChange={(valueChartStyle) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { valueChartStyle })}
+          onWidthChange={(valueChartWidth) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { valueChartWidth })}
         />
       ) : null}
       <DraftScopeProvider title={subBlock.title} tables={subBlock.tables}>
@@ -1272,6 +1283,16 @@ function ContentApartadoEditor({
       </ConceptSelectionScope>
     </ApartadoEditor>
   );
+}
+
+/** The subbloque shares its row with another: the chart of the values beside them. */
+function sharesItsRow(block: Block, apartadoId: string) {
+  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => row.items.length === 2 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
+}
+
+/** «Quitar espacios y renglones de más» of the chosen texts; what is not a text stays as it is. */
+function cleanTextPatch(concept: Concept): Partial<Concept> {
+  return hasTextToClean(concept) ? { value: cleanText(concept.value) } : {};
 }
 
 /** The concepts a "Formato del valor" applies to: texts and numbers, never dates, phones or paragraphs. */

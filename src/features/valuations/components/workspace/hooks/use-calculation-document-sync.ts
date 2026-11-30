@@ -6,8 +6,10 @@ import {
   caratulaConclusionValues,
   conclusionSourceLabels,
   conclusionValues,
+  isConclusionCalculatedConcept,
   signatureConceptValues,
   withConceptValues,
+  withSharedValuesSettled,
   withSummaryRowConcepts,
   withValueChart,
 } from "@/features/valuations/calculation/conclusion-document";
@@ -49,6 +51,7 @@ import { Trace } from "@/features/valuations/engine/trace";
 import type { AppSection } from "@/features/valuations/model";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { REPORT_APPROACHES, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
+import { EACH_SIGNATURE, signatureKey as signatureKeyOf, withSignerValues } from "@/features/valuations/services/document-signers";
 import { comparablesChanged } from "../model/save-status";
 import { useConstructionCapture } from "./use-construction-capture";
 import type { EditorState } from "./use-editor-state";
@@ -216,9 +219,12 @@ export function useCalculationDocumentSync({
   const lastConclusion = useRef<ConclusionCalculationDto | null>(null);
   // What each concept of the conclusion is linked to, for its badge in the editor.
   const [conclusionSources, setConclusionSources] = useState<Record<string, string>>({});
+  // And what it gives them now, to say it where one was unlinked (conclusion-mismatches.ts).
+  const [conclusionCalculation, setConclusionCalculation] = useState<ConclusionCalculationDto | null>(null);
   const applyConclusion = (calculation: ConclusionCalculationDto) => {
     lastConclusion.current = calculation;
     setConclusionSources(conclusionSourceLabels(calculation));
+    setConclusionCalculation(calculation);
     if (!canEdit || calculation.locked || !canConclude(calculation)) return;
     const result = concludeValue(conclusionInput(calculation), conclusionEngineConfig(calculation));
     const sectionValues = conclusionValues(calculation, result);
@@ -227,6 +233,8 @@ export function useCalculationDocumentSync({
       key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation), sectionValues), calculation.valueChart === true)
         : key === "CARATULA" ? withConceptValues(section, caratulaValues)
           : section);
+    updateSections((current) => withSharedValuesSettled(current, (section, concept) =>
+      isConclusionCalculatedConcept(getCanonicalSectionKey(section.id), concept)), { groupKey: "motor-conclusion", follows: true });
     const total = String(result.value);
     if (caratula.valorTotal.replace(/[$,\s]/g, "") !== total || caratula.valorConLetra !== result.valueInWords) {
       updateCaratula({ valorTotal: total, valorConLetra: result.valueInWords }, { follows: true });
@@ -353,11 +361,12 @@ export function useCalculationDocumentSync({
   }, [exclusionKey, saveStatus]);
 
   // Who signs the conclusion follows the carátula's signatures (V7.1-24), unless written by hand.
-  const signatureKey = JSON.stringify(caratula.firmas.map((signature) => [signature.name, signature.cedula]));
+  const signatureKey = JSON.stringify([caratula.firmas, sections.some((section) => section.blocks.some((block) =>
+    [block, ...block.apartados].some((container) => container.concepts.some((concept) => concept.calculationKey === signatureKeyOf(EACH_SIGNATURE)))))]);
   const applySignatures = useEffectEvent(() => {
     if (!canEdit || lastConclusion.current?.locked) return;
     const values = signatureConceptValues(caratula.firmas);
-    updateBySection("motor-firmas", (key, section) => (key === "CONCLUSIONES" ? withConceptValues(section, values) : section));
+    updateBySection("motor-firmas", (key, section) => withSignerValues(key === "CONCLUSIONES" ? withConceptValues(section, values) : section, caratula.firmas));
   });
 
   // A concept of the conclusion unlinked or linked again: linked, it takes the calculation's value at once.
@@ -365,7 +374,8 @@ export function useCalculationDocumentSync({
     .filter((section) => ["CONCLUSIONES", "CARATULA"].includes(getCanonicalSectionKey(section.id)))
     .flatMap((section) => section.blocks.flatMap((block) => [...block.concepts, ...block.apartados.flatMap((apartado) => apartado.concepts)]))
     .filter((concept) => concept.calculationUnlinked)
-    .map((concept) => concept.id)
+    // A value written by hand is read by its words, still linked, as it is typed.
+    .map((concept) => `${concept.id}=${concept.value}`)
     .join(",");
   const reapplyConclusion = useEffectEvent(() => {
     if (lastConclusion.current) applyConclusion(lastConclusion.current);
@@ -389,6 +399,7 @@ export function useCalculationDocumentSync({
     onStatisticalCalculation: applyStatistical,
     onConclusionCalculation: applyConclusion,
     conclusionSources,
+    conclusionCalculation,
     suggestedSubjectAreas: { land: findSubjectLandArea(sections), built: findSubjectBuiltArea(sections) },
   };
 }

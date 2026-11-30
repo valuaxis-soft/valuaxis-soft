@@ -22,7 +22,7 @@ import type {
   BlockFlowV2,
   ContentLayout,
 } from "../model";
-import { isContentLayout, resolveContentLayout } from "./content-layout";
+import { isContentLayout, resolveContentLayout, withOwnRowConcepts } from "./content-layout";
 import {
   moveContentLayout,
   type ContentLayoutMoveDescriptor,
@@ -160,7 +160,7 @@ export function newStructuralRowId(): string {
  * renderers build; otherwise its concepts and tables would never show.
  */
 function extractLiveRowIds(block: Block): string[] {
-  const cl = isContentLayout(block.contentLayout) ? block.contentLayout : resolveContentLayout(block);
+  const cl = isContentLayout(block.contentLayout) ? withOwnRowConcepts(block.concepts, block.contentLayout) : resolveContentLayout(block);
   return cl.rows
     .filter((r) => r && typeof r === "object" && typeof (r as { id?: unknown }).id === "string")
     .map((r) => (r as { id: string }).id);

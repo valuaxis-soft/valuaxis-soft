@@ -18,6 +18,10 @@ import type { PrintTitleChoice } from "./structure-transfer-actions";
 
 import type { EditorCapabilities } from "./editor-capabilities";
 
+/** The room the title asks for, in letters (its capitals are wider than a «0»): beyond this, it is cut as any field. */
+const TITLE_ROOM_MAX = 64;
+const titleRoom = (label: string, title: string) => Math.ceil(label.length * 1.2) + Math.ceil(Math.max(title.length, 12) * 1.3) + 3;
+
 export function ApartadoEditor({
   canMoveDown,
   canMoveUp,
@@ -92,13 +96,14 @@ export function ApartadoEditor({
     <section
       className={cn(
         // A subbloque hangs from its block: a navy rule on its left, and every other one tinted so neighbours read apart.
-        "rounded-lg border border-l-[3px] border-l-brand/50 p-4",
+        "rounded-lg border border-l-[3px] border-l-brand/50 p-4 group-data-[paired]/pair:p-2.5",
         useBlueTone ? "border-brand/20 bg-brand/[0.05] dark:bg-brand/10" : "bg-background",
         !subBlock.enabled && "border-dashed border-muted-foreground/40 opacity-80",
       )}
     >
-      <div className="mb-4 flex items-center justify-between gap-3 border-b border-brand/15 pb-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Side by side in a narrow editor, the title keeps its line and its buttons go under it (video 8.16, 10:55: the title disappeared). */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-brand/15 pb-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2" style={{ flexBasis: `${Math.min(titleRoom(displayLabel, subBlock.title), TITLE_ROOM_MAX)}ch` }}>
           {displayLabel ? (
             <span className="shrink-0 text-sm font-bold uppercase leading-tight tracking-wide text-primary">
               {displayLabel}
@@ -138,7 +143,7 @@ export function ApartadoEditor({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {extraActions}
           <StructuralActions
             conceptPresentation={conceptPresentation}

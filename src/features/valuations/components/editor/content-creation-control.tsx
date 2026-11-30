@@ -11,6 +11,8 @@ import {
 
 import { Columns3, MapPinned, Plus, Rows3 } from "lucide-react";
 
+import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
+import { AddSignatureItems } from "./document-signers-context";
 import type { EditorCapabilities } from "./editor-capabilities";
 import { UploadButton } from "./image-upload-control";
 import { usePopoverDragGuard } from "./popover-drag-guard";
@@ -27,6 +29,7 @@ export function ContentCreationControl({
   onAddImage,
   onAddTable,
   readOnly,
+  signatureAddress,
 }: {
   capabilities: {
     concepts?: boolean;
@@ -43,6 +46,8 @@ export function ContentCreationControl({
   onAddImage?: (event: ChangeEvent<HTMLInputElement>) => void;
   onAddTable?: () => void;
   readOnly: boolean;
+  /** «Firma»: the block or subbloque a signature is added to; absent, it is not offered. */
+  signatureAddress?: ContainerAddress;
 }) {
   const [open, setOpen] = useState(false);
   const keepOpen = usePopoverDragGuard();
@@ -80,6 +85,7 @@ export function ContentCreationControl({
         {/* Larger than a menu: the options are read at a glance. */}
         <div className="flex flex-col gap-1">
           {canAddConcept ? conceptControl : null}
+          {canAddConcept && signatureAddress ? <AddSignatureItems address={signatureAddress} readOnly={readOnly} onAdded={() => setOpen(false)} /> : null}
           {canAddImage && onAddImage ? (
             <UploadButton
               // Several photos at once (an annex of ten): each becomes its own image, in order.
@@ -154,6 +160,7 @@ export function ActionStrip({
   onAddApartado,
   onAddTable,
   readOnly,
+  signatureAddress,
   subBlockLabel,
 }: {
   capabilities: Pick<EditorCapabilities, "apartados" | "concepts" | "images" | "tables">;
@@ -165,6 +172,7 @@ export function ActionStrip({
   onAddApartado: () => void;
   onAddTable: () => void;
   readOnly: boolean;
+  signatureAddress?: ContainerAddress;
   subBlockLabel: string;
 }) {
   const subblockLock = locks.subblock ?? (capabilities.apartados ? undefined : "Este bloque no lleva subbloques.");
@@ -174,6 +182,7 @@ export function ActionStrip({
         capabilities={capabilities}
         conceptControl={conceptControl}
         lock={locks.add}
+        signatureAddress={signatureAddress}
         croquisLock={croquisLock}
         onAddCroquis={onAddCroquis}
         readOnly={readOnly}

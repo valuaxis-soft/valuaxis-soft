@@ -252,6 +252,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
         ...(subBlock.titleHidden ? { titleHidden: true } : {}),
         ...(subBlock.valueChart ? { valueChart: true } : {}),
         ...(subBlock.valueChartStyle ? { valueChartStyle: subBlock.valueChartStyle } : {}),
+        ...(subBlock.valueChartWidth ? { valueChartWidth: subBlock.valueChartWidth } : {}),
         enabled: subBlock.enabled !== false,
         startOnNewPage: subBlock.startOnNewPage ?? false,
         ...(subBlock.pageBreak ? { pageBreak: subBlock.pageBreak } : {}),

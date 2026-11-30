@@ -1,6 +1,7 @@
 import { conceptCalculationKey } from "../../calculation/conclusion-document";
-import type { Apartado, AppSection, Concept } from "../../model";
+import type { Apartado, AppSection, BlockFlowV2, Concept } from "../../model";
 import { defineSection } from "../../section-builders";
+import { EACH_SIGNATURE, signatureConcept } from "../../services/document-signers";
 
 /** What the template writes in «Cómo se concluye», as the appraiser's Excel (XIV. CONSIDERACIONES PREVIAS A LA CONCLUSIÓN). */
 export const CONCLUSION_REASONING_TEXT =
@@ -26,7 +27,7 @@ const template = defineSection({
         { id: "conclusiones-grafica-de-valores", title: "GRÁFICA DE VALORES" },
         { id: "conclusiones-como-se-concluye", title: "CÓMO SE CONCLUYE", concepts: [["Cómo se concluye", CONCLUSION_REASONING_TEXT, "paragraph"], ["Observaciones finales"]] },
         { id: "conclusiones-valor-concluido", title: "VALOR CONCLUIDO", concepts: [["Valor concluido"], ["Valor concluido con letra"]] },
-        { id: "conclusiones-firma", title: "FIRMA", concepts: [["Valuador"], ["Cédula profesional"], ["Registro"], ["Firma"]] },
+        { id: "conclusiones-firma", title: "FIRMA", concepts: [["Registro"]] },
       ],
     },
     {
@@ -49,9 +50,25 @@ const keyed = (concept: Concept): Concept => {
   return calculationKey ? { ...concept, calculationKey } : concept;
 };
 
+/** The chart at the left of the values, as the appraiser's Excel (video 8.16, 09:49); the rest one under the other. */
+const CHART_ID = "conclusiones-grafica-de-valores";
+const VALUES_ID = "conclusiones-resumen-de-valores";
+const CHART_BESIDE_VALUES = (apartados: Apartado[]): BlockFlowV2 => ({
+  version: 2,
+  rows: apartados.filter((apartado) => apartado.id !== CHART_ID).map(({ id }) => ({
+    id: `bf-a-${id}`,
+    items: (id === VALUES_ID ? [CHART_ID, VALUES_ID] : [id]).map((apartadoId) => ({ type: "apartado", apartadoId })),
+  })),
+});
+
 const subBlock = (apartado: Apartado): Apartado => ({
   ...apartado,
-  concepts: apartado.concepts.map(keyed),
+  // Who signs, in the carátula's format: one signature per signer of the carátula.
+  concepts: [
+    ...(apartado.id === "conclusiones-firma" ? [{ ...signatureConcept("conclusiones-firma-conjunta", EACH_SIGNATURE, []), layoutSpan: "full" as const }] : []),
+    // His text runs from edge to edge, with nothing beside it.
+    ...apartado.concepts.map((concept) => (concept.type === "paragraph" ? { ...keyed(concept), layoutSpan: "full" as const } : keyed(concept))),
+  ],
   ...(UNTITLED_SUBBLOCKS.has(apartado.id) ? { titleHidden: true } : {}),
   ...(apartado.id === "conclusiones-grafica-de-valores" ? { valueChart: true } : {}),
 });
@@ -62,5 +79,6 @@ export const conclusionesSection: AppSection = {
     ...block,
     concepts: block.concepts.map(keyed),
     apartados: block.apartados.map(subBlock),
+    ...(block.apartados.some((apartado) => apartado.id === CHART_ID) ? { blockFlow: CHART_BESIDE_VALUES(block.apartados) } : {}),
   })),
 };

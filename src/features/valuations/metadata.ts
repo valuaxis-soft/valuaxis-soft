@@ -1,4 +1,4 @@
-import { readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
+import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
 import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
@@ -153,11 +153,17 @@ export type ApartadoMetadata = {
   /** The conclusion's subbloque of the chart of the values, and its style. */
   valueChart?: boolean;
   valueChartStyle?: ValueChartStyle;
+  valueChartWidth?: number;
 };
 
 const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal"];
 const readValueChartStyle = (value: unknown): ValueChartStyle | undefined =>
   (isRecord(value) && VALUE_CHART_STYLES.includes(value.valueChartStyle as ValueChartStyle) ? value.valueChartStyle as ValueChartStyle : undefined);
+
+const readValueChartWidth = (value: unknown): number | undefined => {
+  const width = isRecord(value) ? value.valueChartWidth : undefined;
+  return typeof width === "number" && Number.isFinite(width) ? Math.min(VALUE_CHART_WIDTH.max, Math.max(VALUE_CHART_WIDTH.min, Math.round(width))) : undefined;
+};
 
 /* ------------------------------------------------------------------ */
 /*  Flow spacing canonical capability                                  */
@@ -403,6 +409,7 @@ export function apartadoMetadataFromContent(content: ApartadoMetadataContent): A
     flowSpacingBeforePx: content.flowSpacingBeforePx,
     ...(content.valueChart ? { valueChart: true } : {}),
     ...(content.valueChart && content.valueChartStyle && content.valueChartStyle !== "bars" ? { valueChartStyle: content.valueChartStyle } : {}),
+    ...(content.valueChart && content.valueChartWidth ? { valueChartWidth: content.valueChartWidth } : {}),
   };
 }
 
@@ -420,6 +427,7 @@ export function hydrateApartadoMetadata(config: unknown): ApartadoMetadata {
     flowSpacingBeforePx: readFlowSpacingBeforePx(config),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(readConfigMetadata(config, readValueChartStyle) ? { valueChartStyle: readConfigMetadata(config, readValueChartStyle) } : {}),
+    ...(readConfigMetadata(config, readValueChartWidth) ? { valueChartWidth: readConfigMetadata(config, readValueChartWidth) } : {}),
   };
 }
 

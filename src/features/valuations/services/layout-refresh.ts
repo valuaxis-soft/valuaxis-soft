@@ -25,7 +25,9 @@ import { DEFAULT_HOMOLOGATION_NOTE } from "../calculation/market-document";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { conclusionesSection } from "../sections/conclusiones";
 import { getCanonicalSectionKey } from "../sections/section-registry";
+import { resolveBlockFlowV2 } from "./block-flow";
 import { contentLayoutWithOwnRowFor } from "./content-layout";
+import { EACH_SIGNATURE, signatureConcept, withConceptReplaced } from "./document-signers";
 import { ensureTableV2, type TableV2 } from "./table";
 
 /**
@@ -52,7 +54,11 @@ export type LayoutChange =
    * «Deshacer» takes the content back out of them, in the order of `previous`,
    * with whatever was written since.
    */
-  | { step: string; kind: "block-changed"; sectionId: string; blockId: string; previous: Block; parts: string[] };
+  | { step: string; kind: "block-changed"; sectionId: string; blockId: string; previous: Block; parts: string[] }
+  /** The order of a block's subbloques as it was («flow», absent when it kept none): «Deshacer» puts it back. */
+  | { step: string; kind: "flow-changed"; sectionId: string; blockId: string; previous: Block["blockFlow"] }
+  /** Concepts of a block or subbloque the step replaced by `added` (and those made from it): «Deshacer» puts them back in their place. */
+  | { step: string; kind: "concepts-replaced"; sectionId: string; blockId: string; containerId: string; previous: Concept[]; added: string; layout: Block["contentLayout"] };
 
 type LayoutStep = {
   version: number;
@@ -346,6 +352,84 @@ function changedTables(
   return { sections: changes.length ? next : sections, changes };
 }
 
+/**
+ * The chart of the values beside them, at their left (video 8.16, 09:49:
+ * «la gráfica me parecía bien a un lado, no abajo»; he asked for it at the
+ * left of the values on 24 Nov): a chart and a resumen de valores one under
+ * the other in the same block share their row. Already side by side, in
+ * either order, they stay as the appraiser put them.
+ */
+function chartBesideStep(sections: AppSection[]): { sections: AppSection[]; changes: LayoutChange[] } {
+  const step = "conclusion-chart-beside";
+  const changes: LayoutChange[] = [];
+  const next = sections.map((section) => {
+    if (section.removed || getCanonicalSectionKey(section.id) !== "CONCLUSIONES") return section;
+    let touched = false;
+    const blocks = section.blocks.map((block) => {
+      const chart = block.apartados.find((apartado) => apartado.valueChart);
+      const summary = block.apartados.find((apartado) => !apartado.valueChart && apartado.concepts.some(isSummaryConcept));
+      const flow = chart && summary ? resolveBlockFlowV2(block) : undefined;
+      if (!chart || !summary || !flow) return block;
+      const alone = (id: string) => flow.rows.find((row) => row.items.length === 1 && row.items[0].type === "apartado" && row.items[0].apartadoId === id);
+      const chartRow = alone(chart.id);
+      const summaryRow = alone(summary.id);
+      if (!chartRow || !summaryRow) return block;
+      touched = true;
+      changes.push({ step, kind: "flow-changed", sectionId: section.id, blockId: block.id, previous: block.blockFlow });
+      const rows = flow.rows.flatMap((row) => (row === chartRow ? [] : row === summaryRow ? [{ ...row, items: [...chartRow.items, ...summaryRow.items] }] : [row]));
+      return { ...block, blockFlow: { version: 2 as const, rows } };
+    });
+    return touched ? { ...section, blocks } : section;
+  });
+  return { sections: changes.length ? next : sections, changes };
+}
+
+/**
+ * Each signature of the conclusion as a concept of its own (video 8.16,
+ * 14:48: two valuers shared one concept for their names and another for
+ * their cédulas), in the carátula's format: moved, reordered, deleted and
+ * added again with «Agregar → Firma». The step leaves one concept for each
+ * signer («signature:each»); the sync with the carátula's signatures gives
+ * each his own (`withSignerValues`). Names or cédulas written by hand stay.
+ */
+function conclusionSignaturesStep(sections: AppSection[]): { sections: AppSection[]; changes: LayoutChange[] } {
+  const step = "conclusion-signatures";
+  const changes: LayoutChange[] = [];
+  const next = sections.map((section) => {
+    if (section.removed || getCanonicalSectionKey(section.id) !== "CONCLUSIONES") return section;
+    const used = sectionIds(section);
+    let touched = false;
+    const change = <T extends Block | Apartado>(container: T, blockId: string): T => {
+      const name = container.concepts.find((concept) => keyOf(concept) === CONCLUSION_KEYS.signerName);
+      const cedula = container.concepts.find((concept) => keyOf(concept) === CONCLUSION_KEYS.signerCedula);
+      const written = [name, cedula].some((concept) => concept && (concept.calculationUnlinked || concept.enabled === false));
+      if (!name || !cedula || written) return container;
+      const concept = signatureConcept(freeId(`${container.id}-firma-conjunta`, used), EACH_SIGNATURE, []);
+      const replaced = withConceptReplaced({ ...container, concepts: container.concepts.filter((item) => item !== cedula) }, name.id, [concept]);
+      if (!replaced) return container;
+      touched = true;
+      changes.push({ step, kind: "concepts-replaced", sectionId: section.id, blockId, containerId: container.id, previous: [name, cedula], added: concept.id, layout: container.contentLayout });
+      return { ...container, concepts: replaced.concepts, contentLayout: replaced.contentLayout };
+    };
+    const blocks = section.blocks.map((block) => {
+      const own = change(block, block.id);
+      const apartados = block.apartados.map((apartado) => change(apartado, block.id));
+      return own === block && apartados.every((apartado, index) => apartado === block.apartados[index]) ? block : { ...own, apartados };
+    });
+    return touched ? { ...section, blocks } : section;
+  });
+  return { sections: changes.length ? next : sections, changes };
+}
+
+/** The container with what `conclusionSignaturesStep` replaced put back where its signatures are now. */
+function withConceptsPutBack<T extends Block | Apartado>(container: T, change: Extract<LayoutChange, { kind: "concepts-replaced" }>): T {
+  const isAdded = (concept: Concept) => concept.id === change.added || concept.id.startsWith(`${change.added}-`);
+  const at = container.concepts.findIndex(isAdded);
+  const kept = container.concepts.filter((concept) => !isAdded(concept));
+  const place = at === -1 ? kept.length : at;
+  return { ...container, concepts: [...kept.slice(0, place), ...change.previous, ...kept.slice(place)], contentLayout: change.layout };
+}
+
 /** The changes of format, oldest first. */
 export const LAYOUT_STEPS: readonly LayoutStep[] = [
   {
@@ -375,6 +459,20 @@ export const LAYOUT_STEPS: readonly LayoutStep[] = [
     since: "2026-11-27",
     description: "La conclusión queda en subbloques, como el Excel: resumen de valores, gráfica de valores, cómo se concluye y el valor concluido con su cifra en letra, cada uno movible y editable.",
     apply: conclusionSubblocksStep,
+  },
+  {
+    version: 5,
+    id: "conclusion-chart-beside",
+    since: "2026-11-30",
+    description: "La gráfica de valores queda a la izquierda del resumen de valores.",
+    apply: chartBesideStep,
+  },
+  {
+    version: 6,
+    id: "conclusion-signatures",
+    since: "2026-11-30",
+    description: "Cada firma de la conclusión es un concepto propio, que se mueve, se elimina y se vuelve a agregar con «Agregar → Firma».",
+    apply: conclusionSignaturesStep,
   },
 ];
 
@@ -459,11 +557,16 @@ export function revertLayoutRefresh(sections: AppSection[], changes: readonly La
   };
   const previousTables = new Map(changes.flatMap((change) => (change.kind === "table-changed" ? [[`${change.blockId}|${change.tableId}`, change.previous] as const] : [])));
   const arranged = new Map(changes.flatMap((change) => (change.kind === "block-changed" ? [[change.blockId, change] as const] : [])));
+  const flows = new Map(changes.flatMap((change) => (change.kind === "flow-changed" ? [[change.blockId, change.previous] as const] : [])));
+  const replaced = new Map(changes.flatMap((change) => (change.kind === "concepts-replaced" ? [[change.containerId, change] as const] : [])));
+  const putBack = <T extends Block | Apartado>(container: T): T => (replaced.has(container.id) ? withConceptsPutBack(container, replaced.get(container.id)!) : container);
   const untouch = (blockId: string) => (table: TableContent) => previousTables.get(`${blockId}|${table.id}`) ?? table;
   const reverted = sections.map((section) => (!sectionIds.has(section.id) ? section : {
     ...section,
     blocks: section.blocks
       .filter((block) => !addedBlocks.has(block.id))
+      .map((block) => (flows.has(block.id) ? { ...block, blockFlow: flows.get(block.id) } : block))
+      .map((block) => { const own = putBack(block); return { ...own, apartados: own.apartados.map(putBack) }; })
       .map((block) => (arranged.has(block.id) ? unarranged(block, arranged.get(block.id)!) : block))
       .map((block) => ({
         ...block,

@@ -9,6 +9,7 @@ import {
   emptySignature,
   MAX_SIGNATURES,
   signatureErrors,
+  withSignatureIds,
   type ValuationSignature,
 } from "@/features/valuations/services/valuation-signatures";
 
@@ -35,17 +36,19 @@ export function SignaturesEditor({
   signatures: ValuationSignature[];
   title?: string;
 }) {
+  // Their ids go with them: a signature of the document follows its signer, not its place.
+  const list = withSignatureIds(signatures);
   const update = (index: number, patch: Partial<ValuationSignature>) =>
     onChange(signatures.map((signature, position) => (position === index ? { ...signature, ...patch } : signature)));
   const move = (index: number, offset: -1 | 1) => {
-    const next = [...signatures];
+    const next: ValuationSignature[] = [...list];
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     onChange(next);
   };
   const full = signatures.length >= MAX_SIGNATURES;
 
   return (
-    <section className="space-y-4 rounded-lg border bg-muted/20 p-4">
+    <section className="space-y-4 rounded-lg border bg-muted/20 p-4" data-signatures-editor="">
       <div>
         <FieldTitle>{title}</FieldTitle>
         <FieldDescription>{description}</FieldDescription>
@@ -93,7 +96,7 @@ export function SignaturesEditor({
                 <ArrowDown />
               </Button>
               <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar firma ${index + 1}`} title="Quitar"
-                disabled={readOnly} onClick={() => onChange(signatures.filter((_, position) => position !== index))}>
+                disabled={readOnly} onClick={() => onChange(list.filter((_, position) => position !== index))}>
                 <Trash2 />
               </Button>
             </div>
@@ -101,7 +104,7 @@ export function SignaturesEditor({
         );
       })}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" size="sm" variant="outline" disabled={readOnly || full} onClick={() => onChange([...signatures, emptySignature()])}>
+        <Button type="button" size="sm" variant="outline" disabled={readOnly || full} onClick={() => onChange(withSignatureIds([...list, emptySignature()]))}>
           <Plus /> Agregar firma
         </Button>
         {full ? <FieldDescription>Máximo {MAX_SIGNATURES} firmas.</FieldDescription> : null}
