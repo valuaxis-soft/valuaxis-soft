@@ -271,7 +271,7 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
 
   // Saved and opened again, everything is as he left it.
   await closeGenerator(page);
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: /^(Guardar cambios|Cambios pendientes)/ }).click();
   await page.waitForTimeout(3000);
   await page.reload({ waitUntil: "domcontentloaded" });
   await openGenerator(page);
@@ -312,7 +312,7 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
   assert.deepEqual(await printedPins(map), { INMUEBLE_VENTA: 5, INMUEBLE_RENTA: 4 });
   await shot(page, "08-mapa-de-comparables");
   await closeGenerator(page);
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: /^(Guardar cambios|Cambios pendientes)/ }).click();
   await page.waitForTimeout(3000);
   if (SHOTS) {
     await page.getByRole("tab", { name: /CROQUIS/ }).click();
@@ -463,7 +463,7 @@ test("nothing arranged on a generated croquis is lost on closing: it is kept, sa
   await generate(page, "20-imagen");
   assert.deepEqual(await pendingOf(page), [], "just generated");
   await closeGenerator(page);
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: /^(Guardar cambios|Cambios pendientes)/ }).click();
   await page.waitForTimeout(3000);
   const openImage = async (index = 0) => {
     await page.getByRole("button", { name: "Croquis", exact: true }).nth(index).click();
@@ -569,7 +569,7 @@ test("nothing arranged on a generated croquis is lost on closing: it is kept, sa
   }
   assert.equal(pending.filter((items) => items.join() === "Macrolocalización: letreros.").length, 1, JSON.stringify(pending));
   assert.deepEqual(pending[0], [], "the first macro is not touched");
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: /^(Guardar cambios|Cambios pendientes)/ }).click();
   await page.waitForTimeout(2500);
   assert.deepEqual(errors, []);
   await page.context().close();
@@ -582,7 +582,7 @@ test("a croquis generated before this keeps its changes too, and says which", { 
   if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
   await generate(page, "30-imagen");
   await closeGenerator(page);
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: /^(Guardar cambios|Cambios pendientes)/ }).click();
   await page.waitForTimeout(3000);
   assert.ok((await withOldMarkers(id)) >= 2);
   await page.reload({ waitUntil: "domcontentloaded" });
