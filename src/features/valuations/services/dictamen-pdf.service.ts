@@ -14,6 +14,7 @@ import { renderPageToPdf } from "@/infrastructure/pdf/chromium-pdf";
 import { buildValuationExportKey } from "@/infrastructure/storage/storage-keys";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
 import { AUTH_SESSION_COOKIE } from "@/features/auth/constants/auth.constants";
+import { missingImageLabel } from "./missing-images";
 import { PAGINATION_PENDING_SELECTOR, STORED_IMAGES_ATTRIBUTE } from "./pagination-state";
 import { ValuationWorkflowError } from "./valuation-workflow/errors";
 import { DELIVERABLES_NEED_CONCLUSION } from "@/features/valuations/lifecycle-rules";
@@ -27,7 +28,9 @@ export const dictamenPdfFilename = (folio: string) =>
 export type DictamenPdfOptions = {
   /** How the export is recorded: DICTAMEN for a download, DICTAMEN_CORREO when emailed. */
   exportType?: string;
-  parameters?: Prisma.InputJsonValue;
+  parameters?: Prisma.InputJsonObject;
+  /** «Generar sin esas imágenes». */
+  withoutMissingImages?: boolean;
 };
 
 export async function generateDictamenPdf(
@@ -53,7 +56,8 @@ export async function generateDictamenPdf(
   if (!versionId) throw new ValuationWorkflowError("El avalúo todavía no tiene contenido para imprimir.", 409);
 
   const requestedAt = new Date();
-  const buffer = await renderPageToPdf({
+  const { pdf: buffer, missingImages } = await renderPageToPdf({
+    withoutMissingImages: options.withoutMissingImages,
     path: `/avaluos/${valuationPublicId}/dictamen`,
     cookies: [{ name: AUTH_SESSION_COOKIE, value: sessionToken }],
     settleSelector: "main[data-print-document] article",
@@ -112,7 +116,8 @@ export async function generateDictamenPdf(
           IdUsuario: user.id,
           IdArchivo: archivo.IdArchivo,
           STipoExportacion: options.exportType ?? "DICTAMEN",
-          JParametros: options.parameters,
+          // What it was made without, knowingly.
+          JParametros: missingImages.length ? { ...options.parameters, imagenesNoDisponibles: missingImages.map(missingImageLabel) } : options.parameters,
           SFormato: "PDF",
           SEstado: "COMPLETADA",
           SHashContenido: createHash("sha256").update(buffer).digest("hex"),
@@ -127,5 +132,5 @@ export async function generateDictamenPdf(
     throw error;
   }
 
-  return { buffer, filename, folio: valuation.SFolio, final: valuation.BBloqueado };
+  return { buffer, filename, folio: valuation.SFolio, final: valuation.BBloqueado, missingImages };
 }

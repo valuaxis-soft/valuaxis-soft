@@ -16,7 +16,7 @@ export async function sendDictamenByEmail(
   user: AuthUser,
   valuationPublicId: string,
   sessionToken: string,
-  input: { to: string[]; subject: string; message: string },
+  input: { to: string[]; subject: string; message: string; sinImagenes?: boolean },
 ) {
   const firm = await prisma.organizacion.findUniqueOrThrow({
     where: { IdOrganizacion: user.organizationId },
@@ -25,6 +25,7 @@ export async function sendDictamenByEmail(
   const pdf = await generateDictamenPdf(user, valuationPublicId, sessionToken, {
     exportType: "DICTAMEN_CORREO",
     parameters: { to: input.to },
+    withoutMissingImages: input.sinImagenes,
   });
   if (pdf.buffer.length > MAX_ATTACHMENT_BYTES) {
     throw new ValuationWorkflowError("El PDF pesa más de 25 MB y no cabe en un correo. Descárgalo y compártelo por otro medio.", 413);
@@ -44,5 +45,5 @@ export async function sendDictamenByEmail(
     console.error("[DICTAMEN_EMAIL]", error);
     throw new ValuationWorkflowError("El PDF se generó y quedó guardado, pero el correo no salió. Intenta de nuevo.", 502);
   }
-  return { filename: pdf.filename, bytes: pdf.buffer.length };
+  return { filename: pdf.filename, bytes: pdf.buffer.length, missingImages: pdf.missingImages };
 }

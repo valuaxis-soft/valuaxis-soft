@@ -46,6 +46,7 @@ function fakeChromium(t: TestContext) {
     let url = "";
     const page = {
       setDefaultTimeout() {},
+      on() {},
       async goto(target: string) {
         url = target;
         return { ok: () => true, status: () => 200 };

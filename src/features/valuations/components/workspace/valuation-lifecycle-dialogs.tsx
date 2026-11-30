@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { api } from "@/lib/api-client";
 import {
   AlertDialog,
@@ -18,6 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { adoptedValueConcludeError, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
 import { COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import type { ReportApproach } from "@/features/valuations/services/report-approaches";
+import { MissingImagesList } from "@/features/valuations/components/dictamen/missing-images-choice";
+import { unavailableImages, type DocumentImageRef } from "@/features/valuations/services/document-images";
+import type { MissingImage } from "@/features/valuations/services/missing-images";
 import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
 
 /** Text the user accepts when reopening; it is stored with the reopening record. */
@@ -74,6 +77,58 @@ export function CoverImagePendingNotice({ pending }: { pending: boolean }) {
   );
 }
 
+/** Whether the browser can show the image; tried twice, a moment apart. */
+async function imageLoads(src: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const loaded = await new Promise<boolean>((resolve) => {
+      const image = new Image();
+      const timer = setTimeout(() => resolve(false), 20_000);
+      image.onload = () => { clearTimeout(timer); resolve(image.naturalWidth > 0); };
+      image.onerror = () => { clearTimeout(timer); resolve(false); };
+      image.src = src;
+    });
+    if (loaded) return true;
+  }
+  return false;
+}
+
+/** The images of the dictamen that cannot be loaded, read when the dialog opens; null while they are being checked. */
+function useUnavailableImages(images: () => DocumentImageRef[], open: boolean) {
+  const [found, setFound] = useState<MissingImage[] | null>(null);
+  const check = useEffectEvent(() => unavailableImages(images(), imageLoads));
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      setFound(null);
+      check().then((missing) => { if (active) setFound(missing); }).catch(() => { if (active) setFound([]); });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open]);
+  return found;
+}
+
+/** Concluded, the valuation is not edited any more: the images that cannot be loaded are said before. It warns, it does not block. */
+export function UnavailableImagesNotice({ images }: { images: MissingImage[] | null }) {
+  if (images === null) return <p className="text-sm text-muted-foreground" role="status" data-checking-images="">Revisando que las imágenes del dictamen se puedan cargar…</p>;
+  if (!images.length) return null;
+  return (
+    <div className="grid gap-1 text-sm text-highlight-strong" role="status" data-unavailable-images={images.length}>
+      <p>
+        {images.length === 1 ? "Una imagen del dictamen no se pudo cargar" : `${images.length} imágenes del dictamen no se pudieron cargar`}. Concluido el avalúo ya no
+        se {images.length === 1 ? "podrá cambiar: revísala o vuelve a subirla" : "podrán cambiar: revísalas o vuelve a subirlas"} antes. Puedes concluir de todos modos.
+      </p>
+      <MissingImagesList images={images} />
+    </div>
+  );
+}
+
+const NO_IMAGES = () => [];
+
 export function ConcludeValuationDialog({
   open,
   onOpenChange,
@@ -83,6 +138,7 @@ export function ConcludeValuationDialog({
   valuationId,
   excluded = NO_EXCLUSIONS,
   coverImagePending = false,
+  images = NO_IMAGES,
   warnings,
 }: {
   open: boolean;
@@ -96,10 +152,13 @@ export function ConcludeValuationDialog({
   excluded?: ReadonlySet<ReportApproach>;
   /** The carátula has no principal image, so the dictamen prints «Imagen principal pendiente»: a warning, never a block. */
   coverImagePending?: boolean;
+  /** The images the dictamen prints, checked when the dialog opens. */
+  images?: () => DocumentImageRef[];
   /** What does not match the calculation, listed: a warning, never a block. */
   warnings?: ReactNode;
 }) {
   const unreviewed = usePendingReviews(valuationId, open);
+  const unavailable = useUnavailableImages(images, open);
   const blocked = useAdoptedValueBlock(valuationId, open, excluded);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -119,6 +178,7 @@ export function ConcludeValuationDialog({
             </p>
           ) : null}
           <CoverImagePendingNotice pending={coverImagePending} />
+          <UnavailableImagesNotice images={unavailable} />
           {warnings}
           {blocked ? (
             <p className="text-sm font-medium text-destructive" role="alert" data-adopted-outside>

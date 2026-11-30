@@ -10,6 +10,7 @@ import type { ValuationMeta } from "../model";
 import { DocumentConceptValue } from "./document-concept-value";
 import { isConclusionNarrativeConcept } from "@/features/valuations/services/caratula-blocks";
 import type { ValuationSignature } from "@/features/valuations/services/valuation-signatures";
+import { UNAVAILABLE_IMAGE_TEXT } from "@/features/valuations/services/missing-images";
 import { formatNumericValue } from "@/features/valuations/services/concept-value-format";
 import { coverImageLayout, normalizeCoverImageSize } from "@/features/valuations/services/cover-image-focus";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
@@ -63,7 +64,7 @@ export function CaratulaCoverModule({
         <figure className="mt-0.5 overflow-hidden bg-slate-100 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
           <div className="flex h-[294px] flex-col items-center justify-center gap-2 text-slate-400">
             <ImageIcon className="size-10" />
-            <span className="text-xs font-medium uppercase tracking-wide">Imagen principal pendiente</span>
+            <span className="text-xs font-medium uppercase tracking-wide">{principalImage ? UNAVAILABLE_IMAGE_TEXT : "Imagen principal pendiente"}</span>
           </div>
         </figure>
       )}

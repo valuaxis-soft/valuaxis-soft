@@ -12,6 +12,7 @@ import { chromium } from "playwright-core";
 import { POST } from "../../src/app/api/avaluos/[id]/dictamen/correo/route";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import { sendDictamenByEmail } from "../../src/features/valuations/services/dictamen-email.service";
+import { DOCUMENT_SECTION_ATTRIBUTE, IMAGES_MISSING_CODE } from "../../src/features/valuations/services/missing-images";
 import { PAGINATION_PENDING_SELECTOR, STORED_IMAGES_ATTRIBUTE } from "../../src/features/valuations/services/pagination-state";
 import { concludeValuation, saveValuationSections, ValuationWorkflowError } from "../../src/features/valuations/services/valuation-workflow.service";
 import { AmazonSesEmailService } from "../../src/infrastructure/email/amazon-ses-email.service";
@@ -43,13 +44,14 @@ after(async () => {
 });
 
 /** Replaces Chromium: records what was opened and returns `pdf` as the printed page. */
-function fakeChromium(t: TestContext, pdf: Buffer = FAKE_PDF) {
+function fakeChromium(t: TestContext, pdf: Buffer = FAKE_PDF, missing: Array<{ src: string; name: string; section: string }> = []) {
   const opened: Array<{ url: string; cookies: Array<{ name: string; value: string }> }> = [];
   t.mock.method(chromium, "launch", async () => {
     let cookies: Array<{ name: string; value: string }> = [];
     let url = "";
     const page = {
       setDefaultTimeout() {},
+      on() {},
       async goto(target: string) {
         url = target;
         opened.push({ url: target, cookies });
@@ -57,8 +59,8 @@ function fakeChromium(t: TestContext, pdf: Buffer = FAKE_PDF) {
       },
       url: () => url,
       async emulateMedia() {},
-      // No image is missing.
-      async evaluate() { return []; },
+      // The images that could not be loaded.
+      evaluate: async (_read: unknown, argument: unknown) => (argument === DOCUMENT_SECTION_ATTRIBUTE ? missing.map((image) => ({ ...image, failed: true })) : []),
       // Three pages, none of them still paginating.
       locator: (selector: string) => ({ count: async () => (selector.includes(PAGINATION_PENDING_SELECTOR) || selector.includes(STORED_IMAGES_ATTRIBUTE) ? 0 : 3) }),
       waitForTimeout: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -71,6 +73,7 @@ function fakeChromium(t: TestContext, pdf: Buffer = FAKE_PDF) {
             cookies = list.map(({ name, value }) => ({ name, value }));
           },
           async route() {},
+          async addInitScript() {},
           newPage: async () => page,
         };
       },
@@ -130,7 +133,7 @@ test("the dictamen leaves in the firm's name with the PDF attached, and the PDF 
 
   const result = await sendDictamenByEmail(fixture.user, fixture.publicId, "session-token", INPUT);
   const folio = (await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } })).SFolio;
-  assert.deepEqual(result, { filename: `Dictamen-${folio}.pdf`, bytes: FAKE_PDF.length });
+  assert.deepEqual(result, { filename: `Dictamen-${folio}.pdf`, bytes: FAKE_PDF.length, missingImages: [] });
 
   assert.equal(opened.length, 1);
   assert.match(opened[0].url, new RegExp(`/avaluos/${fixture.publicId}/dictamen$`));
@@ -279,7 +282,7 @@ async function post(jar: TestCookieJar, publicId: string, body: unknown) {
   });
   const context = { params: Promise.resolve({ id: publicId }) } as Parameters<typeof POST>[1];
   const response = await withCookies(jar, () => POST(request, context));
-  return { status: response.status, body: (await response.json()) as { error?: string; fields?: Array<{ path: string; message: string }>; data?: unknown } };
+  return { status: response.status, body: (await response.json()) as { error?: string; fields?: Array<{ path: string; message: string }>; data?: unknown; code?: string; images?: unknown } };
 }
 
 test("roles without the share permission cannot email the dictamen, and the denial is audited", async (t) => {
@@ -348,4 +351,39 @@ test("through the route, another organization's valuation is not found", async (
   const response = await post(jar, victim.publicId, INPUT);
   assert.equal(response.status, 404);
   assert.equal(opened.length + sent.length, 0);
+});
+
+test("an image that is gone: the answer names it, and the dictamen leaves without it only by his choice, audited", async (t) => {
+  // Corrupt inside the document: trying again does not bring it back.
+  fakeChromium(t, FAKE_PDF, [{ src: "data:image/png;base64,AAAA", name: "Fachada", section: "FOTOGRAFÍAS" }]);
+  const sent = captureDictamenEmails(t);
+  const fixture = await editableFixture();
+  const jar = await signIn(fixture, "VALUADOR");
+
+  const refused = await post(jar, fixture.publicId, INPUT);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, IMAGES_MISSING_CODE);
+  assert.deepEqual(refused.body.images, [{ name: "Fachada", section: "FOTOGRAFÍAS" }]);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await exportsOf(fixture), [], "nothing is kept");
+
+  const chosen = await post(jar, fixture.publicId, { ...INPUT, sinImagenes: true });
+  assert.equal(chosen.status, 200);
+  assert.equal(sent.length, 1);
+  const [exported] = await exportsOf(fixture);
+  assert.deepEqual(exported.JParametros, { to: INPUT.to, imagenesNoDisponibles: ["«Fachada» (FOTOGRAFÍAS)"] });
+  const audit = await prisma.auditoria.findFirstOrThrow({ where: { SIdentificadorEntidad: fixture.publicId, SAccion: "VALUATION_EXPORT" } });
+  assert.equal((audit.JMetadatos as { withoutImages?: string }).withoutImages, "«Fachada» (FOTOGRAFÍAS)");
+});
+
+test("an image the server could not answer is to try again, even with the choice", async (t) => {
+  fakeChromium(t, FAKE_PDF, [{ src: "http://localhost/imagen.png", name: "Fachada", section: "FOTOGRAFÍAS" }]);
+  t.mock.method(console, "error", () => {});
+  const sent = captureDictamenEmails(t);
+  const fixture = await editableFixture();
+  const jar = await signIn(fixture, "VALUADOR");
+  const response = await post(jar, fixture.publicId, { ...INPUT, sinImagenes: true });
+  assert.equal(response.status, 503);
+  assert.match(response.body.error ?? "", /«Fachada» \(FOTOGRAFÍAS\).*Inténtalo de nuevo/);
+  assert.equal(sent.length, 0);
 });

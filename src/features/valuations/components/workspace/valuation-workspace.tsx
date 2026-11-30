@@ -81,6 +81,7 @@ import { createCustomSection, newId } from "./model/content-factories";
 import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
 import { SaveConflictDialog } from "./save-conflict-dialog";
+import { documentImageRefs } from "@/features/valuations/services/document-images";
 import { LocalDraftNotice } from "./local-draft-notice";
 import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
 import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
@@ -973,7 +974,8 @@ export function ValuationWorkspace({
         hasUnsavedChanges={hasUnsavedChanges}
         valuationId={valuationId ?? undefined}
         excluded={excludedApproaches}
-        coverImagePending={!principalCoverImage?.url}
+        coverImagePending={!principalCoverImage}
+        images={() => documentImageRefs(sections, { cover: principalCoverImage, header: documentHeaderImage ?? (letterhead.logoUrl ? { title: "Logotipo", src: letterhead.logoUrl } : null) })}
         warnings={mismatches.length ? <ConclusionMismatchList {...mismatchActions} /> : null}
       />
       <ConclusionMismatchDialog

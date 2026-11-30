@@ -12,6 +12,7 @@ import { NumberPresentationProvider } from "@/features/valuations/components/num
 import { ContinuousSectionsDocument, SectionDocument } from "@/features/valuations/components/report-preview";
 import { DocumentPageFooterProvider, numberDocumentPages } from "@/features/valuations/components/document-preview-page";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
+import { DOCUMENT_SECTION_ATTRIBUTE, UNAVAILABLE_IMAGE_SRC } from "@/features/valuations/services/missing-images";
 import { STORED_IMAGES_ATTRIBUTE } from "@/features/valuations/services/pagination-state";
 import { printableSectionGroups } from "@/features/valuations/services/printable-sections";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
@@ -69,7 +70,7 @@ export function ValuationDictamen({
     };
   });
   const [sections, setSections] = useState(initial.sections);
-  const { principalCoverImage, imagesState } = useStoredValuationImages({ setSections, valuationId });
+  const { principalCoverImage, imagesState } = useStoredValuationImages({ setSections, valuationId, withoutAddress: UNAVAILABLE_IMAGE_SRC });
   const documentHeaderImage = getDocumentHeaderImage(sections);
   // "Página n de m" across every section: written whenever the pages change, as each section paginates on its own.
   const documentRef = useRef<HTMLElement | null>(null);
@@ -133,12 +134,13 @@ export function ValuationDictamen({
         <PagePresentationProvider presentation={documentPagePresentation(sections)}>
         <PrintVersionProvider version={initialValuation.printVersion}>
           <DictamenPages>
-            {printableGroups.map((group) => group.length === 1 ? (
+            {printableGroups.map((group) => (
+              // Where an image that could not be loaded is, for the PDF to say it.
+              <div className="contents" key={group.map((section) => section.id).join("+")} {...{ [DOCUMENT_SECTION_ATTRIBUTE]: group.map((section) => section.title).join(" / ") }}>{group.length === 1 ? (
               <SectionDocument
                 caratula={initial.caratula}
                 letterhead={letterhead}
                 documentHeaderImage={documentHeaderImage}
-                key={group[0].id}
                 meta={initial.meta}
                 principalCoverImage={principalCoverImage}
                 section={group[0]}
@@ -148,10 +150,10 @@ export function ValuationDictamen({
                 caratula={initial.caratula}
                 letterhead={letterhead}
                 documentHeaderImage={documentHeaderImage}
-                key={group.map((section) => section.id).join("+")}
                 meta={initial.meta}
                 sections={group}
               />
+            )}</div>
             ))}
           </DictamenPages>
         </PrintVersionProvider>

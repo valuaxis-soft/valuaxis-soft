@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { api } from "@/lib/api-client";
 import type { AppSection, PrincipalCoverImage } from "@/features/valuations/model";
@@ -28,15 +28,23 @@ async function readWithRetry<T>(read: () => Promise<T>): Promise<T> {
 export function useStoredValuationImages({
   setSections,
   valuationId,
+  withoutAddress = null,
 }: {
   setSections: Dispatch<SetStateAction<AppSection[]>>;
   valuationId: string | null;
+  /** What the printable document shows for an image that has no address any more, instead of leaving its place as if there were none. */
+  withoutAddress?: string | null;
 }) {
   const [principalCoverImage, setPrincipalCoverImage] = useState<PrincipalCoverImage | null>(null);
   // Which of the three were read, or could not be: the PDF waits for all of them (QA of 30 Nov 2026: made under load, it
   // printed «Imagen principal pendiente» over a cover there was).
   const [read, setRead] = useState<Record<StoredImagesPart, "loading" | "ready" | "failed">>({ cover: "loading", header: "loading", datos: "loading" });
   const settled = (part: StoredImagesPart, state: "ready" | "failed") => setRead((current) => ({ ...current, [part]: state }));
+
+  const addressed = useCallback(
+    <T extends { url: string | null } | null>(image: T): T => (image && !image.url && withoutAddress ? { ...image, url: withoutAddress } : image),
+    [withoutAddress],
+  );
 
   useEffect(() => {
     let active = true;
@@ -46,9 +54,8 @@ export function useStoredValuationImages({
     readWithRetry(() => api.valuations.coverImage.get(valuationId))
       .then((image) => {
         if (!active) return;
-        setPrincipalCoverImage(image);
-        // There is one and its address could not be made: what shows in its place is not the cover.
-        settled("cover", image && !image.url ? "failed" : "ready");
+        setPrincipalCoverImage(addressed(image));
+        settled("cover", "ready");
       })
       .catch(() => {
         if (!active) return;
@@ -58,7 +65,7 @@ export function useStoredValuationImages({
     return () => {
       active = false;
     };
-  }, [valuationId]);
+  }, [addressed, valuationId]);
 
   useEffect(() => {
     let active = true;
@@ -66,8 +73,8 @@ export function useStoredValuationImages({
     readWithRetry(() => api.valuations.documentHeaderImage.get(valuationId))
       .then((image) => {
         if (!active) return;
-        setSections((current) => mergeDocumentHeaderImage(current, image));
-        settled("header", image && !image.url ? "failed" : "ready");
+        setSections((current) => mergeDocumentHeaderImage(current, addressed(image)));
+        settled("header", "ready");
       })
       .catch(() => {
         if (active) settled("header", "failed");
@@ -76,7 +83,7 @@ export function useStoredValuationImages({
     return () => {
       active = false;
     };
-  }, [setSections, valuationId]);
+  }, [addressed, setSections, valuationId]);
 
   useEffect(() => {
     let active = true;
@@ -84,8 +91,8 @@ export function useStoredValuationImages({
     readWithRetry(() => api.valuations.datosImages.list(valuationId))
       .then((images) => {
         if (!active) return;
-        setSections((current) => mergeDatosImages(current, images));
-        settled("datos", images.some((image) => !image.url) ? "failed" : "ready");
+        setSections((current) => mergeDatosImages(current, images.map(addressed)));
+        settled("datos", "ready");
       })
       .catch(() => {
         if (active) settled("datos", "failed");
@@ -94,7 +101,7 @@ export function useStoredValuationImages({
     return () => {
       active = false;
     };
-  }, [setSections, valuationId]);
+  }, [addressed, setSections, valuationId]);
 
   const states = Object.values(read);
   const imagesState = !valuationId ? "ready" : states.includes("failed") ? "failed" : states.includes("loading") ? "loading" : "ready";
