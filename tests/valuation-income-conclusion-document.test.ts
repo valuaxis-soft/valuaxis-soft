@@ -82,7 +82,8 @@ test("without the rate the blocks print what was captured and «Sin tasa de capi
   assert.ok(!NO_CAPITALIZATION_RATE.includes("—"));
   // Without any rent the rents say so; without anything captured the pages still print, with dashes, instead of the template's.
   const noRent = incomeDocumentBlocks({ ...partial, rentableUnits: [{ description: "Local", area: 100, unitRent: null }] }, null, "Captura la renta unitaria, o el mercado de rentas.");
-  assert.equal(cell(tableOf(noRent, "motor-ingresos-tabla-resultado"), INCOME_CAPTURE.result.row("bruta")), NO_UNIT_RENT);
+  assert.equal(cell(tableOf(noRent, "motor-ingresos-tabla-resultado"), INCOME_CAPTURE.result.row("bruta")), "$0.00", "at zero, not hidden (video 8.16, 07:21); the bar says why");
+  assert.ok(tableOf(noRent, "motor-ingresos-tabla-resultado").schema!.summaryBoxes![0].rows[0].value.startsWith(NO_UNIT_RENT));
   const nothing = incomeDocumentBlocks({ ...partial, rentableUnits: [{ description: "", area: null, unitRent: null }] }, null, "Captura la superficie rentable.");
   assert.deepEqual(nothing[0].apartados.map((apartado) => apartado.id), SUBBLOQUES);
   assert.deepEqual(incomeDocumentBlocks(partial, null), [], "without the reason nothing partial prints, as before");

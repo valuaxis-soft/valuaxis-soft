@@ -75,15 +75,16 @@ function costPages(calculation: CostCalculationDto, capture: boolean) {
   return capture ? costDocumentBlocks(calculation, result, trace, { capture: true }) : costDocumentBlocks(calculation, result, trace);
 }
 
-test("costos: the tables of the page are the capture, with the construction that has no value yet, and the dictamen prints what it printed", () => {
+test("costos: the tables of the page are the capture, with the construction that has no value yet, and the dictamen prints it at zero", () => {
   const calculation = costs();
   const printed = costPages(calculation, false);
   const captured = costPages(calculation, true);
   const at = costCaptureColumns(costColumnsOf(calculation.columns));
   const refs = calculation.constructions.map((row) => row.ref);
 
-  // The dictamen leaves out the construction without its value; the capture has its row, in both tables, to write it in.
-  assert.deepEqual(tableOf(printed, at.constructionValues.table).rows.map((row) => row.id), [at.constructionValues.rows(refs)[0]]);
+  // The construction without its value prints too, at $0.00 (video 8.16, 06:50); the capture has its row, in both tables, to write it in.
+  assert.deepEqual(tableOf(printed, at.constructionValues.table).rows.map((row) => row.id), at.constructionValues.rows(refs));
+  assert.equal(cellText(tableOf(printed, at.constructionValues.table), at.constructionValues.rows(refs)[1], at.constructionValues.unitReplacementCost), "$ 0.00");
   assert.deepEqual(tableOf(captured, at.constructions.table).rows.map((row) => row.id), at.constructions.rows(refs));
   assert.deepEqual(tableOf(captured, at.constructionValues.table).rows.map((row) => row.id), at.constructionValues.rows(refs));
 
@@ -120,7 +121,8 @@ test("costos: the tables of the page are the capture, with the construction that
 
 test("costos: before any value the land has its table to write in, and the indirects being written have their rows after the ones that count", () => {
   const empty = costs({ land: { ...DEFAULT_LAND }, constructions: [], installations: [], indirects: [{ concept: "", percentage: null, base: null }, { concept: "Proyecto", percentage: 0.05, base: null }] });
-  assert.deepEqual(costPages(empty, false), [], "nothing to print yet");
+  assert.deepEqual(costPages({ ...empty, indirects: [] }, false), [], "nothing to print yet");
+  assert.deepEqual(costPages(empty, false)[0].apartados.map((apartado) => apartado.title), ["D) COSTOS INDIRECTOS"], "an indirect with its concept prints, at zero");
   const at = costCaptureColumns(costColumnsOf(empty.columns));
   const captured = costPages(empty, true);
   assert.equal(tableOf(captured, at.land.table).rows[0].id, at.land.row);

@@ -76,13 +76,13 @@ function HeaderText({ name, fixed }: { name: string; fixed: boolean }) {
 function renderSchemaHeader(
   tableV2: TableV2,
   columns: TableColumn[],
-  { fixed = false, fit }: { fixed?: boolean; fit?: Extract<TablePrintFit, { kind: "fit" }> } = {},
+  { fixed = false, fit, compact = false }: { fixed?: boolean; fit?: Extract<TablePrintFit, { kind: "fit" }>; compact?: boolean } = {},
 ) {
   const layout = getTableHeaderLayout(tableV2);
   const columnMap = new Map(columns.map((c) => [c.id, c]));
   // White rules between the headers, as thick as the rule under the apartado titles (video 5.4).
   // A table narrowed to the page breaks a word only when it cannot fit whole.
-  const cell = cn(TABLE_HEADER_RULE, "px-1.5 py-1 text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
+  const cell = cn(TABLE_HEADER_RULE, compact ? "px-1.5 py-px leading-[1.15]" : "px-1.5 py-1", "text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
   const lastOfRow = "last:border-r-0";
   const padding = fit ? { paddingLeft: fit.paddingPx, paddingRight: fit.paddingPx } : undefined;
   // Bold, italic, underline and alignment chosen on a selection of the headers.
@@ -207,6 +207,7 @@ function SummaryBoxes({ tableV2, position }: { tableV2: TableV2; position: Table
                           "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]",
                           row.emphasis === "total" && "bg-[var(--caratula-dark-blue)] font-bold text-[color:var(--doc-on-strong,#fff)]",
                           row.emphasis === "strong" && "bg-[var(--doc-zebra-strong,#E2E8F0)] font-bold",
+                          row.emphasis === "bold" && "font-bold",
                           marked && cn("border-b last:border-b-0", BOX_RULE),
                         )}
                         key={index}
@@ -451,6 +452,8 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const caption = tableV2.schema?.hideCaption || title === DEFAULT_TABLE_TITLE ? "" : title;
   // A grid of labels and marks: printed as written, to the left, without header, rules or shading.
   const plain = tableV2.schema?.plain === true;
+  // A long table printed with tight rows, its shaded ones thinner still, to fit its page.
+  const compact = tableV2.schema?.compact === true;
   const shaded = tableV2.schema?.shadedRows ? new Set(tableV2.schema.shadedRows) : null;
   // A table that breaks across pages prints some of its rows on each: what
   // opens it goes with the first ones, what closes it with the last, and the
@@ -524,18 +527,18 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           })}
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
-        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted })}
+        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact })}
         <TableBody>
           {rows.map((row, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
-            <TableRow className={cn(plain ? "border-0" : "border-slate-300", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
+            <TableRow className={cn(plain ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
               {columns.map((column) => {
                 const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
                 return (
                   <TableCell
-                    className={cn(many ? "px-1.5 py-1" : "px-2 py-1", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
+                    className={cn(many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
                     // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
                     style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
                     key={column.id}

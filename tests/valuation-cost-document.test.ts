@@ -209,11 +209,11 @@ test("indirects print only when there are any, and the physical value adds only 
     ["C) Valor de Instalaciones Especiales:", "$ 0.00"],
     ["VALOR FÍSICO DE REPOSICIÓN (A+B+C):", "$ 1,530,000.00"],
   ]);
-  assert.deepEqual(costDocumentBlocks({ ...arandas, installations: [] }, null, null), [], "nothing computed, no page");
-  // Installations captured print without a result too (video 7.4, 24:21), with no physical value yet.
+  assert.deepEqual(costDocumentBlocks({ ...arandas, land: DEFAULT_LAND, constructions: [], installations: [], indirects: [] }, null, null), [], "nothing captured, no page");
+  // What is captured prints without a result too, at zero (video 7.4, 24:21; video 8.16, 06:50): nothing is hidden.
   const [captured] = costDocumentBlocks(arandas, null, null);
-  assert.deepEqual(captured.apartados.map((apartado) => apartado.title), ["C) INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (IE, EA, OC)"]);
-  assert.equal(printed(captured.apartados[0].tables[1]).boxes["bottom:valor-fisico"], undefined);
+  assert.deepEqual(captured.apartados.map((apartado) => apartado.title.slice(0, 2)), ["A)", "B)", "C)"]);
+  assert.deepEqual(printed(captured.apartados[2].tables[1]).boxes["bottom:valor-fisico"].at(-1), ["VALOR FÍSICO DE REPOSICIÓN (A+B+C):", "$ 0.00"]);
 });
 
 test("a valuation saved with the former cost blocks gets the page in their place, and a reload leaves it as it is", () => {

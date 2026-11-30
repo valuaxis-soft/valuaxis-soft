@@ -123,12 +123,12 @@ test("an installation without its value prints with what it has (video 7.4, 24:2
   const installations = block.apartados.find((apartado) => apartado.title.startsWith("C)"))!;
   const [factors, values] = installations.tables.map(printedRows);
   assert.equal(factors.length, 4);
-  // Its own short name; Edad and FRe as the engine gives them; dashes for what needs its value.
+  // Its own short name; Edad and FRe as the engine gives them; zeros for what needs its value (video 8.16, 06:50).
   assert.deepEqual(factors[3].slice(0, 3), ["P", "4", "Cisterna"]);
   const preview = demeritPreview({ ref: "4", age: 2, usefulLife: 80, conservation: 0.975, otherFactor: 1 }, costEngineConfig(pending));
   assert.equal(factors[3][9], preview.ageFactor!.toFixed(2));
   assert.equal(factors[3][11], preview.resultantFactor!.toFixed(2));
-  assert.deepEqual(values[3].slice(5), ["—", "—", preview.resultantFactor!.toFixed(2), "—", "—"]);
+  assert.deepEqual(values[3].slice(5), ["$ 0.00", "$ 0.00", preview.resultantFactor!.toFixed(2), "$ 0.00", "$ 0.00"]);
   // The valued rows print as before.
   assert.deepEqual(values.slice(0, 3), printedRows(costDocumentBlocks(valued, result, trace)[0].apartados.find((apartado) => apartado.title.startsWith("C)"))!.tables[1]));
   const closing = ensureTableV2(block.apartados.at(-1)!.tables.at(-1)!).schema?.summaryBoxes?.find((box) => box.id === "valor-fisico");
@@ -161,7 +161,7 @@ test("«Vincular con Costos» on a table of his own: columns taken by their head
   const plan = captureLinkPlan(own, "installations");
   assert.ok(plan.ok);
   assert.deepEqual(plan.taken.map((item) => item.header), ["#", "Descripción", "Unidad", "Cant.", "Edad", "VUT", "Mantenim."]);
-  assert.deepEqual(plan.computed, ["Conservación"]);
+  assert.deepEqual(plan.computed, [], "what he wrote in Conservación stays (video 8.16, 06:10)");
   assert.equal(plan.rows, 2);
   assert.equal(plan.addsRef, false);
 

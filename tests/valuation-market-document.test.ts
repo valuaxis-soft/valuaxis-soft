@@ -188,11 +188,13 @@ test("rents and built properties use the same page with their own wording", () =
   assert.equal(boxRows(builtBlock.apartados[1].tables[0], "valor")?.at(-1)?.[0], "VALOR COMPARATIVO DE MERCADO (INMUEBLES EN VENTA):");
 });
 
-test("without a result the page keeps the data and leaves the values out", () => {
+test("without a result the page keeps the data and shows its values at zero", () => {
   const pending = { ...calculation, settings: { ...calculation.settings, subjectArea: null } };
   const [block] = marketDocumentBlocks(pending, null);
   assert.equal(printed(block.apartados[1].tables[0]).rows[0][3], "—");
-  assert.equal(printed(block.apartados[1].tables[0]).schema?.summaryBoxes, undefined);
+  // Not hidden (video 8.16, 07:21): the boxes are there, at zero.
+  const boxes = printed(block.apartados[1].tables[0]).schema?.summaryBoxes ?? [];
+  assert.equal(boxes.find((box) => box.id === "valor")?.rows.at(-1)?.value, "$ 0.00");
   assert.deepEqual(marketDocumentBlocks({ ...calculation, comparables: [] }, null), [], "no comparables, no page");
 });
 
@@ -376,7 +378,7 @@ test("the typical frontage and depth of the zone print beside the lote tipo, eac
   ]);
   assert.deepEqual(boxes({ typicalFrontage: null, typicalDepth: null }), boxes({}), "empty, the boxes are the ones of before");
   assert.equal(boxes({}).some((box) => box.id === "zona"), false);
-  assert.deepEqual(boxes({ typicalFrontage: 7, subjectArea: null }, false).map((box) => box.id), ["zona"], "they do not wait for the subject area");
+  assert.deepEqual(boxes({ typicalFrontage: 7, subjectArea: null }, false).map((box) => box.id), ["zona", "sujeto", "dispersion", "valores", "valor"], "they do not wait for the subject area");
 });
 
 test("fronts, the land use key, conservation and quality print where the format has them", () => {

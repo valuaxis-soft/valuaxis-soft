@@ -81,8 +81,10 @@ export const RATE_TABLE_OPTIONS = RATE_TABLE_RATES.length;
 export const RATING_ROW_LABEL = "calificación";
 
 const plainLabel = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-/** A row where a criterion is rated: its concept reads «calificación», whatever its accents or capitals. */
-export const isRatingRow = (row: Pick<RateTableRowDto, "cells">) => plainLabel(row.cells[0] ?? "") === "calificacion";
+/** A concept that reads «calificación», whatever its accents or capitals. */
+export const isRatingLabel = (text: string) => plainLabel(text) === "calificacion";
+/** A row where a criterion is rated. */
+export const isRatingRow = (row: Pick<RateTableRowDto, "cells">) => isRatingLabel(row.cells[0] ?? "");
 
 const ratingKey = (key: string) => `calificacion-${key}`;
 const criterionRows = (key: string, rows: string[][]): RateTableRowDto[] => [
@@ -239,6 +241,43 @@ export function editRateRows(rows: ReadonlyArray<RateTableRowDto>, edit: "row-be
   const at = closing === -1 ? rows.length : closing + 1;
   next.splice(at, 0, concept, blankRow(freeRowKey([...rows, concept], "calificacion-propia"), RATING_ROW_LABEL));
   return next;
+}
+
+/** The key a row the appraiser added to the table takes in the calculation: the table knows by it that the row is no longer only his. */
+export const adoptedRowKey = (rowId: string) => `propio-${rowId}`.slice(0, 60);
+
+/**
+ * The rate table with rows added in it from the table's own menus («Agregar
+ * fila», «Insertar fila», a duplicate, a paste; video 8.16, 24:36: a row
+ * «calificación» of his own was not detected): each becomes a row of the
+ * table, at `index` of the rows before. A row that reads «calificación» rates
+ * the criterion above it, with the column that had its 1, if any.
+ */
+export function withInsertedRateRows(
+  table: { rateTable: RateTableRowDto[]; ratingColumns: (number | null)[] },
+  inserted: ReadonlyArray<{ id: string; index: number; cells: string[] }>,
+): { rateTable: RateTableRowDto[]; ratingColumns: (number | null)[] } {
+  const rows: RateTableRowDto[] = [];
+  const rated = new Map<string, number>();
+  const taken = [...table.rateTable];
+  const add = (id: string, cells: string[]) => {
+    const key = taken.some((row) => row.key === adoptedRowKey(id)) ? freeRowKey(taken, "propio") : adoptedRowKey(id);
+    const texts = Array.from({ length: RATE_TABLE_OPTIONS + 1 }, (_, index) => cells[index] ?? "");
+    const rating = isRatingRow({ cells: texts });
+    const row: RateTableRowDto = rating
+      ? blankRow(key, texts[0])
+      : { key, cells: texts };
+    const column = rating ? texts.slice(1).findIndex((text) => text.trim() !== "" && text.trim() !== "0") : -1;
+    if (column !== -1) rated.set(row.key, column);
+    taken.push(row);
+    rows.push(row);
+  };
+  for (let index = 0; index <= table.rateTable.length; index += 1) {
+    inserted.filter((item) => item.index === index).forEach((item) => add(item.id, item.cells));
+    if (index < table.rateTable.length) rows.push(table.rateTable[index]);
+  }
+  const next = withRateRows(table, rows);
+  return { ...next, ratingColumns: rateCriteriaOf(rows).map((criterion, index) => rated.get(criterion.ratingKey) ?? next.ratingColumns[index]) };
 }
 
 export const DEFAULT_INCOME: IncomeInputDto = {

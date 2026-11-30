@@ -340,6 +340,15 @@ export function useCalculationDocumentSync({
     if (canEdit && valuationId) void syncOnOpen(valuationId);
   }, [canEdit, valuationId]);
 
+  // A subbloque put back in a block the calculation writes: the calculation writes it again as it prints.
+  const removedSubblocks = sections.reduce((total, section) => total + section.blocks.reduce((sum, block) => sum + (block.removedApartados?.length ?? 0), 0), 0);
+  const removedSubblocksSeen = useRef(removedSubblocks);
+  useEffect(() => {
+    const restored = removedSubblocks < removedSubblocksSeen.current;
+    removedSubblocksSeen.current = removedSubblocks;
+    if (restored && canEdit && valuationId) void syncOnOpen(valuationId);
+  }, [removedSubblocks, canEdit, valuationId]);
+
   // An approach turned on or off for the dictamen: once the document is saved, the server concluded
   // again without it (or with it), and the conclusion and the carátula follow.
   const excluded = excludedReportApproaches(sections);

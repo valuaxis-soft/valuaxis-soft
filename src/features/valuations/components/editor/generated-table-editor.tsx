@@ -12,6 +12,7 @@ import {
   arrangedBoxRows,
   editGeneratedTable,
   layoutOf,
+  ownRowsOf,
   sourceOf,
   summaryCaptionKey,
   summaryRowKey,
@@ -19,6 +20,7 @@ import {
   withBoxLabel,
   withBoxRows,
   withColumnRestored,
+  withRowRestored,
   withTableNotes,
   applyTableLayout,
   type ArrangedBoxRow,
@@ -29,6 +31,7 @@ import {
   ensureTableV2,
   insertTableRow,
   type GeneratedBoxRows,
+  type GeneratedExtraRow,
   type GeneratedTableLayout,
   type TableSummaryBox,
   type TableV2,
@@ -37,7 +40,7 @@ import { cn } from "@/lib/utils";
 import { CommitCell } from "../calculation/commit-cell";
 import { SortableRows, useSortableRow } from "../calculation/sortable-rows";
 import { CALCULATED_CELL_HINT, CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
-import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, useCaptureStore } from "./capture-host";
+import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, useCaptureStore, type CaptureInsertedRow } from "./capture-host";
 import { TableEditorItem } from "./table-editor";
 import { TableNotesEditor } from "./table-notes-editor";
 
@@ -70,6 +73,19 @@ function CardFieldColumnMenu(props: { fields: Array<{ key: string; label: string
   );
 }
 
+/** A row the appraiser added, as the calculation takes it: where it goes and its texts, by the place of the calculation's columns. */
+function insertedRow(source: TableV2, row: GeneratedExtraRow): CaptureInsertedRow {
+  return {
+    id: row.id,
+    after: row.after,
+    ...(row.last ? { last: true } : {}),
+    cells: source.columns.map((column) => {
+      const cell = row.cells[column.id];
+      return cell?.kind === "value" ? cell.value : "";
+    }),
+  };
+}
+
 const asContent = (table: TableV2) => ({ ...table, version: 2 }) as unknown as TableContent;
 
 /**
@@ -100,6 +116,9 @@ export function GeneratedTableEditor(props: {
       column: (id) => columns.has(id),
       ...(props.capture ? { inPlace: true, columnPlace: (id: string) => places.get(id) ?? -1 } : {}),
       ...(managed?.removable ? { removable: managed.removable } : {}),
+      ...(managed?.rowRemovable ? { rowRemovable: managed.rowRemovable } : {}),
+      ...(managed?.tableRemoval ? { tableRemoval: managed.tableRemoval } : {}),
+      ...(source.schema?.editableText?.length ? { editableText: (id: string) => source.schema!.editableText!.includes(id) } : {}),
     };
   }, [source, props.capture, managed]);
   const captureStore = useCaptureStore();
@@ -118,7 +137,15 @@ export function GeneratedTableEditor(props: {
     const takenOut = removedNow.filter((id) => naming.takesRemoval?.(id));
     const addedNow = (layout.extraColumns ?? []).filter((column) => !(before.extraColumns ?? []).some((item) => item.id === column.id));
     const adopted = addedNow.filter((column) => naming.takesInsert?.(column.after));
-    if (!taken.length && !takenOut.length && !adopted.length) return next;
+    // The same for its rows: the ones taken out that the calculation drops and the ones added that become its own.
+    const rowsOut = (layout.removedRows ?? []).filter((id) => !(before.removedRows ?? []).includes(id) && naming.takesRowRemoval?.(id));
+    const rowsIn = naming.takesRowInsert?.() ? (layout.extraRows ?? []).filter((row) => !(before.extraRows ?? []).some((item) => item.id === row.id)) : [];
+    if (!taken.length && !takenOut.length && !adopted.length && !rowsOut.length && !rowsIn.length) return next;
+    if (rowsOut.length) queueMicrotask(() => naming.removeRows?.(rowsOut));
+    if (rowsIn.length) {
+      const inserted = rowsIn.map((row) => insertedRow(source, row));
+      queueMicrotask(() => naming.insertRows?.(inserted));
+    }
     // Told after the table's update, once: the calculation writes the table again with the change.
     for (const id of taken) queueMicrotask(() => naming.rename(id, after[id].trim()));
     for (const id of takenOut) queueMicrotask(() => naming.remove?.(id));
@@ -128,9 +155,13 @@ export function GeneratedTableEditor(props: {
     const extraColumns = (layout.extraColumns ?? []).filter((column) => !adopted.includes(column));
     // A factor added or taken out moves the calculation's columns after it: the order the table had before stays.
     const order = adopted.length || takenOut.length ? before.order : layout.order;
-    const { removed: _removed, extraColumns: _extra, order: _order, ...rest } = layout;
+    const removedRows = (layout.removedRows ?? []).filter((id) => !rowsOut.includes(id));
+    const extraRows = (layout.extraRows ?? []).filter((row) => !rowsIn.includes(row));
+    const { removed: _removed, extraColumns: _extra, order: _order, removedRows: _removedRows, extraRows: _extraRows, ...rest } = layout;
     return applyTableLayout(sourceOf(next), {
       ...rest,
+      ...(removedRows.length ? { removedRows } : {}),
+      ...(extraRows.length ? { extraRows } : {}),
       labels,
       ...(removed.length ? { removed } : {}),
       ...(extraColumns.length ? { extraColumns } : {}),
@@ -142,6 +173,22 @@ export function GeneratedTableEditor(props: {
     const column = source.columns.find((item) => item.id === id);
     return column ? [{ id, name: layoutOf(props.table).labels?.[id] ?? column.name }] : [];
   });
+  const removedRows = (layoutOf(props.table).removedRows ?? []).flatMap((id) => {
+    const row = source.rows.find((item) => item.id === id);
+    const first = row && source.columns[0] ? row.cells[source.columns[0].id] : undefined;
+    return row ? [{ id, name: (first?.kind === "value" && first.value.trim().replace(/:$/, "")) || "Fila" }] : [];
+  });
+  const restoreRow = (rowId: string) => props.onUpdate((current) => applyTableLayout(sourceOf(current), withRowRestored(layoutOf(current), rowId)));
+  // Rows of his own from before they became the calculation's (a «calificación» that does not count): offered, never taken alone.
+  const ownRows = managed?.takesRowInsert?.() ? ownRowsOf(source, layoutOf(props.table)) : [];
+  const adoptRows = () => {
+    const rows = ownRows.map((row) => insertedRow(source, row));
+    props.onUpdate((current) => {
+      const { extraRows: _adopted, ...rest } = layoutOf(current);
+      return applyTableLayout(sourceOf(current), rest);
+    });
+    managed?.insertRows?.(rows);
+  };
   const notes = tableNotesOf(source, layoutOf(props.table));
   const addColumn = () => {
     if ((layoutOf(props.table).extraColumns?.length ?? 0) >= MAX_EXTRA_COLUMNS) {
@@ -190,6 +237,22 @@ export function GeneratedTableEditor(props: {
                   ) : null}
                 </div>
               ) : null}
+              {!props.readOnly && removedRows.length ? (
+                <span className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-removed-rows="">
+                  Filas quitadas:
+                  {removedRows.map((row) => (
+                    <Button key={row.id} type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs" title="Volver a mostrar esta fila" onClick={() => restoreRow(row.id)}>
+                      <Undo2 data-icon="inline-start" /> {row.name}
+                    </Button>
+                  ))}
+                </span>
+              ) : null}
+              {!props.readOnly && ownRows.length ? (
+                <p className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-highlight/50 bg-highlight/10 px-2 py-1.5 text-xs" data-own-rows-notice="">
+                  {ownRows.length === 1 ? "La tabla tiene un renglón tuyo que se imprime pero no cuenta" : `La tabla tiene ${ownRows.length} renglones tuyos que se imprimen pero no cuentan`} en el cálculo.
+                  <Button type="button" size="sm" variant="outline" className="h-6 text-xs" onClick={adoptRows} data-own-rows-adopt="">Contarlos en el cálculo</Button>
+                </p>
+              ) : null}
               {/* Its notes, in the size of the text, written in place, added, taken out and moved (video 8.7). */}
               <TableNotesEditor
                 notes={notes}
@@ -210,11 +273,11 @@ export function GeneratedTableEditor(props: {
 }
 
 /** The figure of a row of a box: the calculation's, in gray, or the field of its capture when the appraiser sets it (the adopted value). */
-function BoxValue(props: { table: string; box: string; value: string }) {
+function BoxValue(props: { table: string; box: string; value: string; strong: boolean }) {
   const address = { table: props.table, box: props.box };
   if (useCaptureDeclared(address)) return <CaptureSlotTarget address={address} className="flex min-w-28 items-center" />;
   return (
-    <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" title={CALCULATED_CELL_HINT}>
+    <span className={cn("rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums", props.strong && "font-semibold")} title={CALCULATED_CELL_HINT}>
       {props.value}
     </span>
   );
@@ -387,7 +450,7 @@ function BoxRowEditor(props: {
           className="w-28 border-input text-right text-sm"
           onCommit={props.onValue}
         />
-      ) : <BoxValue table={props.table} box={item.key} value={item.row.value} />}
+      ) : <BoxValue table={props.table} box={item.key} value={item.row.value} strong={Boolean(item.row.emphasis)} />}
       {!props.readOnly ? (
         <span className="flex items-center">
           <Button

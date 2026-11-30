@@ -140,8 +140,8 @@ export type TableSummaryRow = {
   value: string;
   /** Printed with an "x" beside it: the option chosen among the rows of the box. */
   mark?: boolean;
-  /** "strong" is a boxed partial value; "total" is the dark bar of the final value. */
-  emphasis?: "strong" | "total";
+  /** "strong" is a boxed partial value; "total" is the dark bar of the final value; "bold" is a concluded value among the rows of a box: label and figure in bold. */
+  emphasis?: "strong" | "total" | "bold";
 };
 
 /**
@@ -255,6 +255,10 @@ export type GeneratedTableLayout = {
   notes?: GeneratedTableNote[];
   /** Rows left out of the printed table, by id. */
   hiddenRows?: string[];
+  /** Rows of the calculation the appraiser took out («Eliminar fila», video 8.16, 26:25): neither printed nor shown; «Volver a mostrar» puts them back. */
+  removedRows?: string[];
+  /** Texts of the calculation the appraiser rewrote or cleared, by "rowId:columnId", in the columns of `editableText`. */
+  cellTexts?: Record<string, string>;
   /** Headers renamed, by column id or header group id. */
   labels?: Record<string, string>;
   /** The title the table goes by in the editor (and prints with, when its title prints). */
@@ -359,6 +363,17 @@ export type TableSchema = {
    * «calificación» rows of the rate table, 24 nov 2026).
    */
   shadedRows?: string[];
+  /**
+   * Printed with tight rows, the shaded ones thinner still, so a long table
+   * fits its page (the rate table of the income approach, video 8.16, 24:26).
+   */
+  compact?: boolean;
+  /**
+   * Columns of a table the calculation writes whose texts the appraiser may
+   * rewrite or clear («Concepto» of «Tasa a utilizar»), by id; its figures
+   * stay the calculation's.
+   */
+  editableText?: string[];
   /**
    * Printed whole on one page when it fits one: it moves to the next page
    * instead of breaking by rows (the rate table of the income approach).

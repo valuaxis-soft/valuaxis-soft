@@ -13,6 +13,7 @@
  */
 import { RATE_TABLE_RATES, rateTableBreakdown, type IncomeApproachResult } from "../engine/income";
 import type { Apartado, AppSection, Block, TableContent } from "../model";
+import { apartadoStructuralId } from "../services/block-flow";
 import { cellStyleKey } from "../services/table-cell-style";
 import type { TableCellStyle, TableSummaryBox, TableSummaryRow, TableV2 } from "../services/table";
 import {
@@ -82,15 +83,22 @@ export const NO_UNIT_RENT = "Sin renta unitaria";
 const EMPTY = "—";
 
 /**
- * A table the calculation writes, with its title printed as the tables of
- * rents and deductions always printed it: «Mostrar el título en el dictamen»
- * starts checked and unchecking it hides it (video 8.14, 20:44).
+ * The tables of rents and deductions with tight rows and without their title,
+ * which repeats the subbloque's (video 8.16, 25:06: «a lo mejor los
+ * títulos…»): the whole approach in one page, as his book. «Mostrar el título
+ * en el dictamen» prints it again.
  */
-function withCaption(table: TableContent): TableContent {
+function compacted(table: TableContent): TableContent {
   const v2 = table as unknown as TableV2;
-  if (!v2.schema?.hideCaption) return table;
-  const { hideCaption: _hidden, ...schema } = v2.schema;
-  return { ...v2, schema } as unknown as TableContent;
+  return { ...v2, schema: { ...v2.schema!, compact: true } } as unknown as TableContent;
+}
+
+/** The two tables of deductions with the same columns, so they read as one (video 8.16, 23:33). */
+function withDeductionWidths(table: TableContent): TableContent {
+  const v2 = table as unknown as TableV2;
+  const presentation = v2.schema!.columnPresentation ?? {};
+  const width = (index: number, pixels: number) => ({ [generatedColumnId(index)]: { ...presentation[generatedColumnId(index)], width: pixels } });
+  return { ...v2, schema: { ...v2.schema!, columnPresentation: { ...presentation, ...width(1, 84), ...width(2, 112) } } } as unknown as TableContent;
 }
 
 /* ------------------------------------------------------------------ */
@@ -177,6 +185,9 @@ function centeredCells(table: TableV2, conceptStyle: (index: number) => TableCel
   return styles;
 }
 
+/** The concepts of the closing tables, the appraiser's to rewrite or clear as in any table (video 8.16, 26:25). */
+const TEXT_COLUMN = [generatedColumnId(0)];
+
 const ensureV2 = (content: TableContent) => content as unknown as TableV2;
 const asContent = (table: TableV2) => table as unknown as TableContent;
 
@@ -195,7 +206,8 @@ function rateTable(rows: ReadonlyArray<RateTableRowDto>, ratingColumns: Readonly
   // The first row of each criterion in bold, as the books; its next rows in italics; «calificación» plain.
   const firstOfCriterion = rows.map((row, index) => !isRatingRow(row) && (index === 0 || isRatingRow(rows[index - 1])));
   const styles = centeredCells(generated, (index) => (isRatingRow(rows[index]) ? {} : firstOfCriterion[index] ? { bold: true } : { italic: true }));
-  return asContent({ ...generated, schema: { ...generated.schema!, shadedRows: shaded, cellStyles: styles, keepTogether: true } });
+  // Tight rows, the «calificación» ones thinner, as his book fits the whole section in a page (video 8.16, 24:26).
+  return asContent({ ...generated, schema: { ...generated.schema!, shadedRows: shaded, cellStyles: styles, keepTogether: true, compact: true } });
 }
 
 /**
@@ -207,7 +219,7 @@ function rateTable(rows: ReadonlyArray<RateTableRowDto>, ratingColumns: Readonly
  */
 function rateResultTable(ratingColumns: ReadonlyArray<number | null>): TableContent {
   const { rows, keys } = rateResultRows(ratingColumns);
-  const columns = [textColumn("RESULTADO"), ...RATE_TABLE_RATES.map((rate) => figureColumn(bookPercent(rate), { group: "TASAS" }))];
+  const columns = [textColumn("RESULTADO"), ...RATE_TABLE_RATES.map((rate) => figureColumn(bookPercent(rate)))];
   const generated = ensureV2(generatedTable(RATE_RESULT_TABLE_ID, "Resultado del cálculo de tasa", columns, rows, {
     rowKeys: keys,
     notes: [{ position: "bottom", text: BRAVO_ARMEJO_SOURCE, small: true }],
@@ -215,7 +227,7 @@ function rateResultTable(ratingColumns: ReadonlyArray<number | null>): TableCont
   const styles = centeredCells(generated, () => ({ bold: true }));
   const last = generated.rows.at(-1)!.id;
   styles[cellStyleKey(last, generatedColumnId(6))] = { bold: true, align: "center" };
-  return asContent({ ...generated, schema: { ...generated.schema!, cellStyles: styles, keepTogether: true } });
+  return asContent({ ...generated, schema: { ...generated.schema!, cellStyles: styles, keepTogether: true, compact: true, editableText: TEXT_COLUMN } });
 }
 
 /** «XII.4 TASA A UTILIZAR»: the resultant rate, the market and weighted rates when captured, and the rate applied. */
@@ -227,7 +239,7 @@ function rateToUseTable(calculation: IncomeCalculationDto, tableRate: number | n
     ["III) Tasa ponderada:", shown(calculation.weightedRate ?? null)],
     ["IV) Tasa aplicada:", appliedRate === null ? EMPTY : bookPercent(appliedRate, 4)],
   ], { rowKeys: ["resultante", "mercado", "ponderada", "aplicada"], widthMode: "content" }));
-  return asContent({ ...table, schema: { ...table.schema!, keepTogether: true } });
+  return asContent({ ...table, schema: { ...table.schema!, keepTogether: true, compact: true, editableText: TEXT_COLUMN } });
 }
 
 /* ------------------------------------------------------------------ */
@@ -248,9 +260,10 @@ const valueBox = (value: string): TableSummaryBox => ({
  * net rents, the rate and, in the bar under them, the value.
  */
 function resultTable(rows: [ResultRow, string, string][], value: string): TableContent {
-  return generatedTable(RESULT_TABLE_ID, "Determinación del valor", [textColumn("Concepto"), figureColumn("Importe", { align: "right" })],
+  const table = ensureV2(generatedTable(RESULT_TABLE_ID, "Determinación del valor", [textColumn("Concepto"), figureColumn("Importe", { align: "right" })],
     rows.map(([, label, text]) => [label, text]),
-    { rowKeys: rows.map(([key]) => key), summaryBoxes: [valueBox(value)], widthMode: "content" });
+    { rowKeys: rows.map(([key]) => key), summaryBoxes: [valueBox(value)], widthMode: "content" }));
+  return asContent({ ...table, schema: { ...table.schema!, compact: true, editableText: TEXT_COLUMN } });
 }
 
 /* ------------------------------------------------------------------ */
@@ -277,8 +290,8 @@ function inheritedUnits(calculation: IncomeCalculationDto, result: IncomeApproac
  * also a surface without area or a deduction without its concept.
  */
 function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, options: { reason?: string; capture?: boolean }): Apartado[] {
-  const all = inheritedUnits(calculation, result);
-  const units = options.capture ? all : all.filter((unit) => (unit.area ?? 0) > 0);
+  // Every surface prints, at zero while its area or its rent is not there (video 8.16, 07:21: nothing of a calculation is hidden for being zero).
+  const units = inheritedUnits(calculation, result);
   const priced = units.filter((unit) => (unit.area ?? 0) > 0);
   // One surface that inherits the rent market's area and rent takes the monthly rent concluded there, rounded as it was (video 8.14, 04:10).
   const concluded = concludedMonthlyRentFor(calculation);
@@ -291,15 +304,14 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
         : null;
   const deductionsRate = result ? result.deductionsRate : calculation.deductions.reduce((sum, deduction) => sum + (deduction.rate ?? 0), 0);
   const net = result ? result.netMonthlyRent : gross === null ? null : gross * (1 - deductionsRate);
-  const rentOr = (value: number | null) => (value === null ? NO_UNIT_RENT : money.format(value));
-  const missingRent = options.capture ? EMPTY : NO_UNIT_RENT;
+  const rentOr = (value: number | null) => money.format(value ?? 0);
   const unitRows = units.map((unit) => [
     unit.description || "Superficie rentable",
-    unit.area === null ? EMPTY : area(unit.area),
-    unit.unitRent === null ? missingRent : `${money.format(unit.unitRent)} /m²/mes`,
-    concluded !== null ? money.format(concluded) : unit.area === null || unit.unitRent === null ? missingRent : money.format(unit.area * unit.unitRent),
+    area(unit.area ?? 0),
+    `${money.format(unit.unitRent ?? 0)} /m²/mes`,
+    money.format(concluded ?? (unit.area ?? 0) * (unit.unitRent ?? 0)),
   ]);
-  const unitsTable = withCaption(generatedTable(UNITS_TABLE_ID, "Renta bruta mensual",
+  const unitsTable = compacted(generatedTable(UNITS_TABLE_ID, "Renta bruta mensual",
     [textColumn("Concepto"), figureColumn("Superficie rentable"), moneyColumn("Renta unitaria"), moneyColumn("Renta mensual")],
     unitRows,
     { summaryBoxes: [{ id: "total", position: "bottom", align: "end", rows: [{ id: "bruta", label: "Renta bruta mensual:", value: rentOr(gross), emphasis: "strong" }] }] }));
@@ -308,8 +320,8 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
   const deductions = options.capture ? calculation.deductions : calculation.deductions.filter((deduction) => deduction.concept.trim());
   const deductionRows = deductions.map((deduction) => [
     deduction.concept,
-    deduction.rate === null && options.capture ? EMPTY : percent(deduction.rate ?? 0),
-    gross === null || (deduction.rate === null && options.capture) ? missingRent : money.format((deduction.rate ?? 0) * gross),
+    percent(deduction.rate ?? 0),
+    money.format((deduction.rate ?? 0) * (gross ?? 0)),
   ]);
   const places = deductionPlaces(deductionRows.length, calculation.deductionsSplit);
   const splitAt = places.findIndex((place) => place.table === DEDUCTIONS_SECOND_TABLE_ID);
@@ -319,7 +331,7 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
     align: "end",
     rows: [
       { id: "porcentaje", label: "TOTAL DE DEDUCCIONES:", value: percent(deductionsRate), emphasis: "strong" },
-      { id: "importe", label: "Importe mensual:", value: gross === null ? missingRent : money.format(gross * deductionsRate) },
+      { id: "importe", label: "Importe mensual:", value: money.format((gross ?? 0) * deductionsRate) },
     ],
   };
   const deductionColumns = [textColumn("Concepto"), figureColumn("Porcentaje"), moneyColumn("Importe mensual")];
@@ -328,7 +340,7 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
     : [
         generatedTable(DEDUCTIONS_TABLE_ID, "Deducciones sobre la renta bruta", deductionColumns, deductionRows.slice(0, splitAt)),
         generatedTable(DEDUCTIONS_SECOND_TABLE_ID, "Deducciones sobre la renta bruta (continuación)", deductionColumns, deductionRows.slice(splitAt), { summaryBoxes: [totalBox] }),
-      ]).map(withCaption);
+      ].map(withDeductionWidths)).map(compacted);
 
   const apartados: Apartado[] = [
     generatedApartado(apartadoId("rentas"), "CÁLCULO DE LA RENTA MENSUAL BRUTA", { tables: [unitsTable] }),
@@ -404,7 +416,26 @@ function withSideBySide(apartado: Apartado): Apartado {
   };
 }
 
-const incomeBlock = (apartados: Apartado[]): Block[] => (apartados.length ? [generatedBlock(INCOME_BLOCK_ID, INCOME_TITLE, { apartados })] : []);
+const incomeBlock = (apartados: Apartado[]): Block[] => (apartados.length
+  ? [{ ...generatedBlock(INCOME_BLOCK_ID, INCOME_TITLE, { apartados }), ...withClosingPair(apartados) }]
+  : []);
+
+/**
+ * «Tasa a utilizar» beside «Determinación del valor», so the approach fits
+ * its page (video 8.16, 25:56: «las iba a poner de un lado a otro… casi»);
+ * the appraiser arranges them as he wants, and his arrangement stays.
+ */
+function withClosingPair(apartados: Apartado[]): Pick<Block, "blockFlow"> {
+  const [rate, value] = [apartadoId("tasa-utilizar"), apartadoId("resultado")];
+  if (![rate, value].every((id) => apartados.some((apartado) => apartado.id === id))) return {};
+  const row = (ids: string[]) => ({ id: apartadoStructuralId(ids[0]), items: ids.map((id) => ({ type: "apartado" as const, apartadoId: id })) });
+  return {
+    blockFlow: {
+      version: 2,
+      rows: apartados.flatMap((apartado) => (apartado.id === value ? [] : [row(apartado.id === rate ? [rate, value] : [apartado.id])])),
+    },
+  };
+}
 
 /**
  * What the income approach can already print while the calculation is not

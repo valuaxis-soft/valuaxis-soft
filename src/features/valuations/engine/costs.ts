@@ -118,7 +118,7 @@ export function computeCostApproach(input: CostApproachInput, config: EngineConf
   const constructions = input.constructions?.length ? costConstructions(input.constructions, config, trace) : 0;
   const specialInstallations = input.specialInstallations?.length ? costInstallations(input.specialInstallations, config, trace) : 0;
   const otherAssets = input.otherAssets?.length ? costOtherAssets(input.otherAssets, config, trace) : 0;
-  const indirects = input.indirects?.length ? costIndirects(input.indirects, constructions + specialInstallations, trace) : 0;
+  const indirects = input.indirects?.length ? costIndirects(input.indirects, constructions + specialInstallations, config, trace) : 0;
 
   const additions = input.additions?.length ? costAdditions(input.additions, trace) : 0;
 
@@ -435,8 +435,9 @@ function costOtherAssets(rows: OtherAssetInput[], config: EngineConfig, trace: T
   });
 }
 
-function costIndirects(rows: IndirectInput[], constructionsValue: number, trace: Trace): number {
+function costIndirects(rows: IndirectInput[], constructionsValue: number, config: EngineConfig, trace: Trace): number {
   let total = 0;
+  const digits = config.rounding.costs.indirects ?? null;
   rows.forEach((row, index) => {
     const base = row.base ?? constructionsValue;
     total += trace.record({
@@ -447,5 +448,5 @@ function costIndirects(rows: IndirectInput[], constructionsValue: number, trace:
       value: row.percentage * base,
     });
   });
-  return trace.record({ key: "costos.indirectos.valor", label: "E) Indirectos", formula: "Σ indirectos", inputs: {}, value: total });
+  return trace.record({ key: "costos.indirectos.valor", label: "E) Indirectos", formula: "Σ indirectos", inputs: {}, value: roundIfSet(total, digits), ...roundingField(digits) });
 }

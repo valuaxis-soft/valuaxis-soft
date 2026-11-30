@@ -1,11 +1,13 @@
 "use client";
 
+import { useContext } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { ContentDragHandle } from "./content-layout-drag-handle";
 import { buildContentColumnDndId, type ContentContainerRef } from "./content-dnd-ids";
 import { useConceptSelection } from "./concept-selection";
+import { SubblockHandleContext } from "./subblock-handle-context";
 
 /* ------------------------------------------------------------------ */
 /*  Sortable column wrapper                                            */
@@ -48,6 +50,9 @@ export function V2SortableColumn({
     ? buildContentColumnDndId(containerRef, columnId)
     : columnId;
 
+  // A table alone in a subbloque the calculation writes: its handle moves the subbloque.
+  const subblock = useContext(SubblockHandleContext);
+  const outer = subblock && itemType === "table" && itemId === subblock.aloneWith ? subblock : null;
   // A chosen concept takes the rest of the selection along (video 5.6, 4:13).
   const selection = useConceptSelection();
   const groupIds = itemType === "concept" && itemId && selection?.selected.has(itemId) && selection.selected.size > 1
@@ -92,9 +97,9 @@ export function V2SortableColumn({
     >
       <div className="flex items-start gap-1">
         <ContentDragHandle
-          disabled={disabled}
-          attributes={attributes}
-          listeners={listeners}
+          disabled={outer ? false : disabled}
+          attributes={outer ? outer.attributes : attributes}
+          listeners={outer ? outer.listeners : listeners}
         />
         <div className="min-w-0 flex-1">{children}</div>
       </div>

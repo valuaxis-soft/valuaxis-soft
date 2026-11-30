@@ -10,6 +10,7 @@ import { printableAdvertiser } from "../services/advertiser-data";
 import type { MarketApproachResult } from "../engine/market";
 import type { AppSection, Block, TableContent } from "../model";
 import { isContentLayout } from "../services/content-layout";
+import { keptApartadoFlow } from "../services/generated-apartado-flow";
 import { ensureTableV2, type GeneratedTableLayout, type TableNote, type TableSummaryBox, type TableSummaryRow } from "../services/table";
 import { factorDecimals } from "./calculation-precision";
 import { exchangeNote } from "./comparable-currency";
@@ -602,6 +603,9 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
   return notes.length ? [{ position: "table", justification: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, ...notes] : [];
 }
 
+/** The statistics of a market without a result yet. */
+const NO_STATISTICS: MarketApproachResult["homologation"]["stats"] = { offerMin: 0, offerMax: 0, initialDispersion: 0, min: 0, max: 0, dispersion: 0, mean: 0, median: 0, count: 0, standardDeviation: 0, coefficientOfVariation: 0 };
+
 /** Above the homologation, what it is made against; below, the steps from the homologated values to the value. */
 function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null): TableSummaryBox[] {
   const subjectArea = settings.subjectArea;
@@ -635,13 +639,14 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
     }] : []),
     ...(zone.rows.length ? [zone] : []),
   ];
-  if (!result || !subjectArea) return boxes;
-
+  // Without a result yet (no comparable complete, no subject's surface) its values show at zero, not hidden (video 8.16, 07:21).
   const subjectLabel = specLabel(settings, "subjectArea", MARKET_LABELS[settings.comparableType].subjectArea.replace(" (m²)", ""));
   // The engine's own subtotal: area × adopted value, as the books, with or without a lote tipo.
-  const subtotal = subjectArea * result.adoptedUnitValue;
-  const stats = result.homologation.stats;
-  const homologated = result.homologation.comparables.map((row) => row.homologatedUnitValue);
+  const area = subjectArea ?? 0;
+  const adoptedUnitValue = result?.adoptedUnitValue ?? settings.adoptedUnitValue ?? 0;
+  const subtotal = area * adoptedUnitValue;
+  const stats = result?.homologation.stats ?? NO_STATISTICS;
+  const homologated = (result?.homologation.comparables ?? []).map((row) => row.homologatedUnitValue);
   // The statistics the appraiser marked, in the order chosen; each row carries its key, so its name follows it.
   const choice = printedStatisticsOf(settings);
   const statisticRow = (key: StatisticKey): TableSummaryRow => {
@@ -664,7 +669,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
   };
   const shown = shownStatistics(settings);
   boxes.push(
-    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: `${subjectLabel} (m²):`, value: squareMetres(subjectArea) }] },
+    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: `${subjectLabel} (m²):`, value: squareMetres(area) }] },
     // Before and after homologating: the lowest and highest unit values and their dispersion (max / min).
     { id: "dispersion", position: "bottom", align: "start", rows: shown.filter((key) => !STATISTICS_BESIDE_ADOPTED.has(key)).map(statisticRow) },
     {
@@ -673,7 +678,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       align: "end",
       rows: [
         ...shown.filter((key) => STATISTICS_BESIDE_ADOPTED.has(key)).map(statisticRow),
-        { id: "adoptado", label: `${page.adopted} (${page.unit}):`, value: money(result.adoptedUnitValue), emphasis: "strong" },
+        { id: "adoptado", label: `${page.adopted} (${page.unit}):`, value: money(adoptedUnitValue), emphasis: "strong" },
       ],
     },
     {
@@ -681,11 +686,11 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       position: "bottom",
       align: "end",
       rows: [
-        { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(subjectArea) },
+        { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(area) },
         { id: "subtotal", label: "Subtotal:", value: money(subtotal) },
         // Only when its box is marked (and it is in the calculation).
         ...(printsAdditionalAmount(settings) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
-        { id: "valor", label: `${page.value}:`, value: money(result.value), emphasis: "total" },
+        { id: "valor", label: `${page.value}:`, value: money(result?.value ?? 0), emphasis: "total" },
       ],
     },
   );
@@ -775,6 +780,11 @@ function withFichaIds(block: Block, previous: Block | undefined): Block | undefi
   return changed ? { ...previous, contentLayout: { version: 2, rows } } : previous;
 }
 
+function withKeptFlow(block: Block, previous: Block): Pick<Block, "blockFlow"> {
+  const blockFlow = keptApartadoFlow(block, previous.blockFlow);
+  return blockFlow ? { blockFlow } : {};
+}
+
 /**
  * A block the calculation writes again, with what the appraiser chose for it
  * in its toolbar: hidden, its page break (`pageBreak`, or the older
@@ -791,6 +801,8 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
     ...(previous.startOnNewPage !== undefined ? { startOnNewPage: previous.startOnNewPage } : {}),
     ...(previous.pageOrientation ? { pageOrientation: previous.pageOrientation } : {}),
     ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
+    // How he arranged its subbloques, two in a row or in another order (video 8.16, 25:56).
+    ...withKeptFlow(block, previous),
     ...(previous.removedApartados?.length ? { removedApartados: previous.removedApartados } : {}),
     // Video 8.14: the fichas' photos a row and size.
     ...(previous.photoGrid ? { photoGrid: previous.photoGrid } : {}),

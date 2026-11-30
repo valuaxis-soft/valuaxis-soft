@@ -126,7 +126,8 @@ test("each row of the capture is a type with every datum the panel captured; the
   assert.deepEqual(shown(types), [{
     tipo: "T-1", tipo_construccion: "Edificio de uso mixto", clasificacion: "Moderno", calidad: "Media", conservacion: "0.98", edad: "2", vut: "70", vur: "68", sup_m2: "467.27", descripcion: "",
   }]);
-  assert.deepEqual(computedColumnIds(types), ["conservacion", "vur"]);
+  // The conservation is written here too, one with the cost approach (video 8.16, 06:04): only VUR is the system's.
+  assert.deepEqual(computedColumnIds(types), ["vur"]);
   assert.deepEqual(captureColumnIds(types), ["tipo", "tipo_construccion", "clasificacion", "calidad", "edad", "vut", "sup_m2"]);
   // Read back, the table gives exactly the types the server holds: the cost approach takes the same.
   const synced = syncedFromTable(types, serverItems("types", arandas));
@@ -288,6 +289,9 @@ const context = (tables: Array<[string, "types" | "installations"]>): Constructi
   tables: new Map(tables),
   linkable: new Set(),
   linkInstallations: () => undefined,
+  linkTypes: () => undefined,
+  conservation: new Map(tables),
+  pickConservation: () => undefined,
   costs: arandas,
   setExcludedTypes: async () => undefined,
   relink: () => undefined,
@@ -305,7 +309,9 @@ test("the editor shows the types table as the capture: «Vinculado con Costos»,
   assert.match(html, /Vinculado con Costos/);
   assert.match(html, /data-capture-add="types"[^>]*>.*Tipo de construcción/);
   const locked = html.match(/<input[^>]*data-calculated=""[^>]*>/g) ?? [];
-  assert.equal(locked.length, 2, "Conservación and VUR of T-1");
+  assert.equal(locked.length, 1, "VUR of T-1");
+  // The conservation offers the states of the cost approach's criterion (video 8.16, 06:04).
+  assert.match(html, /data-conservation-list=""/);
   // Each says why it is not written there: it comes linked from the cost approach (video 8.6, 0:10).
   assert.ok(locked.every((input) => /Vinculada con el enfoque de costos/.test(input) && /no se escriben ni se borran en esta tabla/.test(input)));
   // Its own data is written in the table: not locked.

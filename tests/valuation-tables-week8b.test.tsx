@@ -361,7 +361,7 @@ test("8.14 20:44: the right click shows «Mostrar el título en el dictamen» wi
   assert.match(editor, /aria-checked=\{item\.checked\}/, "the menu draws the check");
 });
 
-test("8.14 20:44: the deductions' title starts shown as the dictamen prints it, and unchecking it hides it in the dictamen", () => {
+test("8.14 20:44: the deductions' title starts as the dictamen prints it (without it, 8.16 25:06), and the check shows it and hides it in the dictamen", () => {
   const calculation: IncomeCalculationDto = {
     ...DEFAULT_INCOME,
     rentableUnits: [{ description: "Local", area: 100, unitRent: 150 }],
@@ -374,9 +374,9 @@ test("8.14 20:44: the deductions' title starts shown as the dictamen prints it, 
   const capture = incomeCaptureBlocks(calculation, null);
   const deductions = capture.flatMap((item) => [...item.tables, ...item.apartados.flatMap((apartado) => apartado.tables)]).find((table) => table.title === "Deducciones sobre la renta bruta")!;
   assert.ok(deductions, "the capture has the deductions table");
-  assert.notEqual(ensureTableV2(deductions).schema?.hideCaption, true, "shown, as the dictamen prints it");
+  assert.equal(ensureTableV2(deductions).schema?.hideCaption, true, "hidden, as the dictamen prints it");
   // Unchecked in the editor: the layout keeps it hidden, also over the dictamen's table (written with its title shown).
-  const hiddenTitle = edit(deductions, (v2) => setTableCaptionShown(v2, false));
+  const hiddenTitle = edit(edit(deductions, (v2) => setTableCaptionShown(v2, true)), (v2) => setTableCaptionShown(v2, false));
   assert.equal(layoutOf(hiddenTitle).hideCaption, true);
   const printed = { id: deductions.id, title: deductions.title, columns: ["Concepto", "Porcentaje", "Importe mensual"], rows: [["Vacíos", "10.00 %", "$1,500.00"]], enabled: true } as unknown as TableContent;
   const [again] = withTableLayouts([{ ...block(printed), id: "motor-ingresos-deducciones" }], [{ ...block(hiddenTitle), id: "motor-ingresos-deducciones" }]);

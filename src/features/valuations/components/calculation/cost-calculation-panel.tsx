@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, ChevronDown, Link2, Link2Off, Loader2, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Calculator, Link2, Link2Off, Loader2, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -37,9 +37,11 @@ import {
   toCostEngineInput,
   typesToAdd,
   withConstructionType,
+  COST_BOX_AMOUNTS,
   type ConservationCriterion,
   type ConservationCriterionDto,
   type ConstructionCostDto,
+  type CostBoxAmount,
   type CostCalculationDto,
   type CostColumnsDto,
   type CostLandDto,
@@ -58,7 +60,9 @@ import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { collectFormulas, withFormulaTexts, type CapturedFormulas } from "@/features/valuations/calculation/captured-formulas";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import {
+  COST_BOX_PLACES,
   COST_PHYSICAL_VALUE_BOX,
+  costBoxText,
   costPartRowId,
   COST_TEMPLATE_BLOCK_IDS,
   costCaptureColumns,
@@ -68,11 +72,12 @@ import {
   costPhysicalValueTable,
 } from "@/features/valuations/calculation/cost-document";
 import { SurfacePowerSelect } from "./calculation-controls";
+import { ConservationRatingSelect } from "./conservation-rating-select";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
-import { CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, captureSlotKey, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { FormulaInput } from "./formula-input";
@@ -118,18 +123,34 @@ type PanelInput = {
   formulas?: CapturedFormulas;
 };
 
-const ROUNDING_FIELDS: { key: keyof CostRoundingDto; label: string }[] = [
+/** The concluded values of the approach, each with one rounding wherever it shows. */
+type ConcludedKey = "land" | "constructions" | "installations" | "indirects" | "physicalValue";
+const ROUNDING_FIELDS: { key: ConcludedKey; label: string }[] = [
   { key: "land", label: "Terreno" },
   { key: "constructions", label: "Construcciones" },
   { key: "installations", label: "Instalaciones" },
+  { key: "indirects", label: "Indirectos" },
   { key: "physicalValue", label: "Valor físico" },
 ];
 
-const PART_LETTERS = { land: "A", constructions: "B", installations: "C" } as const;
+const PART_LETTERS = { land: "A", constructions: "B", installations: "C", indirects: "D" } as const;
 
 /** Each value as its box prints it, already rounded as chosen. */
-const roundedAmount = (result: CostApproachResult, key: keyof CostRoundingDto) =>
-  key === "land" ? result.land : key === "constructions" ? result.constructions : key === "installations" ? result.specialInstallations : result.physicalValue;
+const roundedAmount = (result: CostApproachResult, key: ConcludedKey) => ({
+  land: result.land, constructions: result.constructions, installations: result.specialInstallations, indirects: result.indirects, physicalValue: result.physicalValue,
+})[key];
+
+/** The other amounts of the boxes: the rounding of each one is its own. */
+const BOX_AMOUNT_LABELS: Record<CostBoxAmount, string> = {
+  landMarket: "valor comparativo de mercado",
+  landMean: "valor unitario medio del terreno",
+  constructionsSubtotal: "subtotal de construcciones",
+  constructionsMean: "valor unitario medio de construcción",
+  newValue: "valor de reposición nuevo (V.R.N.)",
+  privateSum: "suma privativa",
+  commonSum: "suma común",
+  netValue: "valor neto de reposición (V.N.R.)",
+};
 
 const toText = (value: number | null) => (value === null ? "" : String(value));
 const percentText = (fraction: number) => String(Number((fraction * 100).toFixed(6)));
@@ -233,21 +254,66 @@ const keptRows = <T,>(rows: T[], keep: (row: T) => boolean) => rows.flatMap((row
 
 const INDIRECT_COLUMNS = costCaptureColumns({ constructions: { other: "", extra: [] }, installations: { other: "", extra: [] } }).indirects;
 const INDIRECTS_TABLE = INDIRECT_COLUMNS.table;
+const COST_TABLES = (() => {
+  const at = costCaptureColumns({ constructions: { other: "", extra: [] }, installations: { other: "", extra: [] } });
+  return {
+    land: at.land.table, constructions: at.constructions.table, constructionValues: at.constructionValues.table,
+    installations: at.installations.table, installationValues: at.installationValues.table,
+  };
+})();
 /** Base and Importe of the indirects: the appraiser may take them out of the table; Concepto and Porcentaje are the capture. */
 const REMOVABLE_INDIRECT_COLUMNS = new Set([INDIRECT_COLUMNS.base, INDIRECT_COLUMNS.amount]);
 
+/** The rows of the tables of the approach, as the panel takes them out. */
+type CostTableRows = {
+  rowsOf: (list: RowList, values: boolean) => string[];
+  remove: (list: RowList, index: number) => void;
+  clearIndirects: () => void;
+};
+type RowList = "constructions" | "installations" | "indirects";
+
 /**
- * What the cost approach says of the columns and boxes of its tables: the
- * indirects' Base and Importe may be taken out (they stay out), and the
- * values added to the physical value are edited under its table, not among
- * the labels of its box.
+ * What the cost approach says of its tables: their rows are taken out of the
+ * calculation («Eliminar fila», as their trash does), the indirects' Base and
+ * Importe may be taken out (they stay out) and the whole table of the
+ * indirects too, and the values added to the physical value are edited under
+ * the table it closes, not among the labels of its box.
  */
-function costTableColumnsManager(): CaptureHeaderRename {
-  return {
+function costTableManagers(current: () => CostTableRows | null) {
+  const base: CaptureHeaderRename = {
     handles: () => false,
     rename: () => undefined,
-    removable: (columnId) => REMOVABLE_INDIRECT_COLUMNS.has(columnId),
     boxRowManaged: (rowKey) => rowKey.startsWith(`${COST_PHYSICAL_VALUE_BOX}.${costExtraValueRowId("")}`),
+  };
+  const rowsOf = (list: RowList, values = false): CaptureHeaderRename => ({
+    ...base,
+    rowRemovable: (rowId) => current()?.rowsOf(list, values).includes(rowId) ?? false,
+    takesRowRemoval: () => true,
+    removeRows: ([rowId]) => {
+      const rows = current();
+      const index = rows?.rowsOf(list, values).indexOf(rowId) ?? -1;
+      if (index !== -1) rows?.remove(list, index);
+    },
+  });
+  return {
+    land: base,
+    constructions: rowsOf("constructions"),
+    constructionValues: rowsOf("constructions", true),
+    installations: rowsOf("installations"),
+    installationValues: rowsOf("installations", true),
+    indirects: {
+      ...rowsOf("indirects"),
+      removable: (columnId: string) => REMOVABLE_INDIRECT_COLUMNS.has(columnId),
+      tableRemoval: () => {
+        const rows = current();
+        return rows ? {
+          title: "¿Quitar los costos indirectos?",
+          description: "D) Costos indirectos sale del enfoque con sus renglones y el valor físico deja de sumarlo. Puedes deshacerlo, y vuelve con «+ Costos indirectos» al final del enfoque.",
+          confirmLabel: "Quitar indirectos",
+          run: rows.clearIndirects,
+        } : null;
+      },
+    } satisfies CaptureHeaderRename,
   };
 }
 
@@ -444,45 +510,6 @@ function DemeritColumnsEditor(props: {
         Los factores agregados multiplican el FRe igual que «Otro» (vacíos valen 1). Hasta {MAX_EXTRA_DEMERIT_FACTORS} por tabla.
       </span>
     </div>
-  );
-}
-
-/** The states of the sheet «ROSS HEIDECKE», each with its calificaciones, in the table's order. */
-const CONSERVATION_STATES = [...new Set(CONSERVATION_RATINGS.map((row) => row.state))];
-
-/**
- * The list beside the Cons. of a row (video 8.12, 29:30): only its arrow
- * shows in the cell, next to the free field. Picking a state writes «Nuevo =
- * 0.98» in the field (Ross-Heidecke: the estado, its calificación and its
- * factor); «Sin calificar» empties it. The factor can still be typed over.
- */
-function ConservationRatingSelect(props: { value: string; label: string; criterion: ConservationCriterionDto; disabled?: boolean; onChange: (value: string) => void }) {
-  const ross = props.criterion.kind === "ROSS_HEIDECKE";
-  const listed = ross || props.criterion.options.some((option) => option.label === props.value);
-  return (
-    <span className="relative flex h-7 w-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground" data-conservation-list="">
-      <select
-        aria-label={props.label}
-        title={props.label}
-        className="absolute inset-0 cursor-pointer appearance-none bg-transparent text-transparent outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_option]:text-foreground [&_optgroup]:text-foreground"
-        value={listed ? props.value : ""}
-        disabled={props.disabled}
-        onChange={(event) => props.onChange(event.target.value)}
-      >
-        <option value="">Sin calificar</option>
-        {ross ? CONSERVATION_STATES.map((state) => (
-          <optgroup key={state} label={state}>
-            {CONSERVATION_RATINGS.filter((row) => row.state === state).map((row) => (
-              <option key={row.rating} value={String(row.rating)}>{state} {row.rating} = {row.factor.toFixed(3)}</option>
-            ))}
-          </optgroup>
-        )) : props.criterion.options.filter((option) => option.label.trim()).map((option) => (
-          <option key={option.label} value={option.label}>{option.label} = {option.factor.toFixed(2)}</option>
-        ))}
-      </select>
-      {/* Over the list (a capture table paints its lists white): only the arrow shows. */}
-      <ChevronDown aria-hidden className="pointer-events-none relative z-10 size-3.5" />
-    </span>
   );
 }
 
@@ -860,12 +887,104 @@ export function CostCalculationPanel(props: {
     return { blocks: costDocumentBlocks(captured, live.result, live.trace, { capture: true }), placeholderIds: COST_TEMPLATE_BLOCK_IDS };
   }, [calculation, pagesDraft]);
   usePublishCapturePages(capturePages);
-  // The table the physical value closes (its box lists the values added to it, edited under the table) and the
-  // indirects' table, whose Base and Importe may be taken out (video 8.14, 47:18: «no la puedo eliminar»).
-  const physicalValueTable = capturePages ? costPhysicalValueTable(capturePages.blocks) : null;
-  const costTableColumns = useMemo(() => costTableColumnsManager(), []);
-  useCaptureColumns(INDIRECTS_TABLE, costTableColumns);
-  useCaptureColumns(physicalValueTable ?? INDIRECTS_TABLE, costTableColumns);
+  // The rows of its tables are taken out with the menus of any table, and the indirects with the trash of their table
+  // and of their subbloque (video 8.16, 22:15): what the panel does with them, as it renders now.
+  const [tableRows] = useState(() => new CaptureRowActions<CostTableRows>());
+  const managers = useMemo(() => costTableManagers(tableRows.get), [tableRows]);
+  useCaptureColumns(COST_TABLES.constructions, managers.constructions);
+  useCaptureColumns(COST_TABLES.constructionValues, managers.constructionValues);
+  useCaptureColumns(COST_TABLES.installations, managers.installations);
+  useCaptureColumns(COST_TABLES.installationValues, managers.installationValues);
+  useCaptureColumns(INDIRECTS_TABLE, managers.indirects);
+  // The land closes the page while it is alone on it: its box lists the values added to the physical value too.
+  useCaptureColumns(COST_TABLES.land, managers.land);
+
+  /** D) taken out whole: its trash, or its subbloque's. «Deshacer» brings every row back. */
+  function clearIndirects() {
+    if (!draft) return;
+    const before = draft;
+    const next = { ...draft, indirects: [] };
+    history.record(draft, null);
+    setDraft(next);
+    saveDraft(next);
+    toast.success("Se quitaron los costos indirectos", {
+      description: "Ctrl+Z también lo deshace.",
+      action: {
+        label: "Deshacer",
+        onClick: () => {
+          const current = draftRef.current;
+          if (!current) return;
+          const restored = { ...current, indirects: [...before.indirects, ...current.indirects] };
+          history.record(current, null);
+          setDraft(restored);
+          saveDraft(restored);
+        },
+      },
+    });
+  }
+  /**
+   * A removal has no blur to wait for: it saves at once, and «Deshacer» (or
+   * Ctrl+Z) brings the row back (video 7.4, 20:27). A construction removed
+   * here stays described in its section; the installations numbered 1, 2,
+   * 3… are numbered again, here and in the table of the construction section.
+   */
+  function removeRow(list: "constructions" | "installations" | "indirects", index: number) {
+    if (!draft) return;
+    const before = draft;
+    // A type taken out stays out: the others of the construction section keep entering on their own.
+    const removedRef = list === "constructions" ? draft.constructions[index]?.ref.trim() : "";
+    const columns = removedRef
+      ? { ...draft.columns, excludedTypes: [...new Set([...(draft.columns.excludedTypes ?? []), removedRef])] }
+      : draft.columns;
+    const rows = list === "installations" ? withoutInstallation(draft.installations, index) : draft[list].filter((_, rowIndex) => rowIndex !== index);
+    const next = { ...draft, columns, [list]: rows };
+    history.record(draft, null);
+    setDraft(next);
+    saveDraft(next);
+    const removed = before[list][index];
+    const name = list === "constructions"
+      ? `Se quitó ${removedRef || "la construcción"} del cálculo`
+      : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
+    toast.success(name, {
+      description: "Ctrl+Z también lo deshace.",
+      action: {
+        label: "Deshacer",
+        onClick: () => {
+          const current = draftRef.current;
+          if (!current) return;
+          // Nothing changed since: the step back. Otherwise the row goes back to its place in what there is now.
+          if (current === next) {
+            history.undo(current);
+            return;
+          }
+          const restored = withRowBack(current, list, index, before);
+          history.record(current, null);
+          setDraft(restored);
+          saveDraft(restored);
+        },
+      },
+    });
+  }
+  useEffect(() => {
+    if (!draft || readOnly) {
+      tableRows.set(null);
+      return;
+    }
+    const at = costCaptureColumns(draft.columns);
+    const constructions = draft.constructions.map((row) => row.ref);
+    const installations = draft.installations.map((row) => row.ref);
+    tableRows.set({
+      rowsOf: (list, values) => {
+        if (list === "constructions") return (values ? at.constructionValues : at.constructions).rows(constructions);
+        if (list === "installations") return (values ? at.installationValues : at.installations).rows(installations);
+        const ids = at.indirects.rows(draft.indirects.length);
+        const places = costIndirectOrder(inputOf(draft).indirects);
+        return draft.indirects.map((_, index) => ids[places.indexOf(index)] ?? "");
+      },
+      remove: removeRow,
+      clearIndirects,
+    });
+  });
 
   if (loadError) return <p className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{loadError}</p>;
   if (!calculation || !draft || !derived) {
@@ -916,49 +1035,6 @@ export function CostCalculationPanel(props: {
     setDraft((current) => current && {
       ...current,
       [list]: current[list].map((row, rowIndex) => (rowIndex === index ? { ...row, [key]: next } : row)),
-    });
-  }
-  /**
-   * A removal has no blur to wait for: it saves at once, and «Deshacer» (or
-   * Ctrl+Z) brings the row back (video 7.4, 20:27). A construction removed
-   * here stays described in its section; the installations numbered 1, 2,
-   * 3… are numbered again, here and in the table of the construction section.
-   */
-  function removeRow(list: "constructions" | "installations" | "indirects", index: number) {
-    if (!draft) return;
-    const before = draft;
-    // A type taken out stays out: the others of the construction section keep entering on their own.
-    const removedRef = list === "constructions" ? draft.constructions[index]?.ref.trim() : "";
-    const columns = removedRef
-      ? { ...draft.columns, excludedTypes: [...new Set([...(draft.columns.excludedTypes ?? []), removedRef])] }
-      : draft.columns;
-    const rows = list === "installations" ? withoutInstallation(draft.installations, index) : draft[list].filter((_, rowIndex) => rowIndex !== index);
-    const next = { ...draft, columns, [list]: rows };
-    record(null);
-    setDraft(next);
-    save(next);
-    const removed = before[list][index];
-    const name = list === "constructions"
-      ? `Se quitó ${removedRef || "la construcción"} del cálculo`
-      : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
-    toast.success(name, {
-      description: "Ctrl+Z también lo deshace.",
-      action: {
-        label: "Deshacer",
-        onClick: () => {
-          const current = draftRef.current;
-          if (!current) return;
-          // Nothing changed since: the step back. Otherwise the row goes back to its place in what there is now.
-          if (current === next) {
-            history.undo(current);
-            return;
-          }
-          const restored = withRowBack(current, list, index, before);
-          history.record(current, null);
-          setDraft(restored);
-          saveDraft(restored);
-        },
-      },
     });
   }
   // The list beside Cons. is a select too: it saves at once. The state picked is written in the cell with its factor,
@@ -1193,7 +1269,7 @@ export function CostCalculationPanel(props: {
       <>
         {/* Cons.: a free cell («0.98», «Nuevo = 0.98») and, beside it, the list of the criterion's states: one row, as any cell (video 8.12, 29:30). */}
         <CaptureSlot at={cellAt(columns.conservation)}>
-          <span className="flex w-full min-w-24 items-center gap-0.5">
+          <span className="flex w-full min-w-0 items-center gap-0.5">
             <Input
               aria-label="Factor de conservación (Cons.)"
               className={cn(cell, "flex-1", (consProblem || consMissing) && MISSING_CELL)}
@@ -1269,17 +1345,27 @@ export function CostCalculationPanel(props: {
   const physicalTable = capturePages ? costPhysicalValueTable(capturePages.blocks) : null;
   const surfaceFormula = step("costos.terreno.factorSuperficie")?.formula;
   // Where each value's figure sits: the box closing its table; the physical value closes the last table of the page.
-  const roundingTable = (key: keyof CostRoundingDto) => (key === "physicalValue" ? physicalTable
-    : key === "land" ? at.land.table : key === "constructions" ? at.constructionValues.table : at.installationValues.table);
+  const partTable = (key: Exclude<ConcludedKey, "physicalValue">) => ({
+    land: at.land.table, constructions: at.constructionValues.table, installations: at.installationValues.table, indirects: at.indirects.table,
+  })[key];
   const result = live.result;
-  const roundingSlots = result ? ROUNDING_FIELDS.flatMap((field) => {
-    const table = roundingTable(field.key);
-    // A part whose own box is folded into the physical value (it closes the same table) has its rounding on its row there.
-    const box = field.key === "physicalValue" ? `${COST_PHYSICAL_VALUE_BOX}.total`
-      : table === physicalTable ? `${COST_PHYSICAL_VALUE_BOX}.${costPartRowId(PART_LETTERS[field.key])}` : "valor.0";
-    return table ? [{ field, address: { table, box } as CaptureAddress, amount: roundedAmount(result, field.key) }] : [];
+  // A part shows in its own box and in the closing one: the rounding is one, changed from either (video 8.16, 08:24).
+  // The part whose own box is folded into the closing one (it closes the same table) has it there.
+  const roundingSlots = result && physicalTable ? ROUNDING_FIELDS.flatMap((field) => {
+    const amountShown = roundedAmount(result, field.key);
+    const key = field.key;
+    const boxes: CaptureAddress[] = key === "physicalValue"
+      ? [{ table: physicalTable, box: `${COST_PHYSICAL_VALUE_BOX}.total` }]
+      : [
+          ...(partTable(key) === physicalTable ? [] : [{ table: partTable(key), box: "valor.0" }]),
+          { table: physicalTable, box: `${COST_PHYSICAL_VALUE_BOX}.${costPartRowId(PART_LETTERS[key])}` },
+        ];
+    return boxes.map((address) => ({ field, address, amount: amountShown }));
   }) : [];
-  const setRounding = (key: keyof CostRoundingDto, digits: RoundingDigits) => change({ rounding: { ...draft.rounding, [key]: digits } });
+  const setRounding = (key: ConcludedKey, digits: RoundingDigits) => change({ rounding: { ...draft.rounding, [key]: digits } });
+  const setBoxRounding = (key: CostBoxAmount, digits: RoundingDigits) => change({
+    rounding: { ...draft.rounding, boxes: { ...draft.rounding.boxes, [key]: digits } },
+  });
   const addRowButton = (list: "constructions" | "installations" | "indirects", label: string, reason: string | null = null) => (
     <span title={reason ?? undefined} className="inline-flex items-center gap-2">
       <Button type="button" size="sm" variant="outline" className="w-fit" disabled={readOnly || reason !== null} onClick={() => addRow(list)}>
@@ -1419,9 +1505,12 @@ export function CostCalculationPanel(props: {
           <CaptureSlot at={{ table: at.installations.table, part: "footer" }} fallback>
             {addRowButton("installations", "Instalación")}
           </CaptureSlot>
-          <CaptureSlot at={{ table: at.indirects.table, part: "footer" }} fallback>
-            {addRowButton("indirects", "Indirecto")}
-          </CaptureSlot>
+          {/* Without indirects, they are added at the end of the approach, where D) goes; here only while there is no such place. */}
+          {draft.indirects.length || !physicalTable ? (
+            <CaptureSlot at={{ table: at.indirects.table, part: "footer" }} fallback>
+              {addRowButton("indirects", draft.indirects.length ? "Indirecto" : "Costos indirectos (D)")}
+            </CaptureSlot>
+          ) : null}
         </div>
         {!live.result && live.reason ? <p className="text-sm text-muted-foreground">{live.reason}</p> : null}
         {live.result && landUnitValue({ land: input.land, market: calculation.market }) === null ? (
@@ -1432,10 +1521,10 @@ export function CostCalculationPanel(props: {
 
       {/* Each value's rounding, as an option of its figure in its box under the table (video 8.14, 05:20): «⋯» or right click. */}
       {roundingSlots.map(({ field, address, amount }) => (
-        <CaptureSlot key={`${field.key}:${address.table}`} at={address}>
+        <CaptureSlot key={`${field.key}:${captureSlotKey(address)}`} at={address}>
           <RoundingMenu
             label={`valor de ${field.label.toLowerCase()}`}
-            value={draft.rounding[field.key]}
+            value={draft.rounding[field.key] ?? null}
             readOnly={readOnly}
             onChange={(digits) => setRounding(field.key, digits)}
           >
@@ -1443,6 +1532,18 @@ export function CostCalculationPanel(props: {
           </RoundingMenu>
         </CaptureSlot>
       ))}
+      {/* The subtotals, sums and unit values of the boxes have theirs too (video 8.16, 08:10). */}
+      {capturePages ? COST_BOX_AMOUNTS.map((key) => {
+        const address = COST_BOX_PLACES[key];
+        const amount = costBoxText(capturePages.blocks, address);
+        return amount === null ? null : (
+          <CaptureSlot key={key} at={address}>
+            <RoundingMenu label={BOX_AMOUNT_LABELS[key]} value={draft.rounding.boxes?.[key] ?? null} readOnly={readOnly} onChange={(digits) => setBoxRounding(key, digits)}>
+              <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" data-cost-rounding={key}>{amount}</span>
+            </RoundingMenu>
+          </CaptureSlot>
+        );
+      }) : null}
       {/* A) Terreno: its row of the table of the page. */}
       <CaptureSlot at={landCell(at.land.subjectArea)}>
         <FormulaInput
@@ -1701,6 +1802,9 @@ export function CostCalculationPanel(props: {
                   <Plus data-icon="inline-start" /> Valor
                 </Button>
                 <span className="text-xs text-muted-foreground">Agrega un renglón al resumen con su nombre e importe: el valor físico lo suma.</span>
+                {draft.indirects.length ? null : (
+                  <span data-testid="cost-add-indirects">{addRowButton("indirects", "Costos indirectos (D)")}</span>
+                )}
               </div>
             ) : null}
           </div>

@@ -80,10 +80,11 @@ export const isCaptureUnlinked = (table: TableContent | TableV2) => Boolean((tab
  * - `ref`: the row's reference (T-1, 1…), the key of the type or installation;
  * - `field`: a datum of the type or installation, written here and saved;
  * - `computed`: a figure the system works out, locked;
+ * - `conservation`: the state of the cost approach's criterion, by its name: picked or written here, the cost approach takes its factor, and the other way round;
  * - `legacy`: written once from the capture when the table became the capture (the installation's P/C), then the appraiser's;
  * - `free`: the appraiser's.
  */
-type ColumnRole = "ref" | "field" | "computed" | "legacy" | "free";
+type ColumnRole = "ref" | "field" | "computed" | "conservation" | "legacy" | "free";
 
 type CaptureColumn = {
   key: string;
@@ -98,6 +99,8 @@ type CaptureColumn = {
   positional?: boolean;
 };
 
+const CONSERVATION_NAMES = ["conservacion", "cons", "estado de conservacion"] as const;
+
 /**
  * The columns of the construction types table, in the order of the template
  * (sections/construccion): the key of the column and the headers it is
@@ -105,11 +108,11 @@ type CaptureColumn = {
  * reference, the second the type's description.
  */
 const TYPES_COLUMNS: readonly CaptureColumn[] = [
-  { key: "tipo", names: ["tipo"], role: "ref", field: "ref", positional: true },
+  { key: "tipo", names: ["ref", "referencia", "tipo"], role: "ref", field: "ref", positional: true },
   { key: "tipo_construccion", names: ["tipo", "tipo de construccion"], role: "field", field: "description", positional: true },
   { key: "clasificacion", names: ["clasificacion"], role: "field", field: "classification", positional: true },
   { key: "calidad", names: ["calidad"], role: "field", field: "quality", positional: true },
-  { key: "conservacion", names: ["conservacion", "cons"], role: "computed", digits: 2, positional: true },
+  { key: "conservacion", names: CONSERVATION_NAMES, role: "conservation", digits: 2, positional: true },
   { key: "edad", names: ["edad"], role: "field", field: "age", number: true, digits: 0, positional: true },
   { key: "vut", names: ["vut", "vida util", "vida util total"], role: "field", field: "usefulLife", number: true, digits: 0, positional: true },
   { key: "vur", names: ["vur", "vida remanente", "vida util remanente"], role: "computed", digits: 0, positional: true },
@@ -124,7 +127,7 @@ const INSTALLATIONS_COLUMNS: readonly CaptureColumn[] = [
   { key: "edad", names: ["edad"], role: "field", field: "age", number: true, digits: 0, positional: true },
   { key: "vut", names: ["vut", "vida util", "vida util total"], role: "field", field: "usefulLife", number: true, digits: 0, positional: true },
   { key: "vur", names: ["vur", "vida remanente", "vida util remanente"], role: "computed", digits: 0, positional: true },
-  { key: "conservacion", names: ["conservacion", "cons"], role: "computed", digits: 3, positional: true },
+  { key: "conservacion", names: CONSERVATION_NAMES, role: "conservation", digits: 3, positional: true },
   { key: "mantenimiento", names: ["mantenimiento", "mantenim"], role: "field", field: "maintenance", positional: true },
   { key: "descripcion", names: ["descripcion"], role: "field", field: "description", positional: true },
   { key: "unidad", names: ["unidad", "unid"], role: "field", field: "unit" },
@@ -407,13 +410,14 @@ export function normalizeCapture(tableContent: TableContent, costs: Pick<CostCal
       const record = isItem ? rowRecord(current, row, kind, map, null) : null;
       let next = row;
       for (const [columnId, column] of map.byColumn) {
-        if (column.role !== "computed") continue;
+        // The conservation is the appraiser's too: only an empty one takes the cost approach's.
+        if (column.role === "conservation" && !isBlankCell(cellText(current, row, columnId))) continue;
+        if (column.role !== "computed" && column.role !== "conservation") continue;
         let text = "";
         if (record) {
           const cost = costOf(ref);
           if (column.key === "vur") text = computedText(remainingUsefulLife({ age: record.age as number | null, usefulLife: record.usefulLife as number | null }), column.digits ?? 0);
-          // The word of the state (Nuevo, Bueno…) when the cost approach has one; its factor otherwise (video 8.6, 1:10).
-          else if (column.key === "conservacion") text = (cost && conservationWord(cost)) ?? computedText(cost ? effectiveConservation(cost) : null, column.digits ?? 2);
+          else if (column.role === "conservation") text = conservationCellText(cost, column.digits ?? 2);
           else if (column.key === "vrn_unitario") text = computedText(cost?.unitReplacementCost ?? null, column.digits ?? 2);
         }
         next = withCell(next, columnId, text);
@@ -581,6 +585,127 @@ export function withNewCaptureRow(tableContent: TableContent): { table: TableCon
 }
 
 /* ------------------------------------------------------------------ */
+/*  Conservation, one with the cost approach                           */
+/* ------------------------------------------------------------------ */
+
+const isBlankCell = (text: string) => !text.trim() || text.trim() === EMPTY_MARK;
+
+/** The word of the state (Nuevo, Bueno…) when the cost approach has one; its factor otherwise (video 8.6, 1:10). */
+function conservationCellText(cost: { conservation: number | null; conservationRating?: number | null; conservationState?: string | null } | undefined, digits: number): string {
+  return (cost && conservationWord(cost)) ?? computedText(cost ? effectiveConservation(cost) : null, digits);
+}
+
+/** The tables whose conservation is one with the cost approach's, by id: its captures, and the appraiser's own that list the same types or installations. */
+export function conservationTablesOf(section: AppSection): Map<string, CaptureKind> {
+  const captures = captureTablesOf(section);
+  const found = new Map<string, CaptureKind>();
+  for (const table of tablesIn(section)) {
+    const kind = captures.get(table.id) ?? ownTableKind(table);
+    if (kind && conservationColumn(ensureTableV2(table), kind)) found.set(table.id, kind);
+  }
+  return found;
+}
+
+/**
+ * What a table of the appraiser's own lists, by its headers (video 8.16,
+ * 05:43: his types were in a table of his, not the capture): types when it
+ * has their classification, quality or surface; installations when it has
+ * units or quantities; null for any other table.
+ */
+export function ownTableKind(table: TableContent | TableV2): CaptureKind | null {
+  const display = getDisplayColumns(ensureTableV2(table));
+  const keys = (kind: CaptureKind) => new Set(captureColumns(display, kind, false).flatMap((column) => (column ? [column.key] : [])));
+  const types = keys("types");
+  const installations = keys("installations");
+  if (installations.has("unidad") || installations.has("cantidad")) return installations.has("numero") && installations.has("descripcion") ? "installations" : null;
+  return types.has("tipo") && (types.has("clasificacion") || types.has("calidad") || types.has("sup_m2")) ? "types" : null;
+}
+
+function conservationColumn(table: TableV2, kind: CaptureKind): { columnId: string; refColumn: string; digits: number } | null {
+  const own = captureColumns(getDisplayColumns(table), kind, captureKindOf(table) !== null);
+  const display = getDisplayColumns(table);
+  const at = own.findIndex((column) => column?.role === "conservation");
+  const ref = own.findIndex((column) => column?.role === "ref");
+  return at === -1 || ref === -1 ? null : { columnId: display[at].id, refColumn: display[ref].id, digits: own[at]?.digits ?? 2 };
+}
+
+/** A row of a table and the conservation written in it. */
+export type ConservationCell = { tableId: string; rowId: string; columnId: string; kind: CaptureKind; ref: string; text: string };
+
+/** The conservation of each row of a table, by the reference of its type or installation. */
+export function conservationCells(tableContent: TableContent, kind: CaptureKind): ConservationCell[] {
+  const table = ensureTableV2(tableContent);
+  const found = conservationColumn(table, kind);
+  if (!found) return [];
+  return table.rows.flatMap((row) => {
+    const ref = cellText(table, row, found.refColumn);
+    return ref ? [{ tableId: table.id, rowId: row.id, columnId: found.columnId, kind, ref, text: cellText(table, row, found.columnId) }] : [];
+  });
+}
+
+type ConservationCosts = Pick<CostCalculationDto, "constructions" | "installations">;
+
+/** What the cost approach holds of the type or installation of a row. */
+export function conservationCostOf(kind: CaptureKind, ref: string, costs: ConservationCosts | null) {
+  const rows: Array<ConservationCosts["constructions"][number] | ConservationCosts["installations"][number]> = (kind === "types" ? costs?.constructions : costs?.installations) ?? [];
+  return rows.find((row) => refKey(row.ref) === refKey(ref));
+}
+
+/** How the conservation of a row reads in the cost approach, as its cell writes it. */
+export const conservationTextOf = (kind: CaptureKind, ref: string, costs: ConservationCosts | null) =>
+  conservationCellText(conservationCostOf(kind, ref, costs), kind === "types" ? 2 : 3);
+
+/** The section with the conservation of some rows written. */
+export function withConservationTexts(section: AppSection, texts: ReadonlyArray<{ tableId: string; rowId: string; columnId: string; text: string }>): AppSection {
+  if (!texts.length) return section;
+  const change = (content: TableContent): TableContent => {
+    const own = texts.filter((item) => item.tableId === content.id);
+    if (!own.length) return content;
+    const table = ensureTableV2(content);
+    const rows = table.rows.map((row) => own.filter((item) => item.rowId === row.id).reduce((next, item) => withCell(next, item.columnId, item.text), row));
+    return rows.every((row, index) => row === table.rows[index]) ? content : asContent({ ...table, rows }, content.title);
+  };
+  const blocks = section.blocks.map((block) => ({
+    ...block,
+    tables: block.tables.map(change),
+    apartados: block.apartados.map((apartado) => ({ ...apartado, tables: apartado.tables.map(change) })),
+  }));
+  const before = tablesIn(section);
+  const after = tablesIn({ ...section, blocks });
+  return after.every((table, index) => table === before[index]) ? section : { ...section, blocks };
+}
+
+/**
+ * The section with the conservation the cost approach holds written where it
+ * changed since `previous` (on opening, `previous` is null): a row of a
+ * linked table, one that is empty, and one whose conservation changed in the
+ * cost approach. A row the appraiser is writing (`pending`) is left to him,
+ * and one of a table of his own keeps what he wrote until it changes there.
+ */
+export function withCostConservation(
+  section: AppSection,
+  costs: ConservationCosts,
+  previous: ConservationCosts | null,
+  pending: (cell: ConservationCell) => boolean,
+): AppSection {
+  const captures = captureTablesOf(section);
+  const texts = [...conservationTablesOf(section)].flatMap(([tableId, kind]) => {
+    const table = tablesIn(section).find((item) => item.id === tableId)!;
+    // Unlinked by the appraiser, a capture table is his and nothing is written in it.
+    if (isCaptureUnlinked(table)) return [];
+    const linked = captures.has(tableId);
+    return conservationCells(table, kind).flatMap((cell) => {
+      if (!conservationCostOf(kind, cell.ref, costs)) return [];
+      const text = conservationTextOf(kind, cell.ref, costs);
+      const changed = previous ? conservationTextOf(kind, cell.ref, previous) !== text : linked;
+      const write = isBlankCell(cell.text) ? text !== EMPTY_MARK : changed && !pending(cell);
+      return write && text !== cell.text ? [{ tableId, rowId: cell.rowId, columnId: cell.columnId, text }] : [];
+    });
+  });
+  return withConservationTexts(section, texts);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Tables saved before the table was the capture                      */
 /* ------------------------------------------------------------------ */
 
@@ -642,7 +767,7 @@ export function asCaptureTable(tableContent: TableContent, calculation: CaptureC
         const capture = map.byColumn.get(column.id);
         if (capture?.field) return [column.id, { kind: "value", value: fieldText(capture, record[capture.field]) }];
         if (capture?.role === "legacy" && installation) return [column.id, { kind: "value", value: installation.share === "C" ? "Común" : "Privativa" }];
-        if (capture?.role === "computed") return [column.id, { kind: "value", value: "" }];
+        if (capture?.role === "computed" || capture?.role === "conservation") return [column.id, { kind: "value", value: "" }];
         // The column of the appraiser keeps what was written in it; the template's free "Descripción" of a type was always left empty.
         return [column.id, current?.cells[column.id] ?? { kind: "value", value: "" }];
       }));

@@ -9,6 +9,8 @@
  */
 import type { Apartado, Block, Concept, ContentRowTagStyle, TableContent } from "../model";
 import { resolveContentLayout, setContentRowTagStyle } from "../services/content-layout";
+import { generatedRowIds } from "./generated-content";
+import { adoptedRowKey, isRatingLabel } from "./income-types";
 import {
   TABLE_DECIMALS_MAX,
   columnWidthOf,
@@ -64,7 +66,9 @@ const filled = (value: unknown): boolean => {
   return true;
 };
 
-const isEmptyLayout = (layout: GeneratedTableLayout) => !Object.values(layout).some(filled);
+const isEmptyLayout = (layout: GeneratedTableLayout) => !Object.values(layout).some(filled)
+  // A text cleared is something set, though it is empty.
+  && !Object.keys(layout.cellTexts ?? {}).length;
 
 /** Room, indent and alignment the appraiser set on the table. */
 const layoutPrint = (layout: GeneratedTableLayout) => tablePrintLayout({ schema: { zones: [], ...layout } });
@@ -184,6 +188,25 @@ function withCellFormat(cell: TableCellV2 | undefined, format: TableCellFormat |
   return format ? { ...written, format } : written;
 }
 
+/** A cell of the calculation with the text the appraiser gave it, if its column takes one. */
+function withCellText(cell: TableCellV2 | undefined, text: string | undefined): TableCellV2 | undefined {
+  return text === undefined || cell?.kind === "formula" ? cell : { ...(cell ?? EMPTY_CELL), kind: "value", value: text };
+}
+
+/** The appraiser's rows the calculation does not have: one it took as its own (by its key) is not printed twice. */
+export function ownRowsOf(source: TableV2, layout: GeneratedTableLayout): GeneratedExtraRow[] {
+  const written = new Set(source.rows.map((row) => row.id));
+  return (layout.extraRows ?? []).filter((row) => !written.has(generatedRowIds(source.id, 1, [adoptedRowKey(row.id)])[0]));
+}
+
+/** The rows shaded: the calculation's and those of the appraiser's own that read «calificación» (video 8.16, 24:37). */
+function shadedRowsOf(shaded: string[] | undefined, rows: TableRow[], extras: GeneratedExtraRow[]): string[] | undefined {
+  if (!shaded) return undefined;
+  const own = new Set(extras.map((row) => row.id));
+  const rating = rows.filter((row) => own.has(row.id) && Object.values(row.cells).some((cell) => cell.kind === "value" && isRatingLabel(cell.value)));
+  return [...shaded, ...rating.map((row) => row.id)];
+}
+
 /** The rows of the calculation with the appraiser's in their place: each after the row it follows, in the order added. */
 function withExtraRows(rows: TableRow[], extras: GeneratedExtraRow[], columnIds: string[]): TableRow[] {
   const result = [...rows];
@@ -264,16 +287,22 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
     const format = layout.formats?.[column.id];
     return { ...column, name: label(column.id, column.name), ...(format ? { format } : {}) };
   });
-  const sourceRows = source.rows.map((row) => ({
+  const removedRows = new Set(layout.removedRows ?? []);
+  const editable = new Set(source.schema?.editableText ?? []);
+  const sourceRows = source.rows.filter((row) => !removedRows.has(row.id)).map((row) => ({
     ...row,
     cells: Object.fromEntries(ordered.map((column): [string, TableCellV2] => [
       column.id,
       isExtra(column)
         ? column.cells?.[row.id] ?? { kind: "value", value: column.values[row.id] ?? "" }
-        : withCellFormat(row.cells[column.id], layout.cellFormats?.[cellKey(row.id, column.id)]),
+        : withCellFormat(
+            withCellText(row.cells[column.id], editable.has(column.id) ? layout.cellTexts?.[cellKey(row.id, column.id)] : undefined),
+            layout.cellFormats?.[cellKey(row.id, column.id)],
+          ),
     ])),
   }));
-  const rows = withExtraRows(sourceRows, layout.extraRows ?? [], columnIds);
+  const ownRows = ownRowsOf(source, layout);
+  const rows = withExtraRows(sourceRows, ownRows, columnIds);
 
   const schema = source.schema ?? { zones: [] };
   let zones: StructuralZone[];
@@ -298,6 +327,7 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
   const hiddenColumns = (layout.hidden ?? []).filter((id) => present.has(id));
   const rowIds = new Set(rows.map((row) => row.id));
   const hiddenRows = (layout.hiddenRows ?? []).filter((id) => rowIds.has(id));
+  const shadedRows = shadedRowsOf(schema.shadedRows, rows, ownRows);
   const summaryBoxes = schema.summaryBoxes ? relabeledBoxes(schema.summaryBoxes, layout) : undefined;
   const notes = layout.notes ? tableNotesOf(source, layout).map(({ key: _key, edited: _edited, removed: _removed, ...note }) => note) : schema.notes;
   const {
@@ -329,6 +359,7 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
       ...(Object.keys(presentation).length ? { columnPresentation: presentation } : {}),
       ...(hiddenColumns.length ? { hiddenColumns } : {}),
       ...(hiddenRows.length ? { hiddenRows } : {}),
+      ...(shadedRows ? { shadedRows } : {}),
       ...(summaryBoxes ? { summaryBoxes } : {}),
       ...(notes?.length ? { notes } : {}),
       generated: { source: { ...plainSource, ...(source.schema ? { schema: withoutGenerated(source.schema) } : {}) }, layout },
@@ -411,11 +442,11 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
   // A column of the calculation the editor no longer has was taken out («Eliminar columna»): it stays out.
   const removed = sourceColumns.filter((column) => !shownIds.has(column.id)).map((column) => column.id);
   if (removed.length) layout.removed = removed;
-  const hiddenRows = [
-    ...(shown.schema?.hiddenRows ?? []).filter((id) => shownRowIds.has(id)),
-    ...source.rows.filter((row) => !shownRowIds.has(row.id)).map((row) => row.id),
-  ];
+  const hiddenRows = (shown.schema?.hiddenRows ?? []).filter((id) => shownRowIds.has(id));
   if (hiddenRows.length) layout.hiddenRows = [...new Set(hiddenRows)];
+  // A row of the calculation the editor no longer has was taken out («Eliminar fila»): it stays out.
+  const removedRows = source.rows.filter((row) => !shownRowIds.has(row.id)).map((row) => row.id);
+  if (removedRows.length) layout.removedRows = removedRows;
 
   const labels: Record<string, string> = {};
   const formats: Record<string, TableCellFormat> = {};
@@ -491,17 +522,23 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
   });
   if (extraRows.length) layout.extraRows = extraRows;
 
+  const cellTexts: Record<string, string> = {};
+  const editable = new Set(source.schema?.editableText ?? []);
   const cellFormats: Record<string, TableCellFormat> = {};
   for (const row of shown.rows) {
     const written = sourceRows.get(row.id);
     if (!written) continue;
     for (const column of shownColumns) {
       if (!sourceById.has(column.id)) continue;
-      const format = row.cells[column.id]?.format;
+      const cell = row.cells[column.id];
+      const format = cell?.format;
       if (format && !sameFormat(format, written.cells[column.id]?.format)) cellFormats[cellKey(row.id, column.id)] = format;
+      const own = written.cells[column.id];
+      if (editable.has(column.id) && cell?.kind === "value" && own?.kind === "value" && cell.value !== own.value) cellTexts[cellKey(row.id, column.id)] = cell.value;
     }
   }
   if (Object.keys(cellFormats).length) layout.cellFormats = cellFormats;
+  if (Object.keys(cellTexts).length) layout.cellTexts = cellTexts;
   // Bold, italic, underline, alignment and decimals chosen on a selection of cells (video 5.7).
   if (shown.schema?.cellStyles && Object.keys(shown.schema.cellStyles).length) layout.cellStyles = shown.schema.cellStyles;
 
@@ -634,6 +671,7 @@ export function carriedLayout(layout: GeneratedTableLayout, before: Pick<TableV2
   set("formats", keys(layout.formats));
   set("widths", keys(layout.widths));
   set("cellFormats", keys(layout.cellFormats, cellKeyTo));
+  set("cellTexts", keys(layout.cellTexts, cellKeyTo));
   set("cellStyles", keys(layout.cellStyles, cellKeyTo));
   set("groups", layout.groups?.map((group) => ({ ...group, columnIds: group.columnIds.map(to) })));
   set("extraColumns", layout.extraColumns?.map((column) => ({
@@ -844,6 +882,13 @@ export function withColumnRestored(layout: GeneratedTableLayout, columnId: strin
   const removed = (layout.removed ?? []).filter((id) => id !== columnId);
   const { removed: _previous, ...rest } = layout;
   return removed.length ? { ...rest, removed } : rest;
+}
+
+/** A row of the calculation taken out put back, where the calculation writes it. */
+export function withRowRestored(layout: GeneratedTableLayout, rowId: string): GeneratedTableLayout {
+  const removedRows = (layout.removedRows ?? []).filter((id) => id !== rowId);
+  const { removedRows: _previous, ...rest } = layout;
+  return removedRows.length ? { ...rest, removedRows } : rest;
 }
 
 /* ── Notes of the table ───────────────────────────────────────────── */
