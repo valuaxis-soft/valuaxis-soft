@@ -10,16 +10,15 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
 import { asRecord, decimal, firmComparableMonths } from "../calculation/access";
-import { addressFromRecord, parseComparableId, todayInMexico, type ComparableAddress, type OperationType } from "../calculation/comparable-card";
+import { addressFromRecord, todayInMexico, type ComparableAddress, type OperationType } from "../calculation/comparable-card";
 import { comparableClassOf, isComparableClass, type ComparableClass } from "../calculation/comparable-classes";
 import { kindOfComparable, type ComparableKind } from "../calculation/comparable-kinds";
 import { comparableValidity, type ComparableValidity } from "../calculation/comparable-validity";
 import { isRentComparableType, type ComparableType } from "../calculation/market-types";
 import { searchTokens } from "../comparable-search/normalize";
 import {
-  AREA, BUILT_AREA, COMPARABLE_POINT, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition,
-  jsonNumber, kindCondition, landUseCondition, likePattern, placeCondition, postalCodeCondition, rangeCondition, streetTypeCondition,
-  wordsIn, searchConditions,
+  AREA, BUILT_AREA, COMPARABLE_POINT, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
+  landUseCondition, likePattern, placeCondition, postalCodeCondition, rangeCondition, searchTextConditions, searchedNumberFirst, streetTypeCondition, wordsIn,
 } from "../comparable-search/own-base-sql";
 import { suggestionsFrom, type ComparableSuggestions } from "./comparable-suggestions";
 import { COMPARABLE_LIST_PAGE_SIZE, type ComparableListParams, type ComparableSort, type CountMode } from "./comparable-list-params";
@@ -219,11 +218,10 @@ export async function comparableSuggestions(organizationId: number, type: Compar
 
 /** The filters of the list (and of the map) as conditions over `c`, `p` and `t`; the text is matched word by word. */
 export function comparableBaseConditions(params: ComparableListParams, today: string, firmMonths: number): Prisma.Sql[] {
-  const folio = parseComparableId(params.q);
   const range = rangeCondition;
   const clientWords = searchTokens(params.client);
   return [
-    ...searchConditions(params.q, folio),
+    ...searchTextConditions(params.q),
     // Used in a valuation of that client: any capture of the comparable, not only the latest.
     ...(clientWords.length ? [Prisma.sql`EXISTS (
       SELECT 1 FROM "captures" u
@@ -305,7 +303,7 @@ export async function listComparableBase(
       count(*) OVER () AS "total"
     ${LATEST_FROM}
     ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, " AND ")}` : Prisma.empty}
-    ORDER BY ${orderOf(params.sort, firmMonths)}, c."IdComparableAvaluo" DESC
+    ORDER BY ${searchedNumberFirst(params.q)} ${orderOf(params.sort, firmMonths)}, c."IdComparableAvaluo" DESC
     LIMIT ${pageSize} OFFSET ${(params.page - 1) * pageSize}
   `);
   // The query already filters by organization; a row of another one here is a bug, and nothing is returned.

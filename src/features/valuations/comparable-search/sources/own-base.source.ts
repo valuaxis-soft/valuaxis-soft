@@ -7,12 +7,12 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
 import { asRecord, decimal, inFirmBase } from "../../calculation/access";
-import { addressFromRecord, parseComparableId, type ComparableAddress, type OperationType, type UrbanProximity } from "../../calculation/comparable-card";
+import { addressFromRecord, type ComparableAddress, type OperationType, type UrbanProximity } from "../../calculation/comparable-card";
 import { reusedEvidenceOf, type ReusedComparableEvidence } from "../../calculation/market.service";
 import { searchTokens } from "../normalize";
 import {
   AREA, BUILT_AREA, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
-  landUseCondition, placeCondition, postalCodeCondition, rangeCondition, searchConditions, streetTypeCondition,
+  landUseCondition, placeCondition, postalCodeCondition, rangeCondition, searchTextConditions, searchedNumberFirst, streetTypeCondition,
 } from "../own-base-sql";
 import { comparableClassOfType } from "../../calculation/comparable-classes";
 import type { ComparableSearchContext, ComparableSearchQuery, ComparableSearchResult, ComparableSearchSource, FoundComparable } from "../types";
@@ -110,10 +110,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 async function search(query: ComparableSearchQuery, context: ComparableSearchContext): Promise<ComparableSearchResult[]> {
   const filters = query.filters ?? {};
-  // "C-00123" looks for that comparable of the base; an address or a number of a portal, for its listing; other text, for its words.
-  const wantedFolio = parseComparableId(query.text);
-  const tokens = wantedFolio ? [] : searchTokens(query.text);
-  if (!wantedFolio && !tokens.length && !query.filters && [query.areaMin, query.areaMax, query.priceMin, query.priceMax].every((item) => item === null)) {
+  if (!searchTokens(query.text).length && !query.filters && [query.areaMin, query.areaMax, query.priceMin, query.priceMax].every((item) => item === null)) {
     return [];
   }
   const types = filters.types?.length ? filters.types : [query.type];
@@ -125,7 +122,7 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
     // The markets of a valuation are of real estate: machinery never shows in them, and vice versa.
     ...classCondition(comparableClassOfType(query.type)),
     ...kindCondition(filters.kind),
-    ...searchConditions(query.text, wantedFolio),
+    ...searchTextConditions(query.text),
     ...placeCondition("state", filters.state),
     ...placeCondition("municipality", filters.municipality),
     ...placeCondition("neighborhood", filters.neighborhood),
@@ -162,7 +159,7 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
       c."DFechaSeleccion" AS "capturedAt"
     ${FIRM_BASE_FROM}
     WHERE ${Prisma.join(conditions, " AND ")}
-    ORDER BY c."DFechaSeleccion" DESC, c."IdComparableAvaluo" DESC
+    ORDER BY ${searchedNumberFirst(query.text)} c."DFechaSeleccion" DESC, c."IdComparableAvaluo" DESC
     LIMIT ${CANDIDATES}
   `);
   // The query already filters by organization; a row of another one here is a bug, and nothing is returned.

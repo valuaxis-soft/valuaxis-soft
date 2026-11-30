@@ -23,6 +23,7 @@
  */
 import { Prisma } from "@prisma/client";
 
+import { writeFirmField } from "@/features/firm/firm-field";
 import type { GeocodingResult } from "@/features/maps/server/geocoding.service";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { asRecord, inFirmBase, type Tx } from "../calculation/access";
@@ -114,24 +115,12 @@ async function writeCache(client: Client, organizationId: number, changes: Recor
     const fresh = entry ? freshApproximate(entry, now) : null;
     if (fresh) items[id] = fresh;
   }
-  const configuration = { items } as unknown as Prisma.InputJsonObject;
-  const field = await client.campoPersonalizado.findFirst({ where: cacheWhere(organizationId), select: { IdCampoPersonalizado: true } });
-  if (field) {
-    await client.campoPersonalizado.update({ where: { IdCampoPersonalizado: field.IdCampoPersonalizado }, data: { JConfiguracion: configuration } });
-    return;
-  }
-  const dataType = await client.tipoDato.findUniqueOrThrow({ where: { SClave: "JSON" }, select: { IdTipoDato: true } });
-  await client.campoPersonalizado.create({
-    data: {
-      IdOrganizacion: organizationId,
-      IdTipoDato: dataType.IdTipoDato,
-      SClave: APPROXIMATE_CACHE_FIELD_KEY,
-      SNombre: "Ubicación aproximada de comparables (temporal)",
-      SDescripcion: "Respuestas de Google Geocoding por comparable sin pin; se usan 30 días como máximo y no forman parte de ningún avalúo.",
-      SSeccionSugerida: "COMPARABLES",
-      JConfiguracion: configuration,
-    },
-  });
+  await writeFirmField(client, organizationId, {
+    key: APPROXIMATE_CACHE_FIELD_KEY,
+    name: "Ubicación aproximada de comparables (temporal)",
+    description: "Respuestas de Google Geocoding por comparable sin pin; se usan 30 días como máximo y no forman parte de ningún avalúo.",
+    section: "COMPARABLES",
+  }, { items } as unknown as Prisma.InputJsonObject);
 }
 
 /** A capture's address changed or it got a pin: its cached answer no longer applies. */

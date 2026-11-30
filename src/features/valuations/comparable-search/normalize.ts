@@ -3,6 +3,7 @@
  * identity of a comparable across sources and versions, relevance and the
  * note that says where an added comparable came from.
  */
+import { parseComparableId } from "../calculation/comparable-card";
 import type { ComparableSearchHit, ComparableSearchQuery, FoundComparable } from "./types";
 
 /** Letters or digits a search needs, at least. */
@@ -109,7 +110,9 @@ export function listingSearch(text: string): ListingSearch | null {
     if (!page.replace(/\/+$/, "").includes("/") && !query) return null;
     return { kind: "url", page: page.replace(/\/+$/, ""), params: query.split("&").filter((param) => param && !TRACKING_PARAM.test(param)).slice(0, MAX_PARAMS) };
   }
-  return /^[a-z0-9][a-z0-9._-]{3,119}$/i.test(typed) && /\d{3}/.test(typed) ? { kind: "id", id: typed.toLowerCase() } : null;
+  // A short number alone is a street number or a lot; with letters («EB-KX207») it is the portal's.
+  const id = /^\d+$/.test(typed) ? /^\d{5,20}$/.test(typed) : /^[a-z0-9][a-z0-9._-]{3,119}$/i.test(typed) && /\d{3}/.test(typed);
+  return id ? { kind: "id", id: typed.toLowerCase() } : null;
 }
 
 type Identity = Pick<FoundComparable, "location" | "area" | "price" | "url">;
@@ -143,7 +146,11 @@ export function withinRanges(query: Pick<ComparableSearchQuery, "areaMin" | "are
  */
 export function rankAndDeduplicate(text: string, hits: ComparableSearchHit[], existing: Identity[] = []) {
   const seen = new Set(existing.flatMap(identityKeys));
-  const scored = hits.map((hit, index) => ({ hit, index, score: relevance(text, hit.comparable) }));
+  const wantedFolio = parseComparableId(text);
+  // The comparable whose number was searched goes before the ones that only mention it.
+  const scored = hits.map((hit, index) => ({
+    hit, index, score: wantedFolio !== null && hit.folio === wantedFolio ? Number.MAX_SAFE_INTEGER : relevance(text, hit.comparable),
+  }));
   scored.sort((a, b) =>
     b.score - a.score
     || (b.hit.capturedOn ?? "").localeCompare(a.hit.capturedOn ?? "")

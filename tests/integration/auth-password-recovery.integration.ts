@@ -35,14 +35,16 @@ function login(email: string, password: string) {
 test("asking to reset an unknown email answers the same and sends nothing", async (t) => {
   const mail = captureAuthEmails(t);
   const known = await createAuthUserFixture();
-  const tokensBefore = await prisma.tokenRecuperacionContrasena.count();
+  // Of this test's account: other files ask for resets at the same time.
+  const tokens = () => prisma.tokenRecuperacionContrasena.count({ where: { IdUsuario: known.userId } });
 
   const unknownAnswer = await requestPasswordRecovery(`nadie-${randomUUID()}@example.test`, "10.0.0.1", "UA");
   assert.equal(mail.passwordReset.length, 0);
-  assert.equal(await prisma.tokenRecuperacionContrasena.count(), tokensBefore);
+  assert.equal(await tokens(), 0);
 
   const knownAnswer = await requestPasswordRecovery(known.email, "10.0.0.1", "UA");
   assert.equal(mail.passwordReset.length, 1);
+  assert.equal(await tokens(), 1);
   // The caller cannot tell the two cases apart.
   assert.equal(unknownAnswer, undefined);
   assert.deepEqual(knownAnswer, unknownAnswer);

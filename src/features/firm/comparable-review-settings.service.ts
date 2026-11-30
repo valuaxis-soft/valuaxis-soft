@@ -20,11 +20,11 @@ import {
 import type { ReviewStatusItem } from "@/features/valuations/calculation/comparable-review";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import type { Prisma } from "@prisma/client";
+import { writeFirmField } from "./firm-field";
 
 export const REVIEW_CHECKLIST_FIELD_KEY = "REVISION_COMPARABLES";
 /** The firm's states of the review (V8.12), in their own custom field, apart from the checklist. */
 export const REVIEW_STATUSES_FIELD_KEY = "ESTADOS_REVISION_COMPARABLES";
-const JSON_DATA_TYPE = "JSON";
 
 export type ComparableReviewSettingsDto = ComparableReviewChecklist & {
   /** Months a comparable stays valid from its capture or update (1 to 12): the age that flags an old offer. */
@@ -67,24 +67,12 @@ export async function getComparableReviewSettings(organizationId: number, client
 export async function saveReviewStatuses(user: AuthUser, input: ReviewStatusList): Promise<ComparableReviewSettingsDto> {
   const organizationId = user.organizationId;
   await prisma.$transaction(async (tx) => {
-    const field = await tx.campoPersonalizado.findFirst({ where: fieldWhere(organizationId, REVIEW_STATUSES_FIELD_KEY), select: { IdCampoPersonalizado: true } });
-    const configuration = input as unknown as Prisma.InputJsonObject;
-    if (field) {
-      await tx.campoPersonalizado.update({ where: { IdCampoPersonalizado: field.IdCampoPersonalizado }, data: { JConfiguracion: configuration } });
-      return;
-    }
-    const dataType = await tx.tipoDato.findUniqueOrThrow({ where: { SClave: JSON_DATA_TYPE }, select: { IdTipoDato: true } });
-    await tx.campoPersonalizado.create({
-      data: {
-        IdOrganizacion: organizationId,
-        IdTipoDato: dataType.IdTipoDato,
-        SClave: REVIEW_STATUSES_FIELD_KEY,
-        SNombre: "Estados de revisión de comparables",
-        SDescripcion: "Los estados que ofrece la revisión de comparables del despacho (se editan desde «Revisión de comparables»).",
-        SSeccionSugerida: "COMPARABLES",
-        JConfiguracion: configuration,
-      },
-    });
+    await writeFirmField(tx, organizationId, {
+      key: REVIEW_STATUSES_FIELD_KEY,
+      name: "Estados de revisión de comparables",
+      description: "Los estados que ofrece la revisión de comparables del despacho (se editan desde «Revisión de comparables»).",
+      section: "COMPARABLES",
+    }, input as unknown as Prisma.InputJsonObject);
   });
   await recordAuditEvent({
     typeKey: "MODIFICACION",
@@ -117,23 +105,12 @@ export async function saveComparableReviewSettings(
       }
       return;
     }
-    const configuration = input.checklist as unknown as Prisma.InputJsonObject;
-    if (field) {
-      await tx.campoPersonalizado.update({ where: { IdCampoPersonalizado: field.IdCampoPersonalizado }, data: { JConfiguracion: configuration } });
-      return;
-    }
-    const dataType = await tx.tipoDato.findUniqueOrThrow({ where: { SClave: JSON_DATA_TYPE }, select: { IdTipoDato: true } });
-    await tx.campoPersonalizado.create({
-      data: {
-        IdOrganizacion: organizationId,
-        IdTipoDato: dataType.IdTipoDato,
-        SClave: REVIEW_CHECKLIST_FIELD_KEY,
-        SNombre: "Lista de verificación de comparables",
-        SDescripcion: "Puntos de la revisión de comparables y umbrales de sus avisos (Despacho → Revisión de comparables).",
-        SSeccionSugerida: "COMPARABLES",
-        JConfiguracion: configuration,
-      },
-    });
+    await writeFirmField(tx, organizationId, {
+      key: REVIEW_CHECKLIST_FIELD_KEY,
+      name: "Lista de verificación de comparables",
+      description: "Puntos de la revisión de comparables y umbrales de sus avisos (Despacho → Revisión de comparables).",
+      section: "COMPARABLES",
+    }, input.checklist as unknown as Prisma.InputJsonObject);
   });
   await recordAuditEvent({
     typeKey: "MODIFICACION",
