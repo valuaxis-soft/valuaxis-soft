@@ -33,12 +33,19 @@ import {
   COMPARABLE_PIN_COLORS,
   CROQUIS_KINDS,
   DEFAULT_CROQUIS_SETTINGS,
+  comparablesChoice,
   comparablesFitFrame,
   croquisKind,
-  includesComparables,
-  pinsOfMarkets,
+  croquisLegendPlacement,
+  legendOverlaySvg,
+  pinsInFrame,
+  pinsOfChoice,
   pinsOutsideFrame,
+  printedLabels,
+  withComparablesChoice,
   type ComparablePin,
+  type ComparablesChoice,
+  type PrintedLabel,
   type CroquisKind,
   type CroquisLabelPlacements,
   type CroquisSettings,
@@ -62,15 +69,16 @@ import {
 import { loadGoogleMaps } from "../google-maps-loader";
 import {
   HIGHLIGHT_TITLES,
+  MAX_LABEL_PLACEMENTS,
   highlightedWays,
   paintFromStreets,
   paintStreet,
   seedPaint,
   streetsFromPaint,
-  withMovedLabel,
+  withPlacedLabel,
   type CategoryKey,
+  type CroquisLabelPlacement,
   type StreetHighlights,
-  type StreetLabel,
 } from "../highlights";
 import {
   MAP_CORNERS,
@@ -88,13 +96,23 @@ import {
   type MapType,
   type NorthArrowStyle,
 } from "../map-styles";
-import { STATIC_MAP_SIZE } from "../static-map";
+import { NORTH_ARROW_HEIGHT, northArrowBox, northArrowSvg } from "../north-arrow-symbols";
+import { attributionSvg } from "../osm-base-map";
+import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../static-map";
 import { detectStreets, metersPerPixel, type StreetWay } from "../streets";
 import { OSM_ATTRIBUTION, boxContains, mergedStreetWays, viewStreetMaxRank, viewStreetsBox, type ViewBounds } from "../streets-osm";
 import { preferredStreetName, renamedHighlights, renamedWays, unifiedHighlights } from "../street-names";
 import type { LatLon } from "../types";
-import { ComparableMarketsChoice, CroquisDoneNotice, CroquisFramesSection, ScreenOnlyMapNotice, generationFrame } from "./croquis-generator-parts";
-import { CroquisLabelEditor } from "./croquis-label-editor";
+import {
+  ComparableMarketsChoice,
+  CroquisDoneNotice,
+  CroquisFramesSection,
+  CroquisLabelToolbar,
+  CroquisLabelsSection,
+  ScreenOnlyMapNotice,
+  generationFrame,
+} from "./croquis-generator-parts";
+import { CroquisLabelEditor, croquisBaseUrl } from "./croquis-label-editor";
 import { FreeLinesPanel } from "./free-lines-panel";
 import { NorthArrow } from "./north-arrow";
 import { StreetHighlightsPanel } from "./street-highlights";
@@ -112,6 +130,8 @@ const LABELS_SAVE_DELAY_MS = 600;
 const SAME_VERTEX_PIXELS = 4;
 /** The frame the map shows saves this long after the map stops, not on every step of a pan. */
 const FRAME_SAVE_DELAY_MS = 800;
+/** Read only from the map's events and the handlers, never while rendering. */
+const clock = () => Date.now();
 /** The zooms a croquis frame goes between with − and + (a state to a block). */
 const MIN_FRAME_ZOOM = 3;
 const MAX_FRAME_ZOOM = 20;
@@ -152,6 +172,8 @@ export interface CroquisGeneratorBodyProps {
   onCapturesChange?: (kinds: readonly CroquisKind[]) => void;
   /** The markers of the croquis being generated again: their frame and street names. */
   markers: Partial<Record<CroquisKind, CroquisImageMarker>>;
+  /** The images of the document those markers are of: each keeps the boxes of its comparables. */
+  imageIds: Partial<Record<CroquisKind, string>>;
   /** Where the images go, as the appraiser reads it ("Terreno › Información del terreno"). */
   destination: string;
   /** Puts the stored images in the document in one step of its history; returns the kinds that could not be placed. `asNew`: beside the image it was opened from, not in its place. */
@@ -176,8 +198,7 @@ export interface CroquisGeneratorBodyProps {
  * pin come from OpenStreetMap through the server, the front street is
  * detected and the nearby ones suggested when the pin moves, and the
  * appraiser paints by category), the frame of each croquis, its street
- * names («Letreros»: they follow their street and can be moved and turned)
- * and «Generar croquis de localización», which stores each croquis as an
+ * names (they follow their street and are moved and turned on the map) and «Generar croquis de localización», which stores each croquis as an
  * image of the valuation and puts it where it was asked for. The pin and the
  * settings save on every change; the frame and the names of each croquis go
  * with its image, saved with the document.
@@ -190,6 +211,7 @@ export function CroquisGeneratorBody({
   captures,
   onCapturesChange,
   markers,
+  imageIds,
   destination,
   onGenerated,
   replacementsFor,
@@ -289,9 +311,14 @@ export function CroquisGeneratorBody({
   // V7.1-22: the map of comparables has its streets too, as the croquis.
   const withStreets = captures.length > 0;
   const comparables = useMemo<readonly ComparablePin[]>(() => data?.comparables ?? [], [data]);
-  const includes = (kind: CroquisKind) => includesComparables(kind, settings);
-  const anyIncludes = captures.some(includes);
-  const shownPins = useMemo(() => (anyIncludes ? comparables : []), [anyIncludes, comparables]);
+  /** The comparables each croquis of this opening carries, as its boxes were left (video 8.16). */
+  const choiceOf = (kind: CroquisKind, from = settings): ComparablesChoice => comparablesChoice(kind, from, { id: imageIds[kind], generated: markers[kind]?.comparables });
+  const pinsOf = (kind: CroquisKind) => pinsOfChoice(comparables, choiceOf(kind));
+  // The map shows the pins of the croquis it frames, exactly the ones it will print.
+  const activeChoice = choiceOf(active);
+  const activeChoiceKey = activeChoice.on ? `on:${activeChoice.markets.join()}` : "off";
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the choice by its content: it is a new object on every render
+  const shownPins = useMemo(() => pinsOfChoice(comparables, activeChoice), [comparables, activeChoiceKey]);
   /**
    * The frame of each croquis: the one it was generated with, else the
    * valuation's. FAL-10: the map of comparables still on its default frame
@@ -320,7 +347,8 @@ export function CroquisGeneratorBody({
       saveQueue.current = saveQueue.current.then(async () => {
         try {
           const saved = await api.valuations.location.save(valuationId, input);
-          if (pendingSaves.current === 1) setData(saved);
+          // The croquis settings stay as they are on screen: the answer is what was sent, and a name or a letrero still being typed or dragged is newer.
+          if (pendingSaves.current === 1) setData({ ...saved, croquis: settingsRef.current });
         } catch (error) {
           report(error, "No se pudo guardar la ubicación.");
         } finally {
@@ -462,26 +490,32 @@ export function CroquisGeneratorBody({
     [withStreets, highlights, streets],
   );
   /** What each croquis prints of the streets and the free lines' names, at its frame: the same pure function the server draws with. */
-  const croquisOf = (kind: CroquisKind, around: LatLon) => {
-    const frame = frameOf(kind);
+  const croquisOf = (kind: CroquisKind, around: LatLon, frame = frameOf(kind)) => {
     const center = frameCenter(frame, around);
+    const pins = pinsOf(kind);
+    const legend = croquisLegendPlacement(center, frame.zoom, pins, settings.northArrow.corner, around, settings.subjectLegend);
     const drawn = croquisStreets(kind, center, frame.zoom, highlights, withStreets ? streets : NO_STREETS, around, {
       placements: placements[kind],
-      pins: includes(kind) ? comparables.map((pin) => pin.point) : [],
+      pins: pinsInFrame(center, frame.zoom, pins).map((pin) => pin.point),
+      legend: legend?.box ?? null,
       lines: settings.lines,
       corner: settings.northArrow.corner,
     });
-    return { frame, center, streets: drawn };
+    return { frame, center, streets: drawn, legend };
   };
-  // The names on the map are the ones the framed croquis prints, where it prints them (turned too: video 8.5, 5:28).
-  const labels = subject ? croquisOf(active, subject).streets.labels : [];
+  // The names on the map are the ones the framed croquis prints: there, at that size and that angle (video 8.16).
+  const framed = subject ? croquisOf(active, subject) : null;
+  const labels = framed ? printedLabels(framed.center, framed.frame.zoom, framed.streets.labels) : [];
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  /** Every selection counts, also of the same name: after each one the arrows are the name's, not the map's. */
+  const [labelSelections, setLabelSelections] = useState(0);
+  const selected = labels.find((label) => label.name === selectedLabel) ?? null;
+  /** «Ver como se imprime»: the OpenStreetMap base of the frame on the map, with the legend, the credit and the north where the image has them. */
+  const [asPrinted, setAsPrinted] = useState(false);
 
   // FAL-35: the names placed by hand save with the valuation's settings, a moment after the last move.
   const placementsRef = useRef(placements);
   const labelsSaveTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (labelsSaveTimer.current !== null) window.clearTimeout(labelsSaveTimer.current);
-  }, []);
   const changePlacements = (patch: CroquisLabelPlacements) => {
     const next = { ...placementsRef.current, ...patch };
     placementsRef.current = next;
@@ -493,11 +527,21 @@ export function CroquisGeneratorBody({
       updateSettings({ labels: { ...settingsRef.current.labels, ...placementsRef.current } });
     }, LABELS_SAVE_DELAY_MS);
   };
-  /** A name dragged on the map: it goes there in every croquis of this opening. */
-  const moveLabel = (label: StreetLabel, point: LatLon) => {
-    changePlacements(Object.fromEntries(captures.map((kind) => [kind, withMovedLabel(placementsRef.current[kind] ?? [], label, point)])));
-    toast(`Letrero «${label.name}» acomodado`, { description: "Así sale en el croquis. «Seguir la calle» en «Letreros» lo regresa a su calle." });
+  /** A name moved or turned on the map, in the croquis the map frames; the other croquis of the opening keeps its own. */
+  const placeLabel = (label: PrintedLabel, patch: { point?: LatLon; angle?: number }) => changePlacements({ [active]: withPlacedLabel(placementsRef.current[active] ?? [], label, patch) });
+  const nudgeLabel = (label: PrintedLabel, dx: number, dy: number) => {
+    if (!framed) return;
+    const at = imagePixel(framed.center, framed.frame.zoom, label.at);
+    placeLabel(label, { point: pointAtPixel(framed.center, framed.frame.zoom, at.x + dx, at.y + dy) });
   };
+  const followStreet = (name: string) => changePlacements({ [active]: (placementsRef.current[active] ?? []).filter((item) => item.name !== name) });
+  const followAll = () => {
+    const kind = active;
+    const before = placementsRef.current[kind] ?? [];
+    changePlacements({ [kind]: [] });
+    toast(`Los letreros de ${croquisKind(kind).title.toLowerCase()} siguen su calle`, { action: { label: "Deshacer", onClick: () => changePlacements({ [kind]: before }) } });
+  };
+  const placedNames = new Set((placements[active] ?? []).map((item) => item.name));
 
   const onStreetClick = (name: string) => {
     if (!canEdit) return;
@@ -570,11 +614,8 @@ export function CroquisGeneratorBody({
     });
   };
 
-  /** The name of a line shows at once on the map and in «Letreros»; it saves a moment after the last key. */
+  /** The name of a line shows at once on the map; it saves a moment after the last key. */
   const lineNameTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (lineNameTimer.current !== null) window.clearTimeout(lineNameTimer.current);
-  }, []);
   const renameLine = (id: string, name: string) => {
     const next = withLineName(settingsRef.current.lines, id, name);
     settingsRef.current = { ...settingsRef.current, lines: next };
@@ -639,7 +680,7 @@ export function CroquisGeneratorBody({
   /** Moves the map to a frame around this point; the map's report of that move is not taken as the appraiser framing. */
   const moveMapTo = (frame: CroquisFrame, around: LatLon) => {
     const center = frameCenter(frame, around);
-    pendingMove.current = { center, zoom: frame.zoom, at: Date.now() };
+    pendingMove.current = { center, zoom: frame.zoom, at: clock() };
     setView((v) => ({ center, zoom: frame.zoom, key: v.key + 1 }));
   };
 
@@ -660,16 +701,29 @@ export function CroquisGeneratorBody({
 
   /** The frame of a croquis changes on the screen at once and saves a moment after the map stops: the next croquis of this kind starts from it. */
   const frameSaveTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (frameSaveTimer.current !== null) window.clearTimeout(frameSaveTimer.current);
-  }, []);
+  const pendingFrame = useRef<Partial<Record<CroquisKind, CroquisFrame>>>({});
+  // Closing the generator right after a change (a name moved, a frame, a line's name) saves what was waiting for its moment.
+  useEffect(() => {
+    const timers = [labelsSaveTimer, frameSaveTimer, lineNameTimer];
+    return () => {
+      const waiting = timers.filter((timer) => timer.current !== null);
+      for (const timer of waiting) {
+        window.clearTimeout(timer.current!);
+        timer.current = null;
+      }
+      if (waiting.length) void save({ croquis: { ...settingsRef.current, ...pendingFrame.current, labels: { ...settingsRef.current.labels, ...placementsRef.current } } });
+    };
+  }, [save]);
   const changeFrame = (kind: CroquisKind, frame: CroquisFrame) => {
     setFrames((current) => ({ ...current, [kind]: frame }));
     if (!canEdit) return;
     if (frameSaveTimer.current !== null) window.clearTimeout(frameSaveTimer.current);
+    pendingFrame.current = { ...pendingFrame.current, [kind]: frame };
     frameSaveTimer.current = window.setTimeout(() => {
       frameSaveTimer.current = null;
-      updateSettings({ [kind]: frame });
+      const waiting = pendingFrame.current;
+      pendingFrame.current = {};
+      updateSettings(waiting);
     }, FRAME_SAVE_DELAY_MS);
   };
 
@@ -682,7 +736,7 @@ export function CroquisGeneratorBody({
       // One map pixel at that zoom, in degrees: the map reports the center it was given within that.
       const pixel = 360 / (256 * 2 ** pending.zoom);
       const arrived = snapZoom(next.zoom) === pending.zoom && Math.abs(next.center[0] - pending.center[0]) <= pixel && Math.abs(next.center[1] - pending.center[1]) <= pixel;
-      if (arrived || Date.now() - pending.at > 2000) pendingMove.current = null;
+      if (arrived || clock() - pending.at > 2000) pendingMove.current = null;
       if (arrived) return;
     }
     if (!framing.current || !subject || !canEdit) return;
@@ -704,13 +758,14 @@ export function CroquisGeneratorBody({
 
   /** FAL-10: the frame that shows the subject and every comparable, for this croquis; the map moves to it. */
   const fitComparables = (kind: CroquisKind) => {
-    if (!subject || !comparables.length) return;
-    const frame = comparablesFitFrame(subject, comparables);
+    const pins = pinsOf(kind);
+    if (!subject || !pins.length) return;
+    const frame = comparablesFitFrame(subject, pins);
     setActiveKind(kind);
     setFrames((current) => ({ ...current, [kind]: frame }));
     updateSettings({ [kind]: frame });
     moveMapTo(frame, subject);
-    toast(`Encuadre de ${croquisKind(kind).title.toLowerCase()} ajustado a los ${comparables.length} comparables (zoom ${formatZoom(frame.zoom)})`);
+    toast(`Encuadre de ${croquisKind(kind).title.toLowerCase()} ajustado a ${pins.length === 1 ? "su comparable" : `los ${pins.length} comparables que lleva`} (zoom ${formatZoom(frame.zoom)})`);
   };
 
   const framesAlike = captures.includes("macro") && captures.includes("micro") && subject !== null && sameFraming(frameOf("macro"), frameOf("micro"), subject[0]);
@@ -725,6 +780,24 @@ export function CroquisGeneratorBody({
     else void generateCroquis({});
   };
 
+  /**
+   * The names as the map shows them when «Generar» is pressed, the ones that
+   * follow their street included: what is on the map is what prints (video 8.16).
+   */
+  const labelsAsShown = (kind: CroquisKind, frame: CroquisFrame): CroquisLabelPlacement[] => {
+    const own = placements[kind] ?? [];
+    if (!subject) return own;
+    const shown = croquisOf(kind, subject, frame).streets.labels;
+    const names = new Set(shown.map((label) => label.name));
+    return [...shown.map(({ name, point, angle }) => ({ name, point, angle })), ...own.filter((item) => !names.has(item.name))].slice(0, MAX_LABEL_PLACEMENTS);
+  };
+  /** The next croquis (a new one, or «Generar otro croquis») starts with the comparables of this one. */
+  const keepChoicesForNext = () => {
+    if (!canEdit) return;
+    updateSettings(captures.reduce((current, kind) => ({ ...current, ...withComparablesChoice(current, kind, choiceOf(kind, current)) }), settingsRef.current));
+  };
+  const changeChoice = (kind: CroquisKind, choice: ComparablesChoice) => updateSettings(withComparablesChoice(settingsRef.current, kind, choice, imageIds[kind]));
+
   const generateCroquis = async (replacements: Partial<Record<CroquisKind, ImageContent>>, options: { asNew?: boolean } = {}) => {
     if (!subject || applying) return;
     setApplying(true);
@@ -738,24 +811,27 @@ export function CroquisGeneratorBody({
       for (const kind of captures) {
         const frame = generationFrame(kind, active, onScreen, frameOf(kind));
         const labelPlacements = placements[kind] ?? [];
+        const choice = choiceOf(kind);
+        const included = pinsOfChoice(comparables, choice);
         const { image, omittedStreets, omittedPins } = await api.valuations.croquis(valuationId, {
           kind,
           center: [...frameCenter(frame, subject)] as [number, number],
           zoom: frame.zoom,
           clean: settings.clean,
           northArrow: settings.northArrow,
-          includeComparables: includes(kind),
+          includeComparables: choice.on,
           streets: highlights,
           mapType: settings.mapType,
-          labels: labelPlacements,
+          labels: labelsAsShown(kind, frame),
           lines: settings.lines,
-          markets: settings.markets[kind],
+          markets: choice.markets,
           subjectLegend: settings.subjectLegend,
         });
-        generated.push({ kind, src: image.url, marker: { kind, frame, ...(labelPlacements.length ? { labels: labelPlacements } : {}) } });
+        generated.push({ kind, src: image.url, marker: { kind, frame, ...(labelPlacements.length ? { labels: labelPlacements } : {}), comparables: choice } });
         if (omittedStreets.length) omitted.push(`${croquisKind(kind).title}: ${omittedStreets.join(", ")}`);
-        if (omittedPins.length) outside.push(`${croquisKind(kind).title}: ${omittedPins.length} de ${comparables.length} (${omittedPins.join(", ")})`);
+        if (omittedPins.length) outside.push(`${croquisKind(kind).title}: ${omittedPins.length} de ${included.length} (${omittedPins.join(", ")})`);
       }
+      keepChoicesForNext();
       const missing = onGenerated(generated, replacements, options);
       const placed = generated.filter((item) => !missing.includes(item.kind));
       const replaced = placed.filter((item) => replacements[item.kind]);
@@ -825,7 +901,21 @@ export function CroquisGeneratorBody({
             streets={canEdit && withStreets && !drawing ? streets : NO_STREETS}
             highlights={highlightedItems}
             labels={labels}
-            onLabelMove={canEdit && !drawing ? moveLabel : undefined}
+            onLabelMove={canEdit && !drawing ? (label, point) => placeLabel(label, { point }) : undefined}
+            onLabelTurn={(label, angle) => placeLabel(label, { angle })}
+            onLabelSelect={(name) => {
+              setSelectedLabel(name);
+              setLabelSelections((count) => count + 1);
+            }}
+            selectedLabel={selectedLabel}
+            base={
+              asPrinted && framed
+                ? {
+                    url: croquisBaseUrl(framed.center, framed.frame.zoom),
+                    bounds: [pointAtPixel(framed.center, framed.frame.zoom, 0, STATIC_MAP_SIZE.height), pointAtPixel(framed.center, framed.frame.zoom, STATIC_MAP_SIZE.width, 0)],
+                  }
+                : null
+            }
             onStreetClick={onStreetClick}
             onMapClick={onMapClick}
             freeLines={freeLines}
@@ -850,7 +940,18 @@ export function CroquisGeneratorBody({
             </p>
           </div>
         )}
-        {mode === "google" ? <NorthArrow {...settings.northArrow} size={56} /> : null}
+        {mode === "google" && !(asPrinted && subject) ? <NorthArrow {...settings.northArrow} size={56} /> : null}
+        {mode === "google" && selected && canEdit && !drawing ? (
+          <CroquisLabelToolbar
+            label={selected}
+            focusKey={labelSelections}
+            placed={placedNames.has(selected.name)}
+            onAngle={(angle) => placeLabel(selected, { angle })}
+            onNudge={(dx, dy) => nudgeLabel(selected, dx, dy)}
+            onFollowStreet={() => followStreet(selected.name)}
+            onClose={() => setSelectedLabel(null)}
+          />
+        ) : null}
         {mode === "google" && subject ? (
           // The image of the croquis the map frames, at its size in map pixels: what is inside is what prints.
           <div
@@ -859,7 +960,22 @@ export function CroquisGeneratorBody({
             style={{ width: STATIC_MAP_SIZE.width, height: STATIC_MAP_SIZE.height, boxShadow: "0 0 0 200vmax color-mix(in oklab, var(--foreground) 16%, transparent)" }}
             data-croquis-frame-box={active}
           >
-            <span className="absolute top-1 left-1 rounded-sm bg-background/90 px-1.5 py-0.5 text-[11px] font-medium text-foreground tabular-nums">
+            {asPrinted && framed ? (
+              <div className="absolute -inset-0.5" data-croquis-as-printed="">
+                {/* Our own SVG, the same the server composes over the stored image. */}
+                {framed.legend ? (
+                  <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: legendOverlaySvg(framed.legend.entries, framed.legend.corner, 1) }} />
+                ) : null}
+                <div className="absolute inset-0" dangerouslySetInnerHTML={{ __html: attributionSvg(settings.northArrow.corner, 1) }} />
+                <div
+                  className="absolute"
+                  style={{ left: northArrowBox(settings.northArrow.corner).x, top: northArrowBox(settings.northArrow.corner).y }}
+                  dangerouslySetInnerHTML={{ __html: northArrowSvg(settings.northArrow.style, NORTH_ARROW_HEIGHT) }}
+                />
+              </div>
+            ) : null}
+            {/* Above the box: inside it covered the names that print there. */}
+            <span className="absolute -top-7 -left-0.5 rounded-sm bg-background/90 px-1.5 py-0.5 text-[11px] font-medium text-foreground tabular-nums">
               {croquisKind(active).title} · zoom {formatZoom(frameOf(active).zoom)}
             </span>
           </div>
@@ -956,29 +1072,19 @@ export function CroquisGeneratorBody({
           <Label className="font-normal">
             <Checkbox checked={settings.clean} disabled={!canEdit || settings.mapType !== "roadmap"} onCheckedChange={(on) => updateSettings({ clean: on === true })} /> Mapa limpio
           </Label>
-          {generatesComparables ? (
-            <Label className="font-normal">
-              <Checkbox checked={settings.comparablesOnMap} disabled={!canEdit} onCheckedChange={(on) => updateSettings({ comparablesOnMap: on === true })} /> Incluir
-              comparables
-            </Label>
-          ) : (
-            <Label className="font-normal">
-              <Checkbox checked={settings.includeComparables} disabled={!canEdit} onCheckedChange={(on) => updateSettings({ includeComparables: on === true })} /> Incluir
-              comparables
-            </Label>
-          )}
+          <Label className="font-normal" title="Muestra en el recuadro el mapa de OpenStreetMap con el que se guarda el croquis">
+            <Checkbox checked={asPrinted} disabled={!subject || mode !== "google"} onCheckedChange={(on) => setAsPrinted(on === true)} /> Ver como se imprime
+          </Label>
           <ScreenOnlyMapNotice mapType={settings.mapType} />
-          {captures.some(includes) && comparables.length ? (
-            <ComparableMarketsChoice
-              kinds={captures.filter(includes)}
-              comparables={comparables}
-              markets={settings.markets}
-              subjectLegend={settings.subjectLegend}
-              disabled={!canEdit}
-              onMarketsChange={(kind, markets) => updateSettings({ markets: { ...settings.markets, [kind]: markets } })}
-              onSubjectLegendChange={(subjectLegend) => updateSettings({ subjectLegend })}
-            />
-          ) : null}
+          <ComparableMarketsChoice
+            kinds={captures}
+            comparables={comparables}
+            choiceOf={choiceOf}
+            subjectLegend={settings.subjectLegend}
+            disabled={!canEdit}
+            onChoiceChange={changeChoice}
+            onSubjectLegendChange={(subjectLegend) => updateSettings({ subjectLegend })}
+          />
           <span className="inline-flex items-center gap-1.5">
             <Label htmlFor={`${valuationId}-north-style`} className="text-xs text-muted-foreground">
               Norte
@@ -1016,12 +1122,12 @@ export function CroquisGeneratorBody({
           rows={captures.map((kind) => {
             const frame = frameOf(kind);
             // FAL-10: the comparables this frame leaves out, said before generating.
-            return { kind, zoom: frame.zoom, outside: subject && includes(kind) ? pinsOutsideFrame(frameCenter(frame, subject), frame.zoom, pinsOfMarkets(comparables, settings.markets[kind])) : [] };
+            const pins = pinsOf(kind);
+            return { kind, zoom: frame.zoom, included: pins.length, outside: subject ? pinsOutsideFrame(frameCenter(frame, subject), frame.zoom, pins) : [] };
           })}
           active={active}
           placed={subject !== null}
           mapReady={mode === "google"}
-          comparables={comparables.length}
           canEdit={canEdit}
           alikeZoom={framesAlike ? frameOf("macro").zoom : null}
           onFrameOnMap={frameOnMap}
@@ -1060,7 +1166,11 @@ export function CroquisGeneratorBody({
           disabled={!canEdit || !subject || mode !== "google"}
         />
 
-        {subject
+        {/* Video 8.16: on the map the names are moved and turned right there; the sketch stays only for when Google's map does not load. */}
+        {subject && mode !== "failed" ? (
+          <CroquisLabelsSection title={croquisKind(active).title} labels={labels} placed={placedNames.size} disabled={!canEdit} onFollowAll={followAll} />
+        ) : null}
+        {subject && mode === "failed"
           ? captures.map((kind) => {
               const croquis = croquisOf(kind, subject);
               return (
@@ -1102,6 +1212,7 @@ export function CroquisGeneratorBody({
                 onGenerateAnother
                   ? () => {
                       setDone(null);
+                      keepChoicesForNext();
                       onGenerateAnother(captures);
                       toast("El siguiente croquis se agrega junto al anterior", { description: "Cambia el encuadre, la vista o las calles y pulsa «Generar croquis de localización»." });
                     }

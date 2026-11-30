@@ -30,7 +30,7 @@ import {
   type ComparableForPin,
 } from "../src/features/maps/croquis";
 import { croquisStreets } from "../src/features/maps/croquis-streets";
-import { DEFAULT_HIGHLIGHT_STYLES, withMovedLabel, type StreetHighlights } from "../src/features/maps/highlights";
+import { DEFAULT_HIGHLIGHT_STYLES, withPlacedLabel, type StreetHighlights } from "../src/features/maps/highlights";
 import { MICRO_FRAME, frameCenter } from "../src/features/maps/map-styles";
 import { composeCroquisImage } from "../src/features/maps/server/croquis-image.service";
 import { STATIC_MAP_SIZE, imagePixel } from "../src/features/maps/static-map";
@@ -219,9 +219,9 @@ test("FAL-35: a name placed by hand stays where it is, the others keep clear of 
   const own = rects[labels.indexOf(otero)];
   for (const rect of rects) if (rect !== own) assert.equal(overlap(rect, own), false);
   // Dragged on the map: the new point, the angle it had (or its street's).
-  const moved = withMovedLabel([{ ...placed, angle: 30 }], { name: placed.name, angle: 0 }, [20.64, -103.41]);
+  const moved = withPlacedLabel([{ ...placed, angle: 30 }], { name: placed.name, point: placed.point, angle: 30 }, { point: [20.64, -103.41] });
   assert.deepEqual(moved, [{ name: placed.name, point: [20.64, -103.41], angle: 30 }]);
-  assert.deepEqual(withMovedLabel([], { name: "Nueva", angle: -12 }, [20.64, -103.41]), [{ name: "Nueva", point: [20.64, -103.41], angle: -12 }]);
+  assert.deepEqual(withPlacedLabel([], { name: "Nueva", point: placed.point, angle: -12 }, { point: [20.64, -103.41] }), [{ name: "Nueva", point: [20.64, -103.41], angle: -12 }]);
   // Kept per croquis in the valuation's settings; settings of before have none, and a damaged list does not lose the rest.
   const stored = readCroquisSettings({ labels: { comparables: moved, micro: [{ name: "", point: [0, 0], angle: 0 }] }, clean: false });
   assert.equal(stored.clean, false);

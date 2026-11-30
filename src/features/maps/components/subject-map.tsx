@@ -4,10 +4,11 @@
 
 import { useEffect, useRef } from "react";
 
-import { COMPARABLE_PIN_COLORS, SUBJECT_PIN_COLOR, type ComparablePin } from "../croquis";
+import { COMPARABLE_PIN_COLORS, STREET_LABEL_FONT_FAMILY, SUBJECT_PIN_COLOR, type ComparablePin, type PrintedLabel } from "../croquis";
 import { FREE_LINE_OPACITY, type FreeLine, type FreeLineStyle } from "../free-lines";
-import { touchableRank, type HighlightedWay, type StreetLabel } from "../highlights";
+import { touchableRank, uprightAngle, type HighlightedWay } from "../highlights";
 import { CLEAN_MAP_STYLES, type MapType } from "../map-styles";
+import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../static-map";
 import type { StreetWay } from "../streets";
 import type { ViewBounds } from "../streets-osm";
 import type { LatLon } from "../types";
@@ -23,36 +24,83 @@ const SUBJECT_ICON = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
 /** The number of a comparable beside its pin: a white chip, readable over any map. */
 const PIN_LABEL_CLASS =
   "rounded-sm! border-0! bg-white/95! px-1! py-px! text-[11px]! leading-4! font-bold! text-[#12212f]! whitespace-nowrap! shadow-[0_0_0_1px_rgba(0,0,0,.18)]!";
+/** From the end of a name's band to the center of its turning handle, in screen pixels. */
+const HANDLE_GAP = 16;
+const HANDLE_RADIUS = 6;
+/** What a finger or the mouse can miss the handle by. */
+const HANDLE_HIT = 12;
+
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** The screen offset of a name's handle from its center, with the handle at `angle`. */
+const handleOffset = (label: Pick<PrintedLabel, "width">, angle: number) => {
+  const reach = label.width / 2 + HANDLE_GAP;
+  return { x: Math.cos(radians(angle)) * reach, y: Math.sin(radians(angle)) * reach };
+};
+
+/** The point of the map some screen pixels away from another, and the pixels between two: the map is flat and north up (no tilt). */
+const shifted = (from: LatLon, zoom: number, offset: { x: number; y: number }) => pointAtPixel(from, zoom, STATIC_MAP_SIZE.width / 2 + offset.x, STATIC_MAP_SIZE.height / 2 + offset.y);
+const pixelsBetween = (from: LatLon, zoom: number, to: LatLon) => {
+  const at = imagePixel(from, zoom, to);
+  return { x: at.x - STATIC_MAP_SIZE.width / 2, y: at.y - STATIC_MAP_SIZE.height / 2 };
+};
+
 /**
- * A street name next to a highlighted street (or a free line's): a white chip
- * edged with its color, centered on its point and turned to its angle, as
- * the croquis prints it (video 8.5, 5:28: turning a name in «Letreros» did
- * not show on the map). Drawn as the marker's own icon so the whole chip can
- * be grabbed and dragged (FAL-35: as a label of an invisible marker,
- * dragging it moved the map).
+ * A street name next to a highlighted street (or a free line's), as the
+ * croquis prints it: the same band, size, place and angle (video 8.16: what
+ * is on the map is what prints). Drawn as the marker's own icon so the band
+ * can be grabbed and dragged (FAL-35: as a label of an invisible marker,
+ * dragging it moved the map). `turning` is where the handle is while it is
+ * dragged; the name itself never reads upside down. The handle and its stem
+ * are only on the screen.
  */
-function streetLabelChip(name: string, color: string, angle = 0) {
-  const width = Math.round(name.length * 6.4 + 14);
-  const height = 18;
-  const radians = (angle * Math.PI) / 180;
-  // The turned chip's box, so none of it is cut.
-  const boxWidth = Math.ceil(Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians))) + 2;
-  const boxHeight = Math.ceil(Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians))) + 2;
+function streetLabelIcon(label: PrintedLabel, look: { angle: number; turning?: number; handle: boolean; selected: boolean }): google.maps.Icon {
+  const { width, height, fontSize } = label;
+  const toward = look.turning ?? look.angle;
+  const reach = width / 2 + HANDLE_GAP;
+  const box = (angle: number, halfWidth: number) => ({
+    x: Math.abs(halfWidth * Math.cos(radians(angle))) + Math.abs((height / 2) * Math.sin(radians(angle))),
+    y: Math.abs(halfWidth * Math.sin(radians(angle))) + Math.abs((height / 2) * Math.cos(radians(angle))),
+  });
+  const half = box(look.angle, width / 2);
+  const stem = box(toward, reach);
+  const boxWidth = Math.ceil(Math.max(half.x, look.handle ? stem.x : 0)) * 2 + 6;
+  const boxHeight = Math.ceil(Math.max(half.y, look.handle ? stem.y : 0)) * 2 + 6;
+  const color = escapeHtml(label.color);
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${boxWidth}" height="${boxHeight}" viewBox="0 0 ${boxWidth} ${boxHeight}">` +
-    `<g transform="translate(${boxWidth / 2} ${boxHeight / 2}) rotate(${angle.toFixed(1)}) translate(${-width / 2} ${-height / 2})">` +
-    `<rect x="0.75" y="0.75" width="${width - 1.5}" height="${height - 1.5}" rx="8.25" fill="#ffffff" fill-opacity="0.95" stroke="${escapeHtml(color)}" stroke-width="1.5"/>` +
-    `<text x="${width / 2}" y="12.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="600" fill="#12212f">${escapeHtml(name)}</text>` +
-    `</g></svg>`;
-  return { svg, width: boxWidth, height: boxHeight };
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${boxWidth}" height="${boxHeight}" viewBox="${-boxWidth / 2} ${-boxHeight / 2} ${boxWidth} ${boxHeight}">` +
+    `<g opacity="${label.inside ? 1 : 0.5}">` +
+    (look.handle ? `<line x1="0" y1="0" x2="${reach}" y2="0" transform="rotate(${toward.toFixed(1)})" stroke="${color}" stroke-width="1.5"/>` : "") +
+    `<g transform="rotate(${look.angle.toFixed(1)})">` +
+    `<rect x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}" rx="${height / 2}" fill="#ffffff" fill-opacity="0.93" stroke="${color}" stroke-width="${look.selected ? 2.4 : 1.4}"${label.inside ? "" : ' stroke-dasharray="4 3"'}/>` +
+    `<text x="0" y="${(fontSize * 0.36).toFixed(1)}" text-anchor="middle" font-family="${STREET_LABEL_FONT_FAMILY}" font-weight="700" font-size="${fontSize}" letter-spacing="0.2" fill="#1b2733">${escapeHtml(label.name)}</text>` +
+    `</g></g></svg>`;
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    size: new google.maps.Size(boxWidth, boxHeight),
+    scaledSize: new google.maps.Size(boxWidth, boxHeight),
+    anchor: new google.maps.Point(boxWidth / 2, boxHeight / 2),
+  };
 }
 
-function streetLabelIcon(name: string, color: string, angle: number): google.maps.Icon {
-  const chip = streetLabelChip(name, color, angle);
+/** Only the band is grabbed, not the square around a turned name. */
+function streetLabelShape(label: PrintedLabel, icon: google.maps.Icon, angle: number): google.maps.MarkerShape {
+  const cos = Math.cos(radians(angle));
+  const sin = Math.sin(radians(angle));
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) => [(dx * label.width) / 2, (dy * label.height) / 2]);
+  return { type: "poly", coords: corners.flatMap(([x, y]) => [Math.round(icon.anchor!.x + x * cos - y * sin), Math.round(icon.anchor!.y + x * sin + y * cos)]) };
+}
+
+function turnHandleIcon(color: string): google.maps.Icon {
+  const size = HANDLE_HIT * 2;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-HANDLE_HIT} ${-HANDLE_HIT} ${size} ${size}">` +
+    `<circle r="${HANDLE_RADIUS}" fill="#ffffff" stroke="${escapeHtml(color)}" stroke-width="2.5"/></svg>`;
   return {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(chip.svg)}`,
-    scaledSize: new google.maps.Size(chip.width, chip.height),
-    anchor: new google.maps.Point(chip.width / 2, chip.height / 2),
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    size: new google.maps.Size(size, size),
+    scaledSize: new google.maps.Size(size, size),
+    anchor: new google.maps.Point(HANDLE_HIT, HANDLE_HIT),
   };
 }
 
@@ -82,10 +130,17 @@ export interface SubjectMapProps {
   streets: readonly StreetWay[];
   /** Streets to paint, already in drawing order. */
   highlights: readonly HighlightedWay[];
-  /** Names next to the highlighted streets; empty when hidden. */
-  labels: readonly StreetLabel[];
+  /** Names next to the highlighted streets, as the croquis prints them; empty when hidden. */
+  labels: readonly PrintedLabel[];
   /** FAL-35: a name was dragged to this point. Absent, the names stay put (a concluded valuation, or while drawing). */
-  onLabelMove?: (label: StreetLabel, point: LatLon) => void;
+  onLabelMove?: (label: PrintedLabel, point: LatLon) => void;
+  /** Video 8.16: a name was turned with its round handle. */
+  onLabelTurn?: (label: PrintedLabel, angle: number) => void;
+  /** A click on a name (or moving or turning it) selects it; a click on the map, null. */
+  onLabelSelect?: (name: string | null) => void;
+  selectedLabel?: string | null;
+  /** «Ver como se imprime»: the image of the base map the croquis is stored with, over this box of the map; null shows Google's alone. */
+  base?: { url: string; bounds: ViewBounds } | null;
   onStreetClick?: (name: string) => void;
   /** A click on the map that hit no street (nor a pin): the panel says why, when the streets did not load. */
   onMapClick?: () => void;
@@ -118,6 +173,17 @@ interface Parts {
   hover: google.maps.InfoWindow;
 }
 
+/** A name on the map with its handle (none when it cannot be moved). */
+interface LabelMarkers {
+  label: PrintedLabel;
+  chip: google.maps.Marker;
+  handle: google.maps.Marker | null;
+  /** While it is dragged the map leaves it to the mouse. */
+  dragging: boolean;
+  /** The icon it shows: the same one is not set again. */
+  drawn: string;
+}
+
 /**
  * The interactive map of the croquis panel: the subject's pin, the
  * comparables numbered, the highlighted streets with their names and the
@@ -131,7 +197,7 @@ export function SubjectMap(props: SubjectMapProps) {
     latest.current = props;
   });
 
-  const { subject, onSubjectMove, clean, mapType, pins, streets, highlights, labels, view, freeLines = NO_LINES, draft = null, draftStyle, selectedLineId = null } = props;
+  const { subject, onSubjectMove, clean, mapType, pins, streets, highlights, labels, selectedLabel = null, base = null, view, freeLines = NO_LINES, draft = null, draftStyle, selectedLineId = null } = props;
   const draggable = Boolean(onSubjectMove);
   const drawing = draft !== null;
   const linesEditable = Boolean(props.onLinePointsChange);
@@ -151,6 +217,9 @@ export function SubjectMap(props: SubjectMapProps) {
       clickableIcons: false,
       // Video 8.14: frames between whole zooms; the panel snaps them to quarter steps.
       isFractionalZoomEnabled: true,
+      // The satellite photo turns to 45° by itself when it is close: the frame and the names are the flat map's.
+      tilt: 0,
+      rotateControl: false,
       styles: mapStyles(latest.current.clean),
       mapTypeId: latest.current.mapType,
     });
@@ -172,6 +241,7 @@ export function SubjectMap(props: SubjectMapProps) {
         return;
       }
       latest.current.onLineSelect?.(null);
+      latest.current.onLabelSelect?.(null);
       latest.current.onMapClick?.();
     });
     map.addListener("dblclick", (event: google.maps.MapMouseEvent) => {
@@ -295,32 +365,178 @@ export function SubjectMap(props: SubjectMapProps) {
       ({ way, style }, index) =>
         new google.maps.Polyline({ map: parts.map, path: way.g.map(toLatLng), strokeColor: style.color, strokeWeight: style.weight, strokeOpacity: 0.9, clickable: false, zIndex: 2 + index / 1000 }),
     );
-    // Each name is a marker drawn as its chip: dragging the chip moves the name, not the map.
-    const chips = labels.map((label) => {
-      const chip = new google.maps.Marker({
-        map: parts.map,
-        position: toLatLng(label.point),
-        clickable: labelsMovable,
-        draggable: labelsMovable,
-        cursor: labelsMovable ? "move" : undefined,
-        title: labelsMovable ? `${label.name}: arrástralo para acomodarlo` : label.name,
-        zIndex: 8,
-        icon: streetLabelIcon(label.name, label.color, label.angle),
-      });
-      chip.addListener("dragend", () => {
-        const position = chip.getPosition();
-        if (position) latest.current.onLabelMove?.(label, [position.lat(), position.lng()]);
-      });
-      return chip;
-    });
     return () => {
       for (const line of lines) line.setMap(null);
-      for (const chip of chips) {
-        google.maps.event.clearInstanceListeners(chip);
-        chip.setMap(null);
+    };
+  }, [highlights]);
+
+  /*
+   * Each name is a marker drawn as its band (dragging it moves the name, not
+   * the map) with a round handle that turns it (video 8.16). They are updated
+   * in place: the streets of the view arriving, or the other names making
+   * room, never take from the mouse the one it is dragging.
+   */
+  const labelMarkers = useRef(new Map<string, LabelMarkers>());
+  useEffect(() => {
+    const parts = partsRef.current;
+    if (!parts) return;
+    const shown = labelMarkers.current;
+    const remove = ({ chip, handle }: LabelMarkers) => {
+      for (const marker of [chip, handle]) {
+        if (!marker) continue;
+        google.maps.event.clearInstanceListeners(marker);
+        marker.setMap(null);
       }
     };
-  }, [highlights, labels, labelsMovable]);
+    const zoom = () => parts.map.getZoom() ?? latest.current.view.zoom;
+    const pointOf = (marker: google.maps.Marker): LatLon | null => {
+      const position = marker.getPosition();
+      return position ? [position.lat(), position.lng()] : null;
+    };
+    const draw = (entry: LabelMarkers, angle: number, turning?: number) => {
+      const icon = streetLabelIcon(entry.label, { angle, turning, handle: entry.handle !== null, selected: entry.label.name === latest.current.selectedLabel });
+      if (entry.drawn === icon.url) return;
+      entry.drawn = icon.url;
+      entry.chip.setIcon(icon);
+      entry.chip.setShape(streetLabelShape(entry.label, icon, angle));
+    };
+    const placeHandle = (entry: LabelMarkers) => {
+      const at = pointOf(entry.chip);
+      if (at) entry.handle?.setPosition(toLatLng(shifted(at, zoom(), handleOffset(entry.label, entry.label.angle))));
+    };
+    const create = (label: PrintedLabel): LabelMarkers => {
+      const chip = new google.maps.Marker({
+        map: parts.map,
+        position: toLatLng(label.at),
+        clickable: labelsMovable,
+        draggable: labelsMovable,
+        crossOnDrag: false,
+        optimized: false,
+        cursor: labelsMovable ? "move" : undefined,
+        title: labelsMovable ? `${label.name}: arrástralo para acomodarlo y gíralo con su bolita` : label.name,
+        zIndex: 8,
+      });
+      const handle = labelsMovable
+        ? new google.maps.Marker({
+            map: parts.map,
+            draggable: true,
+            crossOnDrag: false,
+            optimized: false,
+            cursor: "grab",
+            title: `Girar «${label.name}»`,
+            zIndex: 900,
+            icon: turnHandleIcon(label.color),
+            shape: { type: "circle", coords: [HANDLE_HIT, HANDLE_HIT, HANDLE_HIT] },
+          })
+        : null;
+      const entry: LabelMarkers = { label, chip, handle, dragging: false, drawn: "" };
+      const select = () => latest.current.onLabelSelect?.(entry.label.name);
+      chip.addListener("click", select);
+      chip.addListener("dragstart", () => {
+        entry.dragging = true;
+      });
+      chip.addListener("drag", () => placeHandle(entry));
+      chip.addListener("dragend", () => {
+        entry.dragging = false;
+        const point = pointOf(chip);
+        if (point) latest.current.onLabelMove?.(entry.label, point);
+        select();
+      });
+      if (handle) {
+        const turned = () => {
+          const at = pointOf(chip);
+          const end = pointOf(handle);
+          if (!at || !end) return null;
+          const offset = pixelsBetween(at, zoom(), end);
+          // On the center itself there is no direction to turn to.
+          return Math.hypot(offset.x, offset.y) < 2 ? null : (Math.atan2(offset.y, offset.x) * 180) / Math.PI;
+        };
+        handle.addListener("click", select);
+        handle.addListener("dragstart", () => {
+          entry.dragging = true;
+        });
+        handle.addListener("drag", () => {
+          const angle = turned();
+          if (angle !== null) draw(entry, uprightAngle(angle), angle);
+        });
+        handle.addListener("dragend", () => {
+          entry.dragging = false;
+          const angle = uprightAngle(turned() ?? entry.label.angle);
+          // Shown at once, and where its handle belongs when the angle did not change.
+          draw(entry, angle);
+          placeHandle(entry);
+          latest.current.onLabelTurn?.(entry.label, angle);
+          select();
+        });
+      }
+      return entry;
+    };
+    const names = new Set(labels.map((label) => label.name));
+    for (const [name, entry] of shown) {
+      if (names.has(name) && (entry.handle !== null) === labelsMovable) continue;
+      remove(entry);
+      shown.delete(name);
+    }
+    for (const label of labels) {
+      const entry = shown.get(label.name) ?? create(label);
+      shown.set(label.name, entry);
+      if (entry.dragging) continue;
+      if (entry.label.color !== label.color) entry.handle?.setIcon(turnHandleIcon(label.color));
+      entry.label = label;
+      const at = pointOf(entry.chip);
+      if (at?.[0] !== label.at[0] || at?.[1] !== label.at[1]) entry.chip.setPosition(toLatLng(label.at));
+      draw(entry, label.angle);
+      placeHandle(entry);
+    }
+    // A handle keeps its distance in pixels while the zoom changes.
+    const listener = parts.map.addListener("zoom_changed", () => {
+      for (const entry of shown.values()) if (!entry.dragging) placeHandle(entry);
+    });
+    return () => listener.remove();
+  }, [labels, labelsMovable, selectedLabel]);
+  useEffect(() => {
+    const shown = labelMarkers.current;
+    return () => {
+      for (const { chip, handle } of shown.values()) {
+        for (const marker of [chip, handle]) {
+          if (!marker) continue;
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+      }
+      shown.clear();
+    };
+  }, []);
+
+  // «Ver como se imprime»: the OpenStreetMap base of the frame over Google's map, under the streets, the names and the pins.
+  const baseUrl = base?.url ?? null;
+  const baseBounds = base?.bounds;
+  const baseKey = baseBounds?.flat().join(",");
+  useEffect(() => {
+    const parts = partsRef.current;
+    if (!parts || !baseUrl || !baseBounds) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.decoding = "async";
+    image.dataset.croquisBase = "";
+    Object.assign(image.style, { position: "absolute", maxWidth: "none", pointerEvents: "none" });
+    image.src = baseUrl;
+    const overlay = new google.maps.OverlayView();
+    overlay.onAdd = () => overlay.getPanes()?.mapPane.appendChild(image);
+    overlay.draw = () => {
+      const projection = overlay.getProjection();
+      const [southWest, northEast] = baseBounds;
+      const topLeft = projection?.fromLatLngToDivPixel(new google.maps.LatLng(northEast[0], southWest[1]));
+      const bottomRight = projection?.fromLatLngToDivPixel(new google.maps.LatLng(southWest[0], northEast[1]));
+      if (!topLeft || !bottomRight) return;
+      Object.assign(image.style, { left: `${topLeft.x}px`, top: `${topLeft.y}px`, width: `${bottomRight.x - topLeft.x}px`, height: `${bottomRight.y - topLeft.y}px` });
+    };
+    overlay.onRemove = () => image.remove();
+    overlay.setMap(parts.map);
+    return () => overlay.setMap(null);
+    // The box by its numbers: the panel builds it on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseUrl, baseKey]);
 
   // «Trazo libre»: while drawing, the cursor is a cross and a double click finishes the line instead of zooming.
   useEffect(() => {

@@ -1,14 +1,27 @@
 "use client";
 
-import { CheckCircle2, Crosshair, Minus, Plus } from "lucide-react";
+import { CheckCircle2, Crosshair, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ComparableType } from "@/features/valuations/calculation/market-types";
 
-import { COMPARABLE_MARKETS, DEFAULT_SUBJECT_LEGEND, pinsByMarketText, MAX_SUBJECT_LEGEND, croquisKind, type ComparablePin, type CroquisKind, type CroquisSettings } from "../croquis";
+import {
+  COMPARABLE_MARKETS,
+  DEFAULT_SUBJECT_LEGEND,
+  MAX_SUBJECT_LEGEND,
+  croquisKind,
+  pinsByMarketText,
+  tickedMarkets,
+  withComparablesIncluded,
+  withMarketTicked,
+  type ComparablePin,
+  type ComparablesChoice,
+  type CroquisKind,
+  type PrintedLabel,
+} from "../croquis";
 import { SATELLITE_NOTICE, ZOOM_STEP, formatZoom, isScreenOnlyMapType, type CroquisFrame, type MapType } from "../map-styles";
 
 /**
@@ -24,8 +37,10 @@ export function generationFrame(kind: CroquisKind, active: CroquisKind, onScreen
 export interface FrameRow {
   kind: CroquisKind;
   zoom: number;
-  /** FAL-10: the comparables this frame leaves out. */
+  /** FAL-10: the comparables this croquis carries that its frame leaves out. */
   outside: readonly ComparablePin[];
+  /** Video 8.16: how many comparables this croquis carries; the ones of the markets left out do not count. */
+  included: number;
 }
 
 /**
@@ -40,7 +55,6 @@ export function CroquisFramesSection({
   active,
   placed,
   mapReady,
-  comparables,
   canEdit,
   alikeZoom,
   onFrameOnMap,
@@ -53,8 +67,6 @@ export function CroquisFramesSection({
   placed: boolean;
   /** The interactive map is showing. */
   mapReady: boolean;
-  /** How many comparables have coordinates. */
-  comparables: number;
   canEdit: boolean;
   /** V5.7-06: the zoom macro and micro share when they would come out the same; null when they differ. */
   alikeZoom: number | null;
@@ -72,7 +84,7 @@ export function CroquisFramesSection({
           : "Ubica el inmueble para encuadrar los croquis."}
         {rows.length > 1 && placed ? " Para ajustar el otro croquis, pulsa su «Encuadrar en el mapa»; cada uno guarda su encuadre." : ""}
       </p>
-      {rows.map(({ kind, zoom, outside }) => (
+      {rows.map(({ kind, zoom, outside, included }) => (
         <div key={kind} className="grid gap-1.5" data-croquis-frame={kind}>
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
             <span className="min-w-36 font-medium">{croquisKind(kind).title}</span>
@@ -127,9 +139,9 @@ export function CroquisFramesSection({
           {outside.length ? (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-highlight/45 bg-highlight/15 px-2 py-1.5 text-xs text-foreground" role="status" data-comparables-outside={kind}>
               <span className="min-w-0 flex-1">
-                {outside.length === comparables
+                {outside.length === included
                   ? `Ningún comparable cabe en este encuadre (zoom ${formatZoom(zoom)}); la imagen saldría sin ellos.`
-                  : `${outside.length} de ${comparables} comparables quedan fuera de este encuadre: ${pinsByMarketText(outside)}.`}
+                  : `${outside.length} de ${included} comparables quedan fuera de este encuadre: ${pinsByMarketText(outside)}.`}
               </span>
               <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={!canEdit} onClick={() => onFitComparables(kind)}>
                 Encuadrar los comparables
@@ -149,57 +161,59 @@ export function CroquisFramesSection({
 }
 
 /**
- * Video 8.14 (27 nov 2026): which comparables each croquis carries, by
- * market («Terrenos en venta», «Inmuebles en venta»…), so a map can show
- * one market or several; a map per market is «Generar otro croquis» with
- * another choice. And the subject's name in the legend («Bien sujeto»,
- * «Bien valuado»…). Only the markets the valuation has are offered; none
- * ticked is every market.
+ * Videos 8.14 and 8.16: which comparables each croquis carries. «Incluir
+ * comparables» and the markets («Terrenos en venta», «Inmuebles en venta»…)
+ * are each map's own, and the map on screen shows exactly them; a map per
+ * market is «Generar otro croquis» with another choice. And the subject's
+ * name in the legend («Bien sujeto», «Bien valuado»…). Only the markets the
+ * valuation has are offered.
  */
 export function ComparableMarketsChoice({
   kinds,
   comparables,
-  markets,
+  choiceOf,
   subjectLegend,
   disabled,
-  onMarketsChange,
+  onChoiceChange,
   onSubjectLegendChange,
 }: {
   kinds: readonly CroquisKind[];
   comparables: readonly ComparablePin[];
-  markets: CroquisSettings["markets"];
+  choiceOf: (kind: CroquisKind) => ComparablesChoice;
   subjectLegend: string;
   disabled: boolean;
-  onMarketsChange: (kind: CroquisKind, markets: ComparableType[]) => void;
+  onChoiceChange: (kind: CroquisKind, choice: ComparablesChoice) => void;
   onSubjectLegendChange: (value: string) => void;
 }) {
   const present = COMPARABLE_MARKETS.map((market) => ({ ...market, count: comparables.filter((pin) => pin.type === market.type).length })).filter((market) => market.count);
+  const types = present.map((market) => market.type);
   return (
     <div className="grid w-full gap-2 rounded-md border bg-background/70 p-2" data-comparable-markets="">
       <span className="text-xs font-semibold text-muted-foreground">Comparables en cada mapa</span>
       {kinds.map((kind) => {
-        const chosen = markets[kind] ?? [];
-        const toggle = (type: ComparableType, on: boolean) => {
-          // «All» is no choice: the first box unticked leaves the others.
-          const current = chosen.length ? chosen : present.map((market) => market.type);
-          const next = on ? [...new Set([...current, type])] : current.filter((item) => item !== type);
-          onMarketsChange(kind, next.length === present.length ? [] : next);
-        };
+        const choice = choiceOf(kind);
+        const ticked = tickedMarkets(choice, types);
         return (
           <fieldset key={kind} className="grid gap-1" data-comparable-markets-kind={kind}>
             <legend className="text-[13px] font-medium">{croquisKind(kind).title}</legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {present.map((market) => (
-                <Label key={market.type} className="text-[13px] font-normal">
-                  <Checkbox
-                    checked={!chosen.length || chosen.includes(market.type)}
-                    disabled={disabled}
-                    onCheckedChange={(on) => toggle(market.type, on === true)}
-                  />
-                  {market.title} <span className="text-muted-foreground tabular-nums">({market.count})</span>
-                </Label>
-              ))}
-            </div>
+            <Label className="text-[13px] font-normal">
+              <Checkbox checked={choice.on} disabled={disabled} onCheckedChange={(on) => onChoiceChange(kind, withComparablesIncluded(choice, types, on === true))} />
+              Incluir comparables
+            </Label>
+            {present.length ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 pl-6">
+                {present.map((market) => (
+                  <Label key={market.type} className="text-[13px] font-normal">
+                    <Checkbox
+                      checked={ticked.includes(market.type)}
+                      disabled={disabled}
+                      onCheckedChange={(on) => onChoiceChange(kind, withMarketTicked(choice, types, market.type, on === true))}
+                    />
+                    {market.title} <span className="text-muted-foreground tabular-nums">({market.count})</span>
+                  </Label>
+                ))}
+              </div>
+            ) : null}
           </fieldset>
         );
       })}
@@ -218,6 +232,131 @@ export function ComparableMarketsChoice({
           onChange={(event) => onSubjectLegendChange(event.target.value)}
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Video 8.16, 3:14: the names are moved and turned on the map itself; here
+ * only how, and the button that returns all of them to their street.
+ */
+export function CroquisLabelsSection({
+  title,
+  labels,
+  placed,
+  disabled,
+  onFollowAll,
+}: {
+  /** The croquis the map frames, whose names show on it. */
+  title: string;
+  labels: readonly PrintedLabel[];
+  /** How many names of this croquis were placed by hand. */
+  placed: number;
+  disabled: boolean;
+  onFollowAll: () => void;
+}) {
+  const outside = labels.filter((label) => !label.inside);
+  return (
+    <div className="grid gap-1.5" data-croquis-labels-section="">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-muted-foreground">Letreros · {title}</span>
+        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={disabled || !placed} onClick={onFollowAll}>
+          <RotateCcw data-icon="inline-start" />
+          Todos siguen su calle
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {labels.length
+          ? "Los letreros del mapa son los que se imprimen: arrastra uno para moverlo y su bolita para girarlo. Cada croquis guarda los suyos."
+          : "Este croquis no lleva letreros: resalta calles con «Mostrar nombres» activado, o ponle nombre a un trazo libre."}
+      </p>
+      {outside.length ? (
+        <p className="rounded-md border border-highlight/45 bg-highlight/15 px-2 py-1.5 text-xs text-foreground" role="status" data-labels-outside="">
+          Fuera del recuadro, no se imprime: {outside.map((label) => label.name).join(", ")}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The name selected on the map (video 8.16): its angle typed, the way back
+ * to its street and, from the keyboard, the arrows that move it and [ ] that
+ * turn it, what the small «Letreros» window used to do.
+ */
+export function CroquisLabelToolbar({
+  label,
+  focusKey,
+  placed,
+  onAngle,
+  onNudge,
+  onFollowStreet,
+  onClose,
+}: {
+  label: PrintedLabel;
+  /** Changes with each click, move or turn on the map: the focus comes back here. */
+  focusKey: number;
+  placed: boolean;
+  onAngle: (angle: number) => void;
+  /** Screen pixels to move it. */
+  onNudge: (dx: number, dy: number) => void;
+  onFollowStreet: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [typed, setTyped] = useState<string | null>(null);
+  // The arrows work right after the click on the name, or after moving or turning it.
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, [label.name, focusKey]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const typing = (event.target as HTMLElement).tagName === "INPUT";
+    const step = event.shiftKey ? 10 : 2;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (!typing && moves[event.key]) {
+      event.preventDefault();
+      onNudge(...moves[event.key]);
+    } else if (!typing && (event.key === "[" || event.key === "]")) {
+      event.preventDefault();
+      onAngle(label.angle + (event.key === "]" ? 5 : -5));
+    }
+  };
+  return (
+    <div
+      ref={ref}
+      role="group"
+      tabIndex={-1}
+      aria-label={`Letrero ${label.name}: las flechas lo mueven y los corchetes lo giran`}
+      className="absolute top-2.5 left-1/2 z-[2] flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-md border bg-background/95 px-2.5 py-1.5 text-[13px] shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onKeyDown={onKeyDown}
+      data-croquis-label-toolbar={label.name}
+    >
+      <span className="max-w-56 truncate font-medium">{label.name}</span>
+      <Label htmlFor="croquis-label-angle" className="text-xs text-muted-foreground">
+        Ángulo
+      </Label>
+      <Input
+        id="croquis-label-angle"
+        type="number"
+        className="h-7 w-20 text-xs tabular-nums"
+        step={5}
+        min={-90}
+        max={90}
+        autoComplete="off"
+        value={typed ?? String(Math.round(label.angle))}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          const value = Number(event.target.value);
+          if (event.target.value.trim() && Number.isFinite(value)) onAngle(value);
+        }}
+        onBlur={() => setTyped(null)}
+      />
+      <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={!placed} onClick={onFollowStreet}>
+        Seguir la calle
+      </Button>
+      <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Dejar de editar el letrero" onClick={onClose}>
+        <X />
+      </Button>
     </div>
   );
 }

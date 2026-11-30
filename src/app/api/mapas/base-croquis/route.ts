@@ -22,8 +22,8 @@ const querySchema = z.object({
  * The base map of a croquis frame (`?lat&lon&zoom`), drawn from our copy of
  * OpenStreetMap exactly as the stored croquis draws it (its streets and,
  * since 27 nov 2026, its parks, water, land uses and buildings), as JPEG: the
- * generator's «Letreros» shows it under the highlighted streets and the
- * names, so what the appraiser arranges is what prints. Nothing of the
+ * generator's «Ver como se imprime» shows it under the highlighted streets
+ * and the names, so what the appraiser arranges is what prints. Nothing of the
  * valuation goes in or out; the browser caches it for a day.
  */
 export async function GET(request: Request) {

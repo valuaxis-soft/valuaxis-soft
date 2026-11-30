@@ -71,6 +71,25 @@ const mapTypeSchema = z.enum(MAP_TYPES.map((item) => item.key) as [MapType, ...M
 const marketListSchema = z.array(z.enum(COMPARABLE_TYPES)).max(COMPARABLE_TYPES.length);
 const croquisMarketsSchema = z.object({ macro: marketListSchema, micro: marketListSchema, comparables: marketListSchema }).partial();
 
+/**
+ * Video 8.16 (30 nov 2026): whether a map carries the comparables and of
+ * which markets. `markets` empty is all of them; with `on` false it is what
+ * comes back when «Incluir comparables» is ticked again.
+ */
+export interface ComparablesChoice {
+  on: boolean;
+  markets: ComparableType[];
+}
+
+export const comparablesChoiceSchema = z.object({ on: z.boolean(), markets: marketListSchema });
+
+/** «Incluir comparables» of each map on its own; a map without an entry follows the two older switches. */
+const croquisIncludedSchema = z.object({ macro: z.boolean(), micro: z.boolean(), comparables: z.boolean() }).partial();
+
+/** The choices kept for croquis already in the document; the oldest make room for the new ones. */
+export const MAX_IMAGE_CHOICES = 60;
+const imageChoicesSchema = z.record(z.string().min(1).max(120), comparablesChoiceSchema).refine((value) => Object.keys(value).length <= MAX_IMAGE_CHOICES, "Demasiados croquis.");
+
 /** The longest name of the subject in the legend. */
 export const MAX_SUBJECT_LEGEND = 40;
 /** The subject's row of the legend when the appraiser names it nothing else. */
@@ -97,6 +116,10 @@ export const croquisSettingsSchema = z.object({
   labels: labelPlacementsSchema.default({}),
   /** Video 8.14 (27 nov 2026): which markets of comparables each croquis shows; settings stored before have none (all of them). */
   markets: croquisMarketsSchema.default({}),
+  /** Video 8.16: «Incluir comparables» of each map; settings stored before have none (they follow `includeComparables` and `comparablesOnMap`). */
+  included: croquisIncludedSchema.default({}),
+  /** Video 8.16: the comparables of each croquis of the document, by its image, as its boxes were left: two macro croquis (one per market) do not share them. */
+  imageChoices: imageChoicesSchema.default({}),
   /** Video 8.14: the subject's name in the legend («Bien sujeto», «Bien valuado»…); empty is «Inmueble valuado». */
   subjectLegend: z.string().trim().max(MAX_SUBJECT_LEGEND).default(""),
 });
@@ -116,6 +139,8 @@ export const DEFAULT_CROQUIS_SETTINGS: CroquisSettings = {
   lines: [],
   labels: {},
   markets: {},
+  included: {},
+  imageChoices: {},
   subjectLegend: "",
 };
 
@@ -142,6 +167,8 @@ export function readCroquisSettings(value: unknown): CroquisSettings {
     lines: readFreeLines(record.lines),
     labels: pick(labelPlacementsSchema, "labels", DEFAULT_CROQUIS_SETTINGS.labels),
     markets: pick(croquisMarketsSchema, "markets", DEFAULT_CROQUIS_SETTINGS.markets),
+    included: pick(croquisIncludedSchema, "included", DEFAULT_CROQUIS_SETTINGS.included),
+    imageChoices: pick(imageChoicesSchema, "imageChoices", DEFAULT_CROQUIS_SETTINGS.imageChoices),
     subjectLegend: pick(z.string().trim().max(MAX_SUBJECT_LEGEND), "subjectLegend", DEFAULT_CROQUIS_SETTINGS.subjectLegend),
   };
 }
@@ -196,12 +223,59 @@ export function comparablePins(rows: readonly ComparableForPin[]): ComparablePin
 }
 
 /**
- * Whether the croquis of this kind carries the comparables: the map of
- * comparables with its own «Incluir comparables» (on by default, FAL-10),
- * the macro and micro croquis with theirs (off by default).
+ * Whether the croquis of this kind carries the comparables: its own
+ * «Incluir comparables» (video 8.16) or, in settings stored before, the map
+ * of comparables' (on by default, FAL-10) and the one macro and micro
+ * shared (off by default).
  */
-export function includesComparables(kind: CroquisKind, settings: Pick<CroquisSettings, "includeComparables" | "comparablesOnMap">) {
-  return kind === "comparables" ? settings.comparablesOnMap : settings.includeComparables;
+export function includesComparables(kind: CroquisKind, settings: Pick<CroquisSettings, "includeComparables" | "comparablesOnMap"> & Partial<Pick<CroquisSettings, "included">>) {
+  return settings.included?.[kind] ?? (kind === "comparables" ? settings.comparablesOnMap : settings.includeComparables);
+}
+
+/**
+ * The comparables a croquis carries: as its own boxes were left (a croquis
+ * of the document, by its image), else as it was generated, else its kind's.
+ */
+export function comparablesChoice(kind: CroquisKind, settings: CroquisSettings, image: { id?: string; generated?: ComparablesChoice } = {}): ComparablesChoice {
+  const own = image.id ? settings.imageChoices[image.id] : undefined;
+  return own ?? image.generated ?? { on: includesComparables(kind, settings), markets: settings.markets[kind] ?? [] };
+}
+
+/** The settings with a croquis' choice: its image's when it is already in the document, its kind's otherwise. */
+export function withComparablesChoice(settings: CroquisSettings, kind: CroquisKind, choice: ComparablesChoice, imageId?: string): Pick<CroquisSettings, "included" | "markets" | "imageChoices"> {
+  const { included, markets, imageChoices } = settings;
+  if (!imageId) return { included: { ...included, [kind]: choice.on }, markets: { ...markets, [kind]: choice.markets }, imageChoices };
+  const kept = Object.entries(imageChoices).filter(([id]) => id !== imageId).slice(1 - MAX_IMAGE_CHOICES);
+  return { included, markets, imageChoices: { ...Object.fromEntries(kept), [imageId]: choice } };
+}
+
+/** The boxes that show ticked: the markets of the choice the valuation has, none when the map carries no comparables. */
+export function tickedMarkets(choice: ComparablesChoice, present: readonly ComparableType[]): ComparableType[] {
+  if (!choice.on) return [];
+  return present.filter((type) => !choice.markets.length || choice.markets.includes(type));
+}
+
+/**
+ * One box ticked or unticked; the others stay as they were (video 8.16,
+ * 2:08: unticking the last one brought them all back, because an empty list
+ * was «all»). Without any box left the map carries no comparables, and the
+ * last choice waits for «Incluir comparables».
+ */
+export function withMarketTicked(choice: ComparablesChoice, present: readonly ComparableType[], type: ComparableType, ticked: boolean): ComparablesChoice {
+  const current: readonly ComparableType[] = !choice.on ? [] : choice.markets.length ? choice.markets : COMPARABLE_TYPES;
+  const next = COMPARABLE_TYPES.filter((item) => (item === type ? ticked : current.includes(item)));
+  if (!present.some((item) => next.includes(item))) return { on: false, markets: choice.markets };
+  return { on: true, markets: present.every((item) => next.includes(item)) ? [] : next };
+}
+
+/** «Incluir comparables»: on again, the markets as they were left; the ones the valuation no longer has would show nothing, so then all of them. */
+export function withComparablesIncluded(choice: ComparablesChoice, present: readonly ComparableType[], on: boolean): ComparablesChoice {
+  return { on, markets: on && present.length && !present.some((type) => choice.markets.includes(type)) ? [] : choice.markets };
+}
+
+/** The pins a croquis carries, printed when they fall in its frame: the generator's map and the image take the same list. */
+export function pinsOfChoice(pins: readonly ComparablePin[], choice: ComparablesChoice) {
+  return choice.on ? pinsOfMarkets(pins, choice.markets) : [];
 }
 
 const isLatitude = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 90;
@@ -301,6 +375,25 @@ export function streetLabelBox(center: LatLon, zoom: number, label: Pick<StreetL
     angle: label.angle,
     fontSize,
   };
+}
+
+/** A street name as the generator's map shows it: where, how big and how turned the image prints it. */
+export interface PrintedLabel extends StreetLabel {
+  /** The map point of the band's center on the image (pulled whole inside it, like the image does). */
+  at: LatLon;
+  width: number;
+  height: number;
+  fontSize: number;
+  /** False: its point fell out of the frame, so the image does not print it. */
+  inside: boolean;
+}
+
+/** Video 8.16: the names over the generator's map are the image's own boxes, not chips of another size. */
+export function printedLabels(center: LatLon, zoom: number, labels: readonly StreetLabel[]): PrintedLabel[] {
+  return labels.map((label) => {
+    const { inside, x, y, width, height, fontSize } = streetLabelBox(center, zoom, label);
+    return { ...label, at: inside ? pointAtPixel(center, zoom, x, y) : label.point, width, height, fontSize, inside };
+  });
 }
 
 /**

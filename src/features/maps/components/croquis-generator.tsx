@@ -154,6 +154,7 @@ export function CroquisGeneratorProvider({
               canAddAsNew={target.mode === "image"}
               onGenerateAnother={generateAnother}
               markers={resolved.markers}
+              imageIds={resolved.imageIds}
               destination={resolved.destination}
               onGenerated={onGenerated}
               replacementsFor={target.mode === "section" ? (kinds) => croquisReplacements(sections, kinds) : undefined}
@@ -169,7 +170,7 @@ export function CroquisGeneratorProvider({
 
 /** What an opening generates, with the markers of the croquis it generates again and where they go. */
 function resolveTarget(sections: readonly AppSection[], target: CroquisTarget) {
-  if (target.mode === "insert") return { captures: target.captures, markers: {}, destination: placeName(sections, target.at) };
+  if (target.mode === "insert") return { captures: target.captures, markers: {}, imageIds: {}, destination: placeName(sections, target.at) };
   if (target.mode === "image") {
     const found = findCroquisById(sections, target.imageId);
     if (!found) return null;
@@ -177,16 +178,20 @@ function resolveTarget(sections: readonly AppSection[], target: CroquisTarget) {
     return {
       captures: [marker.kind] as const,
       markers: { [marker.kind]: marker } as Partial<Record<CroquisKind, CroquisImageMarker>>,
+      imageIds: { [marker.kind]: found.image.id } as Partial<Record<CroquisKind, string>>,
       destination: `${placeName(sections, found)} (${found.image.title?.trim() || croquisKind(marker.kind).caption})`,
     };
   }
   const markers: Partial<Record<CroquisKind, CroquisImageMarker>> = {};
+  const imageIds: Partial<Record<CroquisKind, string>> = {};
   for (const kind of target.captures) {
     const image = findCroquisImage(sections, kind);
-    if (image?.croquis) markers[kind] = image.croquis;
+    if (!image?.croquis) continue;
+    markers[kind] = image.croquis;
+    imageIds[kind] = image.id;
   }
   const section = sections.find((item) => !item.removed && getCanonicalSectionKey(item.id) === croquisSectionKey(target.captures[0]));
-  return { captures: target.captures, markers, destination: section?.title ?? "su sección" };
+  return { captures: target.captures, markers, imageIds, destination: section?.title ?? "su sección" };
 }
 
 /**

@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 
-import { CROQUIS_IMAGE_IDS, CROQUIS_KINDS, type CroquisKind } from "./croquis";
+import { CROQUIS_IMAGE_IDS, CROQUIS_KINDS, comparablesChoiceSchema, type ComparablesChoice, type CroquisKind } from "./croquis";
 import { MAX_LABEL_PLACEMENTS, croquisLabelPlacementSchema, type CroquisLabelPlacement } from "./highlights";
 import { isZoomStep, type CroquisFrame } from "./map-styles";
 
@@ -19,12 +19,16 @@ export interface CroquisImageMarker {
   frame?: CroquisFrame;
   /** The street names placed by hand; the others follow their street. */
   labels?: CroquisLabelPlacement[];
+  /** Video 8.16: the comparables it was generated with; absent, the valuation's for its kind. */
+  comparables?: ComparablesChoice;
 }
 
 export const croquisMarkerSchema = z.object({
   kind: z.enum(CROQUIS_KINDS.map((item) => item.kind) as [CroquisKind, ...CroquisKind[]]),
   frame: z.object({ offset: z.tuple([z.number().finite(), z.number().finite()]), zoom: z.number().min(1).max(21).refine(isZoomStep) }).optional(),
   labels: z.array(croquisLabelPlacementSchema).max(MAX_LABEL_PLACEMENTS).optional(),
+  // A choice that cannot be read is no choice; the croquis keeps its marker.
+  comparables: comparablesChoiceSchema.optional().catch(undefined),
 });
 
 /** The marker as stored; anything else (an image that is not a croquis, a damaged value) is no marker. */
