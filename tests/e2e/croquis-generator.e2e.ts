@@ -11,7 +11,7 @@
  * value); skipped without them. E2E_SHOTS=<dir> keeps the screenshots.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -178,7 +178,8 @@ async function generate(page: Page, name: string) {
   page.off("response", onResponse);
   return Promise.all(bodies.map(async (item) => {
     const response = await fetch(new URL(item.url, BASE_URL), { headers: { cookie: `${AUTH_SESSION_COOKIE}=${world.a.admin.token}` } });
-    const jpeg = Buffer.from(await response.arrayBuffer());
+    // Local storage: a built server does not serve the files written after it started; they are on disk.
+    const jpeg = response.headers.get("content-type")?.startsWith("image/") ? Buffer.from(await response.arrayBuffer()) : readFileSync(join("public", item.url));
     if (SHOTS) writeFileSync(join(SHOTS, `${name}-${item.kind}.jpg`), jpeg);
     return { ...item, jpeg };
   }));
@@ -278,6 +279,18 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
   assert.deepEqual(await pinsOnScreen(page), { TERRENO_VENTA: 5, INMUEBLE_VENTA: 5 });
   await shot(page, "07b-cerrado-sin-generar");
 
+  // Opened from its image («Croquis»), as he does, the same boxes.
+  await closeGenerator(page);
+  await page.getByRole("button", { name: "Croquis", exact: true }).first().click();
+  await page.locator("[data-stub-marker='Inmueble sujeto']").waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await ticked(page, "macro"), [true, true, true, false]);
+  assert.equal(await page.locator("[data-comparable-markets-kind='micro']").count(), 0);
+  assert.deepEqual(await pinsOnScreen(page), { TERRENO_VENTA: 5, INMUEBLE_VENTA: 5 });
+  await box(page, "macro", /Terrenos en venta/).click();
+  assert.deepEqual(await pinsOnScreen(page), { INMUEBLE_VENTA: 5 });
+  await shot(page, "07c-desde-su-imagen");
+
   // The map of comparables has its own boxes.
   await closeGenerator(page);
   await openGenerator(page, true);
@@ -294,7 +307,9 @@ test("the boxes of each map: the pins on screen are the ones the image prints, a
   if (SHOTS) {
     await page.getByRole("tab", { name: /CROQUIS/ }).click();
     await page.getByLabel("Modo de vista del espacio de trabajo").locator("label, button, [role=radio]").nth(1).click().catch(() => undefined);
+    await page.getByLabel("Diseño de formulario y vista").locator("label, button, [role=radio]").nth(1).click().catch(() => undefined);
     await page.waitForTimeout(4000);
+    await page.locator("article img[alt*='macro' i]").first().scrollIntoViewIfNeeded().catch(() => undefined);
     await shot(page, "09-dos-ventanas");
     await page.goto(`${BASE_URL.replace("127.0.0.1", "localhost")}/avaluos/${id}/dictamen`, { waitUntil: "networkidle", timeout: 90_000 });
     await page.getByRole("img", { name: /macrolocalización/i }).first().scrollIntoViewIfNeeded();
