@@ -21,7 +21,7 @@ export function SheetSection(props: { title: string; children: ReactNode; printa
   const tone = tones(Boolean(props.printable));
   return (
     <section className={cn("break-inside-avoid overflow-hidden rounded-sm border", tone.frame, props.className)} aria-label={props.title}>
-      <h3 className={cn("flex items-center justify-between gap-2 px-2 py-1 text-[11px] font-bold tracking-wide uppercase", tone.band)}>
+      <h3 className={cn("flex items-center justify-between gap-2 px-2 text-[11px]", props.printable ? "py-0.5" : "py-1", "font-bold tracking-wide uppercase", tone.band)}>
         <span>{props.title}</span>
         {props.aside}
       </h3>
@@ -65,18 +65,23 @@ export function sheetRows<T extends { wide?: boolean }>(items: T[], perRow = 2):
   return rows;
 }
 
-/** Label and value pairs as a table, two pairs per row; a wide item takes the whole row. */
+/** Label and value pairs as a table, two pairs per row (three on the paper of the memory, video 8.16); a wide item takes the whole row. */
 export function SheetTable({ items, printable = false }: { items: SheetItem[]; printable?: boolean }) {
   const tone = tones(printable);
-  const cell = cn("border-t px-2 py-1 text-left align-top", tone.frame);
-  const label = cn(cell, tone.label, "w-[18%] font-medium");
+  const perRow = printable ? 3 : 2;
+  const cell = cn("border-t text-left align-top", printable ? "px-1.5 py-0.5" : "px-2 py-1", tone.frame);
+  const label = cn(cell, tone.label, "font-medium", !printable && "w-[18%]");
+  // The pairs of a short row and a wide item run to the edge.
+  const span = (item: SheetItem, row: SheetItem[], index: number) =>
+    item.wide ? perRow * 2 - 1 : index === row.length - 1 ? 1 + (perRow - row.length) * 2 : 1;
   return (
-    <table className="w-full table-fixed border-collapse text-xs">
+    <table className={cn("w-full table-fixed border-collapse", printable ? "text-[9.5px] leading-tight" : "text-xs")}>
+      {printable ? <colgroup>{Array.from({ length: perRow * 2 }, (_, index) => <col key={index} className={index % 2 ? undefined : "w-[13%]"} />)}</colgroup> : null}
       <tbody>
-        {sheetRows(items).map((row, index) => (
+        {sheetRows(items, perRow).map((row, index) => (
           <tr key={index} className="break-inside-avoid">
-            {row.map((item) => (
-              <SheetPair key={item.label} item={item} labelClass={label} valueClass={cn(cell, "wrap-break-word")} span={item.wide ? 3 : row.length === 1 ? 3 : 1} />
+            {row.map((item, position) => (
+              <SheetPair key={item.label} item={item} labelClass={label} valueClass={cn(cell, "wrap-break-word")} span={span(item, row, position)} />
             ))}
           </tr>
         ))}

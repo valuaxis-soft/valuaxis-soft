@@ -4,6 +4,10 @@ import type { CaratulaFormData, ImageContent, Letterhead } from "../../model";
 import type { ComparableCardDto } from "../../calculation/comparable-card.service";
 import { memoryChapters, roundingText, type CalculationMemory, type MemoryApproach, type MemoryChapter, type MemoryConcept, type MemoryDataTable, type MemoryTable } from "../../memory/calculation-memory";
 import { formatDateValue } from "../../services/concept-value-format";
+import { headerLineChars } from "../../services/table";
+import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, memoryPages } from "../../services/table-halves";
+import { textWidthEm } from "../../services/table-print-fit";
+import { cn } from "@/lib/utils";
 import { documentPaletteVars, type DocumentPalette } from "../../services/document-palette";
 import { ComparableCardView } from "../calculation/comparable-card-view";
 import { DocumentPreviewHeader } from "../document-preview-header";
@@ -43,7 +47,7 @@ function Explanation({ title, children }: { title: string; children: ReactNode }
 
 /** The caption over a table of the memory, so it reads apart from the text before it. */
 function TableCaption({ children }: { children: ReactNode }) {
-  return <p className="mb-1 text-[9px] font-bold tracking-wide text-slate-600 uppercase">{children}</p>;
+  return <p className="mb-1 break-after-avoid text-[9px] font-bold tracking-wide text-slate-600 uppercase">{children}</p>;
 }
 
 function Formula({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -60,8 +64,8 @@ function Cover({ memory }: { memory: CalculationMemory }) {
     ["Generada", generatedAtText(memory.generatedAt)],
   ];
   return (
-    <section data-memory-item className="mb-5 break-inside-avoid">
-      <dl className="grid grid-cols-[180px_minmax(0,1fr)] border border-slate-300 text-[10.5px]">
+    <section data-memory-item className="mb-4 break-inside-avoid">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] border border-slate-300 text-[10.5px]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="border-b border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700">{label}</dt>
@@ -90,9 +94,9 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
   return (
     <section data-memory-item data-memory-index className="mb-5 break-inside-avoid">
       <h2 className="mb-1 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">Índice</h2>
-      <ol className="list-decimal space-y-0.5 pl-5 text-[10px]">
+      <ol className="list-decimal columns-2 gap-8 pl-5 text-[10px]">
         {chapters.map((chapter) => (
-          <li key={chapter.heading}>
+          <li key={chapter.heading} className="break-inside-avoid pb-0.5">
             <span className="font-semibold">{chapter.heading}</span>
             {chapter.document.length || chapter.approaches.length ? (
               <ul className="list-disc pl-4 text-[9.5px] text-slate-600">
@@ -105,51 +109,63 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
             ) : null}
           </li>
         ))}
-        {comparables ? <li><span className="font-semibold">Memoria técnica de comparables</span> ({comparables})</li> : null}
+        {comparables ? <li className="break-inside-avoid"><span className="font-semibold">Memoria técnica de comparables</span> ({comparables})</li> : null}
       </ol>
     </section>
   );
 }
 
+/** Two items a line when every one is short enough; the paper reads them down the left column and then down the right. */
+const TWO_COLUMNS = "columns-2 gap-4";
+const fitsTwoColumns = (texts: string[], chars: number) => texts.length > 1 && texts.every((text) => text.length <= chars);
+
 function FormulaTable({ table }: { table: MemoryTable }) {
   const developed = table.rows.flatMap((row) => row.cells).filter((cell) => cell.computed && cell.withValues);
-  return (
-    <div data-memory-item className="mb-5">
-      <TableCaption>Tabla: {table.title}</TableCaption>
-      <table className="w-full border-collapse text-[9px] leading-tight">
-        <thead>
-          <tr className="bg-slate-100 text-slate-600">
-            <th className="w-6 border border-slate-300 px-1 py-0.5" />
-            {table.columns.map((column) => (
-              <th key={column.letter} className="border border-slate-300 px-1 py-0.5 text-center font-bold">{column.letter}</th>
-            ))}
-          </tr>
-          <tr className="bg-slate-50">
-            <th className="border border-slate-300 px-1 py-0.5" />
-            {table.columns.map((column) => (
-              <th key={column.letter} className="border border-slate-300 px-1 py-0.5 text-left font-semibold">{column.name}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row) => (
-            <tr key={row.number} className="break-inside-avoid">
-              <th className="border border-slate-300 bg-slate-100 px-1 py-0.5 text-center font-bold text-slate-600">{row.number}</th>
-              {row.cells.map((cell) => (
-                <td key={cell.address} className="border border-slate-300 px-1 py-0.5 align-top" data-cell={cell.address} data-computed={cell.computed || undefined}>
-                  <span className={cell.computed ? `font-semibold ${COMPUTED}` : "text-black"}>{cell.text}</span>
-                  {cell.formula ? <Formula className="block">{cell.formula}</Formula> : null}
-                </td>
-              ))}
-            </tr>
+  const head = (
+    <thead>
+      <tr className="bg-slate-100 text-slate-600">
+        <th className="w-6 border border-slate-300 px-1 py-0.5" />
+        {table.columns.map((column) => (
+          <th key={column.letter} className="border border-slate-300 px-1 py-0.5 text-center font-bold">{column.letter}</th>
+        ))}
+      </tr>
+      <tr className="bg-slate-50">
+        <th className="border border-slate-300 px-1 py-0.5" />
+        {table.columns.map((column) => (
+          <th key={column.letter} className="border border-slate-300 px-1 py-0.5 text-left font-semibold">{column.name}</th>
+        ))}
+      </tr>
+    </thead>
+  );
+  const fontPx = memoryHalvesFont(table.columns.map((column, index) => ({
+    header: column.name,
+    // A formula may break anywhere under its value: it asks for a short line.
+    cells: table.rows.flatMap((row) => [row.cells[index]?.text ?? "", (row.cells[index]?.formula ?? "").slice(0, 18)]),
+  })).concat([{ header: "", cells: ["00"] }]), table.rows.length);
+  const body = (rows: MemoryTable["rows"]) => (
+    <tbody>
+      {rows.map((row) => (
+        <tr key={row.number} className="break-inside-avoid">
+          <th className="border border-slate-300 bg-slate-100 px-1 py-0.5 text-center font-bold text-slate-600">{row.number}</th>
+          {row.cells.map((cell) => (
+            <td key={cell.address} className="border border-slate-300 px-1 py-0.5 align-top" data-cell={cell.address} data-computed={cell.computed || undefined}>
+              <span className={cell.computed ? `font-semibold ${COMPUTED}` : "text-black"}>{cell.text}</span>
+              {cell.formula ? <Formula className="block">{cell.formula}</Formula> : null}
+            </td>
           ))}
-        </tbody>
-      </table>
+        </tr>
+      ))}
+    </tbody>
+  );
+  return (
+    <div data-memory-item className="mb-4">
+      <TableCaption>Tabla: {table.title}</TableCaption>
+      <TableInHalves rows={table.rows} fontPx={fontPx} head={head} body={body} />
       {developed.length ? (
         <Explanation title="Desarrollo de las fórmulas de la tabla">
-          <ul className="space-y-0.5 text-[9px]">
+          <ul className={cn("text-[9px]", fitsTwoColumns(developed.map((cell) => `${cell.formula}${cell.withValues}${cell.text}`), 46) && TWO_COLUMNS)}>
             {developed.map((cell) => (
-              <li key={cell.address} className="break-inside-avoid">
+              <li key={cell.address} className="break-inside-avoid pb-0.5">
                 <strong className="inline-block w-9 text-slate-700">{cell.address}</strong>
                 <Formula>{cell.formula}</Formula> <span className="text-slate-400">→</span> <Formula>{cell.withValues}</Formula>{" "}
                 <span className="text-slate-400">=</span> <span className={`font-semibold ${COMPUTED}`}>{cell.text}</span>
@@ -162,9 +178,32 @@ function FormulaTable({ table }: { table: MemoryTable }) {
   );
 }
 
+/**
+ * A table of the memory: whole, or, long and narrow (`fontPx`), in two halves
+ * side by side with the header over each (video 8.16, 19:40). What a page
+ * does not hold goes on in two halves again: every part prints whole.
+ */
+function TableInHalves<T>({ rows, fontPx, head, body }: { rows: T[]; fontPx: number | null; head: ReactNode; body: (rows: T[]) => ReactNode }) {
+  if (fontPx === null) return <table className="w-full border-collapse text-[9px] leading-tight">{head}{body(rows)}</table>;
+  const half = (part: T[]) => <table className="w-full border-collapse leading-tight" style={{ fontSize: `${fontPx}px` }}>{head}{body(part)}</table>;
+  return (
+    <div className="grid gap-2" data-memory-halves="">
+      {memoryPages(halvesLineCount(rows.length)).map(({ from, to }) => {
+        const { left, right } = halvesRows(rows, from, to);
+        return (
+          <div className="grid break-inside-avoid grid-cols-2 items-start gap-x-4" key={from}>
+            {half(left)}
+            {right.length ? half(right) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function FormulaConcepts({ concepts }: { concepts: MemoryConcept[] }) {
   return (
-    <div data-memory-item className="mb-5">
+    <div data-memory-item className="mb-4">
     <TableCaption>Conceptos calculados con fórmula</TableCaption>
     <table className="w-full border-collapse text-[9.5px] leading-tight">
       <thead>
@@ -193,7 +232,7 @@ function FormulaConcepts({ concepts }: { concepts: MemoryConcept[] }) {
 
 function Approach({ approach, engineVersion }: { approach: MemoryApproach; engineVersion: string }) {
   return (
-    <section data-memory-item className="mb-6">
+    <section data-memory-item className="mb-4">
       <Heading>{approach.title}</Heading>
       {approach.storedVersion && approach.storedVersion !== engineVersion ? (
         <p className="mb-1 text-[9px] text-amber-800">
@@ -213,9 +252,9 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
       {approach.captured.length ? (
         <div className="mb-3 rounded-sm border border-slate-200 px-2 py-1.5 text-[9px]">
           <p className="mb-1 text-[9px] font-bold tracking-wide text-slate-600 uppercase">Valores capturados con fórmula</p>
-          <ul className="space-y-0.5">
+          <ul className={fitsTwoColumns(approach.captured.map((item) => `${item.label}${item.formula}${item.withValues ?? ""}${item.value}`), 72) ? TWO_COLUMNS : undefined}>
             {approach.captured.map((item, index) => (
-              <li key={`${item.label}-${index}`} data-captured-formula={item.formula}>
+              <li key={`${item.label}-${index}`} className="break-inside-avoid pb-0.5" data-captured-formula={item.formula}>
                 {item.label}: <Formula>{item.formula}</Formula>
                 {item.withValues ? <> <span className="text-slate-400">→</span> <Formula>{item.withValues}</Formula></> : null}
                 {" "}<span className="text-slate-400">=</span>{" "}
@@ -232,10 +271,10 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
           <thead>
             <tr className="bg-slate-100 text-left text-slate-700">
               <th className="w-7 border border-slate-300 px-1 py-0.5 text-center">Paso</th>
-              <th className="w-[24%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
-              <th className="w-[26%] border border-slate-300 px-1.5 py-0.5">Fórmula</th>
+              <th className="w-[26%] border border-slate-300 px-1.5 py-0.5">Concepto</th>
+              <th className="w-[27%] border border-slate-300 px-1.5 py-0.5">Fórmula</th>
               <th className="border border-slate-300 px-1.5 py-0.5">Datos</th>
-              <th className="w-[15%] border border-slate-300 px-1.5 py-0.5 text-right">Resultado</th>
+              <th className="w-[12%] border border-slate-300 px-1.5 py-0.5 text-right">Resultado</th>
             </tr>
           </thead>
           <tbody>
@@ -248,11 +287,7 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
                   {step.rounding !== undefined ? <span className="block text-[8px] text-slate-500">{roundingText(step.rounding)}</span> : null}
                 </td>
                 <td className="border border-slate-300 px-1.5 py-0.5 align-top">
-                  {step.inputs.map((item) => (
-                    <span key={item.name} className="block">
-                      {item.name}: <span className="text-black">{item.value}</span>
-                    </span>
-                  ))}
+                  <StepInputs inputs={step.inputs} />
                 </td>
                 <td className="border border-slate-300 px-1.5 py-0.5 text-right align-top">
                   <span className={`font-semibold ${COMPUTED}`}>{step.value}</span>
@@ -264,35 +299,76 @@ function Approach({ approach, engineVersion }: { approach: MemoryApproach; engin
         </table>
         </>
       ) : null}
-      {approach.tables?.map((table) => <DataTable key={table.title} table={table} />)}
+      {approach.tables?.length ? (
+        <div className="flex flex-wrap items-start gap-x-4">
+          {approach.tables.map((table) => <DataTable key={table.title} table={table} />)}
+        </div>
+      ) : null}
     </section>
   );
 }
 
+/** Room of one of the two columns of a step's data, in em of its 9 px letter: the narrowest the step table leaves. */
+const HALF_DATA_EM = 12;
+
+/**
+ * The data of a step. Short ones go in two columns, read down the left one
+ * and then down the right one: the thirty values of a sum take fifteen lines
+ * (video 8.16, 19:47).
+ */
+function StepInputs({ inputs }: { inputs: MemoryStepInput[] }) {
+  const two = inputs.length > 1 && inputs.every((item) => textWidthEm(`${item.name}: ${item.value}`, false) <= HALF_DATA_EM);
+  return (
+    <div
+      className={two ? "grid grid-flow-col grid-cols-2 gap-x-2" : undefined}
+      style={two ? { gridTemplateRows: `repeat(${halvesLineCount(inputs.length)}, auto)` } : undefined}
+      data-step-inputs={two ? "halves" : undefined}
+    >
+      {inputs.map((item) => (
+        <span key={item.name} className="block">
+          {item.name}: <span className="text-black">{item.value}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+type MemoryStepInput = MemoryApproach["steps"][number]["inputs"][number];
+
+/** A header of two lines at most: it does not widen its column. */
+function ShortHeader({ text }: { text: string }) {
+  return text.length <= 12 ? text : <span className="inline-block w-min whitespace-pre-line" style={{ minWidth: `${headerLineChars(text)}ch` }}>{text}</span>;
+}
+
 /** A technical table of a method (sums and products, analysis of variance…), as written. */
 function DataTable({ table }: { table: MemoryDataTable }) {
-  return (
-    <div className="mt-3" data-memory-table={table.title}>
-      <TableCaption>Tabla: {table.title}</TableCaption>
-      <table className="w-full border-collapse text-[9px] leading-tight">
-        <thead>
-          <tr className="bg-slate-100 text-slate-700">
-            {table.columns.map((column, index) => (
-              <th key={`${column}-${index}`} className="border border-slate-300 px-1 py-0.5 text-center font-bold">{column}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="break-inside-avoid">
-              {row.map((cell, index) => (
-                <td key={index} className={`border border-slate-300 px-1 py-0.5 tabular-nums ${index ? "text-right" : "text-left"}`}>{cell}</td>
-              ))}
-            </tr>
+  const fontPx = memoryHalvesFont(table.columns.map((header, index) => ({ header, cells: table.rows.map((row) => row[index] ?? "") })), table.rows.length);
+  const head = (
+    <thead>
+      <tr className="bg-slate-100 text-slate-700">
+        {table.columns.map((column, index) => (
+          <th key={`${column}-${index}`} className="border border-slate-300 px-1 py-0.5 text-center font-bold"><ShortHeader text={column} /></th>
+        ))}
+      </tr>
+    </thead>
+  );
+  const body = (rows: string[][]) => (
+    <tbody>
+      {rows.map((row, rowIndex) => (
+        <tr key={rowIndex} className="break-inside-avoid">
+          {row.map((cell, index) => (
+            <td key={index} className={`border border-slate-300 px-1 py-0.5 tabular-nums ${index ? "text-right" : "text-left"}`}>{cell}</td>
           ))}
-        </tbody>
-      </table>
-      {table.notes.map((note) => <p key={note} className="mt-0.5 text-[8.5px] text-slate-600">{note}</p>)}
+        </tr>
+      ))}
+    </tbody>
+  );
+  return (
+    // A narrow table shares its line with the next one when both fit; its notes never widen it.
+    <div className={cn("mt-3 max-w-full grow", table.rows.length >= MIN_ROWS_FOR_HALVES && "w-full")} data-memory-table={table.title}>
+      <TableCaption>Tabla: {table.title}</TableCaption>
+      <TableInHalves rows={table.rows} fontPx={fontPx} head={head} body={body} />
+      {table.notes.map((note) => <p key={note} className="mt-0.5 w-0 min-w-full text-[8.5px] text-slate-600">{note}</p>)}
     </div>
   );
 }
@@ -306,7 +382,7 @@ function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] })
       <p className="mb-3 text-[9.5px] text-slate-600">
         La ficha de cada comparable que usa el avalúo, con los datos capturados, sus fotografías y su fuente. La liga del anuncio queda activa en el PDF.
       </p>
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         {comparables.map((card) => (
           <div key={card.comparable.id} data-memory-item className="text-[10px]">
             <ComparableCardView card={card} printable />
@@ -348,7 +424,7 @@ export function CalculationMemoryDocument({
   return (
     <main data-print-memory className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
       <style>{"@page { size: letter; margin: 10mm 12mm 14mm; } @media print { [data-print-memory] thead.memory-page-header { display: table-header-group; } }"}</style>
-      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none">
+      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:-mx-6 print:w-[calc(100%+3rem)] print:max-w-none print:shadow-none">
         <thead className="memory-page-header">
           <tr>
             <td>
@@ -369,7 +445,7 @@ export function CalculationMemoryDocument({
               {chapters.length ? (
                 chapters.map((chapter) => (
                   <section key={chapter.heading} className="mb-4" data-memory-chapter={chapter.heading}>
-                    <h2 className="mb-2 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">
+                    <h2 className="mb-2 break-after-avoid border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">
                       {chapter.heading}
                     </h2>
                     {byLocation(chapter.document).map((group, groupIndex) => {

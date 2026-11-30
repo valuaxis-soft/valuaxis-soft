@@ -768,6 +768,7 @@ function sameFragment(left?: DocumentTableFragment, right?: DocumentTableFragmen
     left.to === right.to &&
     left.last === right.last &&
     left.clipped === right.clipped &&
+    left.halves === right.halves &&
     left.fitStep === right.fitStep &&
     left.columnWidths.length === right.columnWidths.length &&
     left.columnWidths.every((width, index) => width === right.columnWidths[index])
@@ -799,7 +800,10 @@ function measureSplittableTable(itemElement: HTMLElement, itemRect: DOMRect): Me
   const rects = rows.map((row) => row.getBoundingClientRect());
   const lastRect = rects[rects.length - 1];
   // A row runs to the top of the next one, so the heights add up to the body exactly.
-  const rowHeights = rects.map((rect, index) => (rects[index + 1]?.top ?? rect.bottom) - rect.top);
+  const ownHeights = rects.map((rect, index) => (rects[index + 1]?.top ?? rect.bottom) - rect.top);
+  // Two halves: a page pairs other rows on its lines than the whole table does, so every line counts as the tallest.
+  const halves = grid.hasAttribute("data-table-halves");
+  const rowHeights = halves ? ownHeights.map(() => Math.max(...ownHeights)) : ownHeights;
 
   const keepWithNext = rows.map(() => false);
   rows.forEach((row, index) => {
@@ -824,6 +828,7 @@ function measureSplittableTable(itemElement: HTMLElement, itemRect: DOMRect): Me
     keepWithNext,
     columnWidths,
     ...(Number.isFinite(fitStep) ? { fitStep } : {}),
+    ...(halves ? { halves: true } : {}),
     ...(grid.hasAttribute("data-keep-together") ? { keepTogether: true } : {}),
   };
 }
@@ -988,6 +993,7 @@ export function splitMeasuredDocumentFlowItems(
             last: index === split.fragments.length - 1,
             columnWidths: table.columnWidths ?? [],
             ...(table.fitStep !== undefined ? { fitStep: table.fitStep } : {}),
+            ...(table.halves ? { halves: true } : {}),
             ...(fragment.clipped ? { clipped: true } : {}),
           },
         });
