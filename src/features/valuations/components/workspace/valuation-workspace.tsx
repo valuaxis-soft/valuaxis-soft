@@ -66,7 +66,7 @@ import { ComparableFichasPanel } from "./comparable-fichas-panel";
 import { COMPARABLE_TYPES, RENT_COMPARABLE_TYPES, SALE_COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import { findSubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { hiddenMarketBlocks, withMarketBlocksShown, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
-import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
+import { getCanonicalSectionKey, type ValuationSectionKey } from "@/features/valuations/sections/section-registry";
 import { approachIncluded, excludedReportApproaches, marketReportApproach, previewSectionForReport, withApproachIncluded, type ReportApproach } from "@/features/valuations/services/report-approaches";
 import type { SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import {
@@ -78,6 +78,7 @@ import {
   withListedOrder,
 } from "@/features/valuations/services/section-edit-operations";
 import { createCustomSection, newId } from "./model/content-factories";
+import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
 import { revealEditorFocus } from "./model/editor-focus-reveal";
 import { adjacentPreviewSectionId, previewSectionPosition } from "./model/preview-navigation";
@@ -247,6 +248,9 @@ export function ValuationWorkspace({
     handleSave,
     handleSaveAndExit,
     hasUnsavedChanges,
+    savedAt,
+    saveNow,
+    saveState,
     saving,
     sessionExpiredOpen,
     setExitDialogOpen,
@@ -400,6 +404,14 @@ export function ValuationWorkspace({
     updateSections((current) => insertSectionByRole(current, section, role));
     handleActiveSectionChange(section.id);
   };
+  // One of the system's, with its structure; its calculation writes its pages again with the data it still has (video 8.16, 27:27).
+  const addPrebuiltSection = (key: ValuationSectionKey) => {
+    const { sectionId } = withPrebuiltSection(sections, key, initialValuation?.propertyKind, meta.essence);
+    if (!sectionId) return;
+    updateSections((current) => withPrebuiltSection(current, key, initialValuation?.propertyKind, meta.essence).sections);
+    handleActiveSectionChange(sectionId);
+    void resyncCalculationsRef.current();
+  };
   const handleRenameSection = (sectionId: string, title: string) => {
     updateSections((current) => renameSection(current, sectionId, title));
   };
@@ -407,9 +419,23 @@ export function ValuationWorkspace({
   // Any section but the required ones is deleted; a registry section can be restored from the list.
   const [removingSectionId, setRemovingSectionId] = useState<string | null>(null);
   const removingSection = sections.find((section) => section.id === removingSectionId && canRemoveSection(section) && !section.removed) ?? null;
+  const handleRestoreSection = (sectionId: string) => {
+    updateSections((current) => restoreSection(current, sectionId));
+    handleActiveSectionChange(sectionId);
+    void resyncCalculationsRef.current();
+  };
+  const undoRef = useRef<() => unknown>(() => undefined);
   const handleRemoveSection = (sectionId: string) => {
     setRemovingSectionId(null);
+    const removed = sections.find((section) => section.id === sectionId);
     updateSections((current) => removeSection(current, sectionId));
+    if (removed) {
+      toast.success(`Se eliminó la sección «${sectionDisplayName(removed)}».`, {
+        description: removed.custom ? undefined : "La puedes volver a agregar con «+ Sección».",
+        duration: 10_000,
+        action: { label: "Deshacer", onClick: () => (removed.custom ? void undoRef.current() : handleRestoreSection(sectionId)) },
+      });
+    }
     if (activeSectionId === sectionId) handleActiveSectionChange(enabledSections.find((section) => section.id !== sectionId)?.id ?? "caratula");
   };
   // An undo or a redo opens the section it changed and shows the change, lit for a moment.
@@ -428,12 +454,11 @@ export function ValuationWorkspace({
     return revealHistoryStep(step);
   };
   const undo = () => afterHistoryStep(undoEditorChange());
+  useEffect(() => {
+    undoRef.current = undo;
+  });
   const redo = () => afterHistoryStep(redoEditorChange());
   useEditorHistoryShortcuts({ canEdit, onUndo: undo, onRedo: redo });
-  const handleRestoreSection = (sectionId: string) => {
-    updateSections((current) => restoreSection(current, sectionId));
-    handleActiveSectionChange(sectionId);
-  };
   const { openExternalPreviewWindow } = useExternalPreviewSync({
     onNavigate: browsePreview,
     payload: externalPreviewPayload,
@@ -789,6 +814,7 @@ export function ValuationWorkspace({
             enabledSections={enabledSections}
             iconMap={sectionIconMap}
             meta={meta}
+            onAddPrebuiltSection={canEdit ? addPrebuiltSection : undefined}
             onAddSection={addSection}
             onCalculationMemory={() => void handleCalculationMemory()}
             onExport={handleExportPdf}
@@ -799,7 +825,7 @@ export function ValuationWorkspace({
             onRestoreSection={canEdit ? handleRestoreSection : undefined}
             onSelectSection={handleActiveSectionChange}
             onRedo={() => void redo()}
-            onSave={() => void handleSave()}
+            onSave={() => void saveNow()}
             onSaveAsTemplate={valuationId && canEdit ? () => setTemplateDialogOpen(true) : undefined}
             onSplitLayoutChange={handleSplitLayoutChange}
             onUndo={() => void undo()}
@@ -808,6 +834,8 @@ export function ValuationWorkspace({
             readOnly={!canEdit}
             redoAvailable={canRedo}
             removedSections={removedSections}
+            savedAt={savedAt}
+            saveState={saveState}
             saveStatus={saveStatus}
             saving={saving}
             splitLayout={splitLayout}

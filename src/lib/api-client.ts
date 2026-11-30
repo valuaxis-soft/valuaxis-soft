@@ -224,7 +224,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
     headers: { "Content-Type": "application/json", ...options?.headers },
     ...options,
-  }));
+  }), url);
 
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
@@ -242,7 +242,7 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) formData.append(key, value);
   }
-  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", body: formData }));
+  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", body: formData }), url);
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));

@@ -20,7 +20,7 @@ import { DocumentParagraph, conceptSpacingStyle } from "./document-paragraph";
 import { DocumentImage } from "./document-image";
 import { DocumentTable } from "./document-table";
 import { DocumentBlockTitleBar } from "./document-block-title-bar";
-import { titlePrints } from "@/features/valuations/services/block-title";
+import { blockTitleText, titlePrints } from "@/features/valuations/services/block-title";
 import { DocumentTechnicalList } from "./document-technical-list";
 import type { DocumentFlowItem } from "./document-preview-page";
 import { SignatureLines } from "./caratula-preview-modules";
@@ -164,6 +164,9 @@ export function documentBlockFlowItems(
 
   }
 
+  // What a table of the block's own rows is under, for where it goes on to another page.
+  const blockContinuation = tableContinuations(printsTitle ? blockTitleText(block.title) : "", block);
+
   // Each structural row as its own flow item
   for (const structuralRow of structuralRows) {
     const firstItem = structuralRow.items[0];
@@ -208,7 +211,7 @@ export function documentBlockFlowItems(
             afterTableRoom={afterTableRoom}
           />
         );
-      items.push({ id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined });
+      items.push({ id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined, continuation: blockContinuation(layoutRow) });
 
       continue;
     }
@@ -227,6 +230,11 @@ export function documentBlockFlowItems(
       const underTitle = previous === "title" ? true : undefined;
       previous = "apartado";
       previousTableRoom = false;
+      // The title its tables are under: its own, or the block's when it prints none.
+      const continuation = tableContinuations(
+        titlePrints(subBlock) ? subBlock.title.trim() : printsTitle ? blockTitleText(block.title) : "",
+        subBlock,
+      );
       // Whether the row before this one of the apartado is a table with "Espacio después".
       const afterRoomOf = (rows: ContentLayoutRowV2[], index: number) => index > 0 && tableRoom(rows[index - 1], subBlock, "after");
       if (head) {
@@ -256,6 +264,7 @@ export function documentBlockFlowItems(
             renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
               ? (tableFragment) => renderHeadRow(layoutRow, index + 1, tableFragment)
               : undefined,
+            continuation: continuation(layoutRow),
           });
         });
         continue;
@@ -295,6 +304,7 @@ export function documentBlockFlowItems(
         continuesPrevious: underTitle ?? (apartadoBreak === "continue" ? true : undefined),
         node: renderTitledRow(),
         renderTableFragment: apartadoRows.length && holdsOnlyATable(apartadoRows[0], subBlock) ? renderTitledRow : undefined,
+        continuation: apartadoRows.length ? continuation(apartadoRows[0]) : undefined,
       });
       apartadoRows.slice(1).forEach((layoutRow, index) => {
         items.push({
@@ -304,6 +314,7 @@ export function documentBlockFlowItems(
           renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
             ? (tableFragment) => renderFurtherRow(layoutRow, index + 1, tableFragment)
             : undefined,
+          continuation: continuation(layoutRow),
         });
       });
       continue;
@@ -381,6 +392,22 @@ function DocumentSignature({ concept }: { concept: Concept }) {
       <SignatureLines signatures={signatures} trailingRoom={false} own={!all} />
     </div>
   );
+}
+
+/**
+ * What the rows of tables of a block or a subbloque, asked in order, print
+ * where they go on to another page (video 8.17, 00:56: «¿y qué es esto?»):
+ * the title they are under. Only tables: concepts and images print as always.
+ */
+function tableContinuations(title: string, container: ContentContainer): (layoutRow: ContentLayoutRowV2) => DocumentFlowItem["continuation"] {
+  let tablesBefore = false;
+  return (layoutRow) => {
+    const visible = visibleRowItems(layoutRow, container);
+    if (!title || !visible.length || visible.some((itemRef) => itemRef.type !== "table")) return undefined;
+    const followsTable = tablesBefore;
+    tablesBefore = true;
+    return { title, followsTable };
+  };
 }
 
 /** The page break of a block without a printed title, on its first item: where the title would have carried it. */

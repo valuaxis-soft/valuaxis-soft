@@ -2,11 +2,11 @@
 
 import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
-import { isGeneratedBlock, isRenamableGeneratedTitle } from "@/features/valuations/calculation/market-document";
-import { isMachineryMarketBlock } from "@/features/valuations/calculation/machinery-document";
+import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
 import { captureDisplayBlocks, templateStripSpaceSection } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
+import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages } from "../editor/capture-host";
 import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market-types";
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
@@ -1364,15 +1364,24 @@ function GeneratedBlockEditor({
     const place = rest.findIndex((item) => item.id === neighbour.id) + (direction === 1 ? 1 : 0);
     onUpdateBlock({ apartados: [...rest.slice(0, place), moved, ...rest.slice(place)] });
   };
+  // What the dictamen holds of it: a subbloque captured and not printed yet is not written to it from here.
+  const savedApartados = section.blocks.find((item) => item.id === block.id)?.apartados ?? block.apartados;
+  const isPendingApartado = (apartado: Apartado) => !savedApartados.some((item) => item.id.toLowerCase() === apartado.id.toLowerCase());
+  const renameApartado = (apartado: Apartado, title: string) => {
+    const named = generatedTitlePatch(block, title, apartado.id);
+    const next = named.apartados?.find((item) => item.id === apartado.id)?.title ?? apartado.title;
+    onUpdateBlock({ ownTitles: named.ownTitles, apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, title: next } : item)) });
+  };
+  /** Its number as the dictamen prints it; a title with a letter of its own («A) TERRENO EN ESTUDIO») takes none. */
+  const apartadoNumber = (apartado: Apartado) => (/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel(block, apartadoOrder, apartado.id));
   // A block the dictamen does not have yet is only captured in: hiding, moving and formatting it come with its first result.
   const pending = Boolean(capture?.pending);
   const readOnly = sectionReadOnly || pending;
   const toolbar = blockToolbarState({ kind: "generated", readOnly });
   const locks = blockToolbarLocks(toolbar);
   const market = generatedMarketOf(block);
-  // A market's approach page is renamed as any block once the dictamen has it.
-  // The machinery market's page too: every change of the markets applies to every approach (26 Nov 2026).
-  const renamable = (market?.kind === "mercado" || isMachineryMarketBlock(block)) && isRenamableGeneratedTitle(block.id) && !pending;
+  // Its title and its subbloques' are the appraiser's, as any block's, once the dictamen has it (video 8.17, 03:51).
+  const renamable = !pending;
   // Hiding a market's page takes it out of the dictamen though the market is in the report: it says so, with «Deshacer» (V7.4-07).
   const setVisible = (enabled: boolean) => {
     onUpdateBlock({ enabled });
@@ -1431,11 +1440,12 @@ function GeneratedBlockEditor({
         />
       ) : undefined}
       title={stripLeadingRomanNumeral(block.title)}
-      /* The name of a market's approach is the appraiser's, as any block's (video 8.7), never after intangibles; the calculation keeps it. */
+      /* Its name is the appraiser's, as any block's (videos 8.7 and 8.17), never after intangibles; the calculation keeps it. */
       titleEdit={renamable ? {
         disabled: readOnly,
-        value: stripLeadingRomanNumeral(block.title),
-        onChange: (title) => onUpdateBlock({ title }),
+        // His own, as he types it: trimmed on every key, its spaces were lost.
+        value: hasOwnTitle(block) ? block.title : stripLeadingRomanNumeral(block.title),
+        onChange: (title) => onUpdateBlock(generatedTitlePatch(block, title.toUpperCase())),
         refusal: conclusiveLabelRefusal,
       } : undefined}
       structuralActions={{
@@ -1524,9 +1534,18 @@ function GeneratedBlockEditor({
         <div key={apartado.id} className="grid min-w-0 gap-1.5" data-generated-apartado={apartado.id}>
           {/* The apartado's title over its tables, with its number as the dictamen prints it (video 8.14, 12:05: «X.1, X.2»). */}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {apartado.title ? (
-              <h4 className="text-sm font-semibold uppercase text-foreground/80">
-                {[/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel(block, apartadoOrder, apartado.id), apartado.title].filter(Boolean).join(" ")}
+            {apartado.title || renamable ? (
+              <h4 className="flex min-w-0 flex-1 basis-60 items-center gap-1 text-sm font-semibold text-foreground/80">
+                {apartadoNumber(apartado) ? <span className="shrink-0">{apartadoNumber(apartado)}</span> : null}
+                {renamable ? (
+                  <GeneratedTitleField
+                    title={apartado.title}
+                    original={generatedTitleOf(block, apartado.id)}
+                    disabled={readOnly}
+                    refusal={conclusiveLabelRefusal}
+                    onCommit={(title) => renameApartado(apartado, title)}
+                  />
+                ) : <span className="uppercase">{apartado.title}</span>}
               </h4>
             ) : null}
             {!readOnly ? (
@@ -1546,9 +1565,9 @@ function GeneratedBlockEditor({
                   onClick={() => confirmDelete({
                     ...deleteConfirmation("subblock", apartado.title),
                     onConfirm: () => {
-                      const before = { apartados: block.apartados, removedApartados: block.removedApartados };
+                      const before = { apartados: savedApartados, removedApartados: block.removedApartados };
                       onUpdateBlock({
-                        apartados: block.apartados.filter((item) => item.id !== apartado.id),
+                        apartados: savedApartados.filter((item) => item.id !== apartado.id),
                         removedApartados: [...(block.removedApartados ?? []), apartado.id],
                       });
                       toast.success(`«${apartado.title}» ya no sale en el dictamen.`, {
@@ -1571,9 +1590,9 @@ function GeneratedBlockEditor({
           <GeneratedBlockTables
             block={{ ...block, tables: apartado.tables, contentLayout: apartado.contentLayout, apartados: [] }}
             capture={Boolean(capture)}
-            pending={pending}
+            pending={pending || isPendingApartado(apartado)}
             readOnly={sectionReadOnly}
-            onLayoutChange={(contentLayout) => onUpdateBlock({ apartados: block.apartados.map((item) => (item.id === apartado.id ? { ...item, contentLayout } : item)) })}
+            onLayoutChange={(contentLayout) => onUpdateBlock({ apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, contentLayout } : item)) })}
             onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater, apartado.id)}
             onAddTableColumn={(tableId) => onAddTableColumn(tableId, apartado.id)}
             onAddTableRow={(tableId) => onAddTableRow(tableId, apartado.id)}
@@ -1582,6 +1601,60 @@ function GeneratedBlockEditor({
         </div>
       )) : null}
     </BlockCard>
+  );
+}
+
+/**
+ * The title of a subbloque the calculation writes, typed in place as any
+ * title: sent on leaving it or with Enter; empty, the calculation's comes back.
+ */
+function GeneratedTitleField({ title, original, disabled, refusal, onCommit }: {
+  title: string;
+  original: string;
+  disabled: boolean;
+  refusal: (title: string) => string | null | undefined;
+  onCommit: (title: string) => void;
+}) {
+  const [draft, setDraft] = useState(title);
+  const [source, setSource] = useState(title);
+  if (source !== title) {
+    setSource(title);
+    setDraft(title);
+  }
+  const commit = () => {
+    const refused = refusal(draft);
+    if (refused) {
+      toast.warning(refused);
+      setDraft(title);
+      return;
+    }
+    if (draft.trim() === title.trim()) setDraft(title);
+    else {
+      if (!draft.trim()) setDraft(original);
+      onCommit(draft.trim());
+    }
+  };
+  return (
+    <Input
+      aria-label={`Título del subbloque ${original}`}
+      title="Escribe el título que se imprime. Vacío, vuelve el del cálculo."
+      className="h-8 min-w-0 flex-1 border-transparent bg-transparent px-1.5 font-semibold uppercase hover:border-input focus-visible:border-input"
+      maxLength={200}
+      disabled={disabled}
+      placeholder={original}
+      value={draft}
+      data-generated-apartado-title=""
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          setDraft(title);
+        }
+      }}
+    />
   );
 }
 

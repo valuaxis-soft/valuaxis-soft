@@ -31,7 +31,7 @@ import {
   type GeneratedColumn,
 } from "./generated-content";
 import { GENERATED_BLOCK_PREFIX, replaceGeneratedBlocks } from "./market-document";
-import { isRentComparableType, type ComparableType } from "./market-types";
+import { isRentComparableType, marketScope, type ComparableType } from "./market-types";
 import {
   DEFAULT_GOAL_TITLE,
   DEFAULT_REGRESSION_TITLE,
@@ -56,14 +56,6 @@ import {
 export const STATISTICAL_BLOCK_TITLE = "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR";
 
 const prefixFor = (type: ComparableType) => `${GENERATED_BLOCK_PREFIX}estadistico-${type.toLowerCase()}`;
-
-/** "(TERRENOS)" after the titles, as the market's pages. */
-const SCOPE: Record<ComparableType, string> = {
-  TERRENO_VENTA: "(TERRENOS)",
-  INMUEBLE_VENTA: "(INMUEBLES)",
-  INMUEBLE_RENTA: "(INMUEBLES EN RENTA)",
-  TERRENO_RENTA: "(TERRENOS EN RENTA)",
-};
 
 /** A data table wider than this goes on in a second table under it, with REF again. */
 export const MAX_PRINTED_COLUMNS = 8;
@@ -516,7 +508,7 @@ export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto
   if (settings.excludedFromReport || settings.removed) return [];
   const type = settings.comparableType;
   const prefix = prefixFor(type);
-  const scope = SCOPE[type];
+  const scope = marketScope(type);
   const regression = settings.regression.enabled && settings.regression.showInDictamen ? computeStatisticalRegression(calculation) : null;
   const goal = settings.goal.enabled && settings.goal.showInDictamen ? computeStatisticalGoal(calculation) : null;
   const regressionShown = regression?.ok ? regression.result : null;

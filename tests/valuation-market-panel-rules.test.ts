@@ -87,7 +87,7 @@ test("V8.10 (03:25, «homologar siempre homologa»): a capture saved with «Homo
   assert.equal(printsHomologationTable(off.settings), true);
   assert.equal(printsHomologationTable({ homologate: true, showHomologationTable: false }), false);
   const [block] = marketDocumentBlocks(off, computeMarketApproach(on.input, DEFAULT_ENGINE_CONFIG));
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS)", "HOMOLOGACIÓN (TERRENOS)"]);
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN VENTA)", "HOMOLOGACIÓN (TERRENOS EN VENTA)"]);
   // No «Homologar» box in the panel.
   const panel = readFileSync("src/features/valuations/components/calculation/market-calculation-panel.tsx", "utf8");
   assert.doesNotMatch(panel, /aria-label="Homologar"/);

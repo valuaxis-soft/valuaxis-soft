@@ -65,12 +65,12 @@ test("the homologation table can be left out of the dictamen; the data, statisti
   const shown = market("TERRENO_VENTA", 9000);
   const result = compute(shown);
   const [block] = marketDocumentBlocks(shown, result);
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS)", "HOMOLOGACIÓN (TERRENOS)"], "on by default");
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN VENTA)", "HOMOLOGACIÓN (TERRENOS EN VENTA)"], "on by default");
   assert.equal(ensureTableV2(block.apartados[0].tables[1]).schema?.summaryBoxes, undefined, "the offers carry no boxes while it prints");
 
   const hidden: MarketCalculationDto = { ...shown, settings: { ...shown.settings, showHomologationTable: false, justification: "Zona similar." } };
   const [without] = marketDocumentBlocks(hidden, result);
-  assert.deepEqual(without.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS)"]);
+  assert.deepEqual(without.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN VENTA)"]);
   const tables = without.apartados.flatMap((apartado) => apartado.tables);
   assert.equal(tables.length, 2, "the characteristics and the offers of the comparables");
   assert.ok(tables.every((table) => !ensureTableV2(table).columns.some((column) => column.name === "FRe")), "no factors printed");

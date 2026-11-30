@@ -246,6 +246,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
       ...(block.valueChart ? { valueChart: true } : {}),
       ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}),
       ...(block.removedApartados?.length ? { removedApartados: block.removedApartados } : {}),
+      ...(block.ownTitles ? { ownTitles: block.ownTitles } : {}),
       apartados: block.subBlocks.map((subBlock) => ({
         id: subBlock.id,
         title: subBlock.title,

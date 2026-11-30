@@ -8,7 +8,7 @@ import {
   type ValuationSectionDefinition,
 } from "@/features/valuations/sections/section-registry";
 import { getInitialSectionTemplate } from "@/features/valuations/sections";
-import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, Apartado, TableContent, ValueChartStyle } from "@/features/valuations/model";
+import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, Apartado, OwnTitles, TableContent, ValueChartStyle } from "@/features/valuations/model";
 import { isBoundaryDistanceValueFormat } from "@/features/valuations/services/concept-value-format";
 import {
   hydrateBlockMetadata,
@@ -150,6 +150,8 @@ export type ValuationBlockDto = {
   valueTitle?: string;
   /** A block the calculation writes: the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  /** A block the calculation writes: the titles the appraiser gave it and its subbloques. */
+  ownTitles?: OwnTitles;
   concepts: ValuationConceptDto[];
   subBlocks: ValuationApartadoDto[];
   tables: ValuationTableDto[];
@@ -848,6 +850,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),
     ...(blockMetadata.removedApartados ? { removedApartados: blockMetadata.removedApartados } : {}),
+    ...(blockMetadata.ownTitles ? { ownTitles: blockMetadata.ownTitles } : {}),
     concepts: conceptNodes.map((child) => mapConceptNode(child, read)),
     subBlocks: subBlockNodes.map((child) => {
       const subChildren = child.nodosHijos

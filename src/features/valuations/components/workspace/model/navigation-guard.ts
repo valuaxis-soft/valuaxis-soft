@@ -53,21 +53,37 @@ const NOT_TYPED = new Set(["button", "checkbox", "radio", "range", "color", "fil
  * only the element's kind and where it is.
  */
 export function isCalculationTypingField(target: unknown): boolean {
+  return isTypingFieldIn(target, CALCULATION_SCOPE);
+}
+
+/**
+ * A field of the editor of the document where text is typed. Some keep it to
+ * themselves until they are left (the headers and the titles of the tables):
+ * typed in one of those, the document is not changed yet.
+ */
+export function isDocumentTypingField(target: unknown): boolean {
+  return isTypingFieldIn(target, DOCUMENT_SCOPE);
+}
+
+const DOCUMENT_SCOPE = "#valuation-form";
+
+function isTypingFieldIn(target: unknown, scope: string): boolean {
   if (!target || typeof target !== "object" || !("tagName" in target) || typeof (target as FieldLike).closest !== "function") return false;
   const field = target as FieldLike;
   const tag = field.tagName.toUpperCase();
   const typed = tag === "TEXTAREA" || (tag === "INPUT" && !NOT_TYPED.has((field.type ?? "text").toLowerCase())) || field.isContentEditable === true;
-  return typed && Boolean(field.closest(CALCULATION_SCOPE)) && !field.closest(OUT_OF_SCOPE);
+  return typed && Boolean(field.closest(scope)) && !field.closest(OUT_OF_SCOPE);
 }
 
 /**
- * Sends what the focused field of a calculation panel holds, as leaving it does (its
- * blur sends it), and waits for the next task, so what it sends is already
- * on its way (pending-mutations.ts). True when there was such a field.
+ * Sends what the focused field of a calculation panel (or of a table of the
+ * document) holds, as leaving it does (its blur sends it), and waits for the
+ * next task, so what it sends is already on its way (pending-mutations.ts)
+ * or in the document. True when there was such a field.
  */
 export async function sendFocusedCalculationField(doc: Pick<Document, "activeElement"> = document): Promise<boolean> {
   const active = doc.activeElement;
-  if (!isCalculationTypingField(active)) return false;
+  if (!isCalculationTypingField(active) && !isDocumentTypingField(active)) return false;
   (active as HTMLElement).blur();
   await new Promise((resolve) => setTimeout(resolve, 0));
   return true;

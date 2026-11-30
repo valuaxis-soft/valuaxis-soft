@@ -345,11 +345,25 @@ export function ContinuousSectionsDocument({
   );
 }
 
+/**
+ * «Continuar donde terminó la sección anterior» is what the section's start
+ * says: the page break of its first block, or the first thing it prints, does
+ * not send it to a page of its own (video 8.16, 00:41: section III kept
+ * starting on a new page). The breaks of the rest of it stay.
+ */
+export function startingWhereThePreviousEnded(items: DocumentFlowItem[]): DocumentFlowItem[] {
+  const [first, ...rest] = items;
+  return first?.startOnNewPage ? [{ ...first, startOnNewPage: false }, ...rest] : items;
+}
+
 function ContinuousSectionsFlow({ caratula, header, sections }: { caratula: CaratulaFormData; header: ReactNode; sections: AppSection[] }) {
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
   const printVersion = usePrintVersion();
-  const items = sections.flatMap((section) => sectionFlowItems(section, unaccreditedNotice, caratula, printVersion));
+  const items = sections.flatMap((section, index) => {
+    const own = sectionFlowItems(section, unaccreditedNotice, caratula, printVersion);
+    return index > 0 && printsWith(printVersion, 2) ? startingWhereThePreviousEnded(own) : own;
+  });
   const contentLayoutKey = useMemo(() => sections.map(computeDocumentLayoutKey).join(":"), [sections]);
   return (
     <AutoPaginatedDocumentFlow

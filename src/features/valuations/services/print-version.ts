@@ -17,6 +17,10 @@
  *    subbloque's title; the legend of software and AI tools prints in the
  *    declarations and limiting conditions, not on the carátula; the resumen de
  *    valores prints each value on one line, larger, with its chart beside it.
+ * 2. Videos 8.16 and 8.17 (30 Nov 2026): a section that continues the one
+ *    before starts right under it though its first block asks for a new page,
+ *    and a table that goes on to another page repeats the title it is under
+ *    («Continuación: …»).
  */
 export const CURRENT_PRINT_VERSION = 2;
 

@@ -192,9 +192,12 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
         closeTimer = null;
       }
     };
+    // When the editor shown last changed what it shows: another editor tab with an older state does not take its place.
+    let shownAt: number | null = null;
     channel.onmessage = (event: MessageEvent<unknown>) => {
-      const action = externalPreviewWindowAction(event.data, windowId);
+      const action = externalPreviewWindowAction(event.data, windowId, shownAt);
       if (action.kind === "show") {
+        shownAt = action.changedAt;
         setPayload(action.payload);
         stopRetrying();
         keepOpen();
@@ -206,6 +209,8 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
       }
       // The editor tab closed: so does this window, unless another editor of the valuation is still open (it answers).
       if (action.kind === "close-unless-answered" && closeTimer === null) {
+        // Whichever answers is shown, however old: the one that was shown is gone.
+        shownAt = null;
         closeTimer = setTimeout(() => window.close(), MAIN_CLOSED_GRACE_MS);
         channel.postMessage({ type: "preview-ready" } satisfies ExternalPreviewMessage);
       }
