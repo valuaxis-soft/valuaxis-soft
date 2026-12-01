@@ -27,6 +27,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/plant
       sections: body.data.sections as unknown as AppSection[],
       version: body.data.version,
       sameSession: body.data.sameSession,
+      texts: body.data.texts,
     });
     return template ? NextResponse.json({ data: template }) : NextResponse.json({ error: "Plantilla no encontrada" }, { status: 404 });
   } catch (error) {

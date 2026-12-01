@@ -109,6 +109,7 @@ export type ValuationSectionDto = {
   advertiserData?: boolean;
   aiToolsLegend?: boolean;
   layoutVersion?: number;
+  inheritedTexts?: Record<string, string>;
   /** Chapter or annex, the label of an annex, where it starts and the approaches left out of the dictamen. */
   documentRole?: SectionMetadata["documentRole"];
   annexTitle?: string;
@@ -723,6 +724,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),
     ...(sectionMetadata.layoutVersion ? { layoutVersion: sectionMetadata.layoutVersion } : {}),
+    ...(sectionMetadata.inheritedTexts ? { inheritedTexts: sectionMetadata.inheritedTexts } : {}),
     ...sectionStructureDto(sectionMetadata),
     ...(renamed ? { titleEdited: true } : {}),
     ...(removed ? { removed: true } : {}),

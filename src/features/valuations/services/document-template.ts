@@ -6,10 +6,11 @@
  *
  * By default the client's and the property's data do not go into a template
  * (2 Nov 2026: "Departamentos Jalisco" carried a real client): every
- * captured value is left blank except the texts of Consideraciones, as the
- * dialog says, and the system's wording nobody edited («Cómo se concluye»).
- * Until 30 Nov 2026 the long texts and paragraphs of every section stayed,
- * and one client's conclusion reached another's valuation. Formats, units,
+ * captured value is left blank except the texts of Consideraciones, the
+ * system's wording nobody edited («Cómo se concluye») and the appraiser's
+ * long texts and paragraphs he chose («Textos que se lleva la plantilla»,
+ * template-texts.ts). Until 30 Nov 2026 all of them stayed, and one client's
+ * conclusion reached another's valuation. Formats, units,
  * labels and formulas stay; a formula that reads nothing («=1345*235») is a
  * captured figure and does not. A text written in the template's own editor
  * is the template's and starts every valuation made with it.
@@ -34,6 +35,7 @@ import { getCanonicalSectionKey } from "../sections/section-registry";
 import { createBlock } from "../components/workspace/model/content-factories";
 import { storedImageUrl } from "@/features/files/services/stored-image-url";
 import { extractStorageKey, isRelationManagedImageSection, isS3Source } from "./image-source";
+import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
 import { blockWithoutData, structureLockReason, type CopyOptions } from "./structure-transfer";
 
 /** The shape of what a template stores; a later shape changes the number. */
@@ -58,8 +60,10 @@ export type DocumentTemplateContent = {
   /**
    * The long texts and paragraphs («section/concept») that are data of the
    * valuation it was saved from («con datos del inmueble»): only «Importar»
-   * brings them. The others are the template's own. Absent in a template
-   * saved before 30 Nov 2026, whose texts may be a client's: all are treated so.
+   * brings them, or left out by the appraiser in the template's editor. The
+   * others are the template's own. Absent in a template saved before
+   * 30 Nov 2026, which does not say: all travel, and the valuation made with
+   * it asks to review them (template-texts.ts).
    */
   valuationTexts?: string[];
 };
@@ -77,6 +81,8 @@ function readCoverImage(value: unknown): TemplateCoverImage | undefined {
 export type TemplateOptions = Required<Pick<CopyOptions, "includeImages">> & Pick<CopyOptions, "includeData" | "personalNames"> & {
   /** Written in the template's own editor, not in a valuation: its long texts and paragraphs are the template's. */
   ownTexts?: boolean;
+  /** Of a valuation's long texts and paragraphs, the ones that become the template's («section/concept»). */
+  chosenTexts?: readonly string[];
 };
 
 /** The section whose captured texts are the template's wording: the appraiser's considerations. */
@@ -117,10 +123,15 @@ type OwnText = (section: Pick<AppSection, "id">, concept: Concept) => boolean;
  * texts as they are, and a text of the valuation as the system starts it
  * (its wording, when the concept is one of the system's), or blank.
  */
-function withNarrativeTexts<T extends Pick<Block | Apartado, "concepts">>(section: Pick<AppSection, "id">, copy: T, original: Pick<Block | Apartado, "concepts">, isOwn: OwnText): T {
+function withNarrativeTexts<T extends Pick<Block | Apartado, "concepts">>(
+  section: Pick<AppSection, "id">, copy: T, original: Pick<Block | Apartado, "concepts">, isOwn: OwnText, names: readonly string[],
+): T {
   const texts = new Map(original.concepts.filter(isNarrativeConcept).map((concept) => [
     concept.id,
-    isOwn(section, concept) || isSystemText(concept) ? concept.value : systemTexts().byId.get(concept.id) ?? "",
+    isSystemText(concept) ? concept.value
+      // Whatever travels, without names of people, phones or emails.
+      : isOwn(section, concept) ? (isPersonalDataTitle(concept.label) ? "" : withoutContactData(withoutNames(concept.value, names)))
+        : systemTexts().byId.get(concept.id) ?? "",
   ]));
   if (!texts.size) return copy;
   return { ...copy, concepts: copy.concepts.map((concept) => (texts.has(concept.id) ? { ...concept, value: texts.get(concept.id) ?? "" } : concept)) };
@@ -156,10 +167,10 @@ function stripClientData(section: Pick<AppSection, "id">, block: Block, options:
   const blank = blockWithoutData(block, { ...copy, includeData: false, withoutPersonalData: true });
   const originals = new Map(block.apartados.map((apartado) => [apartado.id, apartado]));
   return {
-    ...withNarrativeTexts(section, blank, block, isOwn),
+    ...withNarrativeTexts(section, blank, block, isOwn, copy.personalNames),
     apartados: blank.apartados.map((apartado) => {
       const original = originals.get(apartado.id);
-      return original ? withNarrativeTexts(section, apartado, original, isOwn) : apartado;
+      return original ? withNarrativeTexts(section, apartado, original, isOwn, copy.personalNames) : apartado;
     }),
   };
 }
@@ -167,37 +178,44 @@ function stripClientData(section: Pick<AppSection, "id">, block: Block, options:
 /**
  * The sections of a template without the client's data, as a new valuation
  * reads them. `valuationTexts`: the template's (DocumentTemplateContent);
- * absent, every text may be a valuation's and only the system's wording stays.
+ * absent (a template of before), every text travels.
  */
 export function stripClientDataFromSections(sections: AppSection[], options: Pick<CopyOptions, "includeImages"> & { valuationTexts?: readonly string[] }): AppSection[] {
   const fromValuation = options.valuationTexts ? new Set(options.valuationTexts) : null;
-  const isOwn: OwnText = (section, concept) => Boolean(fromValuation) && !fromValuation!.has(textKey(section, concept));
+  const isOwn: OwnText = (section, concept) => !fromValuation?.has(textKey(section, concept));
   return sections.map((section) => ({
     ...section,
     blocks: section.blocks.filter((block) => !isGeneratedBlock(block)).map((block) => stripClientData(section, block, options, isOwn)),
   }));
 }
 
-/** What «Importar» offers of a template: all it keeps when saved «con datos»; without them, never the texts of the valuation it came from. */
+/** What «Importar» offers of a template: all it keeps when saved «con datos»; without them, not the texts the appraiser left out. */
 export function importableTemplateSections(content: Pick<DocumentTemplateContent, "sections" | "includeData" | "valuationTexts">): AppSection[] {
   return content.includeData ? content.sections : stripClientDataFromSections(content.sections, { includeImages: true, valuationTexts: content.valuationTexts });
 }
 
 /** The long texts and paragraphs of the document, outside Consideraciones, that are not the system's wording. */
-function writtenTexts(sections: ReadonlyArray<Pick<AppSection, "id" | "blocks">>): Array<{ key: string; value: string }> {
-  return sections.filter((section) => !keepsEveryText(section)).flatMap((section) => section.blocks.flatMap((block) =>
+export function writtenTexts(sections: ReadonlyArray<Pick<AppSection, "id" | "blocks">>): Array<{ key: string; sectionId: string; conceptId: string; value: string }> {
+  return sections.filter((section) => !keepsEveryText(section)).flatMap((section) => section.blocks.filter((block) => !isGeneratedBlock(block)).flatMap((block) =>
     [block, ...block.apartados].flatMap((container) => container.concepts
       .filter((concept) => isNarrativeConcept(concept) && concept.value.trim() !== "" && !isSystemText(concept))
-      .map((concept) => ({ key: textKey(section, concept), value: concept.value })))));
+      .map((concept) => ({ key: textKey(section, concept), sectionId: section.id, conceptId: concept.id, value: concept.value })))));
 }
 
-/** The template's texts that still are the valuation's once it is edited: the ones left as they were; one rewritten is the template's. */
-export function valuationTextsAfterEdit(stored: Pick<DocumentTemplateContent, "sections" | "includeData" | "valuationTexts">, sections: AppSection[]): string[] {
-  // Saved without the data, what the editor shows is the template's: whoever saved it saw it there.
-  if (!stored.includeData) return [];
+/**
+ * The template's texts that still do not travel once it is edited: the ones
+ * left as they were; one rewritten is the template's. `chosen`: the ones the
+ * appraiser chose in its editor, which settles them all. Undefined in a
+ * template of before until he chooses.
+ */
+export function valuationTextsAfterEdit(
+  stored: Pick<DocumentTemplateContent, "sections" | "valuationTexts">, sections: AppSection[], chosen?: readonly string[],
+): string[] | undefined {
+  if (chosen) return writtenTexts(sections).map((text) => text.key).filter((key) => !chosen.includes(key));
+  if (!stored.valuationTexts) return undefined;
   const before = new Map(writtenTexts(stored.sections).map((text) => [text.key, text.value]));
-  const listed = stored.valuationTexts ? new Set(stored.valuationTexts) : null;
-  return writtenTexts(sections).filter((text) => (!listed || listed.has(text.key)) && before.get(text.key) === text.value).map((text) => text.key);
+  const listed = new Set(stored.valuationTexts);
+  return writtenTexts(sections).filter((text) => listed.has(text.key) && before.get(text.key) === text.value).map((text) => text.key);
 }
 
 /**
@@ -216,7 +234,7 @@ function templateBlock(section: AppSection, block: Block, options: TemplateOptio
   const includeImages = Boolean(options.includeImages) && !isRelationManagedImageSection(section.id);
   const kept = options.includeData
     ? blockWithoutData(block, { includeData: true, includeImages, withoutPersonalData: true, personalNames: options.personalNames ?? [] })
-    : stripClientData(section, block, options, () => Boolean(options.ownTexts));
+    : stripClientData(section, block, options, (owner, concept) => options.ownTexts === true || Boolean(options.chosenTexts?.includes(textKey(owner, concept))));
   // The template keeps the address of a stored image that does not expire, not a signed one that does.
   const durable = <T extends { images: Block["images"] }>(container: T): T => ({
     ...container,
@@ -227,7 +245,8 @@ function templateBlock(section: AppSection, block: Block, options: TemplateOptio
 
 /** The template of a valuation's document: without the client's data, or with the property's but no personal data. */
 export function buildDocumentTemplate(sections: AppSection[], options: TemplateOptions): DocumentTemplateContent {
-  const kept = sections.map((section) => ({
+  // What a valuation made with another template still has to review is not of this one.
+  const kept = sections.map(({ inheritedTexts: _toReview, ...section }) => ({
     ...section,
     blocks: section.blocks
       .filter((block) => !isGeneratedBlock(block))
@@ -238,7 +257,9 @@ export function buildDocumentTemplate(sections: AppSection[], options: TemplateO
     includeData: options.includeData === true,
     includeImages: options.includeImages,
     sections: kept,
-    valuationTexts: options.includeData && !options.ownTexts ? writtenTexts(kept).map((text) => text.key) : [],
+    valuationTexts: options.includeData && !options.ownTexts
+      ? writtenTexts(kept).map((text) => text.key).filter((key) => !options.chosenTexts?.includes(key))
+      : [],
   };
 }
 

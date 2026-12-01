@@ -21,7 +21,7 @@ const template = (overrides: Partial<ValuationTemplateSummary>): ValuationTempla
   description: null,
   includeData: false,
   containsData: false,
-  includeImages: false,
+  valuationTexts: [], textsToReview: false, includeImages: false,
   sections: 1,
   blocks: 3,
   version: 1,

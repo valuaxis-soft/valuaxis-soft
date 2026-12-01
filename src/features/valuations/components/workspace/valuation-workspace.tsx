@@ -120,6 +120,8 @@ import { useWorkspaceLayout } from "./hooks/use-workspace-layout";
 import { useEditorViewport } from "./hooks/use-editor-viewport";
 import { StructureTransferProvider } from "./structure-transfer-context";
 import { SaveAsTemplateDialog } from "./template-dialogs";
+import { InheritedTextsNotice, TemplateTextsDialog } from "./template-texts-picker";
+import { withTextsReviewed } from "@/features/valuations/services/template-texts";
 import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } from "./template-editing";
 import { useNoAutofill } from "../editor/no-autofill";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
@@ -582,6 +584,7 @@ export function ValuationWorkspace({
 
   // A template is made from what is saved, so pending changes are saved first.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateTextsOpen, setTemplateTextsOpen] = useState(false);
   const saveBeforeTemplate = async () => !hasUnsavedChanges || (await handleSave());
 
   // The dictamen and the calculation memory render what is saved, so pending changes are saved first.
@@ -903,7 +906,8 @@ export function ValuationWorkspace({
             />
           ) : null}
           <LocalDraftNotice offer={localDraft.offer} onDiscard={localDraft.discard} onRestore={restoreDraft} />
-          {template ? <TemplateEditingNotice /> : null}
+          {template ? <TemplateEditingNotice textsToReview={template.textsToReview} onChooseTexts={canEdit ? () => setTemplateTextsOpen(true) : undefined} /> : null}
+          {!template && canEdit ? <InheritedTextsNotice sections={sections} onReviewed={(keys) => updateSections((current) => withTextsReviewed(current, keys))} /> : null}
           {unaccreditedNotice ? <UnaccreditedEditorAlert issuerIsCurrentUser={unaccreditedNotice.issuerIsCurrentUser} /> : null}
         </div>
       </section>
@@ -1019,6 +1023,24 @@ export function ValuationWorkspace({
           onOpenChange={setTemplateDialogOpen}
           valuationId={valuationId}
           saveFirst={saveBeforeTemplate}
+          sections={sections}
+          facts={{
+            names: [meta.client, caratula.solicitante, caratula.propietario],
+            locations: [meta.location],
+            folios: [meta.folio, caratula.folio, caratula.numeroAvaluo],
+          }}
+        />
+      ) : null}
+      {template ? (
+        <TemplateTextsDialog
+          open={templateTextsOpen}
+          onOpenChange={setTemplateTextsOpen}
+          sections={sections}
+          valuationTexts={template.valuationTexts}
+          onChoose={(keys) => {
+            template.chooseTexts(keys);
+            void handleSave();
+          }}
         />
       ) : null}
       </main>

@@ -180,6 +180,7 @@ export function TemplateManager({ initialTemplates, canCreate, letterhead, appra
                       <Badge variant="secondary">{plural(template.sections, "sección", "secciones")}</Badge>
                       <Badge variant="secondary">{plural(template.blocks, "bloque", "bloques")}</Badge>
                       {template.containsData ? <Badge variant="destructive" title="Guardada con datos de un cliente; límpiala con scripts/ops/limpiar-plantillas.ts o reemplázala">Contiene datos</Badge> : null}
+                      {template.textsToReview ? <Badge variant="outline" className="border-highlight text-highlight-strong" title="Se guardó antes de elegir los textos que se lleva: ábrela con «Editar» y elígelos">Textos por revisar</Badge> : null}
                       {template.includeImages ? <Badge variant="outline">Con imágenes</Badge> : null}
                       {template.version > 1 ? <Badge variant="outline">Versión {template.version}</Badge> : null}
                     </div>

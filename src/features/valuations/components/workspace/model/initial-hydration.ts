@@ -24,6 +24,7 @@ import { isBoundaryDistanceValueFormat } from "@/features/valuations/services/co
 import { COVER_IMAGE_FOCUS_CENTER } from "@/features/valuations/services/cover-image-focus";
 import { imageMetadataFromContent } from "@/features/valuations/metadata";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
+import { clientFactsOf } from "@/features/valuations/services/template-texts";
 import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
 import { initializeCaratulaState } from "@/features/valuations/components/workspace/valuation-caratula-state";
 import type { ValuationDetail } from "@/features/valuations/repositories/valuation.repository";
@@ -50,10 +51,10 @@ const emptyCaratula: CaratulaFormData = {
   camposEncabezado: [],
 };
 
-/** The people of a valuation by the names it has for them: they never travel to a template or another valuation (personal-data.ts). */
-export function personalNamesOf(valuation: Pick<ValuationDetail, "client" | "caratula">): string[] {
-  const names = [valuation.client, valuation.caratula?.solicitante, valuation.caratula?.propietario].map((name) => name?.trim() ?? "");
-  return [...new Set(names.filter(Boolean))];
+/** The people of a valuation by the names it has for them, who signs included: they never travel to a template or another valuation (personal-data.ts). */
+export function personalNamesOf(valuation: Pick<ValuationDetail, "client" | "caratula">, sections: readonly AppSection[]): string[] {
+  const names = [valuation.client, valuation.caratula?.solicitante, valuation.caratula?.propietario, ...(valuation.caratula?.firmas ?? []).map((signature) => signature.name)];
+  return [...clientFactsOf({ names }, sections).names];
 }
 
 export function imageContentFromDocumentHeaderImage(image: DocumentHeaderImageResponse): ImageContent {
@@ -223,6 +224,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.advertiserData ? { advertiserData: true } : {}),
     ...(section.aiToolsLegend ? { aiToolsLegend: true } : {}),
     ...(section.layoutVersion ? { layoutVersion: section.layoutVersion } : {}),
+    ...(section.inheritedTexts ? { inheritedTexts: section.inheritedTexts } : {}),
     ...(section.documentRole ? { documentRole: section.documentRole } : {}),
     ...(section.annexTitle ? { annexTitle: section.annexTitle } : {}),
     ...(section.pageBreak ? { pageBreak: section.pageBreak } : {}),

@@ -743,7 +743,7 @@ export const api = {
     list: () => request<ValuationTemplateSummary[]>(`/plantillas`),
     get: (id: ApiId) => request<ValuationTemplateDetail>(`/plantillas/${id}`),
     /** Answers 409 (ApiError.status) under a name already in use, unless `replace`. */
-    create: (input: { name: string; description?: string | null; valuationId: ApiId; includeData: boolean; includeImages: boolean; replace?: boolean }) =>
+    create: (input: { name: string; description?: string | null; valuationId: ApiId; includeData: boolean; includeImages: boolean; texts?: string[]; replace?: boolean }) =>
       request<ValuationTemplateSummary>(`/plantillas`, { method: "POST", body: JSON.stringify(input) }),
     /** «Nueva plantilla»: answers the template, to open it in the editor. */
     createBlank: (input: { name: string; description?: string | null; appraisalTypeId: number; propertyTypeId: number | null }) =>
@@ -753,7 +753,7 @@ export const api = {
     duplicate: (id: ApiId, name: string) =>
       request<ValuationTemplateSummary>(`/plantillas/${id}/duplicar`, { method: "POST", body: JSON.stringify({ name }) }),
     /** «Editar plantilla»: answers 409 when someone else saved another version meanwhile. */
-    saveDocument: (id: ApiId, input: { sections: AppSection[]; version: number; sameSession: boolean }) =>
+    saveDocument: (id: ApiId, input: { sections: AppSection[]; version: number; sameSession: boolean; texts?: string[] }) =>
       request<ValuationTemplateSummary>(`/plantillas/${id}/documento`, { method: "PUT", body: JSON.stringify(input) }),
     remove: (id: ApiId) => request<void>(`/plantillas/${id}`, { method: "DELETE" }),
     valuations: () => request<ValuationListItem[]>(`/avaluos`),

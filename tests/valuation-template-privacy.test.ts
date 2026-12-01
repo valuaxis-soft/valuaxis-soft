@@ -2,12 +2,17 @@
  * What the dialogs promise is what happens (QA, 30 Nov 2026: a template
  * carried the paragraph of the conclusion of one valuation into another):
  * every free text, table, note and box of every section, with each option of
- * «Guardar como plantilla» and «Importar». All the texts are invented.
+ * «Guardar como plantilla» and «Importar»; and the appraiser chooses which of
+ * his texts travel. All the texts are invented.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../src/features/valuations/model";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { InheritedTextsNotice, TemplateTextsPicker } from "../src/features/valuations/components/workspace/template-texts-picker";
 import { importDataOptionTexts } from "../src/features/valuations/components/workspace/template-dialogs";
 import { initialSectionsFromDocument } from "../src/features/valuations/components/workspace/model/initial-hydration";
 import { createInitialSections } from "../src/features/valuations/sections";
@@ -21,6 +26,8 @@ import {
   type DocumentTemplateContent,
 } from "../src/features/valuations/services/document-template";
 import { NAME_LEFT_OUT, withoutNames } from "../src/features/valuations/services/personal-data";
+import { hydrateSectionMetadata, sectionMetadataFromContent } from "../src/features/valuations/metadata";
+import { clientFactsOf, clientReason, inheritedTextsOf, proposedTexts, templateTexts, textsToReview, withTextsReviewed } from "../src/features/valuations/services/template-texts";
 import { EMPTY_SELECTION, importStructure, importTree, planImport, sectionLeaves, toggleLeaves } from "../src/features/valuations/services/structure-import";
 
 const SECRET = "SECRETO";
@@ -133,35 +140,127 @@ test("«Incluir datos del inmueble»: every text and value but the people; a new
   assert.equal(importableTemplateSections(template), template.sections);
 });
 
-test("a template saved before this date: its texts may be a client's, so neither a new valuation nor «Importar» takes them", () => {
-  const sections = written();
-  const legacy: DocumentTemplateContent = { format: 1, includeData: false, includeImages: false, sections };
-  assert.equal(stored(legacy).valuationTexts, undefined);
-  for (const clean of [stripClientDataFromSections(sections, { includeImages: true, valuationTexts: undefined }), importableTemplateSections(stored(legacy))]) {
-    assert.doesNotMatch(JSON.stringify(without(clean, "consideraciones")), /SECRETO/);
-    assert.equal(paragraphOf(clean), CONCLUSION_REASONING_TEXT);
+test("the appraiser chooses: a chosen text starts the valuations made with the template, the rest go back to the system's wording or blank", () => {
+  const texts = templateTexts(written(), clientFactsOf({ names: NAMES }, written()));
+  const reasoning = texts.find((text) => text.text.includes("Texto propio del valuador"))!;
+  assert.equal(reasoning.place, "CONCLUSIÓN › CONSIDERACIONES DEL VALUADOR", "section › subbloque as they are named");
+  assert.equal(reasoning.client, null);
+  assert.ok(texts.every((text) => !text.key.startsWith("consideraciones/") && !text.key.startsWith("custom-2/")), "Consideraciones always travels; a section taken out never");
+  const marked = texts.find((text) => text.key === "custom-1/custom-propio-longText")!;
+  assert.equal(marked.client, "menciona a una persona o al cliente");
+  assert.deepEqual(proposedTexts(texts), texts.filter((text) => !text.client).map((text) => text.key));
+
+  for (const includeData of [false, true]) {
+    const template = stored(buildDocumentTemplate(written(), { includeData, includeImages: false, personalNames: NAMES, chosenTexts: [reasoning.key, marked.key] }));
+    const started = stripClientDataFromSections(template.sections, { includeImages: true, valuationTexts: template.valuationTexts });
+    assert.equal(paragraphOf(started), `${SECRET}. Texto propio del valuador`);
+    const custom = started.find((section) => section.id === "custom-1")!.blocks[0].concepts;
+    const value = (type: string) => custom.find((concept) => concept.type === type)!.value;
+    assert.equal(value("longText"), `${SECRET} longText de ${NAME_LEFT_OUT}`, "chosen by him though marked: without the names");
+    assert.equal(value("paragraph"), "", "not chosen");
+    assert.equal(value("text"), "", "the data never travel");
+    assert.doesNotMatch(JSON.stringify(started), /María Inventada|33 1234 5678/);
   }
 });
 
-test("a text written in the template's own editor is the template's: every valuation made with it starts with it", () => {
-  const base = stored(buildDocumentTemplate(written(), { includeData: false, includeImages: false, personalNames: NAMES }));
+test("what seems the client's: people, the address, the folio, phones and amounts of that valuation", () => {
+  const source = createInitialSections();
+  const facts = clientFactsOf({
+    names: ["Arq. Ana Ruiz Inventada", "Grupo Ejemplar"], locations: ["Calle Inventada 45, Col. Ficticia, 44100 Zapopan, Jalisco"], folios: ["VLO-0031", ""],
+  }, [...source, { blocks: [{ ...block("x"), concepts: [{ id: "p", label: "Propietario", value: "Luis Supuesto Gómez" }, { id: "f", label: "Fraccionamiento", value: "Bosques Falsos" }, { id: "t", label: "Teléfono del propietario", value: "33 1111 2222" }] }] }]);
+  const reason = (text: string) => clientReason(text, facts);
+  assert.equal(reason("Declaro que no tengo interés en el bien valuado, conforme a la ley de Jalisco, en Zapopan."), null);
+  assert.equal(reason("El valor se concluye por el enfoque que mejor lo sustenta, con 4 comparables y 3 recámaras."), null);
+  assert.match(reason("A petición de ana ruiz inventada")!, /persona/);
+  assert.match(reason("Propiedad de LUIS SUPUESTO GOMEZ")!, /persona/);
+  assert.match(reason("El inmueble de la calle inventada 45")!, /dirección/);
+  assert.match(reason("Ubicado sobre Inventada, en esquina".replace("Inventada", "Calle Inventada No. 45"))!, /dirección/);
+  assert.match(reason("En el fraccionamiento Bosques Falsos")!, /dirección/);
+  assert.match(reason("Ver avalúo VLO-0031")!, /folio/);
+  assert.match(reason("Llamar al 33 1234 5678")!, /teléfono/);
+  for (const text of ["Vale $ 2,200,000.00", "son 850,000 de terreno", "de 360 m²", "(DOS MILLONES DE PESOS 00/100 M.N.)"]) assert.match(reason(text)!, /importe/, text);
+});
+
+test("a template saved before the choice keeps passing on its texts, without phones or emails, and the valuation lists them to be reviewed", () => {
+  const sections = written().map((section) => (section.id !== "custom-1" ? section : {
+    ...section, blocks: section.blocks.map((item) => ({ ...item, concepts: item.concepts.map((concept) => (concept.type === "longText" ? { ...concept, value: "Llamar al 33 1234 5678 o a x@ejemplo.test. Queda así." } : concept)) })),
+  }));
+  const legacy = stored({ format: 1, includeData: false, includeImages: false, sections });
+  assert.equal(legacy.valuationTexts, undefined);
+  const started = stripClientDataFromSections(legacy.sections, { includeImages: true, valuationTexts: legacy.valuationTexts });
+  assert.equal(paragraphOf(started), `${SECRET}. Texto propio del valuador`);
+  assert.equal(started.find((section) => section.id === "custom-1")!.blocks[0].concepts.find((concept) => concept.type === "longText")!.value, "Llamar al o a. Queda así.");
+  assert.doesNotMatch(JSON.stringify(without(started, "consideraciones")), /SECRETO (text|number|currency) /, "the data do not");
+  assert.equal(paragraphOf(importableTemplateSections(legacy)), `${SECRET}. Texto propio del valuador`);
+
+  const inherited = inheritedTextsOf(started)!;
+  const valuation = started.map((section) => (section.id === "caratula" ? { ...section, inheritedTexts: inherited } : section));
+  const listed = textsToReview(valuation);
+  assert.ok(listed.some((text) => text.sectionId === "conclusiones" && text.place.endsWith("CONSIDERACIONES DEL VALUADOR")));
+  const reasoning = listed.find((text) => text.text.includes("Texto propio"))!;
+  // Rewritten, it is reviewed; reviewed by section or dismissed, the notice goes.
+  const rewritten = valuation.map((section) => (section.id !== "conclusiones" ? section : {
+    ...section, blocks: section.blocks.map((item) => ({ ...item, apartados: item.apartados.map((sub) => ({ ...sub, concepts: sub.concepts.map((concept) => (concept.id === reasoning.conceptId ? { ...concept, value: "Otro texto" } : concept)) })) })),
+  }));
+  assert.equal(textsToReview(rewritten).length, listed.length - 1);
+  assert.equal(textsToReview(withTextsReviewed(valuation, [reasoning.key])).length, listed.length - 1);
+  assert.deepEqual(textsToReview(withTextsReviewed(valuation)), []);
+  assert.equal(withTextsReviewed(valuation).find((section) => section.id === "caratula")!.inheritedTexts, undefined);
+  // They are saved and read back with the carátula, and are not of a template saved from that valuation.
+  assert.deepEqual(hydrateSectionMetadata(sectionMetadataFromContent({ enabled: true, inheritedTexts: inherited })).inheritedTexts, inherited);
+  assert.doesNotMatch(JSON.stringify(buildDocumentTemplate(valuation, { includeImages: false })), /inheritedTexts/);
+  assert.equal(inheritedTextsOf(createInitialSections()), undefined, "the system's wording is nobody's");
+});
+
+test("in the template's editor: a text written there is the template's; the texts are chosen; one of before stays so until then", () => {
   const rewrite = (sections: AppSection[], text: string) => sections.map((section) => (section.id !== "conclusiones" ? section : {
     ...section,
     blocks: section.blocks.map((item) => ({ ...item, apartados: item.apartados.map((sub) => ({ ...sub, concepts: sub.concepts.map((concept) => (concept.label === "Otro nombre" ? { ...concept, value: text } : concept)) })) })),
   }));
-  const edited = rewrite(base.sections, "El valor se concluye por el método que lo sustenta mejor.");
-  const saved = stored({ ...buildDocumentTemplate(edited, { includeImages: true, ownTexts: true }), valuationTexts: valuationTextsAfterEdit(base, edited) });
-  const started = stripClientDataFromSections(saved.sections, { includeImages: true, valuationTexts: saved.valuationTexts });
-  assert.equal(paragraphOf(started), "El valor se concluye por el método que lo sustenta mejor.");
-  assert.equal(paragraphOf(importableTemplateSections(saved)), "El valor se concluye por el método que lo sustenta mejor.");
+  const save = (template: DocumentTemplateContent, sections: AppSection[], chosen?: string[]) => {
+    const { valuationTexts: _none, ...content } = buildDocumentTemplate(sections, { includeData: template.includeData, includeImages: true, ownTexts: true });
+    const valuationTexts = valuationTextsAfterEdit(template, content.sections, chosen);
+    return stored({ ...content, ...(valuationTexts ? { valuationTexts } : {}) });
+  };
+  const start = (template: DocumentTemplateContent) => stripClientDataFromSections(template.sections, { includeImages: true, valuationTexts: template.valuationTexts });
 
-  // One saved «con datos»: what was left as it was is still the valuation's; what was rewritten is the template's.
+  const base = stored(buildDocumentTemplate(written(), { includeData: false, includeImages: false, personalNames: NAMES }));
+  const edited = save(base, rewrite(base.sections, "Texto de la plantilla."));
+  assert.deepEqual(edited.valuationTexts, []);
+  assert.equal(paragraphOf(start(edited)), "Texto de la plantilla.");
+  assert.equal(paragraphOf(importableTemplateSections(edited)), "Texto de la plantilla.");
+
+  // «Con datos»: what was left as it was is still the valuation's; what was rewritten, or chosen, is the template's.
   const withData = stored(buildDocumentTemplate(written(), { includeData: true, includeImages: false, personalNames: NAMES }));
-  const changed = rewrite(withData.sections, "Texto de la plantilla.");
-  const resaved = stored({ ...buildDocumentTemplate(changed, { includeData: true, includeImages: true, ownTexts: true }), valuationTexts: valuationTextsAfterEdit(withData, changed) });
-  const fromIt = stripClientDataFromSections(resaved.sections, { includeImages: true, valuationTexts: resaved.valuationTexts });
-  assert.equal(paragraphOf(fromIt), "Texto de la plantilla.");
-  assert.doesNotMatch(JSON.stringify(without(fromIt, "consideraciones")), /SECRETO/);
+  assert.equal(paragraphOf(start(save(withData, withData.sections))), CONCLUSION_REASONING_TEXT);
+  assert.equal(paragraphOf(start(save(withData, rewrite(withData.sections, "Texto de la plantilla.")))), "Texto de la plantilla.");
+  const reasoning = templateTexts(withData.sections, { names: [], places: [], folios: [] }).find((text) => text.text.includes("Texto propio"))!;
+  const chosen = save(withData, withData.sections, [reasoning.key]);
+  assert.equal(paragraphOf(start(chosen)), `${SECRET}. Texto propio del valuador`);
+  assert.equal(start(chosen).find((section) => section.id === "custom-1")!.blocks[0].concepts.find((concept) => concept.type === "longText")!.value, "");
+
+  // Of before: saving something else does not settle it; choosing does, and what is left out stays in the template but does not travel.
+  const legacy = stored({ format: 1, includeData: false, includeImages: false, sections: written() });
+  assert.equal(save(legacy, legacy.sections).valuationTexts, undefined);
+  const settled = save(legacy, legacy.sections, []);
+  assert.equal(paragraphOf(settled.sections), `${SECRET}. Texto propio del valuador`);
+  assert.equal(paragraphOf(start(settled)), CONCLUSION_REASONING_TEXT);
+  assert.equal(paragraphOf(importableTemplateSections(settled)), CONCLUSION_REASONING_TEXT, "nor with «Importar» from a template without data");
+  assert.equal(paragraphOf(start(save(settled, settled.sections))), CONCLUSION_REASONING_TEXT, "and later saves keep the choice");
+});
+
+test("the picker says where each text is, its first words and which seem the client's; the notice lists the sections", () => {
+  const texts = templateTexts(written(), clientFactsOf({ names: NAMES }, written()));
+  const picker = renderToStaticMarkup(createElement(TemplateTextsPicker, { texts, chosen: new Set(proposedTexts(texts)), onChange: () => undefined }));
+  assert.match(picker, /CONCLUSIÓN › CONSIDERACIONES DEL VALUADOR/);
+  assert.match(picker, /Texto propio del valuador/);
+  assert.match(picker, /parece del cliente/);
+  assert.match(picker, /Seleccionar todos.*Ninguno/);
+  const sections = written();
+  const inherited = inheritedTextsOf(sections)!;
+  const notice = (document: AppSection[]) => renderToStaticMarkup(createElement(InheritedTextsNotice, { sections: document, onReviewed: () => undefined }));
+  assert.match(notice(sections.map((section) => (section.id === "caratula" ? { ...section, inheritedTexts: inherited } : section))), /Esta plantilla trae textos de otro avalúo: revísalos[\s\S]*CONCLUSIÓN[\s\S]*Ya lo revisé[\s\S]*Descartar aviso/);
+  assert.equal(notice(sections), "");
 });
 
 /* ------------------------------------------------------------------ */
@@ -250,5 +349,5 @@ test("names leave a text whatever their accents and capitals, whole words only, 
 });
 
 test("the dialog of a template without data says what it has", () => {
-  assert.match(importDataOptionTexts("template", false).includeData, /textos de Consideraciones, los del sistema y los que escribiste en la plantilla/);
+  assert.match(importDataOptionTexts("template", false).includeData, /textos de Consideraciones, los del sistema y los que se lleva la plantilla/);
 });

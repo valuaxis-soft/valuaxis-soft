@@ -450,6 +450,12 @@ export type AppSection = {
    * document never refreshed.
    */
   layoutVersion?: number;
+  /**
+   * Carátula section only: the texts this valuation took from a template
+   * saved before the appraiser chose them («section/concept» → a mark of the
+   * text), still to be reviewed (services/template-texts.ts).
+   */
+  inheritedTexts?: Record<string, string>;
   /** Chapter or annex, as the appraiser chose; absent, an annex when it comes after the conclusion. */
   documentRole?: SectionDocumentRole;
   /** The label an annex prints instead of "ANEXO n", when the appraiser wrote one. */

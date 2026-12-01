@@ -23,6 +23,7 @@ import type { AppSection, Block } from "../../src/features/valuations/model";
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
 import { importableBlocks, type DocumentTemplateContent } from "../../src/features/valuations/services/document-template";
 import { moveBlockToSection, pasteBlock } from "../../src/features/valuations/services/structure-transfer";
+import { templateTexts, textsToReview } from "../../src/features/valuations/services/template-texts";
 import type { ValuationTemplateSummary } from "../../src/features/valuations/services/valuation-template.service";
 import { getValuationCreationCatalogs } from "../../src/features/valuations/services/valuation-catalogs.service";
 import { saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
@@ -365,7 +366,7 @@ test("a new valuation starts from the firm's template, never with the data of th
   assert.equal((refused.body as { code?: string }).code, "TEMPLATE_MISSING");
 });
 
-test("QA 30 Nov: the conclusion's paragraph of one valuation never starts another, with any option; the dialog's promise holds in the database", async () => {
+test("QA 30 Nov: the conclusion's paragraph of one valuation starts another only when the appraiser chose it, with any option; a template of before passes it on and asks to review it", async () => {
   const secret = "Texto propio del valuador: el inmueble de la calle Inventada 45 vale por su esquina.";
   for (const options of [{}, { includeData: true }, { includeImages: true }, { includeData: true, includeImages: true }]) {
     const fixture = await createValuationFixture();
@@ -399,12 +400,35 @@ test("QA 30 Nov: the conclusion's paragraph of one valuation never starts anothe
     const reasoning = sections.find((section) => section.id === "conclusiones")!.blocks.flatMap((block) => block.apartados).find((apartado) => apartado.title === "CONSIDERACIONES DEL VALUADOR");
     assert.match(reasoning!.concepts.find((concept) => concept.type === "paragraph")!.value, /^Se considera que el Valor/, "the subbloque as it was named, with the system's wording");
 
+    // Chosen in «Textos que se lleva la plantilla»: it travels, without the client's name.
+    const text = templateTexts(await load(fixture.publicId, fixture.organizationId), { names: [], places: [], folios: [] }).find((item) => item.text.includes("Texto propio"))!;
+    await prisma.avaluo.update({ where: { UIdentificadorPublico: fixture.publicId }, data: { SNombreCliente: "Calle Inventada Cliente" } });
+    const replaced = await call(jar, postTemplate, "POST", "/api/plantillas", { name, valuationId: fixture.publicId, replace: true, texts: [text.key], ...options });
+    assert.equal(replaced.status, 200);
+    assert.equal((replaced.body!.data as ValuationTemplateSummary).textsToReview, false);
+    const withChosen = await create();
+    assert.match(JSON.stringify(withChosen), /Texto propio del valuador/, name);
+    assert.deepEqual(textsToReview(withChosen), [], "the appraiser chose it: nothing to review");
+
     // As the template was stored until then: without saying whose its texts are.
     const version = await prisma.versionPlantilla.findFirstOrThrow({ where: { plantillaAvaluo: { UIdentificadorPublico: template.id }, BActiva: true } });
     const { valuationTexts: _unknown, ...legacy } = JSON.parse(JSON.stringify(content)) as DocumentTemplateContent;
     const sectionsWithText = legacy.sections.map((section) => (section.id === "conclusiones" ? written.find((item) => item.id === "conclusiones")! : section));
     await prisma.versionPlantilla.update({ where: { IdVersionPlantilla: version.IdVersionPlantilla }, data: { JConfiguracionGeneral: JSON.parse(JSON.stringify({ ...legacy, sections: sectionsWithText })) } });
-    assert.doesNotMatch(JSON.stringify(await create()), /Texto propio del valuador|Inventada 45/, `${name}, of before`);
+    const ofBefore = await create();
+    assert.match(JSON.stringify(ofBefore), /Texto propio del valuador/, `${name}, of before: it still travels`);
+    assert.deepEqual(textsToReview(ofBefore).map((item) => item.place), ["CONCLUSIÓN › CONSIDERACIONES DEL VALUADOR"], "and the valuation asks to review it, also when it is opened again");
+    const listed = ((await call(jar, listTemplates as Handler, "GET", "/api/plantillas")).body!.data as ValuationTemplateSummary[]).find((item) => item.id === template.id)!;
+    assert.deepEqual([listed.textsToReview, listed.valuationTexts], [true, null]);
+
+    // Its texts chosen in the template's editor: what is left out no longer travels.
+    const current = ((await call(jar, getTemplate, "GET", `/api/plantillas/${template.id}`, undefined, template.id)).body!.data as { content: DocumentTemplateContent }).content;
+    const chosen = await call(jar, putTemplateDocument, "PUT", `/api/plantillas/${template.id}/documento`, { sections: current.sections, version: listed.version, sameSession: false, texts: [] }, template.id);
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+    assert.equal((chosen.body!.data as ValuationTemplateSummary).textsToReview, false);
+    const settled = await create();
+    assert.doesNotMatch(JSON.stringify(settled), /Texto propio del valuador/, `${name}: left out in the editor`);
+    assert.deepEqual(textsToReview(settled), []);
   }
 });
 

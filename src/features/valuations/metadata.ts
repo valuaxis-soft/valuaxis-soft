@@ -1,3 +1,4 @@
+import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
 import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
 import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
@@ -96,6 +97,8 @@ export type SectionMetadata = {
   aiToolsLegend?: boolean;
   /** The document's format version, carried by its carátula section (services/layout-refresh.ts). */
   layoutVersion?: number;
+  /** The texts taken from a template of before, to be reviewed, carried by its carátula section (services/template-texts.ts). */
+  inheritedTexts?: Record<string, string>;
   /** Chapter or annex, as the appraiser chose. */
   documentRole?: SectionDocumentRole;
   /** The label the annex prints instead of "ANEXO n". */
@@ -300,6 +303,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     ...(content.advertiserData ? { advertiserData: true } : {}),
     ...(content.aiToolsLegend ? { aiToolsLegend: true } : {}),
     ...(isLayoutVersion(content.layoutVersion) ? { layoutVersion: content.layoutVersion } : {}),
+    ...(readInheritedTexts(content.inheritedTexts) ? { inheritedTexts: content.inheritedTexts } : {}),
     ...(content.documentRole ? { documentRole: content.documentRole } : {}),
     ...(content.annexTitle?.trim() ? { annexTitle: content.annexTitle.trim() } : {}),
     ...(content.pageBreak ? { pageBreak: content.pageBreak } : {}),
@@ -330,6 +334,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
     aiToolsLegend: sectionBooleanMetadata(config, "aiToolsLegend"),
     layoutVersion: readConfigMetadata(config, (value) => (isRecord(value) && isLayoutVersion(value.layoutVersion) ? value.layoutVersion : undefined)),
+    inheritedTexts: readConfigMetadata(config, (value) => (isRecord(value) ? readInheritedTexts(value.inheritedTexts) : undefined)),
     documentRole: readConfigMetadata(config, (value) => (isRecord(value) && isSectionDocumentRole(value.documentRole) ? value.documentRole : undefined)),
     annexTitle: readConfigMetadata(config, (value) => (isRecord(value) && typeof value.annexTitle === "string" && value.annexTitle.trim() ? value.annexTitle.trim().slice(0, 60) : undefined)),
     pageBreak: readConfigMetadata(config, (value) => (isRecord(value) && isSectionPageBreak(value.pageBreak) ? value.pageBreak : undefined)),

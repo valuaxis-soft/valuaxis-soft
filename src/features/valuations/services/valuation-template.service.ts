@@ -25,6 +25,7 @@ import {
   readDocumentTemplate,
   templateContainsData,
   valuationTextsAfterEdit,
+  writtenTexts,
   type DocumentTemplateContent,
   type TemplateCoverImage,
 } from "./document-template";
@@ -39,6 +40,10 @@ export type ValuationTemplateSummary = {
   /** The template still carries data of a client or a property (saved before 2 Nov 2026 with "Incluir datos"). */
   containsData: boolean;
   includeImages: boolean;
+  /** The texts that do not travel; null in a template saved before they were chosen. */
+  valuationTexts: string[] | null;
+  /** Saved before the texts were chosen, and it has some: they travel and may be of another valuation. */
+  textsToReview: boolean;
   sections: number;
   blocks: number;
   /** The number of the version in use: 1, plus one per replacement. */
@@ -119,6 +124,8 @@ function toSummary(
     includeData: content.includeData,
     containsData: templateContainsData(content.sections),
     includeImages: content.includeImages || Boolean(content.coverImage),
+    valuationTexts: content.valuationTexts ?? null,
+    textsToReview: !content.valuationTexts && writtenTexts(content.sections).length > 0,
     sections: visible.length,
     blocks: visible.reduce((total, section) => total + section.blocks.length, 0),
     version: version?.INumeroVersion ?? 1,
@@ -190,6 +197,8 @@ export async function createValuationTemplate(input: {
   valuationId: string;
   includeData: boolean;
   includeImages: boolean;
+  /** «Textos que se lleva la plantilla»; none when they were not chosen. */
+  texts?: string[];
   replace?: boolean;
 }): Promise<ValuationTemplateSummary & { replaced: boolean }> {
   const organizationId = input.user.organizationId;
@@ -204,13 +213,15 @@ export async function createValuationTemplate(input: {
   ]);
   if (!valuation || !detail) throw new ValuationWorkflowError("Avaluo no encontrado", 404);
 
+  const sections = initialSectionsFor(detail);
   // «Incluir imágenes» takes the carátula's principal image too, by its stored file.
   const coverFileId = input.includeImages ? await principalCoverFileId(prisma, input.valuationId, organizationId) : null;
   const content: DocumentTemplateContent = {
-    ...buildDocumentTemplate(initialSectionsFor(detail), {
+    ...buildDocumentTemplate(sections, {
       includeData: input.includeData,
       includeImages: input.includeImages,
-      personalNames: personalNamesOf(detail),
+      personalNames: personalNamesOf(detail, sections),
+      chosenTexts: input.texts ?? [],
     }),
     ...(coverFileId ? { coverImage: { fileId: coverFileId } } : {}),
   };
@@ -316,12 +327,13 @@ async function insertTemplate(input: {
  * same cleaning as «Guardar como plantilla»). The images put there are the
  * template's own and stay; «Con imágenes» says whether it has any.
  */
-function editedTemplate(sections: AppSection[], stored?: DocumentTemplateContent): DocumentTemplateContent {
-  const content = buildDocumentTemplate(sections, { includeImages: true, includeData: stored?.includeData ?? false, ownTexts: true });
+function editedTemplate(sections: AppSection[], stored?: DocumentTemplateContent, chosenTexts?: string[]): DocumentTemplateContent {
+  const { valuationTexts: _none, ...content } = buildDocumentTemplate(sections, { includeImages: true, includeData: stored?.includeData ?? false, ownTexts: true });
+  const valuationTexts = stored ? valuationTextsAfterEdit(stored, content.sections, chosenTexts) : [];
   return {
     ...content,
     includeImages: documentHasImages(content.sections),
-    valuationTexts: stored ? valuationTextsAfterEdit(stored, content.sections) : [],
+    ...(valuationTexts ? { valuationTexts } : {}),
   };
 }
 
@@ -378,6 +390,8 @@ export async function saveValuationTemplateDocument(input: {
   sections: AppSection[];
   version: number;
   sameSession: boolean;
+  /** «Textos que se lleva la plantilla» chosen in the editor; absent, as they were. */
+  texts?: string[];
 }): Promise<ValuationTemplateSummary | null> {
   const row = await findTemplate(input.user.organizationId, input.publicId);
   const current = row?.versiones[0];
@@ -392,7 +406,7 @@ export async function saveValuationTemplateDocument(input: {
   // The editor does not show the carátula's image: the one the template kept stays.
   const content: DocumentTemplateContent = {
     // A template saved «con datos del inmueble» keeps them when edited.
-    ...editedTemplate(input.sections, stored),
+    ...editedTemplate(input.sections, stored, input.texts),
     ...(stored.propertyTypeKey ? { propertyTypeKey: stored.propertyTypeKey } : {}),
     ...(stored.coverImage ? { coverImage: stored.coverImage } : {}),
   };

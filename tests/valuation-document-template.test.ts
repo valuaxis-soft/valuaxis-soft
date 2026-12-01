@@ -81,7 +81,7 @@ test("the template keeps the texts of Consideraciones; the paragraphs and long t
     })]),
   ];
   assert.equal(templateContainsData(sections), true);
-  const clean = stripClientDataFromSections(sections, { includeImages: false });
+  const clean = stripClientDataFromSections(buildDocumentTemplate(sections, { includeImages: false }).sections, { includeImages: false, valuationTexts: [] });
   assert.deepEqual(clean[0].blocks[0].concepts.map((item) => item.value), ["", ""], "the client's data are blank");
   assert.equal(clean[1].blocks[0].concepts[0].value, "El avalúo supone que…", "Consideraciones keeps its texts");
   assert.equal(clean[1].blocks[0].apartados[0].concepts[0].value, "Las medidas son las de escritura.");
