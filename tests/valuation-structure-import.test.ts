@@ -432,3 +432,19 @@ test("video 9.1: the imported datum is not hidden by one of this valuation that 
   assert.equal(importInto(sharedKeys("Lámparas LED", "Sin alumbrado"), { includeData: true, autoLink: true }).copy.value, "Sin alumbrado");
   assert.equal(importInto(sharedKeys("Lámparas LED", "Sin alumbrado"), {}).copy.value, "Sin alumbrado");
 });
+
+test("importing without data, or a person's datum, does not blank the one of this valuation it stays linked to (QA, 1 Dec 2026)", () => {
+  for (const [label, options] of [["Uso del suelo", {}], ["Solicitante", { includeData: true }]] as const) {
+    const inSource = concept("s-dato", label, "Del origen");
+    const here: Concept = { ...concept("d-dato", "Dato de aquí", "Del destino"), valueKey: inSource.valueKey };
+    const source = [section("datos", "DATOS", [block("zona", [inSource])])];
+    // The copy comes before the concept it is linked to: the link reads the first one.
+    const destination = [section("datos", "DATOS", []), section("terreno", "INFO TERRENO", [block("ter", [here])])];
+    const tree = importTree(source);
+    const plan = planImport(tree, select(tree, sectionLeaves(datosIn(tree))), destination);
+    const { sections } = importStructure(destination, "datos", plan, { ...options, withoutPersonalData: true });
+    const all = allConcepts(sections);
+    assert.equal(resolveEffectiveConcept(all.find((item) => item.id === "d-dato")!, all).value, "Del destino", label);
+    assert.equal(resolveEffectiveConcept(byLabel(sections, label, "datos")[0], all).value, "Del destino", label);
+  }
+});

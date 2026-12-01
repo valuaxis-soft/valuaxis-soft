@@ -472,7 +472,7 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
     tables,
     keys: new Map(),
     externalKeys: keepIds ? new Set() : keysOutside(sections, new Set(concepts.keys())),
-    externalValues: options.ownValues ? valuesByKey(sections) : new Map(),
+    externalValues: keepIds ? new Map() : valuesByKey(sections),
     options: { ...COPY_ALL, ...options, personalNames: options.personalNames ?? [] },
     destination: new Set(sections.flatMap((section) => section.blocks.flatMap((block) => containersOf(block).flatMap((container) => [
       ...container.concepts.map((concept) => concept.id), ...container.tables.map((table) => table.id),
@@ -567,11 +567,21 @@ const withoutPersonalText = (text: string, context: CopyContext) => withoutConta
 /** A title that names a person's datum, or a concept filled with who signs: its value is personal. */
 const isPersonalConcept = (concept: Concept) => isPersonalDataTitle(concept.label) || followsSigners(concept);
 
+/**
+ * What an imported concept that comes blank shows: the value of the destination's concept it
+ * stays linked to. Blank, it would be read by every concept of that link that
+ * comes after it, and their datum would be gone from view.
+ */
+function blankOrTheirs(concept: Concept, value: string, context: CopyContext): string {
+  if (value.trim() || concept.valueKey === undefined || !context.options.withoutPersonalData) return value;
+  return context.externalValues.get(concept.valueKey) ?? value;
+}
+
 /** The copy leaves a link key of the destination: its value would be hidden by theirs (`ownValues`). */
 function keepsOwnValue(concept: Concept, value: string, context: CopyContext): boolean {
   const theirs = concept.valueKey === undefined ? undefined : context.externalValues.get(concept.valueKey);
   if (theirs === undefined || !value.trim() || theirs === value) return false;
-  return context.options.ownValues === "always" || !theirs.trim();
+  return context.options.ownValues === "always" || (context.options.ownValues === "over-blank" && !theirs.trim());
 }
 
 function copyConcept(concept: Concept, context: CopyContext): Concept {
@@ -582,7 +592,7 @@ function copyConcept(concept: Concept, context: CopyContext): Concept {
     id: context.concepts.get(concept.id) ?? newId(),
     labelKey: copyKey(concept.labelKey, context, own),
     valueKey: copyKey(concept.valueKey, context, own),
-    value,
+    value: blankOrTheirs(concept, value, context),
   };
   if (concept.formula) {
     if (keepsFormula(concept.formula, context)) copy.formula = remapFormula(concept.formula, context);
