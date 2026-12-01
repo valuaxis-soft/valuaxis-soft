@@ -81,7 +81,7 @@ import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
-import { CaptureRowActions, CaptureSlot, captureSlotKey, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
@@ -320,24 +320,46 @@ type CostTableRows = {
   rowsOf: (list: RowList, values: boolean) => string[];
   remove: (list: RowList, index: number) => void;
   clearIndirects: () => void;
+  /** Rows of the box of the physical value: the values it adds, and D) when the approach has none yet. */
+  boxOptions: () => BoxRowOption[];
+  renameValue: (id: string, label: string) => void;
+  removeValue: (id: string) => { message: string; undo: () => void } | null;
 };
 type DemeritList = "constructions" | "installations";
 /** Cons. and Edad, «Otro», one of the factors added (by its place) or the FRe. */
 type DemeritColumn = "conservation" | "age" | "other" | "resultant" | number;
 type RowList = "constructions" | "installations" | "indirects";
 
+/** The value the appraiser added that a row of the box of the physical value prints; null for the others. */
+function addedValueOf(rowKey: string): string | null {
+  const prefix = `${COST_PHYSICAL_VALUE_BOX}.${costExtraValueRowId("")}`;
+  return rowKey.startsWith(prefix) ? rowKey.slice(prefix.length) : null;
+}
+
 /**
  * What the cost approach says of its tables: their rows are taken out of the
  * calculation («Eliminar fila», as their trash does), the indirects' Base and
  * Importe may be taken out (they stay out) and the whole table of the
- * indirects too, and the values added to the physical value are edited under
- * the table it closes, not among the labels of its box.
+ * indirects too, and the values added to the physical value are rows of its
+ * box: their name and their amount are the calculation's, and the sum adds them.
  */
 function costTableManagers(current: () => CostTableRows | null) {
   const base: CaptureHeaderRename = {
     handles: () => false,
     rename: () => undefined,
-    boxRowManaged: (rowKey) => rowKey.startsWith(`${COST_PHYSICAL_VALUE_BOX}.${costExtraValueRowId("")}`),
+    boxRowOptions: () => current()?.boxOptions() ?? [],
+    boxRowRename: (rowKey, label) => {
+      const id = addedValueOf(rowKey);
+      const rows = current();
+      if (!id || !rows) return false;
+      // The letter and the colon are the row's, not the name's: «E) Mejoras:» is «Mejoras».
+      rows.renameValue(id, label.replace(/^\s*[A-Z]\)\s*/, "").replace(/\s*:\s*$/, "").trim());
+      return true;
+    },
+    boxRowRemove: (rowKey) => {
+      const id = addedValueOf(rowKey);
+      return id ? current()?.removeValue(id) ?? null : null;
+    },
   };
   const rowsOf = (list: RowList, values = false): CaptureHeaderRename => ({
     ...base,
@@ -808,7 +830,7 @@ export function installationRefProblem(refs: string[], index: number, ref: strin
  * freely and saved when left. The panel's own save on leaving a field is
  * stopped, as it would send what it held before this change.
  */
-function ExtraValueField(props: { label: string; value: string; placeholder: string; className: string; numeric?: boolean; disabled: boolean; onCommit: (text: string) => void }) {
+function ExtraValueField(props: { label: string; value: string; placeholder: string; className: string; disabled: boolean; onCommit: (text: string) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
   const shared = {
     "aria-label": props.label,
@@ -826,7 +848,7 @@ function ExtraValueField(props: { label: string; value: string; placeholder: str
       props.onCommit(text);
     },
   };
-  return props.numeric ? <FormulaInput {...shared} grouping /> : <Input {...shared} />;
+  return <FormulaInput {...shared} grouping />;
 }
 
 function InstallationRefInput(props: { value: string; disabled: boolean; onCommit: (ref: string) => void }) {
@@ -1147,8 +1169,88 @@ export function CostCalculationPanel(props: {
       },
       remove: removeRow,
       clearIndirects,
+      boxOptions: () => [
+        {
+          key: "valor",
+          label: "Valor que suma al valor físico",
+          group: "Del cálculo",
+          beside: `${COST_PHYSICAL_VALUE_BOX}.total`,
+          run: () => {
+            addExtraValue();
+            return null;
+          },
+        },
+        ...(draft.indirects.length ? [] : [{
+          key: "indirectos",
+          label: "Costos indirectos (D)",
+          group: "Del cálculo",
+          beside: `${COST_PHYSICAL_VALUE_BOX}.total`,
+          run: () => {
+            addIndirects();
+            return null;
+          },
+        }]),
+      ],
+      renameValue: (id, label) => setExtraValue(id, { label }),
+      removeValue: (id) => {
+        const items = draft.columns.extraValues ?? [];
+        const index = items.findIndex((item) => item.id === id);
+        if (index === -1) return null;
+        changeExtraValues((current) => current.filter((item) => item.id !== id));
+        return {
+          message: `«${items[index].label || DEFAULT_EXTRA_VALUE_LABEL}» ya no suma al valor físico.`,
+          undo: () => {
+            const current = draftRef.current;
+            if (!current || (current.columns.extraValues ?? []).some((item) => item.id === id)) return;
+            const back = [...(current.columns.extraValues ?? [])];
+            back.splice(index, 0, items[index]);
+            history.record(current, null);
+            const next = { ...current, columns: { ...current.columns, extraValues: back } };
+            setDraft(next);
+            saveDraft(next);
+          },
+        };
+      },
     });
   });
+  // The values the appraiser adds to the physical value (video 8.14, 43:50): saved at once, as a row taken out.
+  function changeExtraValues(change: (items: NonNullable<CostColumnsDto["extraValues"]>) => NonNullable<CostColumnsDto["extraValues"]>) {
+    if (!draft) return;
+    history.record(draft, null);
+    const items = change(draft.columns.extraValues ?? []);
+    const { extraValues: _before, ...rest } = draft.columns;
+    const next = { ...draft, columns: items.length ? { ...rest, extraValues: items } : rest };
+    setDraft(next);
+    saveDraft(next);
+  }
+  function addExtraValue() {
+    const items = draft?.columns.extraValues ?? [];
+    if (items.length >= MAX_COST_EXTRA_VALUES) {
+      toast.info(`El valor físico lleva hasta ${MAX_COST_EXTRA_VALUES} valores agregados.`);
+      return;
+    }
+    const taken = new Set(items.map((item) => item.id));
+    let number = items.length + 1;
+    while (taken.has(`v${number}`)) number += 1;
+    changeExtraValues((current) => [...current, { id: `v${number}`, label: DEFAULT_EXTRA_VALUE_LABEL, amount: null }]);
+  }
+  function setExtraValue(id: string, patch: Partial<{ label: string; amount: number | null }>) {
+    changeExtraValues((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+  function addIndirects() {
+    if (!draft) return;
+    if (!draft.columns.removedIndirects?.length) {
+      history.record(draft, null);
+      setDraft({ ...draft, indirects: [...draft.indirects, { concept: "", percentage: "", base: "" }] });
+      return;
+    }
+    // Taken out before with rows: they come back as they were, counting again.
+    history.record(draft, null);
+    const next = withIndirectsBack(draft);
+    setDraft(next);
+    saveDraft(next);
+    toast.success("Los costos indirectos volvieron con sus renglones.");
+  }
 
   if (loadError) return <p className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{loadError}</p>;
   if (!calculation || !draft || !derived) {
@@ -1266,45 +1368,9 @@ export function CostCalculationPanel(props: {
     setDraft(next);
     save(next);
   };
-  // The values the appraiser adds to the physical value (video 8.14, 43:50): saved at once, as a row taken out.
-  const changeExtraValues = (change: (items: NonNullable<CostColumnsDto["extraValues"]>) => NonNullable<CostColumnsDto["extraValues"]>) => {
-    record(null);
-    const items = change(draft.columns.extraValues ?? []);
-    const { extraValues: _before, ...rest } = draft.columns;
-    const next = { ...draft, columns: items.length ? { ...rest, extraValues: items } : rest };
-    setDraft(next);
-    save(next);
-  };
-  const addExtraValue = () => {
-    const items = draft.columns.extraValues ?? [];
-    if (items.length >= MAX_COST_EXTRA_VALUES) {
-      toast.info(`El valor físico lleva hasta ${MAX_COST_EXTRA_VALUES} valores agregados.`);
-      return;
-    }
-    const taken = new Set(items.map((item) => item.id));
-    let number = items.length + 1;
-    while (taken.has(`v${number}`)) number += 1;
-    changeExtraValues((current) => [...current, { id: `v${number}`, label: DEFAULT_EXTRA_VALUE_LABEL, amount: null }]);
-  };
-  const setExtraValue = (id: string, patch: Partial<{ label: string; amount: number | null }>) =>
-    changeExtraValues((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  const removeExtraValue = (id: string) => changeExtraValues((current) => current.filter((item) => item.id !== id));
-
   const addRow = (list: "constructions" | "installations" | "indirects") => {
     record(null);
     insertRow(list);
-  };
-  const addIndirects = () => {
-    if (!draft.columns.removedIndirects?.length) {
-      addRow("indirects");
-      return;
-    }
-    // Taken out before with rows: they come back as they were, counting again.
-    record(null);
-    const next = withIndirectsBack(draft);
-    setDraft(next);
-    save(next);
-    toast.success("Los costos indirectos volvieron con sus renglones.");
   };
   const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => {
     if (!current) return current;
@@ -1668,7 +1734,7 @@ export function CostCalculationPanel(props: {
             C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con su tabla de la sección INF. CONSTRUCCIÓN: lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
           </p>
           <p className="mt-1">D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</p>
-          <p className="mt-1">Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Valor» agregas otro renglón al resumen con su importe, y el valor físico lo suma.</p>
+          <p className="mt-1">Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Renglón» de su recuadro agregas otro valor con su importe, y el valor físico lo suma; ahí mismo se agregan los costos indirectos (D).</p>
         </details>
         {unpickedTypes.length ? (
           <p className="text-xs text-muted-foreground" data-testid="cost-unpicked-types">
@@ -1956,54 +2022,19 @@ export function CostCalculationPanel(props: {
         );
       })}
 
-      {/* The values added to the physical value, under the table it closes: each one's name and amount, which the sum adds (its row of the box prints them). */}
-      {physicalTable ? (
-        <CaptureSlot at={{ table: physicalTable, part: "after" }}>
-          <div className="grid gap-1.5 pt-2" data-cost-extra-values>
-            {(draft.columns.extraValues ?? []).map((item, position) => {
-              const letter = String.fromCharCode("E".charCodeAt(0) + position);
-              return (
-                <div key={item.id} className="flex flex-wrap items-center gap-1.5 text-xs" data-cost-extra-value={item.id}>
-                  <span className="w-5 font-semibold text-muted-foreground">{letter})</span>
-                  <ExtraValueField
-                    label={`Nombre del valor ${letter}`}
-                    className="w-64"
-                    disabled={readOnly}
-                    value={item.label}
-                    placeholder={DEFAULT_EXTRA_VALUE_LABEL}
-                    onCommit={(text) => setExtraValue(item.id, { label: text.trim() })}
-                  />
-                  <ExtraValueField
-                    label={`Importe del valor ${letter}`}
-                    className="w-36 text-right"
-                    numeric
-                    disabled={readOnly}
-                    value={item.amount === null ? "" : String(item.amount)}
-                    placeholder="$"
-                    onCommit={(text) => setExtraValue(item.id, { amount: parseDecimal(text) })}
-                  />
-                  {!readOnly ? (
-                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar el valor ${letter} del valor físico`} onClick={() => removeExtraValue(item.id)}>
-                      <Trash2 />
-                    </Button>
-                  ) : null}
-                </div>
-              );
-            })}
-            {!readOnly ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="outline" className="w-fit" onClick={addExtraValue} data-testid="cost-add-extra-value">
-                  <Plus data-icon="inline-start" /> Valor
-                </Button>
-                <span className="text-xs text-muted-foreground">Agrega un renglón al resumen con su nombre e importe: el valor físico lo suma.</span>
-                {draft.indirects.length ? null : (
-                  <span data-testid="cost-add-indirects">{addRowButton("indirects", "Costos indirectos (D)")}</span>
-                )}
-              </div>
-            ) : null}
-          </div>
+      {/* The values added to the physical value: the amount of each one is written in its row of the box, which the sum adds. */}
+      {physicalTable ? (draft.columns.extraValues ?? []).map((item) => (
+        <CaptureSlot key={item.id} at={{ table: physicalTable, box: `${COST_PHYSICAL_VALUE_BOX}.${costExtraValueRowId(item.id)}` }}>
+          <ExtraValueField
+            label={`Importe de ${item.label || DEFAULT_EXTRA_VALUE_LABEL}`}
+            className="w-32 text-right"
+            disabled={readOnly}
+            value={item.amount === null ? "" : String(item.amount)}
+            placeholder="$ 0.00"
+            onCommit={(text) => setExtraValue(item.id, { amount: parseDecimal(text) })}
+          />
         </CaptureSlot>
-      ) : null}
+      )) : null}
 
       {/* D) Costos indirectos: each one in its row of the table. */}
       {draft.indirects.map((row, index) => {

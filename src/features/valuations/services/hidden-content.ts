@@ -1,3 +1,4 @@
+import { TABLE_ROWS_BOX, arrangeBoxes, boxLayoutOf, printedBoxLines, printsOnlyBoxes, usesArrangement } from "../calculation/conclusion-boxes";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { titlePrints } from "./block-title";
@@ -47,6 +48,11 @@ const tableOf = (table: TableContent): TableV2 => {
   return v2;
 };
 
+const arrangedBoxesPrint = (table: TableV2) => {
+  const arranged = arrangeBoxes(table);
+  return printedBoxLines(arranged, "top").length + printedBoxLines(arranged, "bottom").length > 0;
+};
+
 /**
  * A table prints when it is shown and has something to say: a table of the
  * calculation, one with boxes or notes, or one with a cell written. The
@@ -55,6 +61,11 @@ const tableOf = (table: TableContent): TableV2 => {
 export function tablePrints(table: TableContent): boolean {
   if (table.enabled === false) return false;
   const v2 = tableOf(table);
+  // Its boxes are all it prints («Recuadro de conclusión», the closing tables of the income approach): with every one hidden, nothing.
+  if (printsOnlyBoxes(v2) && (v2.schema?.boxesOnly || usesArrangement(boxLayoutOf(v2)) || boxLayoutOf(v2).boxRows?.[TABLE_ROWS_BOX])) {
+    return Boolean(v2.schema?.notes?.length) || arrangedBoxesPrint(v2);
+  }
+  if (v2.schema?.ownBoxes && arrangedBoxesPrint(v2)) return true;
   if (v2.schema?.generated || v2.schema?.summaryBoxes?.length || v2.schema?.notes?.length) return true;
   return v2.rows.some((row) => Object.values(row.cells).some((cell) => cell && (cell.kind === "formula" || String(cell.value ?? "").trim() !== "")));
 }

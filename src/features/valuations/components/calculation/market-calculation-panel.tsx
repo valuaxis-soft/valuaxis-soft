@@ -48,8 +48,11 @@ import {
   offerLabelsOf,
   offerMarkOf,
   printedStatisticsOf,
+  ADDITIONAL_AMOUNT_ROW,
+  marketStatisticRowKey,
   printsAdditionalAmount,
   withMarketFigure,
+  writesAdditionalAmount,
   toMarketEngineInput,
   type CharacteristicField,
   type ComparableDto,
@@ -86,7 +89,7 @@ import {
 } from "@/features/valuations/calculation/market-table-columns";
 import { marketReportApproach } from "@/features/valuations/services/report-approaches";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
-import { CaptureSlot, SECTION_TOP_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_TOP_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename } from "../editor/capture-host";
 import { CommitCell } from "./commit-cell";
 import {
   COMPUTED_FACTORS,
@@ -119,7 +122,8 @@ import { MarketEditSession, rebaseDraft } from "./market-edit-session";
 import { mirroredAttributes, sharedCharacteristics, unsharedAttributes } from "@/features/valuations/calculation/market-characteristic-sharing";
 import type { SubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { MarketHomologationCapture } from "./market-homologation-table";
-import { StatisticsTable, statisticValueText } from "./market-statistics-table";
+import { extraStatisticText } from "@/features/valuations/calculation/market-statistics";
+import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
 
 /** A datum of a comparable in its cell of the table of the dictamen: framed as a field, the appraiser's among the gray figures. */
 const CAPTURE_TEXT_CELL = "border-input bg-background text-xs";
@@ -897,6 +901,48 @@ function MarketTypePanel(props: {
     toast.success(`Factor «${slot.label}» quitado de la homologación.`, { description: "Lo capturado se conserva: Ctrl+Z o «Deshacer» del cálculo lo regresa." });
   };
   const homologationTable = marketHomologationTableId(type);
+  // Read as they are when a row of the boxes is added or taken out.
+  const boxSettings = () => session.current?.view.settings ?? liveSettings;
+  const statisticRows = () => {
+    const settings = boxSettings();
+    return settings ? statisticBoxRows({
+      choice: printedStatisticsOf(settings),
+      rowKey: marketStatisticRowKey,
+      onChange: (printedStatistics) => patchSettings({ printedStatistics }),
+      current: () => printedStatisticsOf(boxSettings() ?? settings),
+    }) : null;
+  };
+  const marketBoxRows: Partial<CaptureHeaderRename> = {
+    boxRowOptions: () => {
+      const settings = boxSettings();
+      return [
+        ...(!settings || writesAdditionalAmount(settings) ? [] : [{
+          key: "adicional",
+          label: "Monto adicional a considerar",
+          group: "Del cálculo",
+          run: () => {
+            patchSettings({ additionalAmountInCalculation: true, showAdditionalAmount: true });
+            return ADDITIONAL_AMOUNT_ROW;
+          },
+        }]),
+        ...(statisticRows()?.boxRowOptions() ?? []),
+      ];
+    },
+    boxRowRemove: (rowKey) => {
+      const settings = boxSettings();
+      if (rowKey !== ADDITIONAL_AMOUNT_ROW || !settings) return statisticRows()?.boxRowRemove(rowKey) ?? null;
+      const { additionalAmountInCalculation, showAdditionalAmount } = settings;
+      patchSettings({ additionalAmountInCalculation: false, showAdditionalAmount: false });
+      return {
+        message: "El monto adicional ya no entra al cálculo.",
+        undo: () => patchSettings({ additionalAmountInCalculation: additionalAmountInCalculation ?? true, showAdditionalAmount: showAdditionalAmount ?? true }),
+      };
+    },
+    // As the panel shows them now: the eye of the row says whether it prints.
+    boxRowShown: (rowKey) => (rowKey === ADDITIONAL_AMOUNT_ROW && liveSettings
+      ? { shown: printsAdditionalAmount(liveSettings), set: (shown) => patchSettings({ showAdditionalAmount: shown }) }
+      : null),
+  };
   useCaptureColumns(homologationTable, {
     handles: (columnId) => factorAt(columnId) >= 0 || fieldAt(homologationTable, columnId) !== null,
     rename: (columnId, label) => {
@@ -920,8 +966,8 @@ function MarketTypePanel(props: {
     },
     takesInsert: (after) => after !== null && (after.toLowerCase() === "col-4" || factorAt(after) >= 0),
     insert: (after, name, columnId) => void addFactor(after, name, columnId),
-    // The statistics are edited in their own table under the homologation, not among the box labels.
-    boxRowManaged: (rowKey) => rowKey.startsWith("dispersion.") || (rowKey.startsWith("valores.") && rowKey !== "valores.adoptado"),
+    // The statistics and the additional amount are rows of its boxes (video 9.2, 33:05).
+    ...marketBoxRows,
     linkable: () => linkableFields("homologacion"),
     link: (key) => toggleLinked("homologacion", key),
   });
@@ -1375,92 +1421,77 @@ function MarketTypePanel(props: {
         surfaceFormulas={surfaceFactorFormulas({ settings: liveSettings, comparables }, calculation.precision)}
       />
 
-      {/* Under the homologation and its boxes: the values and statistics, then the additional amount (video 8.10, 04:18). */}
+      {/* Under the boxes of the homologation: the range of the adopted value and what it warns. Its statistics, the value
+          and the additional amount are rows of those boxes (video 9.2, 33:05). */}
+      <CaptureSlot at={valueAt}>{result ? valueWithRounding : null}</CaptureSlot>
+      <StatisticFormulas
+        choice={statisticsChoice}
+        table={homologationTable}
+        rowKey={marketStatisticRowKey}
+        text={(key) => {
+          const extra = statisticsChoice.extra?.find((item) => item.id === key);
+          return (extra && stats ? extraStatisticText(extra, stats, homologatedValues) : null) ?? "—";
+        }}
+        readOnly={readOnly}
+        onChange={(printedStatistics) => patchSettings({ printedStatistics })}
+      />
+      <CaptureSlot at={{ table: homologationTable, box: ADDITIONAL_AMOUNT_ROW }}>
+        <fieldset disabled={readOnly} onBlur={() => saveSettings()} data-additional-amount="">
+          <FormulaInput
+            id="market-additional"
+            grouping
+            aria-label="Monto adicional a considerar ($)"
+            className="h-6 w-32 text-right tabular-nums"
+            value={draft.additionalAmount}
+            placeholder="0"
+            onChange={setDraftField("additionalAmount")}
+          />
+        </fieldset>
+      </CaptureSlot>
       <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
-        <div className="grid gap-3" data-market-values="">
-          <div className="grid gap-2 rounded-md border bg-background p-2" data-market-statistics="">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold">Valores y estadísticas</h4>
-              {/* The rounding is an option of the value itself, in its bar under the table (video 8.14, 06:50); here only while that bar is not on screen. */}
-              <CaptureSlot at={valueAt} fallback>{result ? valueWithRounding : null}</CaptureSlot>
-            </div>
-            <StatisticsTable
-              choice={statisticsChoice}
-              values={(key) => statisticValueText(key, statisticsChoice, stats ?? null, homologatedValues)}
-              readOnly={readOnly}
-              onChange={(printedStatistics) => patchSettings({ printedStatistics })}
-            />
-            {result && stats ? (
-              <p className="text-sm">
-                <span className="text-muted-foreground">Rango permitido para el valor adoptado (±30 % del promedio y la mediana): </span>
-                <span className="tabular-nums">{money(result.adoptedLimits.min)} – {money(result.adoptedLimits.max)}</span>
-                {stats.dispersion > 1.25 ? (
-                  <span className="ml-3 text-highlight-strong" data-dispersion="final">Dispersión final {stats.dispersion.toFixed(2)} (los libros recomiendan menos de 1.25)</span>
-                ) : null}
-              </p>
-            ) : live?.reason ? (
-              <p className="text-sm text-muted-foreground">{live.reason}</p>
-            ) : null}
-            {result?.adoptedOutsideLimits ? (
-              <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
-                <AlertTriangle className="size-3.5 shrink-0" /> {ADOPTED_VALUE_OUTSIDE_MESSAGE}
-              </p>
-            ) : null}
-            {/* The adopted value is typed in its box under the table; while that box is not there (no result yet), here. */}
-            <fieldset disabled={readOnly} onBlur={() => saveSettings()}>
-              <CaptureSlot at={captureAt.adopted} fallback>
-                <Field className="max-w-xs" data-adopted-field="">
-                  <FieldLabel htmlFor="market-adopted" className="sr-only">{labels.adopted}</FieldLabel>
-                  <FormulaInput
-                    id="market-adopted"
-                    grouping
-                    disabled={readOnly}
-                    aria-label={labels.adopted}
-                    title={`${labels.adopted}: el único valor que escribes tú entre los que calcula el sistema. Vacío, el promedio homologado.`}
-                    value={draft.adoptedUnitValue}
-                    placeholder={stats ? `Promedio: ${money(stats.mean)}` : labels.adopted}
-                    data-adopted-input=""
-                    // Saved as typed: the field is always free to be retyped or cleared; only concluding waits for a value within the range.
-                    // The one cell typed among the automated ones, in a colour of its own and wide enough for the whole figure
-                    // (video 8.13, 04:14: «no aparece el dato completo… resálteme dónde se pone el valor a utilizar»).
-                    className={cn(
-                      "h-8 w-44 min-w-40 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
-                      result?.adoptedOutsideLimits && "border-destructive focus-visible:ring-destructive/30",
-                    )}
-                    onChange={setDraftField("adoptedUnitValue")}
-                    onBlur={() => saveSettings()}
-                  />
-                </Field>
-              </CaptureSlot>
-            </fieldset>
-          </div>
-
-          <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-2 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end" onBlur={() => saveSettings()} data-additional-amount="">
-            <Field>
-              <FieldLabel htmlFor="market-additional">Monto adicional a considerar ($)</FieldLabel>
-              <FormulaInput id="market-additional" grouping value={draft.additionalAmount} placeholder="0" onChange={setDraftField("additionalAmount")} />
-            </Field>
-            <div className="flex flex-wrap items-center gap-4 pb-1 text-sm">
-              <label className="flex items-center gap-1.5">
-                <Checkbox
-                  checked={liveSettings.additionalAmountInCalculation !== false}
-                  onCheckedChange={(checked) => {
-                    const inCalculation = checked === true;
-                    // Out of the calculation it cannot print either.
-                    patchSettings({ additionalAmountInCalculation: inCalculation, ...(inCalculation ? {} : { showAdditionalAmount: false }) });
-                  }}
+        <div className="grid gap-1 empty:hidden" data-market-values="">
+          {result && stats ? (
+            <p className="text-sm">
+              <span className="text-muted-foreground">Rango permitido para el valor adoptado (±30 % del promedio y la mediana): </span>
+              <span className="tabular-nums">{money(result.adoptedLimits.min)} – {money(result.adoptedLimits.max)}</span>
+              {stats.dispersion > 1.25 ? (
+                <span className="ml-3 text-highlight-strong" data-dispersion="final">Dispersión final {stats.dispersion.toFixed(2)} (los libros recomiendan menos de 1.25)</span>
+              ) : null}
+            </p>
+          ) : live?.reason ? (
+            <p className="text-sm text-muted-foreground">{live.reason}</p>
+          ) : null}
+          {result?.adoptedOutsideLimits ? (
+            <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
+              <AlertTriangle className="size-3.5 shrink-0" /> {ADOPTED_VALUE_OUTSIDE_MESSAGE}
+            </p>
+          ) : null}
+          {/* The adopted value is typed in its box under the table; while that box is not there (no result yet), here. */}
+          <fieldset disabled={readOnly} onBlur={() => saveSettings()}>
+            <CaptureSlot at={captureAt.adopted} fallback>
+              <Field className="max-w-xs" data-adopted-field="">
+                <FieldLabel htmlFor="market-adopted" className="sr-only">{labels.adopted}</FieldLabel>
+                <FormulaInput
+                  id="market-adopted"
+                  grouping
+                  disabled={readOnly}
+                  aria-label={labels.adopted}
+                  title={`${labels.adopted}: el único valor que escribes tú entre los que calcula el sistema. Vacío, el promedio homologado.`}
+                  value={draft.adoptedUnitValue}
+                  placeholder={stats ? `Promedio: ${money(stats.mean)}` : labels.adopted}
+                  data-adopted-input=""
+                  // Saved as typed: the field is always free to be retyped or cleared; only concluding waits for a value within the range.
+                  // The one cell typed among the automated ones, in a colour of its own and wide enough for the whole figure
+                  // (video 8.13, 04:14: «no aparece el dato completo… resálteme dónde se pone el valor a utilizar»).
+                  className={cn(
+                    "h-8 w-36 min-w-32 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
+                    result?.adoptedOutsideLimits && "border-destructive focus-visible:ring-destructive/30",
+                  )}
+                  onChange={setDraftField("adoptedUnitValue")}
+                  onBlur={() => saveSettings()}
                 />
-                Entra al cálculo
-              </label>
-              <label className="flex items-center gap-1.5">
-                <Checkbox
-                  checked={printsAdditionalAmount(liveSettings)}
-                  disabled={readOnly || liveSettings.additionalAmountInCalculation === false}
-                  onCheckedChange={(checked) => patchSettings({ showAdditionalAmount: checked === true })}
-                />
-                Se imprime en el dictamen
-              </label>
-            </div>
+              </Field>
+            </CaptureSlot>
           </fieldset>
         </div>
       </CaptureSlot>

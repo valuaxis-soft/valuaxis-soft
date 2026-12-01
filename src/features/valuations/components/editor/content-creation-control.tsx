@@ -9,8 +9,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-import { Columns3, MapPinned, Plus, Rows3 } from "lucide-react";
+import { Columns3, MapPinned, Plus, Rows3, SquareCheckBig } from "lucide-react";
 
+import type { NewTableKind } from "../workspace/model/content-factories";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { AddSignatureItems } from "./document-signers-context";
 import type { EditorCapabilities } from "./editor-capabilities";
@@ -44,7 +45,7 @@ export function ContentCreationControl({
   /** «Croquis de localización»: opens the croquis generator for this block or subbloque (V5.7-01). */
   onAddCroquis?: () => void;
   onAddImage?: (event: ChangeEvent<HTMLInputElement>) => void;
-  onAddTable?: () => void;
+  onAddTable?: (kind?: NewTableKind) => void;
   readOnly: boolean;
   /** «Firma»: the block or subbloque a signature is added to; absent, it is not offered. */
   signatureAddress?: ContainerAddress;
@@ -136,10 +137,26 @@ export function ContentCreationControl({
                 variant="ghost"
                 className="h-10 justify-start text-sm"
                 disabled={readOnly}
-                onClick={onAddTable}
+                onClick={() => onAddTable()}
               >
                 <Columns3 data-icon="inline-start" />
                 Tabla
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-10 justify-start text-sm"
+                disabled={readOnly}
+                title="Recuadro de conclusión de valores: renglones con su dato, fórmula o vínculo, con marco y sombreado"
+                onClick={() => {
+                  setOpen(false);
+                  onAddTable("boxes");
+                }}
+                data-content-creation-boxes=""
+              >
+                <SquareCheckBig data-icon="inline-start" />
+                Recuadro de conclusión
               </Button>
             </>
           ) : null}
@@ -170,7 +187,7 @@ export function ActionStrip({
   onAddCroquis?: () => void;
   onAddImage: (event: ChangeEvent<HTMLInputElement>) => void;
   onAddApartado: () => void;
-  onAddTable: () => void;
+  onAddTable: (kind?: NewTableKind) => void;
   readOnly: boolean;
   signatureAddress?: ContainerAddress;
   subBlockLabel: string;

@@ -11,10 +11,9 @@ import { figureColumn, generatedTable, printedTable } from "../src/features/valu
 import {
   applyTableLayout,
   layoutOf,
-  summaryCaptionKey,
-  summaryRowKey,
   withBoxLabel,
 } from "../src/features/valuations/calculation/generated-table-layout";
+import { summaryCaptionKey, summaryRowKey } from "../src/features/valuations/calculation/conclusion-boxes";
 import { incomeDocumentBlocks } from "../src/features/valuations/calculation/income-document";
 import { DEFAULT_INCOME, toIncomeEngineInput, type IncomeCalculationDto } from "../src/features/valuations/calculation/income-types";
 import { replaceGeneratedBlocks } from "../src/features/valuations/calculation/market-document";

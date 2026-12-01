@@ -10,6 +10,7 @@
 import type { Apartado, Block, Concept, ContentRowTagStyle, TableContent } from "../model";
 import { resolveContentLayout, setContentRowTagStyle } from "../services/content-layout";
 import { generatedRowIds } from "./generated-content";
+import { MAX_EXTRA_BOX_ROWS, arrangeBoxes, asSummaryBoxes, summaryCaptionKey, summaryRowKey, usesArrangement } from "./conclusion-boxes";
 import { adoptedRowKey, isRatingLabel } from "./income-types";
 import {
   TABLE_DECIMALS_MAX,
@@ -73,17 +74,8 @@ const isEmptyLayout = (layout: GeneratedTableLayout) => !Object.values(layout).s
 /** Room, indent and alignment the appraiser set on the table. */
 const layoutPrint = (layout: GeneratedTableLayout) => tablePrintLayout({ schema: { zones: [], ...layout } });
 
-/** The key of a row of a box in `boxLabels`: its id, or its place in the box. */
-export const summaryRowKey = (box: Pick<TableSummaryBox, "id">, row: Pick<TableSummaryRow, "id">, index: number) => `${box.id}.${row.id ?? index}`;
-
-/** The key of a box's caption in `boxLabels`. */
-export const summaryCaptionKey = (box: Pick<TableSummaryBox, "id">) => `${box.id}.caption`;
-
 /** The key of a cell of the calculation in `cellFormats`. */
 const cellKey = (rowId: string, columnId: string) => `${rowId}:${columnId}`;
-
-/** Rows of his own the appraiser may add to one box. */
-export const MAX_EXTRA_BOX_ROWS = 6;
 
 /** A row of a box as the editor lists it: the calculation's or the appraiser's, in its place, shown or hidden. */
 export type ArrangedBoxRow = { key: string; row: TableSummaryRow; own: boolean; hidden: boolean };
@@ -127,7 +119,9 @@ export function withBoxRows(layout: GeneratedTableLayout, boxId: string, change:
 }
 
 /** The boxes with the labels the appraiser gave them and his rows arranged; the figures stay the calculation's. */
-function relabeledBoxes(boxes: TableSummaryBox[], layout: GeneratedTableLayout): TableSummaryBox[] {
+function relabeledBoxes(source: TableV2, boxes: TableSummaryBox[], layout: GeneratedTableLayout): TableSummaryBox[] {
+  // Arranged in lines, with boxes of his own or rows taken out: as they print.
+  if (usesArrangement(layout)) return asSummaryBoxes(arrangeBoxes(source, boxes, layout), boxes);
   const labels = layout.boxLabels ?? {};
   const label = (key: string, name: string) => labels[key]?.trim() || name;
   return boxes.map((box) => ({
@@ -328,7 +322,7 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
   const rowIds = new Set(rows.map((row) => row.id));
   const hiddenRows = (layout.hiddenRows ?? []).filter((id) => rowIds.has(id));
   const shadedRows = shadedRowsOf(schema.shadedRows, rows, ownRows);
-  const summaryBoxes = schema.summaryBoxes ? relabeledBoxes(schema.summaryBoxes, layout) : undefined;
+  const summaryBoxes = schema.summaryBoxes || layout.boxes?.own?.length ? relabeledBoxes(source, schema.summaryBoxes ?? [], layout) : undefined;
   const notes = layout.notes ? tableNotesOf(source, layout).map(({ key: _key, edited: _edited, removed: _removed, ...note }) => note) : schema.notes;
   const {
     generated: _previous, widthMode: sourceWidth, decimals: sourceDecimals, hideCaption: sourceHideCaption,
@@ -434,6 +428,7 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
 
   if (filled(previous.boxLabels)) layout.boxLabels = previous.boxLabels;
   if (filled(previous.boxRows)) layout.boxRows = previous.boxRows;
+  if (filled(previous.boxes)) layout.boxes = previous.boxes;
   if (previous.notes) layout.notes = previous.notes;
   // As typed, spaces too: the title is written key by key and a space at its end is the next word's (video 8.13, 00:10:
   // «no me deja dar espacio»). The dictamen prints it trimmed.
@@ -746,6 +741,47 @@ function withRowStyles<T extends Block | Apartado>(container: T, styles: Map<str
 }
 
 /**
+ * A box the calculation writes under another table now keeps what the
+ * appraiser set on it: the physical value closes the last table of the cost
+ * approach, which is another one once there are installations or indirects.
+ */
+function followClosingBoxes(layouts: Map<string, { layout: GeneratedTableLayout; source: TableV2 }>, before: Map<string, TableContent>, after: Map<string, TableContent>) {
+  const boxesOf = (tables: Map<string, TableContent>, id: string) => {
+    const table = tables.get(id);
+    return new Set((table ? sourceOf(table).schema?.summaryBoxes ?? [] : []).map((box) => box.id));
+  };
+  for (const [from, { layout, source }] of [...layouts]) {
+    const now = boxesOf(after, from);
+    const gone = [...boxesOf(before, from)].filter((box) => !now.has(box) && box !== "valor");
+    for (const box of gone) {
+      const to = [...after.keys()].find((id) => id !== from && boxesOf(after, id).has(box) && !boxesOf(before, id).has(box));
+      const target = to ? after.get(to) : undefined;
+      if (!to || !target) continue;
+      const ofBox = <T,>(record: Record<string, T> | undefined) => Object.entries(record ?? {}).filter(([key]) => key === box || key.startsWith(`${box}.`));
+      const others = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([key]) => !(key === box || key.startsWith(`${box}.`))));
+      const styles = ofBox(layout.boxes?.styles);
+      const kept = layouts.get(to) ?? { layout: {}, source: sourceOf(before.get(to) ?? target) };
+      const moved: GeneratedTableLayout = {
+        ...kept.layout,
+        boxLabels: { ...kept.layout.boxLabels, ...Object.fromEntries(ofBox(layout.boxLabels)) },
+        boxRows: { ...kept.layout.boxRows, ...Object.fromEntries(ofBox(layout.boxRows)) },
+        ...(styles.length ? { boxes: { ...kept.layout.boxes, styles: { ...kept.layout.boxes?.styles, ...Object.fromEntries(styles) } } } : {}),
+      };
+      layouts.set(to, { layout: moved, source: kept.source });
+      layouts.set(from, {
+        layout: {
+          ...layout,
+          boxLabels: others(layout.boxLabels),
+          boxRows: others(layout.boxRows),
+          ...(layout.boxes ? { boxes: { ...layout.boxes, styles: others(layout.boxes.styles) } } : {}),
+        },
+        source,
+      });
+    }
+  }
+}
+
+/**
  * The blocks the calculation just wrote, with what the appraiser set on the
  * blocks they replace: the columns and box labels of the same tables, and the
  * labels, the spacing and the row style ("Renglón") of the same concepts.
@@ -759,6 +795,7 @@ export function withTableLayouts(blocks: Block[], previous: Block[]): Block[] {
   const spacing = conceptSpacing(previous);
   const rowStyles = conceptRowStyles(previous);
   if (!layouts.size && !labels.size && !spacing.size && !rowStyles.size) return blocks;
+  followClosingBoxes(layouts, tablesById(previous), tablesById(blocks));
   const apply = (tables: TableContent[]) => tables.map((table) => {
     const kept = layouts.get(table.id.toLowerCase());
     return kept ? applyTableLayout(table, carriedLayout(kept.layout, kept.source, sourceOf(table))) : table;

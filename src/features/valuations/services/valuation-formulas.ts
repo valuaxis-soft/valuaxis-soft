@@ -18,6 +18,7 @@ import {
   resolveEffectiveSourceUnit,
 } from "./concept-value-format";
 import { roundDecimal, parseDecimal } from "../calculation/free-formula";
+import { boxFormulaRows, boxRowReferenceId, namedBoxRows } from "../calculation/conclusion-boxes";
 import { canonicalTable } from "./formula-references";
 import type { FormulaResult, TableFormula, TableV2 } from "./table";
 import {
@@ -110,7 +111,7 @@ const formulaTables = new WeakMap<TableV2, boolean>();
 function tableHasFormulas(table: TableV2) {
   let has = formulaTables.get(table);
   if (has === undefined) {
-    has = table.rows.some((row) => Object.values(row.cells).some((cell) => cell?.kind === "formula"));
+    has = table.rows.some((row) => Object.values(row.cells).some((cell) => cell?.kind === "formula")) || boxFormulaRows(table).length > 0;
     formulaTables.set(table, has);
   }
   return has;
@@ -158,7 +159,7 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
       const canonical = canonicalTable(table);
       if (!tables.has(canonical.id)) tables.set(canonical.id, canonical);
       if (tableHasFormulas(canonical)) anyFormula = true;
-      if (canonical.formulaResults) anyResults = true;
+      if (canonical.formulaResults || canonical.boxResults) anyResults = true;
     }
   });
   if (!anyFormula && !anyResults) return sections;
@@ -180,7 +181,22 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
     }
   }
 
+  // The figures of the boxes are named as the concepts are; the formulas of their own rows read their table.
+  for (const table of tables.values()) {
+    for (const row of namedBoxRows(table)) {
+      if (!row.formula) concepts.set(referenceKey(row.id), { kind: "value", value: readSourceNumber(row.value) });
+    }
+    for (const { key, cell } of boxFormulaRows(table)) {
+      const id = boxRowReferenceId(table.id, key);
+      concepts.set(referenceKey(id), { kind: "formula", key: id, formula: cell.formula, homeTableId: table.id });
+    }
+  }
+
   const results = evaluateFormulaWorld({ tables, concepts });
+  const boxResultsOf = (table: TableV2) => new Map(boxFormulaRows(table).flatMap(({ key }) => {
+    const result = results.concepts.get(boxRowReferenceId(table.id, key));
+    return result ? [[key, result] as [string, FormulaResult]] : [];
+  }));
 
   const computedConcept = (concept: Concept): Concept => {
     const key = formulaKeyOf.get(concept);
@@ -191,14 +207,18 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
   };
   const computedTable = (table: TableContent): TableContent => {
     const canonical = canonicalTable(table);
-    const next = tables.get(canonical.id) === canonical ? results.cells.get(canonical.id) : undefined;
-    if (!next?.size) {
-      if (!canonical.formulaResults) return table;
-      const { formulaResults: _stale, ...rest } = canonical;
-      return rest as unknown as TableContent;
-    }
-    if (sameResults(canonical.formulaResults, next)) return table;
-    return { ...canonical, formulaResults: Object.fromEntries(next) } as unknown as TableContent;
+    const known = tables.get(canonical.id) === canonical;
+    const next = known ? results.cells.get(canonical.id) : undefined;
+    const boxes = known ? boxResultsOf(canonical) : undefined;
+    const same = next?.size ? sameResults(canonical.formulaResults, next) : !canonical.formulaResults;
+    const sameBoxes = boxes?.size ? sameResults(canonical.boxResults, boxes) : !canonical.boxResults;
+    if (same && sameBoxes) return table;
+    const { formulaResults: _stale, boxResults: _staleBoxes, ...rest } = canonical;
+    return {
+      ...rest,
+      ...(next?.size ? { formulaResults: same ? canonical.formulaResults : Object.fromEntries(next) } : {}),
+      ...(boxes?.size ? { boxResults: sameBoxes ? canonical.boxResults : Object.fromEntries(boxes) } : {}),
+    } as unknown as TableContent;
   };
   const mapped = <T,>(items: T[], map: (item: T) => T): T[] => {
     let changed = false;

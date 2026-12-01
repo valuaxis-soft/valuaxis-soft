@@ -204,7 +204,8 @@ test("the template's income blocks give way to the pages only while nothing was 
 
 test("the rate tables print whole on one page: they move to the next page instead of breaking after PROYECTO", () => {
   const blocks = incomeDocumentBlocks(tch, resultOf(tch));
-  for (const id of [INCOME_CAPTURE.rating.table, INCOME_CAPTURE.rateToUse.table]) {
+  // «Tasa a utilizar» is a box since video 9.3: whole by itself.
+  for (const id of [INCOME_CAPTURE.rating.table, INCOME_CAPTURE.rateResult.table]) {
     const table = tableIn(blocks, id);
     assert.equal(table.schema?.keepTogether, true, id);
     const html = renderToStaticMarkup(createElement(DocumentTable, { variant: "report", table: table as unknown as TableContent }));

@@ -45,7 +45,10 @@ function captureTable(live: TableContent, saved: TableContent | undefined): Tabl
   if (!saved) return live;
   const source = withColumnIdsOf(sourceOf(live), sourceOf(saved));
   // A factor added or taken out since it was saved moves the calculation's columns: the layout follows them.
-  return applyTableLayout(source, carriedLayout(layoutOf(saved), sourceOf(saved), source));
+  const shown = applyTableLayout(source, carriedLayout(layoutOf(saved), sourceOf(saved), source));
+  // The formulas of the rows of its boxes read the whole valuation: their results are the document's.
+  const { boxResults } = saved as unknown as TableV2;
+  return boxResults ? { ...shown, boxResults } as unknown as TableContent : shown;
 }
 
 /**

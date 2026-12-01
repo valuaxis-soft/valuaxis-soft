@@ -56,6 +56,7 @@ import {
   offerMarkOf,
   printedCharacteristicFields,
   printsAdditionalAmount,
+  writesAdditionalAmount,
   printsHomologationTable,
   homologatesOf,
   shownStatistics,
@@ -497,7 +498,7 @@ export function marketDocumentBlocks(
       }),
       {
         rowKeys,
-        summaryBoxes: homologationBoxes(calculation, result),
+        summaryBoxes: homologationBoxes(calculation, result, options.capture),
         notes: [
           ...(settings.comparableType === "TERRENO_RENTA" ? [{ position: "top" as const, text: SAME_FACTORS_AS_LAND_SALE }] : []),
           // Right under the table, before the values (video 5.3, 13:50), and the justification after it (video 8.13, 02:02).
@@ -640,7 +641,7 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
 const NO_STATISTICS: MarketApproachResult["homologation"]["stats"] = { offerMin: 0, offerMax: 0, initialDispersion: 0, min: 0, max: 0, dispersion: 0, mean: 0, median: 0, count: 0, standardDeviation: 0, coefficientOfVariation: 0 };
 
 /** Above the homologation, what it is made against; below, the steps from the homologated values to the value. */
-function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null): TableSummaryBox[] {
+function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null, capture = false): TableSummaryBox[] {
   const subjectArea = settings.subjectArea;
   const page = PAGE[settings.comparableType];
   const againstBase = homologationBasisOf(settings) === "LOTE_TIPO";
@@ -722,7 +723,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
         { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(area) },
         { id: "subtotal", label: "Subtotal:", value: money(subtotal) },
         // Only when its box is marked (and it is in the calculation).
-        ...(printsAdditionalAmount(settings) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
+        ...((capture ? writesAdditionalAmount(settings) : printsAdditionalAmount(settings)) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
         { id: "valor", label: `${page.value}:`, value: money(result?.value ?? 0), emphasis: "total" },
       ],
     },

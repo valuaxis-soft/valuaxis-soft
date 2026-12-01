@@ -302,5 +302,5 @@ test("a long table in two halves repeats «Continuación: …» on its next page
 });
 
 test("the round has one print version: a dictamen concluded before it keeps every earlier rule", () => {
-  assert.equal(CURRENT_PRINT_VERSION, 2);
+  assert.equal(CURRENT_PRINT_VERSION, 3, "3 is the round of the videos 9.2 and 9.3");
 });

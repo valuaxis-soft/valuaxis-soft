@@ -701,6 +701,14 @@ export const additionalAmountOf = (settings: Pick<MarketSettingsDto, "additional
 export const printsAdditionalAmount = (settings: Pick<MarketSettingsDto, "additionalAmount" | "additionalAmountInCalculation" | "showAdditionalAmount">) =>
   settings.additionalAmountInCalculation !== false && (settings.showAdditionalAmount ?? settings.additionalAmount > 0);
 
+/** Whether the box has the line of the additional amount while it is captured: printed or not, it is there while it counts. */
+export const writesAdditionalAmount = (settings: Pick<MarketSettingsDto, "additionalAmount" | "additionalAmountInCalculation" | "showAdditionalAmount">) =>
+  settings.additionalAmountInCalculation !== false && (settings.showAdditionalAmount === true || settings.additionalAmount > 0);
+
+/** The rows of the boxes of a homologation: the additional amount's, and each statistic's. */
+export const ADDITIONAL_AMOUNT_ROW = "valor.adicional";
+export const marketStatisticRowKey = (key: StatisticKey) => `${STATISTICS_BESIDE_ADOPTED.has(key) ? "valores" : "dispersion"}.${key}`;
+
 /**
  * A comparable enters the calculation once it has a positive area and price
  * in pesos: one in dollars needs its exchange rate (comparable-currency).
