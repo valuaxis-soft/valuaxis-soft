@@ -60,8 +60,9 @@ export function StreetHighlightsPanel({ value, category, onCategoryChange, onCha
           muestra el mapa (de lejos, solo las avenidas; acerca el mapa para las calles), y cada croquis lleva todas las que resaltes.
         </p>
       </div>
+      {/* Its space is always there: the streets arrive on their own, while he is clicking below. */}
       {status ? (
-        <div className="flex flex-wrap items-center gap-2" role="status">
+        <div className="flex h-8 items-center gap-2 overflow-y-auto" role="status">
           <p className={cn("text-xs", onRetry ? "text-destructive" : "text-muted-foreground")}>{status}</p>
           {onRetry ? (
             <Button type="button" size="xs" variant="outline" onClick={onRetry}>
@@ -70,7 +71,9 @@ export function StreetHighlightsPanel({ value, category, onCategoryChange, onCha
             </Button>
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        <div className="h-8" />
+      )}
       <StyleCard title={HIGHLIGHT_TITLES.front} names={value.front ?? "Se detecta al ubicar el inmueble"} style={value.styles.front} disabled={disabled} onChange={(patch) => updateStyle("front", patch)} />
       <div role="radiogroup" aria-label="Categoría para pintar" className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
         {STREET_CATEGORIES.map((item) => (
@@ -156,7 +159,7 @@ function StyleCard({ title, names, style, disabled, onChange, selected, onSelect
   const text = (
     <>
       <strong className="block text-[13px] leading-tight">{title}</strong>
-      <small className="line-clamp-2 block text-[11.5px] text-muted-foreground">{names}</small>
+      <small className="line-clamp-2 block min-h-[2lh] text-[11.5px] text-muted-foreground">{names}</small>
     </>
   );
   return (
@@ -173,7 +176,7 @@ function StyleCard({ title, names, style, disabled, onChange, selected, onSelect
             className="min-w-0 flex-1 cursor-pointer rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
           >
             {text}
-            {selected && !disabled && <span className="block text-[11px] font-semibold text-primary">Toca calles para pintarlas así</span>}
+            <span className={cn("block text-[11px] font-semibold text-primary", !(selected && !disabled) && "invisible")}>Toca calles para pintarlas así</span>
           </button>
         ) : (
           <div className="min-w-0 flex-1">{text}</div>

@@ -2,11 +2,12 @@
 
 /// <reference types="google.maps" />
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { COMPARABLE_PIN_COLORS, STREET_LABEL_FONT_FAMILY, SUBJECT_PIN_COLOR, type ComparablePin, type PrintedLabel } from "../croquis";
 import { FREE_LINE_OPACITY, type FreeLine, type FreeLineStyle } from "../free-lines";
 import { touchableRank, uprightAngle, type HighlightedWay } from "../highlights";
+import { HANDLE_GAP, HANDLE_HIT, handleOffset, labelHit, type Offset } from "../label-hit";
 import { CLEAN_MAP_STYLES, type MapType } from "../map-styles";
 import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../static-map";
 import type { StreetWay } from "../streets";
@@ -24,19 +25,9 @@ const SUBJECT_ICON = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
 /** The number of a comparable beside its pin: a white chip, readable over any map. */
 const PIN_LABEL_CLASS =
   "rounded-sm! border-0! bg-white/95! px-1! py-px! text-[11px]! leading-4! font-bold! text-[#12212f]! whitespace-nowrap! shadow-[0_0_0_1px_rgba(0,0,0,.18)]!";
-/** From the end of a name's band to the center of its turning handle, in screen pixels. */
-const HANDLE_GAP = 16;
 const HANDLE_RADIUS = 6;
-/** What a finger or the mouse can miss the handle by. */
-const HANDLE_HIT = 12;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-
-/** The screen offset of a name's handle from its center, with the handle at `angle`. */
-const handleOffset = (label: Pick<PrintedLabel, "width">, angle: number) => {
-  const reach = label.width / 2 + HANDLE_GAP;
-  return { x: Math.cos(radians(angle)) * reach, y: Math.sin(radians(angle)) * reach };
-};
 
 /** The point of the map some screen pixels away from another, and the pixels between two: the map is flat and north up (no tilt). */
 const shifted = (from: LatLon, zoom: number, offset: { x: number; y: number }) => pointAtPixel(from, zoom, STATIC_MAP_SIZE.width / 2 + offset.x, STATIC_MAP_SIZE.height / 2 + offset.y);
@@ -173,6 +164,25 @@ interface Parts {
   hover: google.maps.InfoWindow;
 }
 
+/**
+ * Whose the mouse is (1 Dec 2026): the streets are hit by pixel, also under
+ * the markers, and a marker that changes its look (the name just selected)
+ * is a new image in the page, so the street under a name got its bubble and
+ * could get its click. Taken from the pointer itself, not from the order of
+ * Google's events.
+ */
+interface PointerGuard {
+  /** Where the pointer is, from the center of the map. */
+  at: Offset | null;
+  /** The last press began on a name, its handle or a pin: its click is not for the streets nor the map. */
+  pressOnMarker: boolean;
+  /** Where that press was released: until the pointer really moves from there, no bubble opens. */
+  quietFrom: Offset | null;
+}
+
+/** What a hand moves without meaning to, in pixels. */
+const STILL = 4;
+
 /** A name on the map with its handle (none when it cannot be moved). */
 interface LabelMarkers {
   label: PrintedLabel;
@@ -198,15 +208,67 @@ export function SubjectMap(props: SubjectMapProps) {
   });
 
   const { subject, onSubjectMove, clean, mapType, pins, streets, highlights, labels, selectedLabel = null, base = null, view, freeLines = NO_LINES, draft = null, draftStyle, selectedLineId = null } = props;
+  const labelMarkers = useRef(new Map<string, LabelMarkers>());
+  const guard = useRef<PointerGuard>({ at: null, pressOnMarker: false, quietFrom: null });
+  /** Takes away the tint and the bubble of the street under the mouse. */
+  const leaveStreet = useRef<(() => void) | null>(null);
   const draggable = Boolean(onSubjectMove);
   const drawing = draft !== null;
   const linesEditable = Boolean(props.onLinePointsChange);
   const labelsMovable = Boolean(props.onLabelMove);
 
+  /** Whether this point of the map is on a name that can be moved or on its handle (while drawing they cannot, and the click is the line's). */
+  const overLabel = useCallback((at: Offset | null) => {
+    const map = partsRef.current?.map;
+    const center = map?.getCenter();
+    const zoom = map?.getZoom();
+    if (!at || !center || zoom === undefined) return false;
+    return [...labelMarkers.current.values()].some(({ chip, handle, label, dragging }) => {
+      const position = chip.getPosition();
+      if (!handle || !position) return false;
+      if (dragging) return true;
+      const name = pixelsBetween([center.lat(), center.lng()], zoom, [position.lat(), position.lng()]);
+      return labelHit({ x: at.x - name.x, y: at.y - name.y }, label);
+    });
+  }, []);
+  /** A press that begins on this marker is the marker's: neither the streets nor the map answer its click. */
+  const holdPress = useCallback((marker: google.maps.Marker) => {
+    const hold = () => {
+      const state = guard.current;
+      state.pressOnMarker = true;
+      state.quietFrom = state.at;
+      leaveStreet.current?.();
+    };
+    for (const name of ["mousedown", "dragstart"]) marker.addListener(name, hold);
+    // The street the mouse came from does not hear that it is now on the marker.
+    marker.addListener("mouseover", () => leaveStreet.current?.());
+  }, []);
+
   // Created once; the effects below run after this one in the same commit.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    const pointerAt = (event: PointerEvent): Offset => {
+      const rect = container.getBoundingClientRect();
+      return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 };
+    };
+    // Captured on the container: before Google's own listeners, whatever it gives the press to.
+    const onPointerDown = (event: PointerEvent) => {
+      const at = pointerAt(event);
+      const onLabel = overLabel(at);
+      guard.current = { at, pressOnMarker: onLabel, quietFrom: onLabel ? at : null };
+      if (onLabel) leaveStreet.current?.();
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const state = guard.current;
+      state.at = pointerAt(event);
+      // While it drags the marker nothing opens; once released, only when the pointer leaves that place.
+      if (state.pressOnMarker && event.buttons) state.quietFrom = state.at;
+      else if (state.quietFrom && Math.hypot(state.at.x - state.quietFrom.x, state.at.y - state.quietFrom.y) > STILL) state.quietFrom = null;
+    };
+    container.addEventListener("pointerdown", onPointerDown, { capture: true });
+    // On the window: a drag may leave the map.
+    window.addEventListener("pointermove", onPointerMove, { capture: true });
     const map = new google.maps.Map(container, {
       center: toLatLng(latest.current.view.center),
       zoom: latest.current.view.zoom,
@@ -231,11 +293,13 @@ export function SubjectMap(props: SubjectMapProps) {
       zIndex: 1000,
       icon: { url: SUBJECT_ICON, scaledSize: new google.maps.Size(30, 40), anchor: new google.maps.Point(15, 38) },
     });
+    holdPress(marker);
     marker.addListener("dragend", () => {
       const position = marker.getPosition();
       if (position) latest.current.onSubjectMove?.([position.lat(), position.lng()]);
     });
     map.addListener("click", (event: google.maps.MapMouseEvent) => {
+      if (guard.current.pressOnMarker) return;
       if (latest.current.draft) {
         if (event.latLng) latest.current.onDrawPoint?.([event.latLng.lat(), event.latLng.lng()]);
         return;
@@ -263,12 +327,14 @@ export function SubjectMap(props: SubjectMapProps) {
     });
     partsRef.current = { map, subject: marker, hover: new google.maps.InfoWindow({ disableAutoPan: true }) };
     return () => {
+      container.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
       google.maps.event.clearInstanceListeners(map);
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
       partsRef.current = null;
     };
-  }, []);
+  }, [holdPress, overLabel]);
 
   useEffect(() => {
     partsRef.current?.map.setOptions({ styles: mapStyles(clean) });
@@ -305,6 +371,7 @@ export function SubjectMap(props: SubjectMapProps) {
         label: { text: pin.label, className: PIN_LABEL_CLASS, color: "#12212f", fontSize: "11px", fontWeight: "700" },
         zIndex: 10,
       });
+      holdPress(marker);
       marker.addListener("mouseover", () => {
         parts.hover.setContent(`<strong>${pin.label}</strong><br>${escapeHtml(pin.location)}`);
         parts.hover.open({ map: parts.map, anchor: marker, shouldFocus: false });
@@ -319,7 +386,7 @@ export function SubjectMap(props: SubjectMapProps) {
         marker.setMap(null);
       }
     };
-  }, [pins]);
+  }, [pins, holdPress]);
 
   // Etapa 2: every named street can be touched to paint it; further out, only the classes that read there (`touchableRank`).
   useEffect(() => {
@@ -329,17 +396,32 @@ export function SubjectMap(props: SubjectMapProps) {
       .filter((way) => way.n)
       .map((way) => {
         const line = new google.maps.Polyline({ map: parts.map, path: way.g.map(toLatLng), strokeOpacity: 0, strokeWeight: 14, strokeColor: HIT_LINE_COLOR, zIndex: 5 });
-        line.addListener("mouseover", (event: google.maps.PolyMouseEvent) => {
+        let entered = false;
+        const leave = () => {
+          if (!entered) return;
+          entered = false;
+          leaveStreet.current = null;
+          line.setOptions({ strokeOpacity: 0 });
+          parts.hover.close();
+        };
+        const enter = (event: google.maps.PolyMouseEvent) => {
+          if (guard.current.quietFrom || overLabel(guard.current.at)) return leave();
+          if (entered) return;
+          leaveStreet.current?.();
+          entered = true;
+          leaveStreet.current = leave;
           line.setOptions({ strokeOpacity: 0.25 });
           parts.hover.setContent(`<strong>${escapeHtml(way.n)}</strong>`);
           if (event.latLng) parts.hover.setPosition(event.latLng);
           parts.hover.open({ map: parts.map, shouldFocus: false });
+        };
+        line.addListener("mouseover", enter);
+        // Out of a name and over the same street, there is no second «mouseover».
+        line.addListener("mousemove", enter);
+        line.addListener("mouseout", leave);
+        line.addListener("click", () => {
+          if (!guard.current.pressOnMarker) latest.current.onStreetClick?.(way.n);
         });
-        line.addListener("mouseout", () => {
-          line.setOptions({ strokeOpacity: 0 });
-          parts.hover.close();
-        });
-        line.addListener("click", () => latest.current.onStreetClick?.(way.n));
         return { way, line };
       });
     const sync = () => {
@@ -350,13 +432,14 @@ export function SubjectMap(props: SubjectMapProps) {
     sync();
     return () => {
       listener.remove();
+      leaveStreet.current = null;
       parts.hover.close();
       for (const { line } of lines) {
         google.maps.event.clearInstanceListeners(line);
         line.setMap(null);
       }
     };
-  }, [streets]);
+  }, [streets, overLabel]);
 
   useEffect(() => {
     const parts = partsRef.current;
@@ -376,7 +459,6 @@ export function SubjectMap(props: SubjectMapProps) {
    * in place: the streets of the view arriving, or the other names making
    * room, never take from the mouse the one it is dragging.
    */
-  const labelMarkers = useRef(new Map<string, LabelMarkers>());
   useEffect(() => {
     const parts = partsRef.current;
     if (!parts) return;
@@ -430,6 +512,8 @@ export function SubjectMap(props: SubjectMapProps) {
           })
         : null;
       const entry: LabelMarkers = { label, chip, handle, dragging: false, drawn: "" };
+      if (labelsMovable) holdPress(chip);
+      if (handle) holdPress(handle);
       const select = () => latest.current.onLabelSelect?.(entry.label.name);
       chip.addListener("click", select);
       chip.addListener("dragstart", () => {
@@ -493,7 +577,7 @@ export function SubjectMap(props: SubjectMapProps) {
       for (const entry of shown.values()) if (!entry.dragging) placeHandle(entry);
     });
     return () => listener.remove();
-  }, [labels, labelsMovable, selectedLabel]);
+  }, [labels, labelsMovable, selectedLabel, holdPress]);
   useEffect(() => {
     const shown = labelMarkers.current;
     return () => {
@@ -568,7 +652,9 @@ export function SubjectMap(props: SubjectMapProps) {
         editable,
         zIndex: 3 + index / 1000,
       });
-      polyline.addListener("click", () => latest.current.onLineSelect?.(line.id));
+      polyline.addListener("click", () => {
+        if (!guard.current.pressOnMarker) latest.current.onLineSelect?.(line.id);
+      });
       if (editable) {
         const path = polyline.getPath();
         const report = () => latest.current.onLinePointsChange?.(line.id, path.getArray().map((point) => [point.lat(), point.lng()] as LatLon));

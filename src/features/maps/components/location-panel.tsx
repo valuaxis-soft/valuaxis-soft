@@ -4,7 +4,6 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import {
   AlertDialog,
@@ -56,6 +55,7 @@ import type { GeneratedCroquis } from "../croquis-document";
 import { drawnParts, isOwnItem, pendingItems, pendingText, type CroquisState } from "../croquis-pending";
 import type { CroquisImageMarker } from "../croquis-marker";
 import { croquisStreets } from "../croquis-streets";
+import { toast } from "../croquis-toast";
 import {
   DEFAULT_FREE_LINE_STYLE,
   addDraftPoint,
@@ -112,6 +112,7 @@ import {
   CroquisFramesSection,
   CroquisLabelToolbar,
   CroquisLabelsSection,
+  CroquisStatusStrip,
   PendingCroquisNotice,
   ScreenOnlyMapNotice,
   generationFrame,
@@ -1081,6 +1082,14 @@ export function CroquisGeneratorBody({
     });
   };
 
+  const another = onGenerateAnother
+    ? () => {
+        setDone(null);
+        keepChoicesForNext();
+        onGenerateAnother(captures);
+        toast("El siguiente croquis se agrega junto al anterior", { description: "Cambia el encuadre, la vista o las calles y pulsa «Generar croquis de localización»." });
+      }
+    : undefined;
   const generatesComparables = captures.length === 1 && captures[0] === "comparables";
 
   if (!googleMaps.apiKey) {
@@ -1151,6 +1160,7 @@ export function CroquisGeneratorBody({
             </p>
           </div>
         )}
+        {mode === "google" ? <ScreenOnlyMapNotice mapType={settings.mapType} /> : null}
         {mode === "google" && !(asPrinted && subject) ? <NorthArrow {...settings.northArrow} size={56} /> : null}
         {mode === "google" && selected && canEdit && !drawing ? (
           <CroquisLabelToolbar
@@ -1193,255 +1203,251 @@ export function CroquisGeneratorBody({
         ) : null}
       </div>
 
-      <div className="grid min-h-0 content-start gap-3 overflow-y-auto border-t bg-muted/60 p-4 pb-0 lg:w-[480px] lg:shrink-0 lg:border-t-0 lg:border-l dark:bg-muted/40">
-        <p className="text-xs text-muted-foreground">
-          Se coloca en <span className="font-medium text-foreground">{destination}</span>.
-        </p>
-        <PendingCroquisNotice
-          pending={pending}
-          disabled={!canEdit || applying}
-          onGenerate={() => void generatePending(false)}
-          onDiscard={canDiscard ? () => discardChanges(false) : undefined}
-        />
-        {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
+      {/* Only the controls scroll; what is said about the croquis and «Generar» stay below, in a space of fixed height. On a phone everything scrolls. */}
+      <div className="flex min-h-0 flex-col overflow-y-auto border-t bg-muted/60 lg:w-[480px] lg:shrink-0 lg:overflow-hidden lg:border-t-0 lg:border-l dark:bg-muted/40">
+        <div className="relative grid content-start gap-3 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto" data-croquis-controls="">
+          <p className="text-xs text-muted-foreground">
+            Se coloca en <span className="font-medium text-foreground">{destination}</span>.
+          </p>
+          {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
 
-        {onCapturesChange ? (
-          <div className="grid gap-1">
-            <Label htmlFor={`${valuationId}-croquis-choice`} className="text-xs text-muted-foreground">
-              Qué croquis
+          {onCapturesChange ? (
+            <div className="grid gap-1">
+              <Label htmlFor={`${valuationId}-croquis-choice`} className="text-xs text-muted-foreground">
+                Qué croquis
+              </Label>
+              <NativeSelect
+                id={`${valuationId}-croquis-choice`}
+                value={choice}
+                disabled={applying}
+                onChange={(event) => onCapturesChange(CROQUIS_CHOICES.find((item) => item.key === event.target.value)?.kinds ?? ["macro", "micro"])}
+              >
+                {CROQUIS_CHOICES.map((item) => (
+                  <NativeSelectOption key={item.key} value={item.key}>
+                    {item.title}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
+
+          <form className="relative grid gap-1" onSubmit={onSearch}>
+            <Label htmlFor={`${valuationId}-address-search`} className="text-xs text-muted-foreground">
+              Buscar dirección
             </Label>
-            <NativeSelect
-              id={`${valuationId}-croquis-choice`}
-              value={choice}
-              disabled={applying}
-              onChange={(event) => onCapturesChange(CROQUIS_CHOICES.find((item) => item.key === event.target.value)?.kinds ?? ["macro", "micro"])}
-            >
-              {CROQUIS_CHOICES.map((item) => (
-                <NativeSelectOption key={item.key} value={item.key}>
-                  {item.title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        ) : null}
+            <div className="flex gap-2">
+              <Input
+                id={`${valuationId}-address-search`}
+                placeholder="Calle y número, colonia, municipio"
+                value={search}
+                disabled={!canEdit}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <Button type="submit" variant="outline" disabled={!canEdit || searching || !search.trim()}>
+                {searching ? "Buscando…" : "Buscar"}
+              </Button>
+            </div>
+            {results.length ? (
+              <ul className="absolute inset-x-0 top-full z-10 mt-1 grid gap-1 rounded-md border bg-background p-1 text-sm shadow-md" aria-label="Direcciones encontradas">
+                {results.map((result) => (
+                  <li key={`${result.point[0]},${result.point[1]}`}>
+                    <button
+                      type="button"
+                      className="w-full rounded px-2 py-1 text-left hover:bg-muted"
+                      onClick={() => {
+                        setResults([]);
+                        placeSubject(result.point, "busqueda", result.address, true);
+                        toast.success(`Pin colocado en ${result.address}`);
+                      }}
+                    >
+                      {result.address}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </form>
 
-        <form className="grid gap-1" onSubmit={onSearch}>
-          <Label htmlFor={`${valuationId}-address-search`} className="text-xs text-muted-foreground">
-            Buscar dirección
-          </Label>
-          <div className="flex gap-2">
-            <Input
-              id={`${valuationId}-address-search`}
-              placeholder="Calle y número, colonia, municipio"
-              value={search}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-[13px]">
+            <dt className="text-muted-foreground">Coordenadas</dt>
+            <dd className="font-mono text-xs tabular-nums">{subject ? `${subject[0].toFixed(6)}, ${subject[1].toFixed(6)}` : data ? "Sin ubicar" : "Cargando…"}</dd>
+            <dt className="text-muted-foreground">Encontrado en</dt>
+            {/* Two lines, always: the address of a pin just moved arrives later. */}
+            <dd className="line-clamp-2 min-h-[2lh] text-xs [overflow-wrap:anywhere]" title={data?.location?.address || undefined}>
+              {data?.location?.address || "—"}
+            </dd>
+          </dl>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+            <span className="inline-flex items-center gap-1.5">
+              <Label htmlFor={`${valuationId}-map-type`} className="text-xs text-muted-foreground">
+                Vista en pantalla
+              </Label>
+              <NativeSelect id={`${valuationId}-map-type`} size="sm" value={settings.mapType} disabled={!canEdit} onChange={(event) => updateSettings({ mapType: event.target.value as MapType })}>
+                {MAP_TYPES.map((type) => (
+                  <NativeSelectOption key={type.key} value={type.key}>
+                    {type.title}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </span>
+            <Label className="font-normal">
+              <Checkbox checked={settings.clean} disabled={!canEdit || settings.mapType !== "roadmap"} onCheckedChange={(on) => updateSettings({ clean: on === true })} /> Mapa limpio
+            </Label>
+            <Label className="font-normal" title="Muestra en el recuadro el mapa de OpenStreetMap con el que se guarda el croquis">
+              <Checkbox checked={asPrinted} disabled={!subject || mode !== "google"} onCheckedChange={(on) => setAsPrinted(on === true)} /> Ver como se imprime
+            </Label>
+            <ComparableMarketsChoice
+              kinds={captures}
+              comparables={comparables}
+              choiceOf={choiceOf}
+              subjectLegend={settings.subjectLegend}
               disabled={!canEdit}
-              onChange={(event) => setSearch(event.target.value)}
+              onChoiceChange={changeChoice}
+              onSubjectLegendChange={(subjectLegend) => updateSettings({ subjectLegend })}
             />
-            <Button type="submit" variant="outline" disabled={!canEdit || searching || !search.trim()}>
-              {searching ? "Buscando…" : "Buscar"}
-            </Button>
+            <span className="inline-flex items-center gap-1.5">
+              <Label htmlFor={`${valuationId}-north-style`} className="text-xs text-muted-foreground">
+                Norte
+              </Label>
+              <NativeSelect
+                id={`${valuationId}-north-style`}
+                size="sm"
+                value={settings.northArrow.style}
+                disabled={!canEdit}
+                onChange={(event) => updateSettings({ northArrow: { ...settings.northArrow, style: event.target.value as NorthArrowStyle } })}
+              >
+                {NORTH_ARROW_STYLES.map((style) => (
+                  <NativeSelectOption key={style.key} value={style.key}>
+                    {style.title}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <NativeSelect
+                aria-label="Esquina del norte"
+                size="sm"
+                value={settings.northArrow.corner}
+                disabled={!canEdit}
+                onChange={(event) => updateSettings({ northArrow: { ...settings.northArrow, corner: event.target.value as MapCorner } })}
+              >
+                {MAP_CORNERS.map((corner) => (
+                  <NativeSelectOption key={corner.key} value={corner.key}>
+                    {corner.title}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </span>
           </div>
-          {results.length ? (
-            <ul className="grid gap-1 rounded-md border bg-background p-1 text-sm" aria-label="Direcciones encontradas">
-              {results.map((result) => (
-                <li key={`${result.point[0]},${result.point[1]}`}>
-                  <button
-                    type="button"
-                    className="w-full rounded px-2 py-1 text-left hover:bg-muted"
-                    onClick={() => {
-                      setResults([]);
-                      placeSubject(result.point, "busqueda", result.address, true);
-                      toast.success(`Pin colocado en ${result.address}`);
-                    }}
-                  >
-                    {result.address}
-                  </button>
+
+          <CroquisFramesSection
+            rows={captures.map((kind) => {
+              const frame = frameOf(kind);
+              // FAL-10: the comparables this frame leaves out, said before generating.
+              const pins = pinsOf(kind);
+              return { kind, zoom: frame.zoom, included: pins.length, outside: subject ? pinsOutsideFrame(frameCenter(frame, subject), frame.zoom, pins) : [] };
+            })}
+            active={active}
+            placed={subject !== null}
+            mapReady={mode === "google"}
+            canEdit={canEdit}
+            withComparables={comparables.length > 0}
+            alikeZoom={framesAlike ? frameOf("macro").zoom : null}
+            onFrameOnMap={frameOnMap}
+            onFitComparables={fitComparables}
+            onNudgeZoom={nudgeZoom}
+          />
+
+          {withStreets ? (
+            <StreetHighlightsPanel
+              value={highlights}
+              category={category}
+              onCategoryChange={setCategory}
+              onChange={updateHighlights}
+              onRemove={removeStreet}
+              status={streetsStatus}
+              onRetry={streetsFailed ? retryStreets : undefined}
+              disabled={!canEdit || !subject}
+              attribution={OSM_ATTRIBUTION}
+            />
+          ) : null}
+
+          <FreeLinesPanel
+            lines={freeLines}
+            draft={draft}
+            nextStyle={lineStyle}
+            selectedId={selectedLine}
+            onStart={startLine}
+            onUndoPoint={undoLinePoint}
+            onFinish={finishLine}
+            onCancel={cancelLine}
+            onSelect={setSelectedLine}
+            onNextStyleChange={(patch) => setLineStyle((current) => ({ ...current, ...patch }))}
+            onLineStyleChange={(id, patch) => updateLines(withLineStyle(settingsRef.current.lines, id, patch))}
+            onLineNameChange={renameLine}
+            onRemove={removeLine}
+            disabled={!canEdit || !subject || mode !== "google"}
+          />
+
+          {/* Video 8.16: on the map the names are moved and turned right there; the sketch stays only for when Google's map does not load. */}
+          {subject && mode !== "failed" ? (
+            <CroquisLabelsSection title={croquisKind(active).title} labels={labels} placed={placedNames.size} disabled={!canEdit} onFollowAll={followAll} />
+          ) : null}
+          {subject && mode === "failed"
+            ? captures.map((kind) => {
+                const croquis = croquisOf(kind, subject);
+                return (
+                  <CroquisLabelEditor
+                    key={kind}
+                    title={croquisKind(kind).title}
+                    center={croquis.center}
+                    zoom={croquis.frame.zoom}
+                    subject={subject}
+                    streets={croquis.streets}
+                    placements={placements[kind] ?? []}
+                    lines={freeLines}
+                    disabled={!canEdit}
+                    onChange={(next) => changePlacements({ [kind]: next })}
+                  />
+                );
+              })
+            : null}
+
+          {shownPins.length ? (
+            <ul className="grid gap-0.5 text-xs text-muted-foreground" aria-label="Comparables en el mapa">
+              {shownPins.map((pin) => (
+                <li key={pin.id} className="inline-flex items-center gap-1.5">
+                  <span className="inline-block size-2.5 rounded-full" style={{ background: COMPARABLE_PIN_COLORS[pin.type] }} />
+                  <span className="font-semibold text-foreground">{pin.label}</span> {COMPARABLE_TYPE_LABELS[pin.type]} · {pin.location}
                 </li>
               ))}
             </ul>
+          ) : comparables.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Ningún comparable del avalúo tiene coordenadas todavía; captúralas en su ficha para verlos en el mapa.</p>
           ) : null}
-        </form>
-
-        <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-[13px]">
-          <dt className="text-muted-foreground">Coordenadas</dt>
-          <dd className="font-mono text-xs tabular-nums">{subject ? `${subject[0].toFixed(6)}, ${subject[1].toFixed(6)}` : data ? "Sin ubicar" : "Cargando…"}</dd>
-          {data?.location?.address ? (
-            <>
-              <dt className="text-muted-foreground">Encontrado en</dt>
-              <dd className="text-xs [overflow-wrap:anywhere]">{data.location.address}</dd>
-            </>
-          ) : null}
-        </dl>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-          <span className="inline-flex items-center gap-1.5">
-            <Label htmlFor={`${valuationId}-map-type`} className="text-xs text-muted-foreground">
-              Vista en pantalla
-            </Label>
-            <NativeSelect id={`${valuationId}-map-type`} size="sm" value={settings.mapType} disabled={!canEdit} onChange={(event) => updateSettings({ mapType: event.target.value as MapType })}>
-              {MAP_TYPES.map((type) => (
-                <NativeSelectOption key={type.key} value={type.key}>
-                  {type.title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </span>
-          <Label className="font-normal">
-            <Checkbox checked={settings.clean} disabled={!canEdit || settings.mapType !== "roadmap"} onCheckedChange={(on) => updateSettings({ clean: on === true })} /> Mapa limpio
-          </Label>
-          <Label className="font-normal" title="Muestra en el recuadro el mapa de OpenStreetMap con el que se guarda el croquis">
-            <Checkbox checked={asPrinted} disabled={!subject || mode !== "google"} onCheckedChange={(on) => setAsPrinted(on === true)} /> Ver como se imprime
-          </Label>
-          <ScreenOnlyMapNotice mapType={settings.mapType} />
-          <ComparableMarketsChoice
-            kinds={captures}
-            comparables={comparables}
-            choiceOf={choiceOf}
-            subjectLegend={settings.subjectLegend}
-            disabled={!canEdit}
-            onChoiceChange={changeChoice}
-            onSubjectLegendChange={(subjectLegend) => updateSettings({ subjectLegend })}
-          />
-          <span className="inline-flex items-center gap-1.5">
-            <Label htmlFor={`${valuationId}-north-style`} className="text-xs text-muted-foreground">
-              Norte
-            </Label>
-            <NativeSelect
-              id={`${valuationId}-north-style`}
-              size="sm"
-              value={settings.northArrow.style}
-              disabled={!canEdit}
-              onChange={(event) => updateSettings({ northArrow: { ...settings.northArrow, style: event.target.value as NorthArrowStyle } })}
-            >
-              {NORTH_ARROW_STYLES.map((style) => (
-                <NativeSelectOption key={style.key} value={style.key}>
-                  {style.title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Esquina del norte"
-              size="sm"
-              value={settings.northArrow.corner}
-              disabled={!canEdit}
-              onChange={(event) => updateSettings({ northArrow: { ...settings.northArrow, corner: event.target.value as MapCorner } })}
-            >
-              {MAP_CORNERS.map((corner) => (
-                <NativeSelectOption key={corner.key} value={corner.key}>
-                  {corner.title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </span>
         </div>
 
-        <CroquisFramesSection
-          rows={captures.map((kind) => {
-            const frame = frameOf(kind);
-            // FAL-10: the comparables this frame leaves out, said before generating.
-            const pins = pinsOf(kind);
-            return { kind, zoom: frame.zoom, included: pins.length, outside: subject ? pinsOutsideFrame(frameCenter(frame, subject), frame.zoom, pins) : [] };
-          })}
-          active={active}
-          placed={subject !== null}
-          mapReady={mode === "google"}
-          canEdit={canEdit}
-          alikeZoom={framesAlike ? frameOf("macro").zoom : null}
-          onFrameOnMap={frameOnMap}
-          onFitComparables={fitComparables}
-          onNudgeZoom={nudgeZoom}
-        />
-
-        {withStreets ? (
-          <StreetHighlightsPanel
-            value={highlights}
-            category={category}
-            onCategoryChange={setCategory}
-            onChange={updateHighlights}
-            onRemove={removeStreet}
-            status={streetsStatus}
-            onRetry={streetsFailed ? retryStreets : undefined}
-            disabled={!canEdit || !subject}
-            attribution={OSM_ATTRIBUTION}
-          />
-        ) : null}
-
-        <FreeLinesPanel
-          lines={freeLines}
-          draft={draft}
-          nextStyle={lineStyle}
-          selectedId={selectedLine}
-          onStart={startLine}
-          onUndoPoint={undoLinePoint}
-          onFinish={finishLine}
-          onCancel={cancelLine}
-          onSelect={setSelectedLine}
-          onNextStyleChange={(patch) => setLineStyle((current) => ({ ...current, ...patch }))}
-          onLineStyleChange={(id, patch) => updateLines(withLineStyle(settingsRef.current.lines, id, patch))}
-          onLineNameChange={renameLine}
-          onRemove={removeLine}
-          disabled={!canEdit || !subject || mode !== "google"}
-        />
-
-        {/* Video 8.16: on the map the names are moved and turned right there; the sketch stays only for when Google's map does not load. */}
-        {subject && mode !== "failed" ? (
-          <CroquisLabelsSection title={croquisKind(active).title} labels={labels} placed={placedNames.size} disabled={!canEdit} onFollowAll={followAll} />
-        ) : null}
-        {subject && mode === "failed"
-          ? captures.map((kind) => {
-              const croquis = croquisOf(kind, subject);
-              return (
-                <CroquisLabelEditor
-                  key={kind}
-                  title={croquisKind(kind).title}
-                  center={croquis.center}
-                  zoom={croquis.frame.zoom}
-                  subject={subject}
-                  streets={croquis.streets}
-                  placements={placements[kind] ?? []}
-                  lines={freeLines}
-                  disabled={!canEdit}
-                  onChange={(next) => changePlacements({ [kind]: next })}
-                />
-              );
-            })
-          : null}
-
-        {shownPins.length ? (
-          <ul className="grid gap-0.5 text-xs text-muted-foreground" aria-label="Comparables en el mapa">
-            {shownPins.map((pin) => (
-              <li key={pin.id} className="inline-flex items-center gap-1.5">
-                <span className="inline-block size-2.5 rounded-full" style={{ background: COMPARABLE_PIN_COLORS[pin.type] }} />
-                <span className="font-semibold text-foreground">{pin.label}</span> {COMPARABLE_TYPE_LABELS[pin.type]} · {pin.location}
-              </li>
-            ))}
-          </ul>
-        ) : comparables.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Ningún comparable del avalúo tiene coordenadas todavía; captúralas en su ficha para verlos en el mapa.</p>
-        ) : null}
-
-        <div className="sticky bottom-0 -mx-4 grid gap-2 border-t bg-background p-4">
-          {done ? (
-            <CroquisDoneNotice
-              message={done}
-              onClose={requestClose}
-              onAnother={
-                onGenerateAnother
-                  ? () => {
-                      setDone(null);
-                      keepChoicesForNext();
-                      onGenerateAnother(captures);
-                      toast("El siguiente croquis se agrega junto al anterior", { description: "Cambia el encuadre, la vista o las calles y pulsa «Generar croquis de localización»." });
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-          <p className="text-xs text-muted-foreground">
-            {subject
-              ? "Cada croquis se dibuja con el mapa de OpenStreetMap (el de Google solo se ve aquí, en pantalla), se guarda como imagen del avalúo y se coloca en su lugar; después edítalo como cualquier imagen o vuelve a abrir este generador desde ella."
-              : "Ubica el inmueble (busca la dirección o arrastra el pin) para poder generar los croquis."}
-          </p>
+        <div className="shrink-0 border-t bg-background px-4 pt-3">
+          <CroquisStatusStrip>
+            {pending.length ? (
+              <PendingCroquisNotice
+                pending={pending}
+                disabled={!canEdit || applying}
+                onGenerate={() => void generatePending(false)}
+                onAnother={done ? another : undefined}
+                onDiscard={canDiscard ? () => discardChanges(false) : undefined}
+              />
+            ) : done ? (
+              <CroquisDoneNotice message={done} onClose={requestClose} onAnother={another} />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {subject
+                  ? "Cada croquis se dibuja con el mapa de OpenStreetMap (el de Google solo se ve aquí, en pantalla), se guarda como imagen del avalúo y se coloca en su lugar; después edítalo como cualquier imagen o vuelve a abrir este generador desde ella."
+                  : "Ubica el inmueble (busca la dirección o arrastra el pin) para poder generar los croquis."}
+              </p>
+            )}
+          </CroquisStatusStrip>
+        </div>
+        <div className="sticky bottom-0 grid shrink-0 bg-background px-4 pt-2 pb-3 lg:static">
           <Button type="button" disabled={!canEdit || !subject || applying} onClick={applyToCroquis}>
             {applying ? "Generando…" : generatesComparables ? "Generar mapa de comparables" : "Generar croquis de localización"}
           </Button>

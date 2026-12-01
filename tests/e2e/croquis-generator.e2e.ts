@@ -609,3 +609,212 @@ test("a croquis generated before this keeps its changes too, and says which", { 
   assert.deepEqual(errors, []);
   await page.context().close();
 });
+
+const UNDER = "Calle Debajo";
+/** One invented street under every point of the map: whatever goes through a name lands on it. */
+async function streetEverywhere(page: Page) {
+  const ways = Array.from({ length: 60 }, (_, index) => ({ id: index + 1, n: UNDER, r: 1, g: [at((index - 30) * 45, -2600), at((index - 30) * 45, 2600)] }));
+  await page.route("**/api/mapas/calles?**", (route) => route.fulfill({ json: { data: { ways } } }));
+}
+const bubble = async (page: Page) => (await page.locator("[data-stub-bubble]").allInnerTexts()).join();
+
+test("a click on a name, on its handle or ending a drag never reaches the street under it (1 Dec 2026)", { skip: SKIP, timeout: 240_000 }, async (t) => {
+  const id = await seed({ includeComparables: false });
+  const { page, errors } = await openPage(id);
+  await streetEverywhere(page);
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  const painted = async () => {
+    await settle(page);
+    return (await storedSettings(id)).streets.streets.map((street) => street.name);
+  };
+  const before = await painted();
+  const toolbar = page.locator(`[data-croquis-label-toolbar="${LINE}"]`);
+
+  // Over the street, its bubble; over the name that lies on it, none.
+  const label = (await labelOnScreen(page, LINE)).center!;
+  await page.mouse.move(label.x, label.y - 120);
+  assert.equal(await bubble(page), UNDER);
+  await page.mouse.move(label.x, label.y, { steps: 12 });
+  assert.equal(await bubble(page), "", "on the name");
+  await page.mouse.click(label.x, label.y);
+  await toolbar.waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await bubble(page), "", "selecting the name opens no bubble");
+  await page.mouse.move(label.x + 1, label.y + 1);
+  assert.equal(await bubble(page), "");
+  await shot(page, "40-letrero-elegido");
+  assert.equal(await toolbar.count(), 1, "and the map does not take the selection away");
+  assert.deepEqual(await painted(), before);
+
+  // Its handle.
+  const { handle } = await labelOnScreen(page, LINE);
+  await page.mouse.move(handle!.x, handle!.y, { steps: 6 });
+  await page.mouse.click(handle!.x, handle!.y);
+  await page.waitForTimeout(300);
+  assert.equal(await bubble(page), "", "the handle");
+  assert.deepEqual(await painted(), before);
+
+  // The click that ends a drag: of the name, and of its handle released where the handle will not stay.
+  await drag(page, label, { x: label.x - 70, y: label.y + 60 });
+  assert.equal(await bubble(page), "", "moving the name");
+  await page.mouse.move(label.x - 70, label.y + 61);
+  assert.equal(await bubble(page), "");
+  await page.waitForTimeout(300);
+  const moved = await labelOnScreen(page, LINE);
+  assert.ok(Math.hypot(moved.center!.x - label.x + 70, moved.center!.y - label.y - 60) < 1.5);
+  await drag(page, moved.handle!, { x: moved.center!.x + 130, y: moved.center!.y - 130 });
+  await page.mouse.move(moved.center!.x + 131, moved.center!.y - 130);
+  await page.waitForTimeout(300);
+  assert.equal(await bubble(page), "", "turning the name");
+  await shot(page, "41-letrero-girado");
+  assert.equal(await toolbar.count(), 1);
+  assert.deepEqual(await painted(), before);
+
+  // The streets still answer, once the mouse is on them.
+  await page.mouse.move(label.x - 40, label.y - 150, { steps: 4 });
+  assert.equal(await bubble(page), UNDER);
+  await page.mouse.click(label.x - 40, label.y - 150);
+  assert.ok((await painted()).includes(UNDER));
+  await page.mouse.click(label.x - 40, label.y - 150);
+  assert.ok(!(await painted()).includes(UNDER));
+
+  // The subject's pin, dragged, paints nothing either.
+  const pin = (await page.locator("[data-stub-marker='Inmueble sujeto']").boundingBox())!;
+  await drag(page, { x: pin.x + 15, y: pin.y + 15 }, { x: pin.x + 45, y: pin.y + 15 });
+  await page.waitForTimeout(600);
+  assert.ok(!(await painted()).includes(UNDER), "the pin's drag");
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
+
+/** Where each control of the panel is on the screen, in pixels; the buttons of the notices are not controls to miss. */
+const controls = (page: Page) =>
+  page.evaluate(() => {
+    const panel = document.querySelector("[data-croquis-generator]")!.children[1];
+    const tops: Record<string, number> = {};
+    for (const element of panel.querySelectorAll<HTMLElement>("button, input:not([aria-hidden]), select, [role=checkbox]")) {
+      if (element.closest("[data-croquis-pending], [data-croquis-done], [data-croquis-status], [data-comparables-outside]")) continue;
+      const group = element.closest<HTMLElement>("[data-comparable-markets-kind], [data-croquis-frame]");
+      const own = element.getAttribute("aria-label") || element.closest("label")?.innerText.replace(/\s+/g, " ").trim() || element.innerText.trim() || element.id;
+      const key = `${group?.dataset.comparableMarketsKind ?? group?.dataset.croquisFrame ?? ""} ${own}`.trim();
+      if (key) tops[key] = Math.round(element.getBoundingClientRect().top);
+    }
+    return tops;
+  });
+const movedControls = (before: Record<string, number>, after: Record<string, number>) =>
+  Object.keys(before).filter((key) => key in after && Math.abs(after[key] - before[key]) > 1).map((key) => `${key}: ${before[key]} → ${after[key]}`);
+
+test("no notice of the panel moves the controls while he works (1 Dec 2026)", { skip: SKIP, timeout: 300_000 }, async (t) => {
+  for (const viewport of [{ width: 1600, height: 950 }, { width: 1366, height: 700 }]) {
+    const id = await seed();
+    const { page, errors } = await openPage(id);
+    await page.setViewportSize(viewport);
+    // The streets take their time, as with a slow line: what arrives late moves nothing either.
+    await page.route("**/api/mapas/calles?**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.continue();
+    });
+    await openGenerator(page);
+    if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+    const size = `${viewport.height}`;
+    await page.getByText("Buscando las calles alrededor del inmueble…").waitFor();
+    const loading = await controls(page);
+    await page.getByText("Buscando las calles alrededor del inmueble…").waitFor({ state: "detached" });
+    await settle(page);
+    assert.deepEqual(movedControls(loading, await controls(page)), [], "the streets arrived");
+    await page.unroute("**/api/mapas/calles?**");
+    await generate(page, `50-imagen-${size}`);
+    assert.deepEqual(await pendingOf(page), []);
+    await shot(page, `50-recien-generado-${size}`);
+
+    // Two clicks in a row at the same place are two clicks on the same box.
+    const firstBox = box(page, "macro", /Inmuebles en venta/);
+    await firstBox.scrollIntoViewIfNeeded();
+    const cleanMap = page.getByRole("checkbox", { name: "Mapa limpio" });
+    const cleanBefore = await cleanMap.getAttribute("aria-checked");
+    const spot = (await firstBox.boundingBox())!;
+    let start = await controls(page);
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await settle(page);
+    assert.deepEqual(await pendingOf(page), ["Macrolocalización: comparables."]);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "the pending notice");
+    await shot(page, `51-con-aviso-${size}`);
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await settle(page);
+    assert.deepEqual(await ticked(page, "macro"), [true, true, true, true], "the second click is on the same box");
+    assert.equal(await cleanMap.getAttribute("aria-checked"), cleanBefore);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "the notice gone");
+
+    // Out of the frame, the satellite view, the other croquis on the map.
+    const include = box(page, "macro", /Incluir comparables/);
+    await include.scrollIntoViewIfNeeded();
+    start = await controls(page);
+    await include.click();
+    await settle(page);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "no comparables: nothing out of the frame");
+    await include.click();
+    const closer = page.getByRole("button", { name: "Acercar un cuarto de zoom (Macrolocalización)" });
+    await closer.scrollIntoViewIfNeeded();
+    start = await controls(page);
+    for (let step = 0; step < 4; step += 1) await closer.click();
+    await settle(page);
+    assert.equal(await page.locator("[data-comparables-outside='macro']").count(), 1);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "comparables out of the frame");
+    const other = page.locator("[data-croquis-frame='micro']").getByRole("button", { name: "Encuadrar en el mapa" });
+    await other.scrollIntoViewIfNeeded();
+    start = await controls(page);
+    await other.click();
+    await settle(page);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "the other croquis on the map");
+    const view = page.getByLabel("Vista en pantalla");
+    await view.scrollIntoViewIfNeeded();
+    start = await controls(page);
+    await view.selectOption("satellite");
+    await page.locator("[data-satellite-notice]").waitFor();
+    assert.deepEqual(movedControls(start, await controls(page)), [], "the satellite notice");
+    await shot(page, `52-satelite-y-fuera-${size}`);
+    await view.selectOption("roadmap");
+    await page.locator("[data-croquis-frame='macro']").getByRole("button", { name: "Encuadrar en el mapa" }).click();
+    await settle(page);
+
+    // The same at the end of the panel: a line chosen, a name left out of the box.
+    const toEnd = () => page.locator("[data-croquis-generator] > div").nth(1).evaluate((panel) => {
+      for (const element of [panel, ...panel.children]) element.scrollTop = element.scrollHeight;
+    });
+    await toEnd();
+    const line = page.getByRole("button", { name: /^Trazo 1/ });
+    await line.scrollIntoViewIfNeeded();
+    start = await controls(page);
+    await line.click();
+    await settle(page);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "a line chosen");
+    await line.click();
+    await page.getByRole("button", { name: "Alejar un cuarto de zoom (Macrolocalización)" }).click();
+    await settle(page);
+    const frame = (await page.locator("[data-croquis-frame-box]").boundingBox())!;
+    const name = (await labelOnScreen(page, LINE)).center!;
+    await toEnd();
+    start = await controls(page);
+    await drag(page, name, { x: frame.x + 200, y: frame.y + frame.height + 30 });
+    await settle(page);
+    assert.equal(await page.locator("[data-labels-outside]").count(), 1);
+    await shot(page, `53-letrero-fuera-${size}`);
+    assert.deepEqual(movedControls(start, await controls(page)), [], "a name out of the box");
+    assert.match((await pendingOf(page)).join(), /letreros/);
+    // The drag may end over a message, or past the edge of the window: it is not a click outside, and nothing asks to close.
+    assert.equal(await page.locator("[data-croquis-close-dialog]").count(), 0);
+    const onEdge = { x: frame.x + 300, y: viewport.height - 4 };
+    await drag(page, (await labelOnScreen(page, LINE)).center!, onEdge);
+    await settle(page);
+    assert.equal(await page.locator("[data-croquis-close-dialog]").count(), 0);
+
+    // «Descartar cambios» is in the same strip.
+    await page.locator("[data-croquis-pending]").getByRole("button", { name: "Descartar cambios" }).click();
+    await page.getByText("Cambios descartados").waitFor();
+    await page.waitForTimeout(2000);
+    assert.ok(!(await pendingOf(page)).join().includes("letreros"));
+    assert.deepEqual(errors, []);
+    await page.context().close();
+  }
+});
