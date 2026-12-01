@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { comparableTypeSchema, marketSettingsSchema } from "@/features/valuations/calculation/market-schemas";
 import { deleteMarket, getMarketCalculation, saveMarketSettings } from "@/features/valuations/calculation/market.service";
 import { markedResponse, withSaveMark } from "@/features/valuations/services/save-marks.service";
@@ -25,6 +26,8 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/avalu
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const body = await readJsonBody(request, marketSettingsSchema);
     if (!body.ok) return body.response;
     const { id } = await params;
@@ -42,6 +45,8 @@ export async function DELETE(request: Request, { params }: RouteContext<"/api/av
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const type = comparableTypeSchema.safeParse(new URL(request.url).searchParams.get("tipo"));
     if (!type.success) return NextResponse.json({ error: "Tipo de comparable inválido" }, { status: 400 });
     const { id } = await params;

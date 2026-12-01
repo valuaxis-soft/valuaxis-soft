@@ -714,6 +714,10 @@ model Avaluo {
   DFechaRevisionAprobada      DateTime? @map("DFechaRevisionAprobada") @db.Timestamptz(3)
   /// Its content was suppressed when its retention expired (066, docs/CUENTAS.md): only the row remains.
   DFechaSupresion             DateTime? @map("DFechaSupresion") @db.Timestamptz(3)
+  /// The name the firm finds it by in its lists; it is not printed (069).
+  SNombrePropio               String?   @map("SNombrePropio") @db.VarChar(160)
+  /// The firm's own status, by its id in the firm's configuration, inside the stage it is in (069).
+  SEstadoPropio               String?   @map("SEstadoPropio") @db.VarChar(40)
 
   organizacion       Organizacion     @relation(fields: [IdOrganizacion], references: [IdOrganizacion], onDelete: Restrict, onUpdate: Cascade)
   usuarioCreador     Usuario          @relation("AvaluoUsuarioCreador", fields: [IdUsuarioCreador], references: [IdUsuario], onDelete: Restrict, onUpdate: Cascade)
@@ -4141,4 +4145,23 @@ model GuardadoParte {
 
   @@index([IdAvaluo, SParte], map: "devpware_guardados_partes_IdAvaluo_SParte_idx")
   @@map("devpware_guardados_partes")
+}
+
+/// Who is inside what: one person editing a valuation or a template at a time (069, src/features/edit-lock).
+model CandadoEdicion {
+  SObjeto          String   @map("SObjeto") @db.VarChar(20)
+  UIdentificador   String   @map("UIdentificador") @db.Uuid
+  IdOrganizacion   Int      @map("IdOrganizacion")
+  IdUsuario        Int      @map("IdUsuario")
+  SPestana         String   @map("SPestana") @db.VarChar(60)
+  SPestanaAnterior String?  @map("SPestanaAnterior") @db.VarChar(60)
+  SEquipo          String   @default("") @map("SEquipo") @db.VarChar(80)
+  DFechaInicio     DateTime @default(now()) @map("DFechaInicio") @db.Timestamptz(3)
+  DFechaLatido     DateTime @default(now()) @map("DFechaLatido") @db.Timestamptz(3)
+  BSaliendo        Boolean  @default(false) @map("BSaliendo")
+  SPestanaLiberada String?  @map("SPestanaLiberada") @db.VarChar(60)
+  IdUsuarioLibero  Int?     @map("IdUsuarioLibero")
+
+  @@id([SObjeto, UIdentificador])
+  @@map("devpware_candados_edicion")
 }

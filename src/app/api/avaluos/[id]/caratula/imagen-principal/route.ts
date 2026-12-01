@@ -6,12 +6,14 @@ import {
   getPrincipalCoverImage,
   replacePrincipalCoverImage,
 } from "@/features/files/services/valuation-cover-image";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { UploadError } from "@/features/files/services/upload";
 
 type RouteDependencies = {
   currentUser: typeof getCurrentUser;
   getImage: typeof getPrincipalCoverImage;
   replaceImage: typeof replacePrincipalCoverImage;
+  editRefusal?: typeof valuationEditRefusal;
 };
 
 export function createCoverImageRouteHandlers(
@@ -19,6 +21,7 @@ export function createCoverImageRouteHandlers(
     currentUser: getCurrentUser,
     getImage: getPrincipalCoverImage,
     replaceImage: replacePrincipalCoverImage,
+    editRefusal: valuationEditRefusal,
   },
 ) {
   return {
@@ -44,6 +47,8 @@ export function createCoverImageRouteHandlers(
       try {
         const user = await dependencies.currentUser();
         if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+        const held = await dependencies.editRefusal?.(request, params, user);
+        if (held) return held;
         const limited = uploadRateLimitResponse(user.id);
         if (limited) return limited;
         const { id } = await params;

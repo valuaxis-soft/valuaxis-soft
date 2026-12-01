@@ -15,3 +15,12 @@ const KEEPALIVE_MAX_BYTES = 60_000;
 /** Whether a request sent now should outlive the page. */
 export const keepsAlive = (body: unknown) =>
   leaving && (body === undefined || body === null || (typeof body === "string" && new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES));
+
+/** The app reloads the page itself, with the draft kept: the browser does not ask about the changes. */
+let onPurpose = false;
+
+export const setPageLeavingOnPurpose = (value: boolean) => {
+  onPurpose = value;
+};
+
+export const isPageLeavingOnPurpose = () => onPurpose;

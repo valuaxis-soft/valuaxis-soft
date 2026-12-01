@@ -4,6 +4,8 @@ import { googleMapsBrowserKey } from "@/features/maps/server/google-maps-keys";
 import { NONCE_HEADER } from "@/security/headers/security-headers";
 import { valuationIssuerNotice } from "@/features/accreditation/accreditation.service";
 import { CreateValuationForm } from "@/features/valuations/components/create-valuation-form";
+import { EditLockGate } from "@/features/edit-lock/components/edit-lock-gate";
+import { canReleaseEditLock, currentEditLock } from "@/features/edit-lock/edit-lock.service";
 import { ValuationWorkspace } from "@/features/valuations/components/workspace/valuation-workspace";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
@@ -35,6 +37,8 @@ export default async function WorkspacePage({
 
   if (!valuationId || !hasPermission(user, AUTH_PERMISSIONS.viewValuations)) redirect("/dashboard");
 
+  // Before the document: whoever leaves in between is seen inside, never the other way around.
+  const holder = await currentEditLock({ object: "AVALUO", id: valuationId }, user);
   const [initialValuation, letterhead, customUnits, firmLists, preferences] = await Promise.all([
     getValuationByPublicId(valuationId, user.organizationId),
     getLetterhead(user.organizationId),
@@ -50,8 +54,21 @@ export default async function WorkspacePage({
 
   // No <style nonce> here: after a navigation inside the app this request's nonce is not the document's.
   // The maps loader gives Google the document's (google-maps-loader.ts, V7.3-08).
+  const canPreview = hasPermission(user, AUTH_PERMISSIONS.exportValuations);
   return (
-    <>
+    <EditLockGate
+      key={valuationId}
+      object="AVALUO"
+      id={valuationId}
+      // Concluded, or without permission to edit: read-only, it takes no lock.
+      enabled={!initialValuation.locked && hasPermission(user, AUTH_PERMISSIONS.editValuations)}
+      initialHolder={holder}
+      title={[initialValuation.folio, initialValuation.client].filter(Boolean).join(" · ")}
+      previewHref={canPreview ? `/avaluos/${valuationId}/dictamen` : null}
+      backHref="/avaluos"
+      backLabel="Volver a Avalúos"
+      canRelease={canReleaseEditLock(user)}
+    >
       <ValuationWorkspace
         currentUser={user}
         letterhead={letterhead}
@@ -65,6 +82,6 @@ export default async function WorkspacePage({
         googleMaps={{ apiKey: googleMapsKey, nonce }}
         unaccreditedNotice={issuerNotice.show ? { issuerIsCurrentUser: issuerNotice.issuerUserId === user.id } : null}
       />
-    </>
+    </EditLockGate>
   );
 }

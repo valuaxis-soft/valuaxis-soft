@@ -9,7 +9,10 @@
  * Pure: the names and the words. The marks are rows of their own
  * (save-marks.service.ts).
  */
-export const SAVE_TAB_HEADER = "x-valuaxis-pestana";
+import { EDIT_TAB_HEADER } from "@/features/edit-lock/edit-lock";
+
+/** The page that saves: the same the edit lock reads. */
+export const SAVE_TAB_HEADER = EDIT_TAB_HEADER;
 export const SAVE_BASE_HEADER = "x-valuaxis-base";
 /** The mark of what an answer carries. */
 export const SAVE_MARK_HEADER = "x-valuaxis-marca";

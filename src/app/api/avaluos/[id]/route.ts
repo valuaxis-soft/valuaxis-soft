@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { auditValuation, auditValuationDataChanges } from "@/features/valuations/services/valuation-audit";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { saveValuation } from "@/features/valuations/actions/save-valuation.action";
@@ -27,6 +28,8 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/avalu
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
 
     const body = await readJsonBody(request, updateValuationMetaSchema);
     if (!body.ok) return body.response;
@@ -47,6 +50,8 @@ export async function DELETE(request: Request, { params }: RouteContext<"/api/av
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
 
     const { id } = await params;
     const deleted = await moveValuationToTrash(id, auth.user.organizationId);

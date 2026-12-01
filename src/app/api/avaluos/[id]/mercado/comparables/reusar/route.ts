@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { comparableTypeSchema, reuseComparableSchema } from "@/features/valuations/calculation/market-schemas";
 import { getMarketCalculation, reuseComparable } from "@/features/valuations/calculation/market.service";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
@@ -11,6 +12,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const type = comparableTypeSchema.safeParse(new URL(request.url).searchParams.get("tipo"));
     if (!type.success) return NextResponse.json({ error: "Tipo de comparable inválido" }, { status: 400 });
     const body = await readJsonBody(request, reuseComparableSchema);

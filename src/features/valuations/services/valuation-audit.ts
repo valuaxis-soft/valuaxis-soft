@@ -5,7 +5,8 @@ import { clientIp } from "@/security/rate-limit/rate-limiter";
 
 type ValuationAuditAction =
   | "CREATE" | "CONCLUDE" | "REOPEN" | "DELETE" | "EXPORT" | "ARCHIVE" | "DUPLICATE"
-  | "RESTORE" | "PURGE" | "SAVE" | "UPDATE_DATA" | "REVIEW_SUBMIT" | "REVIEW_APPROVE" | "REVIEW_RETURN";
+  | "RESTORE" | "PURGE" | "SAVE" | "UPDATE_DATA" | "REVIEW_SUBMIT" | "REVIEW_APPROVE" | "REVIEW_RETURN"
+  | "LOCK_RELEASE" | "SET_STATUS" | "SET_NAME";
 
 const TYPE_BY_ACTION: Record<ValuationAuditAction, string> = {
   CREATE: "CREACION",
@@ -22,6 +23,9 @@ const TYPE_BY_ACTION: Record<ValuationAuditAction, string> = {
   REVIEW_SUBMIT: "CAMBIO_ESTADO",
   REVIEW_APPROVE: "CAMBIO_ESTADO",
   REVIEW_RETURN: "CAMBIO_ESTADO",
+  LOCK_RELEASE: "MODIFICACION",
+  SET_STATUS: "CAMBIO_ESTADO",
+  SET_NAME: "MODIFICACION",
 };
 
 /** The version the valuation is in now, for the activity log (matrix 3.3); null when it cannot be read. */
