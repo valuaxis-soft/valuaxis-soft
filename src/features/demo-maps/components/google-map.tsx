@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 
 import { DEMO_VALUATIONS, NAMED_WAYS, comparableType, type LatLon } from "../geo";
+import { detachFromMap } from "@/features/maps/google-maps-loader";
 import { isMacroZoom, isMainRoad } from "@/features/maps/highlights";
 import { comparableCardHtml, escapeHtml, STREET_LABEL_CLASS, SUBJECT_COLOR, VALUATION_COLOR } from "../map-content";
 import { CLEAN_MAP_STYLES } from "@/features/maps/map-styles";
@@ -78,10 +79,12 @@ export default function GoogleMapView(props: MapViewProps) {
       popup: new google.maps.InfoWindow(),
     };
     return () => {
-      google.maps.event.clearInstanceListeners(map);
-      google.maps.event.clearInstanceListeners(marker);
-      marker.setMap(null);
       partsRef.current = null;
+      detachFromMap(() => {
+        google.maps.event.clearInstanceListeners(map);
+        google.maps.event.clearInstanceListeners(marker);
+        marker.setMap(null);
+      });
     };
   }, []);
 
@@ -121,12 +124,14 @@ export default function GoogleMapView(props: MapViewProps) {
     const listener = parts.map.addListener("zoom_changed", sync);
     sync();
     return () => {
-      listener.remove();
-      parts.hover.close();
-      for (const { line } of lines) {
-        google.maps.event.clearInstanceListeners(line);
-        line.setMap(null);
-      }
+      detachFromMap(() => {
+        listener.remove();
+        parts.hover.close();
+        for (const { line } of lines) {
+          google.maps.event.clearInstanceListeners(line);
+          line.setMap(null);
+        }
+      });
     };
   }, [stage]);
 
@@ -150,8 +155,10 @@ export default function GoogleMapView(props: MapViewProps) {
         }),
     );
     return () => {
-      for (const line of lines) line.setMap(null);
-      for (const chip of chips) chip.setMap(null);
+      detachFromMap(() => {
+        for (const line of lines) line.setMap(null);
+        for (const chip of chips) chip.setMap(null);
+      });
     };
   }, [highlights, labels]);
 
@@ -206,12 +213,14 @@ export default function GoogleMapView(props: MapViewProps) {
       }
     }
     return () => {
-      parts.hover.close();
-      circle.setMap(null);
-      for (const marker of markers) {
-        google.maps.event.clearInstanceListeners(marker);
-        marker.setMap(null);
-      }
+      detachFromMap(() => {
+        parts.hover.close();
+        circle.setMap(null);
+        for (const marker of markers) {
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+      });
     };
   }, [stage, subject, radius, comparables, showValuations]);
 
@@ -223,8 +232,10 @@ export default function GoogleMapView(props: MapViewProps) {
     parts.popup.open({ map: parts.map });
     const listener = parts.popup.addListener("closeclick", () => latest.current.onSelect(null));
     return () => {
-      listener.remove();
-      parts.popup.close();
+      detachFromMap(() => {
+        listener.remove();
+        parts.popup.close();
+      });
     };
   }, [selected, popupHost]);
 

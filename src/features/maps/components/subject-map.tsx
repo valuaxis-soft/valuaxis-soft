@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { COMPARABLE_PIN_COLORS, STREET_LABEL_FONT_FAMILY, SUBJECT_PIN_COLOR, type ComparablePin, type PrintedLabel } from "../croquis";
 import { FREE_LINE_OPACITY, type FreeLine, type FreeLineStyle } from "../free-lines";
+import { detachFromMap } from "../google-maps-loader";
 import { touchableRank, uprightAngle, type HighlightedWay } from "../highlights";
 import { HANDLE_GAP, HANDLE_HIT, handleOffset, labelHit, type Offset } from "../label-hit";
 import { CLEAN_MAP_STYLES, type MapType } from "../map-styles";
@@ -329,10 +330,12 @@ export function SubjectMap(props: SubjectMapProps) {
     return () => {
       container.removeEventListener("pointerdown", onPointerDown, { capture: true });
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
-      google.maps.event.clearInstanceListeners(map);
-      google.maps.event.clearInstanceListeners(marker);
-      marker.setMap(null);
       partsRef.current = null;
+      detachFromMap(() => {
+        google.maps.event.clearInstanceListeners(map);
+        google.maps.event.clearInstanceListeners(marker);
+        marker.setMap(null);
+      });
     };
   }, [holdPress, overLabel]);
 
@@ -380,11 +383,13 @@ export function SubjectMap(props: SubjectMapProps) {
       return marker;
     });
     return () => {
-      parts.hover.close();
-      for (const marker of markers) {
-        google.maps.event.clearInstanceListeners(marker);
-        marker.setMap(null);
-      }
+      detachFromMap(() => {
+        parts.hover.close();
+        for (const marker of markers) {
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+      });
     };
   }, [pins, holdPress]);
 
@@ -431,13 +436,15 @@ export function SubjectMap(props: SubjectMapProps) {
     const listener = parts.map.addListener("zoom_changed", sync);
     sync();
     return () => {
-      listener.remove();
       leaveStreet.current = null;
-      parts.hover.close();
-      for (const { line } of lines) {
-        google.maps.event.clearInstanceListeners(line);
-        line.setMap(null);
-      }
+      detachFromMap(() => {
+        listener.remove();
+        parts.hover.close();
+        for (const { line } of lines) {
+          google.maps.event.clearInstanceListeners(line);
+          line.setMap(null);
+        }
+      });
     };
   }, [streets, overLabel]);
 
@@ -449,7 +456,9 @@ export function SubjectMap(props: SubjectMapProps) {
         new google.maps.Polyline({ map: parts.map, path: way.g.map(toLatLng), strokeColor: style.color, strokeWeight: style.weight, strokeOpacity: 0.9, clickable: false, zIndex: 2 + index / 1000 }),
     );
     return () => {
-      for (const line of lines) line.setMap(null);
+      detachFromMap(() => {
+        for (const line of lines) line.setMap(null);
+      });
     };
   }, [highlights]);
 
@@ -581,13 +590,15 @@ export function SubjectMap(props: SubjectMapProps) {
   useEffect(() => {
     const shown = labelMarkers.current;
     return () => {
-      for (const { chip, handle } of shown.values()) {
-        for (const marker of [chip, handle]) {
-          if (!marker) continue;
-          google.maps.event.clearInstanceListeners(marker);
-          marker.setMap(null);
+      detachFromMap(() => {
+        for (const { chip, handle } of shown.values()) {
+          for (const marker of [chip, handle]) {
+            if (!marker) continue;
+            google.maps.event.clearInstanceListeners(marker);
+            marker.setMap(null);
+          }
         }
-      }
+      });
       shown.clear();
     };
   }, []);
@@ -617,7 +628,7 @@ export function SubjectMap(props: SubjectMapProps) {
     };
     overlay.onRemove = () => image.remove();
     overlay.setMap(parts.map);
-    return () => overlay.setMap(null);
+    return () => detachFromMap(() => overlay.setMap(null));
     // The box by its numbers: the panel builds it on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseUrl, baseKey]);
@@ -667,11 +678,13 @@ export function SubjectMap(props: SubjectMapProps) {
       return polyline;
     });
     return () => {
-      for (const polyline of items) {
-        google.maps.event.clearInstanceListeners(polyline);
-        google.maps.event.clearInstanceListeners(polyline.getPath());
-        polyline.setMap(null);
-      }
+      detachFromMap(() => {
+        for (const polyline of items) {
+          google.maps.event.clearInstanceListeners(polyline);
+          google.maps.event.clearInstanceListeners(polyline.getPath());
+          polyline.setMap(null);
+        }
+      });
     };
   }, [freeLines, drawing, selectedLineId, linesEditable]);
 
@@ -705,10 +718,12 @@ export function SubjectMap(props: SubjectMapProps) {
       if (last && event.latLng) rubber.setPath([toLatLng(last), event.latLng]);
     });
     return () => {
-      listener.remove();
-      line.setMap(null);
-      rubber.setMap(null);
-      for (const vertex of vertices) vertex.setMap(null);
+      detachFromMap(() => {
+        listener.remove();
+        line.setMap(null);
+        rubber.setMap(null);
+        for (const vertex of vertices) vertex.setMap(null);
+      });
     };
   }, [draft, draftStyle]);
 

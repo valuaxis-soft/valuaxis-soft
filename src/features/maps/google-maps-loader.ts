@@ -54,6 +54,22 @@ export function ensureMapsStyleNonce(doc: NonceDocument = document, nonce = docu
 }
 
 let loading: Promise<void> | null = null;
+/** Google refused the key in this document: its objects stop answering until the page is loaded again. */
+let keyRejected = false;
+
+/**
+ * Takes off what a map drew. Once Google refuses the key its objects answer
+ * nothing (a listener or a path comes undefined), and the map is taken off
+ * right then: that must leave the notice, never break the page. With the key
+ * accepted an error is an error.
+ */
+export function detachFromMap(detach: () => void) {
+  try {
+    detach();
+  } catch (error) {
+    if (!keyRejected) throw error;
+  }
+}
 
 /**
  * `fallbackNonce`, the page's, is used only when the document has no nonce
@@ -61,7 +77,15 @@ let loading: Promise<void> | null = null;
  */
 export function loadGoogleMaps(apiKey: string, fallbackNonce: string | undefined, onAuthFailure: () => void) {
   const win = window as GoogleWindow;
-  win.gm_authFailure = onAuthFailure;
+  win.gm_authFailure = () => {
+    keyRejected = true;
+    onAuthFailure();
+  };
+  // Opened again after it was refused: Google does not say it twice.
+  if (keyRejected) {
+    onAuthFailure();
+    return Promise.resolve();
+  }
   const nonce = documentNonce() ?? fallbackNonce;
   ensureMapsStyleNonce(document, nonce);
   if (typeof google !== "undefined" && google.maps?.Map) return Promise.resolve();
