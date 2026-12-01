@@ -44,7 +44,6 @@ export type BlockToolbarKind =
  */
 export const GENERATED_BLOCK_REASON =
   "Lo escribe el cálculo: no se copia ni se mueve a otra sección. Sus tablas se editan aquí mismo, y las tablas y subbloques que le agregues se conservan al recalcular.";
-export const GENERATED_BLOCK_TITLE_REASON = "El título lo pone el cálculo.";
 export const GENERATED_BLOCK_DELETE_REASON = "Lo escribe el cálculo: el cálculo lo volvería a crear. Si no debe imprimirse, ocúltalo.";
 export const CARATULA_PAGE_BREAK_REASON = "La carátula se imprime en su propia página: sus bloques no tienen salto de página.";
 /** The only conclusion of the carátula prints the commercial value the calculation writes, with its words. */
