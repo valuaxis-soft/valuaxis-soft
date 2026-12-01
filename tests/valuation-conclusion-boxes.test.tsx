@@ -358,6 +358,10 @@ test("the physical value's box keeps its arrangement when it closes another tabl
   const rows = rowsOf(arrangeBoxes(v2(closing)), "valor-fisico");
   assert.deepEqual([rows[0].label, rows[0].style.italic], ["Terreno:", true]);
   assert.ok(rows.some((row) => row.label === "Nota:" && row.own) && rows.some((row) => row.label === "D) Costos Indirectos:"));
+  // And back, when the indirects (and their table) are taken out.
+  const back = withTableLayouts(costBlocks(cost()).blocks, next);
+  const again = rowsOf(arrangeBoxes(v2(back[0].apartados.at(-1)!.tables.at(-1)!)), "valor-fisico");
+  assert.deepEqual([again[0].label, again[0].style.italic], ["Terreno:", true]);
 });
 
 /* ── Printed and edited ────────────────────────────────────────────── */
@@ -413,4 +417,18 @@ test("a copied block keeps its boxes, and their formulas read the copy", () => {
   const copy = copyBlock({ ...block, tables: [withFormula as unknown as TableContent] }, []);
   const [copied] = applyValuationFormulas([{ id: "s", label: "", title: "S", sourceFile: "", enabled: true, required: false, blocks: [{ ...copy, concepts: copy.concepts.map((item) => ({ ...item, value: "$ 7.00" })) }] }]);
   assert.deepEqual(Object.values(v2(copied.blocks[0].tables[0]).boxResults ?? {}).map((result) => result.ok && result.value), [14]);
+});
+
+test("a template keeps how the boxes are arranged, without the data written in them", () => {
+  const table = tableWith(CONSTRUCTIONS);
+  let layout = withBoxMoved<GeneratedTableLayout>({}, arrangeBoxes(v2(table)), "subtotal", { kind: "new", position: "top", before: null, align: "end" });
+  layout = withOwnBoxRow(withBoxRowStyle(layout, "valor.0", { shade: "solid" }), "valor", { label: "Nota:", value: "DATO PRIVADO" }).layout;
+  const block = generatedBlock("motor-x", "X", { tables: [applyTableLayout(table, layout)] });
+  const copy = copyBlock(block, [], { includeData: false });
+  assert.doesNotMatch(JSON.stringify(copy), /DATO PRIVADO|4,290,000/);
+  // The calculation of the new valuation writes the table again with it.
+  const [written] = withTableLayouts([generatedBlock("motor-x", "X", { tables: [{ ...table, id: copy.tables[0].id }] })], [copy]);
+  const arranged = arrangeBoxes(v2(written.tables[0]));
+  assert.equal(shape(arranged)[0], "top:subtotal");
+  assert.deepEqual(rowsOf(arranged, "valor").map((row) => [row.label, row.value, row.style.shade]), [["B) Valor de las Construcciones:", "$ 4,290,000.00", "solid"], ["Nota:", "", "none"]]);
 });

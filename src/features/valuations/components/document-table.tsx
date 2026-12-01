@@ -680,7 +680,7 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
-            <TableRow className={cn(plain ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
+            <TableRow className={cn(plain || (framed && halves) ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
               {cellsOf(row, index === 0, index === lines.length - 1)}
               {halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} /> : null}
               {right ? cellsOf(right, index === 0, !lines[index + 1]?.right) : halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} colSpan={columns.length} /> : null}
@@ -700,15 +700,15 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
 
 /** The frame that closes the rows of a table, not its title nor its headers (video 9.2, 19:44; print rules, entry 3). */
 const TABLE_FRAME = "[&>tbody]:border-[1.5px] [&>tbody]:border-[var(--doc-rule,#A9BCD6)]";
-/** Between two framed halves: white through the rules of the rows, leaving the frame of each half. */
-const FRAMED_GAP = "border-y-2 border-x-0 border-white bg-white p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
+/** Between two framed halves: white; the rules of the rows are of their cells, so none crosses it. */
+const FRAMED_GAP = "border-0 bg-white p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
 /** The frame of one half, on its outer cells. */
 const halfFrame = (column: number, columns: number, first: boolean, last: boolean) => cn(
   "border-[var(--doc-rule,#A9BCD6)]",
   column === 0 && "border-l-[1.5px]",
   column === columns - 1 && "border-r-[1.5px]",
   first && "border-t-[1.5px]",
-  last && "border-b-[1.5px]",
+  last ? "border-b-[1.5px]" : "border-b border-b-slate-300",
 );
 
 /** The lines of a table in two halves that a page prints: the row of the left half and, beside it, the one of the right. */

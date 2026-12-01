@@ -752,7 +752,7 @@ function followClosingBoxes(layouts: Map<string, { layout: GeneratedTableLayout;
   };
   for (const [from, { layout, source }] of [...layouts]) {
     const now = boxesOf(after, from);
-    const gone = [...boxesOf(before, from)].filter((box) => !now.has(box) && after.has(from) && box !== "valor");
+    const gone = [...boxesOf(before, from)].filter((box) => !now.has(box) && box !== "valor");
     for (const box of gone) {
       const to = [...after.keys()].find((id) => id !== from && boxesOf(after, id).has(box) && !boxesOf(before, id).has(box));
       const target = to ? after.get(to) : undefined;
