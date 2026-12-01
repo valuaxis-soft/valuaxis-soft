@@ -381,6 +381,11 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
   );
 }
 
+const HELD_ENTRY = "blogEditorHeld";
+
+/** An entry of the history of its own, so «Atrás» stays on this page and can ask. */
+const holdEntry = () => window.history.pushState({ ...window.history.state, [HELD_ENTRY]: true }, "", window.location.href);
+
 /**
  * Asks before changes not saved are lost: a link of the app, the browser's
  * Atrás, closing the tab or reloading it.
@@ -389,16 +394,11 @@ function useLeaveGuard(dirty: boolean) {
   const router = useRouter();
   const [target, setTarget] = useState<string | "back" | null>(null);
   const released = useRef(false);
-  const held = useRef(false);
 
   useEffect(() => {
     if (!dirty) return;
     released.current = false;
-    if (!held.current) {
-      // An entry of its own, so «Atrás» stays on this page and can ask.
-      window.history.pushState(window.history.state, "", window.location.href);
-      held.current = true;
-    }
+    if (!window.history.state?.[HELD_ENTRY]) holdEntry();
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!released.current) event.preventDefault();
     };
@@ -412,7 +412,7 @@ function useLeaveGuard(dirty: boolean) {
     };
     const onPopState = () => {
       if (released.current) return;
-      window.history.pushState(window.history.state, "", window.location.href);
+      holdEntry();
       setTarget("back");
     };
     window.addEventListener("beforeunload", onBeforeUnload);
@@ -434,8 +434,8 @@ function useLeaveGuard(dirty: boolean) {
     release,
     go: () => {
       release();
-      if (target === "back") window.history.go(-2);
-      else if (target) router.push(target);
+      // «Atrás» goes to the list: the entries before this one may be this same page.
+      if (target) router.push(target === "back" ? OPERATOR_BLOG_HREF : target);
     },
   };
 }
