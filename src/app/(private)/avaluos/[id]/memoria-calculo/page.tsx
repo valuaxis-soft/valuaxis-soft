@@ -7,12 +7,14 @@ import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
 import { isInternalRender } from "@/infrastructure/pdf/internal-render";
 import { CalculationMemoryDocument } from "@/features/valuations/components/memory/calculation-memory-document";
+import { IssuedCalculationMemoryDocument } from "@/features/valuations/components/memory/issued-calculation-memory-document";
 import { CalculationMemoryToolbar } from "@/features/valuations/components/memory/calculation-memory-toolbar";
 import { getDocumentHeaderImage } from "@/features/valuations/components/workspace/model/section-content";
 import { loadCalculationMemory } from "@/features/valuations/memory/calculation-memory.service";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { ValuationWorkflowError } from "@/features/valuations/services/valuation-workflow/errors";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
+import { cn } from "@/lib/utils";
 import { requireSession } from "@/security/guards/require-session";
 import { DELIVERABLES_NEED_CONCLUSION } from "@/features/valuations/lifecycle-rules";
 
@@ -47,13 +49,14 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
     });
   }
 
+  const MemoryDocument = loaded.issued ? IssuedCalculationMemoryDocument : CalculationMemoryDocument;
   return (
-    <div className="min-h-dvh bg-muted/40 print:min-h-0 print:bg-white">
+    <div className={cn("min-h-dvh bg-muted/40 print:bg-white", !loaded.issued && "print:min-h-0")}>
       <CalculationMemoryToolbar concluded={loaded.memory.concluded} folio={loaded.memory.folio} valuationId={id} />
       {!loaded.memory.concluded ? <p className="hidden p-8 text-center text-sm print:block" data-preview-print-notice="">{DELIVERABLES_NEED_CONCLUSION}</p> : null}
       {/* Before the conclusion the memory is read on screen; the paper only says why it is empty. */}
       <div className={loaded.memory.concluded ? undefined : "print:hidden"}>
-        <CalculationMemoryDocument
+        <MemoryDocument
           caratula={loaded.caratula}
           comparables={loaded.comparables}
           headerImage={getDocumentHeaderImage(loaded.sections)}

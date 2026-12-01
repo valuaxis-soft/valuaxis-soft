@@ -415,7 +415,7 @@ function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] })
       <div className="grid gap-4">
         {comparables.map((card) => (
           <div key={card.comparable.id} data-memory-item className="break-inside-avoid text-[10px]">
-            <ComparableCardView card={card} printable />
+            <ComparableCardView card={card} printable="compact" />
           </div>
         ))}
       </div>
@@ -452,7 +452,7 @@ export function CalculationMemoryDocument({
 }) {
   const chapters = memoryChapters(memory);
   return (
-    <main data-print-memory className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
+    <main data-print-memory data-memory-layout="columns" className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
       <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none">
         <thead className="memory-page-header">
           <tr>

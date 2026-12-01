@@ -8,6 +8,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CalculationMemoryDocument } from "../src/features/valuations/components/memory/calculation-memory-document";
+import { IssuedCalculationMemoryDocument } from "../src/features/valuations/components/memory/issued-calculation-memory-document";
 import { splitMeasuredDocumentFlowItems } from "../src/features/valuations/components/document-preview-page";
 import type { CalculationMemory, MemoryDataTable } from "../src/features/valuations/memory/calculation-memory";
 import type { CaratulaFormData, Letterhead } from "../src/features/valuations/model";
@@ -64,7 +65,7 @@ const dataTable = (rows: number): MemoryDataTable => ({
   notes: [],
 });
 
-function memoryHtml(tables: MemoryDataTable[], inputs = 30, steps = 1) {
+function memoryHtml(tables: MemoryDataTable[], inputs = 30, steps = 1, Document = CalculationMemoryDocument) {
   const memory = {
     folio: "V-1", valuationDate: "2026-11-30", firmName: "Despacho", concluded: true, engineVersion: "motor", generatedAt: "2026-11-30T00:00:00Z",
     document: [], sectionHeadings: [],
@@ -75,7 +76,7 @@ function memoryHtml(tables: MemoryDataTable[], inputs = 30, steps = 1) {
     }],
   } as unknown as CalculationMemory;
   return renderToStaticMarkup(
-    <CalculationMemoryDocument caratula={caratula} headerImage={null} letterhead={letterhead} memory={memory} propertyKind="casa" />,
+    <Document caratula={caratula} headerImage={null} letterhead={letterhead} memory={memory} propertyKind="casa" />,
   );
 }
 
@@ -99,7 +100,7 @@ test("the memory carries no <style> of its own: the CSP of production drops it a
   assert.ok(!memoryHtml([]).includes("<style"));
   const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
   assert.match(css, /@page memory \{\s*size: letter;\s*margin: 8mm 4mm 12mm;/);
-  assert.match(css, /body:has\(\[data-print-memory\]\) \{\s*page: memory;/, "on the body, or a blank page follows the memory");
+  assert.match(css, /body:has\(\[data-memory-layout="columns"\]\) \{\s*page: memory;/, "on the body, or a blank page follows the memory");
 });
 
 test("the data of a step go in two columns, down and then across; every value prints", () => {
@@ -136,4 +137,13 @@ test("the steps print in two columns with their number, and none breaks", () => 
   assert.equal(rows.length, 30);
   assert.ok(rows.every((row) => row.includes("break-inside-avoid")));
   for (const n of numbers(30)) assert.ok(html.includes(`>P${n}<`));
+});
+
+test("the memory of a valuation concluded before print rules 2 keeps the layout it was issued with", () => {
+  const html = memoryHtml([dataTable(60)], 30, 30, IssuedCalculationMemoryDocument);
+  assert.match(html, /data-memory-layout="issued"/);
+  assert.doesNotMatch(html, /columns-2|data-memory-halves|data-memory-steps|data-step-inputs/);
+  assert.equal(html.split("ESTIMADO $").length - 1, 1, "its long table in one column");
+  assert.ok(html.includes("Resultado"), "the result in a column of its own");
+  assert.match(memoryHtml([dataTable(60)]), /data-memory-layout="columns"/);
 });

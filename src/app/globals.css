@@ -338,8 +338,8 @@ article[data-document-page] .light,
     page: landscape;
   }
 
-  /* The whole body: what follows the memory on another page name would print a blank page at its end. */
-  body:has([data-print-memory]) {
+  /* Not a memory issued before print rules 2, which stays as it was. The whole body: what follows the memory on another page name would print a blank page at its end. */
+  body:has([data-memory-layout="columns"]) {
     page: memory;
   }
 

@@ -26,6 +26,9 @@
  *      page's foot rather than go to the next page for a few points.
  *    - The long, narrow tables of the alternative methods print in two halves
  *      side by side (table-halves.ts).
+ *    - The calculation memory goes in two columns, with margins of its own;
+ *      one issued before keeps its text and its layout
+ *      (issued-calculation-memory-document.tsx).
  */
 export const CURRENT_PRINT_VERSION = 2;
 

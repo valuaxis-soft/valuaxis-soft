@@ -33,7 +33,7 @@ import {
 } from "@/features/valuations/calculation/market-types";
 import { cn } from "@/lib/utils";
 import { ComparableValidityLine } from "./comparable-validity-badge";
-import { SheetSection, SheetTable, type SheetItem } from "./comparable-sheet";
+import { SheetSection, SheetTable, type Printable, type SheetItem } from "./comparable-sheet";
 import { REVIEW_TONE_STYLES } from "./review-status-style";
 
 const money = (value: number | null | undefined) =>
@@ -76,7 +76,8 @@ function ListingLink({ href, printable }: { href: string; printable: boolean }) 
  */
 export function ComparableCardView({ card, printable = false, map, machinery: machineryHint }: {
   card: ComparableCardDto;
-  printable?: boolean;
+  /** On the paper of the memory; "compact", the memory of print rules 2. */
+  printable?: Printable;
   /** The map with the comparable's pin, under its location (V8.2); the printed memory has none. */
   map?: ReactNode;
   /** The comparable is of machinery and equipment (its class); without it, one that carries a machine's data is. */
@@ -141,7 +142,7 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
     { label: named("consultedOn", "Fecha de consulta"), value: dayText(comparable.consultedOn) },
     { label: named("validUntil", "Vigencia de la oferta"), value: dayText(comparable.validUntil) },
     { label: named("publicationId", "ID de publicación"), value: orDash(comparable.listingDetails?.publicationId) },
-    { label: named("url", "Liga del anuncio"), value: comparable.url ? <ListingLink href={comparable.url} printable={printable} /> : "—", wide: true },
+    { label: named("url", "Liga del anuncio"), value: comparable.url ? <ListingLink href={comparable.url} printable={Boolean(printable)} /> : "—", wide: true },
   ];
   // The land's area also in "Terreno" (V5.4-12): the area of a land comparable, the land of a built one.
   const landArea = built ? comparable.landArea : comparable.area;
@@ -175,10 +176,10 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
     ...(comparable.characteristicsText ? [{ label: "Texto de características", value: comparable.characteristicsText, wide: true }] : []),
     { label: "Observaciones", value: orDash(comparable.notes), wide: true },
   ];
-  const details = listingDetailItems(comparable, printable);
+  const details = listingDetailItems(comparable, Boolean(printable));
 
   return (
-    <article className={cn("grid text-sm", printable ? "gap-1.5 text-black" : "gap-3")} data-comparable-card={id ?? comparable.id}>
+    <article className={cn("grid text-sm", printable === "compact" ? "gap-1.5" : "gap-3", printable && "text-black")} data-comparable-card={id ?? comparable.id}>
       <ComparableCardHeader
         id={id}
         type={type}
