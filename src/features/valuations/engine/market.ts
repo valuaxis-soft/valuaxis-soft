@@ -5,7 +5,7 @@
 import { ADOPTED_VALUE_TOLERANCE, type EngineConfig, type SurfaceOrientation } from "./config";
 import { marketSurfaceFormulaText, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
 import { roundIfSet, shownAmount, shownFactor } from "./rounding";
-import { Trace } from "./trace";
+import { Trace, TYPED_FIGURE_FORMULA, type TraceStep } from "./trace";
 
 export type ComparableInput = {
   id: string;
@@ -16,7 +16,13 @@ export type ComparableInput = {
   factors: FactorSlot[];
   /** Surface factor the appraiser typed instead of the formula. */
   surfaceFactor?: number;
+  /** Figures of the homologation the appraiser typed over the ones it gives; what follows is calculated with them. */
+  typed?: Partial<Record<HomologationFigure, number>>;
 };
+
+/** The figures of a comparable's row the homologation gives. */
+export const HOMOLOGATION_FIGURES = ["unitValue", "resultant", "homologated"] as const;
+export type HomologationFigure = (typeof HOMOLOGATION_FIGURES)[number];
 
 export type HomologationInput = {
   subjectArea: number;
@@ -71,7 +77,12 @@ export function homologate(
   const scale = input.unitScale ?? 1;
   const comparables = input.comparables.map((comparable): HomologatedComparable => {
     const key = `${keyPrefix}.comparables.${comparable.id}`;
-    const unitValue = trace.record({
+    /** The step as the homologation gives it, or with the figure typed over it (the formula's stays among its inputs). */
+    const record = (figure: HomologationFigure, step: TraceStep) => {
+      const typed = comparable.typed?.[figure];
+      return trace.record(typed === undefined ? step : { ...step, formula: TYPED_FIGURE_FORMULA, inputs: { ...step.inputs, formula: step.value }, value: typed });
+    };
+    const unitValue = record("unitValue", {
       key: `${key}.valorUnitario`,
       label: `Valor unitario, comparable ${comparable.id}`,
       formula: scale === 1 ? "precio / superficie" : `precio / superficie × ${scale}`,
@@ -99,14 +110,14 @@ export function homologate(
         });
     // Each factor as it is shown, when the valuation calculates with the precision shown (0.9683 is 0.97).
     const factors = resolveFactorSlots(comparable.factors, surface).map((factor) => ({ ...factor, value: shownFactor(factor.value, precision).value }));
-    const resultant = trace.record({
+    const resultant = record("resultant", {
       key: `${key}.factorResultante`,
       label: `Factor resultante, comparable ${comparable.id}`,
       formula: factors.map((factor) => factor.key).join(" × "),
       inputs: Object.fromEntries(factors.map((factor) => [factor.key, factor.value])),
       ...shownFactor(productInOrder(factors.map((factor) => factor.value)), precision),
     });
-    const homologated = trace.record({
+    const homologated = record("homologated", {
       key: `${key}.valorHomologado`,
       label: `Valor unitario homologado, comparable ${comparable.id}`,
       formula: "factor resultante × valor unitario",

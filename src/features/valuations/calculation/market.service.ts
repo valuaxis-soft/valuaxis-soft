@@ -67,6 +67,7 @@ import {
   marketEngineConfig,
   offerMarkOf,
   toMarketEngineInput,
+  marketFiguresOf,
   type ComparableAttribute,
   type ComparableDto,
   type ComparableType,
@@ -141,7 +142,7 @@ type StoredConfiguration = Partial<Pick<MarketSettingsDto,
   | "factorSlots" | "adoptedUnitValue" | "rounding" | "offerLevel" | "offerLabels" | "offerMark" | "offerIntro" | "homologationBasis"
   | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification"
   | "regression" | "showHomologationTable" | "showHomologationNote" | "homologationNote" | "homologate" | "additionalAmountInCalculation"
-  | "showAdditionalAmount" | "printedStatistics" | "fieldLabels" | "linkedColumns">> & {
+  | "showAdditionalAmount" | "printedStatistics" | "fieldLabels" | "linkedColumns" | "figures">> & {
   /**
    * The lote tipo captured, kept while the homologation is against the
    * subject: NSuperficieBase holds it only against the lote tipo, so the cost
@@ -396,6 +397,7 @@ async function loadCalculation(tx: Tx, versionId: number, type: ComparableType, 
         printedStatistics: configuration.printedStatistics ?? null,
         fieldLabels: configuration.fieldLabels ?? null,
         linkedColumns: configuration.linkedColumns ?? null,
+        ...(marketFiguresOf(configuration.figures) ? { figures: marketFiguresOf(configuration.figures) } : {}),
         ...(configuration.homologate === undefined ? {} : { homologate: configuration.homologate }),
         ...(configuration.additionalAmountInCalculation === undefined ? {} : { additionalAmountInCalculation: configuration.additionalAmountInCalculation }),
         ...(configuration.showAdditionalAmount === undefined ? {} : { showAdditionalAmount: configuration.showAdditionalAmount }),
@@ -584,6 +586,7 @@ function storedConfiguration(settings: StoredConfiguration) {
     printedStatistics: settings.printedStatistics ?? null,
     fieldLabels: settings.fieldLabels ?? null,
     linkedColumns: settings.linkedColumns ?? null,
+    ...(marketFiguresOf(settings.figures) ? { figures: marketFiguresOf(settings.figures) } : {}),
     ...(settings.homologate === undefined ? {} : { homologate: settings.homologate }),
     ...(settings.additionalAmountInCalculation === undefined ? {} : { additionalAmountInCalculation: settings.additionalAmountInCalculation }),
     // Out of the calculation, the additional amount does not print either.
@@ -705,6 +708,7 @@ export async function saveMarketSettings(publicId: string, user: AuthUser, paylo
         printedStatistics: unlessOmitted(payload.printedStatistics, stored.printedStatistics),
         fieldLabels: unlessOmitted(payload.fieldLabels, stored.fieldLabels),
         linkedColumns: unlessOmitted(payload.linkedColumns, stored.linkedColumns),
+        figures: payload.figures ?? (payload.formulas === undefined ? stored.figures : null),
         homologate: payload.homologate ?? stored.homologate,
         additionalAmountInCalculation: payload.additionalAmountInCalculation ?? stored.additionalAmountInCalculation,
         showAdditionalAmount: payload.showAdditionalAmount ?? stored.showAdditionalAmount,

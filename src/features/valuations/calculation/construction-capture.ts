@@ -203,6 +203,12 @@ export function computedFormulaText(content: TableContent | TableV2, rowId: stri
   return `=MAX(${life}${row}-${age}${row};0)`;
 }
 
+/** The id of the column of the references of a capture table; null without one. */
+export function captureRefColumnId(content: TableContent | TableV2): string | null {
+  const kind = captureKindOf(content);
+  return kind ? columnMap(ensureTableV2(content), kind).byKey.get(columnsOf(kind)[0].key) ?? null : null;
+}
+
 /** The ids of the columns whose data enter the cost approach: they are hidden, not deleted. */
 export function captureColumnIds(table: TableContent | TableV2): string[] {
   const kind = captureKindOf(table);
@@ -411,7 +417,11 @@ export function normalizeCapture(tableContent: TableContent, costs: Pick<CostCal
       return row;
     }
     if (!duplicated && !rowHasData(table, row, map)) return row;
-    const next = nextCaptureRef(kind, [...refs.filter(Boolean), ...seen]);
+    // Emptied, it takes the number of its place when no other row has it (3 stays 3; it became 14 and could not be
+    // written back, video 9.2, 21:40); a repeated one, the next number.
+    const own = kind === "types" ? `T-${index + 1}` : String(index + 1);
+    const taken = new Set([...refs, ...seen].filter(Boolean).map(refKey));
+    const next = !ref && !taken.has(refKey(own)) ? own : nextCaptureRef(kind, [...refs.filter(Boolean), ...seen]);
     seen.add(refKey(next));
     refs[index] = next;
     return withCell(row, refColumn, next);

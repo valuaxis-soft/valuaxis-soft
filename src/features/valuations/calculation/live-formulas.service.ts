@@ -19,6 +19,7 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { initialSectionsFor } from "../components/workspace/model/initial-hydration";
 import { getValuationByPublicId } from "../repositories/valuation.repository";
 import { computeCostApproach } from "../engine/costs";
+import { computeMarketApproach } from "../engine/market";
 import { Trace } from "../engine/trace";
 import type { AppSection, Block } from "../model";
 import { getCanonicalSectionKey } from "../sections/section-registry";
@@ -50,7 +51,8 @@ import { getMachineryCalculation, saveMachineryCalculation } from "./machinery.s
 import { machineryInputSchema } from "./machinery-schemas";
 import { getMarketCalculation, saveMarketSettings, updateComparable } from "./market.service";
 import { comparableInputSchema, marketSettingsSchema } from "./market-schemas";
-import { COMPARABLE_TYPES, comparableFormValues, type ComparableType } from "./market-types";
+import { marketDocumentBlocks, marketFormulaPlaces } from "./market-document";
+import { COMPARABLE_TYPES, comparableFormValues, isRentComparableType, marketEngineConfig, toMarketEngineInput, type ComparableType } from "./market-types";
 import { getStatisticalCalculation, saveStatisticalCalculation } from "./statistical.service";
 import { statisticalInputSchema } from "./statistical-schemas";
 
@@ -178,13 +180,20 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
       const market = await getMarketCalculation(publicId, organizationId, type);
       // Each comparable whose card, characteristics or factors read the document is saved as its card does (it recomputes the market).
       let comparables = 0;
+      const input = toMarketEngineInput(market);
+      const result = input.ok ? computeMarketApproach(input.input, marketEngineConfig(market.settings, market.precision)) : null;
+      // Its own pages, for the formulas of its cells that read the others of their row.
+      const pages = marketDocumentBlocks(market, result, { capture: true });
+      const section = sections.find((item) => getCanonicalSectionKey(item.id) === (isRentComparableType(type) ? "MERCADO_RENTAS" : "MERCADO_VENTA"));
+      const marketIndex = withLiveTables(index, liveTablesOf(section, pages));
+      const places = marketFormulaPlaces(market);
       for (const comparable of market.comparables) {
-        const next = followComparableFormulas(comparable, index, `MERCADO:${type}`);
+        const next = followComparableFormulas(comparable, marketIndex, `MERCADO:${type}`, places.comparable(comparable.id));
         if (!next) continue;
         await updateComparable(publicId, user, comparable.id, comparableInputSchema.parse(comparableFormValues(next)));
         comparables += 1;
       }
-      const next = market.configured ? followed(market.settings, market.settings.formulas, index, `MERCADO:${type}`) : null;
+      const next = market.configured ? followed(market.settings, market.settings.formulas, marketIndex, `MERCADO:${type}`, undefined, places.settings) : null;
       if (next) await saveMarketSettings(publicId, user, marketSettingsSchema.parse(next));
       return Boolean(next) || comparables > 0;
     });

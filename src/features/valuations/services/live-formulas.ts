@@ -620,9 +620,9 @@ export function withValueAtPath<T>(source: T, path: string, value: number | null
 /* ================================================================== */
 
 /** A formula of a cell read again: the formula and its value when the value changed; null otherwise. */
-function followedText(text: string | null | undefined, index: FormulaIndex, owner: LiveFormulaOwners): { text: string; value: number } | null {
+function followedText(text: string | null | undefined, index: FormulaIndex, owner: LiveFormulaOwners, home?: FormulaCellPlace | null): { text: string; value: number } | null {
   if (!text || !hasLiveReferences(text)) return null;
-  const resolved = resolveLiveFormula(text.trim(), index, owner);
+  const resolved = resolveLiveFormula(text.trim(), index, owner, home);
   if (!resolved.changed) return null;
   const value = parseDecimal(resolved.text);
   return value === null ? null : { text: resolved.text, value };
@@ -637,11 +637,13 @@ type FollowedComparable = Pick<ComparableDto, "factors" | "formulas">;
  * "factors.<key>"); null when no value changed. A factor that follows its
  * formula drops the ratings it was typed with, as typing it does.
  */
-export function followComparableFormulas<T extends FollowedComparable>(comparable: T, index: FormulaIndex, owner: LiveFormulaOwners): T | null {
+export function followComparableFormulas<T extends FollowedComparable>(
+  comparable: T, index: FormulaIndex, owner: LiveFormulaOwners, place: (path: string) => FormulaCellPlace | null = () => null,
+): T | null {
   let next = comparable;
   let changed = false;
   for (const [path, formula] of Object.entries(comparable.formulas ?? {})) {
-    const followed = followedText(formula, index, owner);
+    const followed = followedText(formula, index, owner, place(path));
     if (!followed) continue;
     if (path.startsWith("factors.")) {
       const key = path.slice("factors.".length);

@@ -6,7 +6,7 @@
 import { SURFACE_SLOT, marketSurfaceFormulaText, surfaceFactorFormula, type CapturedFactor, type FactorSlot } from "../engine/factors";
 import type { ComparableMachineryDetails } from "./comparable-machinery";
 import { DEFAULT_ENGINE_CONFIG, withRounding, type EngineConfig } from "../engine/config";
-import type { ComparableInput, MarketApproachInput } from "../engine/market";
+import { HOMOLOGATION_FIGURES, type ComparableInput, type HomologationFigure, type MarketApproachInput } from "../engine/market";
 import { formulaOfText, type CapturedFormulas } from "./captured-formulas";
 import type { MarketRegressionDto } from "./market-regression";
 import type { ComparableAddress, ComparableListingDetails, ComparablePropertyDetails, OperationType, UrbanProximity } from "./comparable-card";
@@ -518,9 +518,40 @@ export type MarketSettingsDto = {
   fieldLabels?: Record<string, string> | null;
   /** Data of the card shown as columns of the market's tables, by table, in the order added (video 8.9). */
   linkedColumns?: Partial<Record<"caracteristicas" | "ofertas" | "homologacion", string[]>> | null;
+  /** Figures of the homologation typed over the ones it gives, by comparable (video 9.3, 25:08); their formulas, at "figures.<comparable>.<figure>". */
+  figures?: MarketFigures | null;
   /** Formulas typed in the numeric fields ("subjectArea", "adoptedUnitValue"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
 };
+
+export type MarketFigures = Record<string, Partial<Record<HomologationFigure, number>>>;
+
+/** The figures typed over as stored: numbers of the ones known; undefined when there are none. */
+export function marketFiguresOf(stored: unknown): MarketFigures | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const rows = Object.entries(stored).flatMap(([id, row]) => {
+    if (typeof row !== "object" || row === null) return [];
+    const figures = HOMOLOGATION_FIGURES.flatMap((name) => {
+      const value = (row as Record<string, unknown>)[name];
+      return typeof value === "number" && Number.isFinite(value) ? [[name, value] as const] : [];
+    });
+    return figures.length ? [[id, Object.fromEntries(figures)] as const] : [];
+  });
+  return rows.length ? Object.fromEntries(rows) : undefined;
+}
+
+/** The settings with a figure of a comparable typed over, as a number or with its formula; taken back with nothing. */
+export function withMarketFigure(settings: Pick<MarketSettingsDto, "figures" | "formulas">, comparableId: string, figure: HomologationFigure, typed: { value: number | null; formula: string | null }): Pick<MarketSettingsDto, "figures" | "formulas"> {
+  const { [comparableId]: row = {}, ...others } = settings.figures ?? {};
+  const { [figure]: _before, ...kept } = row;
+  const next = typed.value === null ? kept : { ...kept, [figure]: typed.value };
+  const path = `figures.${comparableId}.${figure}`;
+  const { [path]: _formula, ...formulas } = settings.formulas ?? {};
+  return {
+    figures: Object.keys(next).length ? { ...others, [comparableId]: next } : others,
+    formulas: typed.formula ? { ...formulas, [path]: typed.formula } : formulas,
+  };
+}
 
 export type MarketCalculationDto = {
   settings: MarketSettingsDto;
@@ -724,6 +755,7 @@ export function toMarketEngineInput(dto: Pick<MarketCalculationDto, "settings" |
       ? settings.factorSlots.map((slot): FactorSlot => (slot.type === "SUPERFICIE" ? SURFACE_SLOT : capturedFactor(slot, findFactor(comparable, slot))))
       : [],
     ...(homologated ? typedSurfaceFactor(comparable) : { surfaceFactor: 1 }),
+    ...(homologated && settings.figures?.[comparable.id] ? { typed: settings.figures[comparable.id] } : {}),
   }));
   return {
     ok: true,

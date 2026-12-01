@@ -55,6 +55,10 @@ export type CaptureTableLock = {
   rowRemoval: (rowId: string) => DeleteConfirmation | null;
   /** Why the table is not removed. */
   removeHint: string;
+  /** The reference of a row (its #, T-1…): it is one of a kind, so it is taken when its cell is left and not at each key. */
+  refColumn?: (columnId: string) => boolean;
+  /** Why a reference cannot be the one of that row; null when it can. */
+  refProblem?: (rowId: string, ref: string) => string | null;
   /** The formula a figure of the system is computed with, as the table names its cells. */
   formula?: (rowId: string, columnId: string) => string | null;
 };

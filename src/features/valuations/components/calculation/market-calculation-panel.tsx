@@ -49,6 +49,7 @@ import {
   offerMarkOf,
   printedStatisticsOf,
   printsAdditionalAmount,
+  withMarketFigure,
   toMarketEngineInput,
   type CharacteristicField,
   type ComparableDto,
@@ -1366,6 +1367,8 @@ function MarketTypePanel(props: {
         result={result}
         catalog={catalog}
         readOnly={readOnly}
+        settings={liveSettings ?? calculation.settings}
+        onFigure={(comparable, figure, typed) => patchSettings((current) => withMarketFigure(current, comparable.id, figure, typed))}
         onFactors={changeComparable}
         onInvalid={(message) => toast.error(message)}
         decimals={factorDecimals(calculation.precision)}

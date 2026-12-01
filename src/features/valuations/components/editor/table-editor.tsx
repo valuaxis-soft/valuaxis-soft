@@ -965,6 +965,17 @@ function EditableTableCell({
       }),
     })));
   };
+  // The reference of a row of a capture table: at each key «1», on the way to «13», was already another row's.
+  const isRowRef = calculatedTable?.capture?.refColumn?.(column.id) ?? false;
+  const [typedRef, setTypedRef] = useState<string | null>(null);
+  const commitRef = () => {
+    const ref = typedRef;
+    setTypedRef(null);
+    if (ref === null || (cell?.kind === "value" && ref.trim() === cell.value.trim())) return;
+    const problem = calculatedTable?.capture?.refProblem?.(row.id, ref) ?? null;
+    if (problem) toast.error(problem, { id: `row-ref-${tableId}` });
+    else setValue(ref.trim());
+  };
   const applyFormulaText = (text: string) => {
     const compiled = compileFormula(text, { index, table: tableV2 });
     if (compiled.ok) {
@@ -1030,6 +1041,11 @@ function EditableTableCell({
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (formulaMode) return;
+    if (event.key === "Escape" && typedRef !== null) {
+      event.preventDefault();
+      setTypedRef(null);
+      return;
+    }
     const offered = suggestions.length > 0;
     if (offered && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
@@ -1052,7 +1068,7 @@ function EditableTableCell({
     }
   };
 
-  const shownValue = draftText
+  const shownValue = draftText ?? typedRef
     ?? (isFormula ? displayValue : cell?.kind === "value" ? ((factor || formatted) && !focused ? displayValue : cell.value) : "");
   // A formula is written in a field as wide as it needs, over the cells beside it: the whole formula is in view.
   const formulaWidth = writingFormula && draftText !== null ? Math.min(Math.max(draftText.length + 3, 24), 96) : null;
@@ -1222,7 +1238,20 @@ function EditableTableCell({
       case "fill-row": {
         // As Excel's fill: every cell of the column or row, what they hold replaced, asked first (video 7.4, 10:26); Ctrl+Z undoes it.
         const along = action === "fill-row" ? "row" : "column";
-        const fill = along === "row" ? fillRowWithFormula : fillColumnWithFormula;
+        const fillWith = along === "row" ? fillRowWithFormula : fillColumnWithFormula;
+        // A row copied along never writes over its own reference: «Normal» in its # made it another installation (video 9.2, 21:13).
+        const fill: typeof fillWith = (v2, fromRow, fromColumn, options) => {
+          const filled = fillWith(v2, fromRow, fromColumn, options);
+          const capture = calculatedTable?.capture;
+          if (along !== "row" || !capture?.refColumn) return filled;
+          return {
+            ...filled,
+            rows: filled.rows.map((item, index) => (item.id !== fromRow ? item : {
+              ...item,
+              cells: Object.fromEntries(Object.entries(item.cells).map(([id, value]) => [id, id !== fromColumn && capture.refColumn?.(id) ? v2.rows[index].cells[id] : value])),
+            })),
+          };
+        };
         const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true })));
         const replaced = fillReplacedCount(tableV2, row.id, column.id, along);
         if (replaced) confirmDelete({ ...fillReplaceConfirmation(replaced, along, isFormula ? "fórmula" : "valor"), onConfirm: write });
@@ -1312,6 +1341,10 @@ function EditableTableCell({
                     closeSuggestions();
                     return;
                   }
+                  if (isRowRef) {
+                    setTypedRef(event.target.value);
+                    return;
+                  }
                   setValue(event.target.value);
                   const box = event.currentTarget.getBoundingClientRect();
                   setAnchor({ left: box.left, top: box.bottom, width: box.width });
@@ -1329,6 +1362,7 @@ function EditableTableCell({
                 onBlur={(event) => {
                   setFocused(false);
                   closeSuggestions();
+                  commitRef();
                   if (!locked) onBlur(event);
                   // The bar stays while its text is being read or copied.
                   else if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
