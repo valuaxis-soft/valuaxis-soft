@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ComponentProps, CSSProperties, ReactNode, RefObject } from "react";
 import {
   BlockEditorCard,
   BlockEditorContent,
@@ -22,13 +22,7 @@ type BlockCardProps = {
   badge?: ReactNode;
   dragHandle?: ReactNode;
   title: ReactNode;
-  titleEdit?: {
-    disabled: boolean;
-    value: string;
-    onChange: (value: string) => void;
-    /** Why a title is refused (a concluded value named after intangibles); refused, it is not written. */
-    refusal?: (value: string) => string | null;
-  };
+  titleEdit?: ComponentProps<typeof BlockEditorHeader>["titleEdit"];
 
   // Structural actions (passed to StructuralActions)
   structuralActions?: {

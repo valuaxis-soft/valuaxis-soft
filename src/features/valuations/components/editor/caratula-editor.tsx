@@ -2,13 +2,12 @@
 
 import React, { type ChangeEvent } from "react";
 
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -17,40 +16,27 @@ import {
 } from "@/components/ui/native-select";
 
 import { ImagePlus, Plus, Trash2 } from "lucide-react";
-import { filesAsChangeEvent } from "@/features/files/clipboard-image";
-import { PasteImageButton } from "@/features/files/components/paste-image-button";
 
 import type {
   CaratulaFormData,
   ImageContent,
-  PrincipalCoverImage,
   ValuationMeta,
 } from "@/features/valuations/model";
 
 import {
+  describeCaratulaErrors,
   formatMexicanPhone,
-  sanitizePostalCode,
+  hasCaratulaValidationErrors,
   validateCaratula,
+  type CaratulaValidationErrors,
 } from "@/features/valuations/services/caratula-validation";
 
-import { CaratulaSubjectFields } from "./caratula-subject-fields";
 import { formatDateValue } from "@/features/valuations/services/concept-value-format";
-import {
-  DEFAULT_COVER_IMAGE_SIZE,
-  coverImagePannableAxes,
-  coverImageStyle,
-  normalizeCoverImageFocus,
-  normalizeCoverImageSize,
-  type CoverImageFocus,
-  type CoverImageSize,
-} from "@/features/valuations/services/cover-image-focus";
 import {
   formatValidityMonths,
   MAX_VALIDITY_MONTHS,
   validUntilDate,
 } from "@/features/valuations/services/valuation-signatures";
-
-import { cn } from "@/lib/utils";
 
 import { ValuationDateField } from "./valuation-date-field";
 import {
@@ -62,8 +48,7 @@ import type { HeaderExtraField } from "@/features/valuations/model";
 import { VALUE_TITLE_MAX } from "@/features/valuations/metadata";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { UploadButton } from "./image-upload-control";
-import { ImageFramingControl } from "./image-framing-control";
-import { ImageThumbnail } from "./image-lightbox";
+import { ConfigFold, ConfigHint } from "./editor-config-panel";
 
 /** 1 to 12 whole months, at the appraiser's discretion. */
 /** Today at midnight, local time: the earliest valuation date (video 5.2, 3 Nov 2026). */
@@ -77,271 +62,135 @@ function moneyText(value: string) {
   return Number.isFinite(amount) ? amount.toLocaleString("es-MX", { style: "currency", currency: "MXN" }) : value;
 }
 
-export function CaratulaEditor({
+/** The errors of the header of the pages, as its folded panel tells them. */
+function headerProblems(errors: CaratulaValidationErrors) {
+  const { folio, telefonoEmpresa, correoEmpresa } = errors;
+  const own = { ...(folio ? { folio } : {}), ...(telefonoEmpresa ? { telefonoEmpresa } : {}), ...(correoEmpresa ? { correoEmpresa } : {}) };
+  return hasCaratulaValidationErrors(own) ? [describeCaratulaErrors(own)] : [];
+}
+
+/**
+ * «Encabezado del documento»: the data of the header of every page (address,
+ * phone, email, extra data, dates, folio and logo). It is configuration
+ * (video 9.1, 02:20), folded with what it holds in one line.
+ */
+export function CaratulaHeaderSettings({
   caratula,
   meta,
   onUpdate,
-  onUpdateMeta,
   readOnly,
   headerImage,
   headerImageUploading,
   onHeaderImageRemove,
   onHeaderImageUpload,
-  principalImage,
-  imageUploadAvailable,
-  imageUploading,
-  onImageUpload,
 }: {
   caratula: CaratulaFormData;
   meta: ValuationMeta;
   onUpdate: (patch: Partial<CaratulaFormData>) => void;
-  onUpdateMeta: (patch: Partial<ValuationMeta>) => void;
   readOnly: boolean;
   headerImage: ImageContent | null;
   headerImageUploading: boolean;
   onHeaderImageRemove?: () => void;
   onHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
-  principalImage: PrincipalCoverImage | null;
-  imageUploadAvailable: boolean;
-  imageUploading: boolean;
-  onImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const errors = validateCaratula(caratula, meta);
   const validUntil = validUntilDate(caratula.fechaAvaluo, caratula.mesesVigencia);
+  const summary = [
+    caratula.folio ? `Folio ${caratula.folio}` : "Sin folio",
+    caratula.fechaAvaluo ? formatDateValue(caratula.fechaAvaluo, "long") : "Sin fecha",
+    caratula.mesesVigencia === null ? null : `Vigencia ${formatValidityMonths(caratula.mesesVigencia)}`,
+    headerImage ? "Con imagen" : null,
+  ].filter(Boolean).join(" · ");
 
   return (
-    <div className="mb-5 space-y-4">
-      <section className="rounded-lg border bg-muted/20 p-4">
-        <FieldTitle>Encabezado del documento</FieldTitle>
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-6 xl:grid-cols-12">
-          <div className="min-w-0 md:col-span-6 xl:col-span-6">
-            <CaratulaField
-              label="Dirección del encabezado"
+    <ConfigFold id="encabezado" title="Encabezado del documento" summary={summary} problems={headerProblems(errors)}>
+      <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-12">
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
+          <CaratulaField
+            label="Dirección del encabezado"
             value={caratula.direccionEmpresa}
             readOnly={readOnly}
-              onChange={(direccionEmpresa) => onUpdate({ direccionEmpresa })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-2">
-            <CaratulaField
-              error={errors.telefonoEmpresa}
+            onChange={(direccionEmpresa) => onUpdate({ direccionEmpresa })}
+          />
+        </div>
+        <div className="min-w-0 @3xl:col-span-2">
+          <CaratulaField
+            error={errors.telefonoEmpresa}
             inputMode="numeric"
             label="Teléfono"
             type="tel"
             value={formatMexicanPhone(caratula.telefonoEmpresa)}
             readOnly={readOnly}
             onChange={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
-              onBlur={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-4">
-            <CaratulaField
-              error={errors.correoEmpresa}
+            onBlur={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
+          />
+        </div>
+        <div className="min-w-0 @3xl:col-span-4">
+          <CaratulaField
+            error={errors.correoEmpresa}
             label="Correo"
             type="email"
             value={caratula.correoEmpresa}
             readOnly={readOnly}
-              onChange={(correoEmpresa) => onUpdate({ correoEmpresa })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-6 xl:col-span-12">
-            <HeaderExtraFieldsEditor
-              fields={caratula.camposEncabezado ?? []}
-              readOnly={readOnly}
-              onChange={(camposEncabezado) => onUpdate({ camposEncabezado })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-4">
-            <ValuationDateField
-              label="Fecha del avalúo"
-              minDate={startOfToday()}
+            onChange={(correoEmpresa) => onUpdate({ correoEmpresa })}
+          />
+        </div>
+        <div className="min-w-0 @3xl:col-span-4">
+          <ValuationDateField
+            label="Fecha del avalúo"
+            minDate={startOfToday()}
             value={caratula.fechaAvaluo}
             readOnly={readOnly}
-              onChange={(fechaAvaluo) => onUpdate({ fechaAvaluo })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-4">
-            <Field>
-              <FieldLabel htmlFor="caratula-vigencia">Vigencia</FieldLabel>
-              <NativeSelect
-                id="caratula-vigencia"
-                className="w-full"
-                disabled={readOnly}
-                value={caratula.mesesVigencia === null ? "" : String(caratula.mesesVigencia)}
-                onChange={(event) => onUpdate({ mesesVigencia: event.target.value ? Number(event.target.value) : null })}
-              >
-                {caratula.mesesVigencia === null ? <NativeSelectOption value="">Elige los meses</NativeSelectOption> : null}
-                {VALIDITY_MONTH_OPTIONS.map((months) => (
-                  <NativeSelectOption key={months} value={String(months)}>{formatValidityMonths(months)}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <FieldDescription>
-                {validUntil ? `Vigente hasta: ${formatDateValue(validUntil, "long")}.` : "Se cuenta desde la fecha del avalúo."}
-              </FieldDescription>
-            </Field>
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-4">
-            <CaratulaField
-              error={errors.folio}
+            onChange={(fechaAvaluo) => onUpdate({ fechaAvaluo })}
+          />
+        </div>
+        <div className="min-w-0 @3xl:col-span-4">
+          <Field>
+            <FieldLabel htmlFor="caratula-vigencia">Vigencia</FieldLabel>
+            <NativeSelect
+              id="caratula-vigencia"
+              className="w-full"
+              disabled={readOnly}
+              value={caratula.mesesVigencia === null ? "" : String(caratula.mesesVigencia)}
+              onChange={(event) => onUpdate({ mesesVigencia: event.target.value ? Number(event.target.value) : null })}
+            >
+              {caratula.mesesVigencia === null ? <NativeSelectOption value="">Elige los meses</NativeSelectOption> : null}
+              {VALIDITY_MONTH_OPTIONS.map((months) => (
+                <NativeSelectOption key={months} value={String(months)}>{formatValidityMonths(months)}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <FieldDescription>
+              {validUntil ? `Vigente hasta: ${formatDateValue(validUntil, "long")}.` : "Se cuenta desde la fecha del avalúo."}
+            </FieldDescription>
+          </Field>
+        </div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-4">
+          <CaratulaField
+            error={errors.folio}
             label="Folio"
             value={caratula.folio}
             readOnly={readOnly}
-              onChange={(folio) => onUpdate({ folio })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-6 xl:col-span-12">
-            <DocumentHeaderImageEditor
-              image={headerImage}
-              readOnly={readOnly}
-              uploading={headerImageUploading}
-              onRemove={onHeaderImageRemove}
-              onUpload={onHeaderImageUpload}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-lg border bg-muted/20 p-4">
-        <FieldTitle>Datos del avalúo / Carátula</FieldTitle>
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-6 xl:grid-cols-12">
-          <div className="min-w-0 md:col-span-6 xl:col-span-6">
-            <CaratulaField
-              error={errors.tituloInmueble}
-            label="Título del bien"
-            value={caratula.tituloInmueble}
-            readOnly={readOnly}
-              onChange={(tituloInmueble) => onUpdate({ tituloInmueble })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-6 xl:col-span-6">
-            <CaratulaField
-              error={errors.location}
-            label="Ubicación del bien"
-            value={meta.location}
-            readOnly={readOnly}
-              onChange={(location) => onUpdateMeta({ location })}
-            />
-          </div>
-          <div className="min-w-0 md:col-span-3 xl:col-span-2">
-            <CaratulaField
-              error={errors.postalCode}
-            inputMode="numeric"
-            label="Código postal"
-            value={meta.postalCode}
-            readOnly={readOnly}
-              onChange={(postalCode) => onUpdateMeta({ postalCode: sanitizePostalCode(postalCode) })}
-            />
-          </div>
-          <CaratulaSubjectFields meta={meta} readOnly={readOnly} onUpdateMeta={onUpdateMeta} />
-        </div>
-        <PrincipalImageEditor
-          focus={normalizeCoverImageFocus(caratula.enfoqueImagenPrincipal)}
-          size={normalizeCoverImageSize(caratula.tamanoImagenPrincipal)}
-          image={principalImage}
-          onFocusChange={(enfoqueImagenPrincipal) => onUpdate({ enfoqueImagenPrincipal })}
-          onSizeChange={(tamanoImagenPrincipal) => onUpdate({ tamanoImagenPrincipal })}
-          readOnly={readOnly}
-          uploadAvailable={imageUploadAvailable}
-          uploading={imageUploading}
-          onUpload={onImageUpload}
-        />
-      </section>
-
-    </div>
-  );
-}
-
-function PrincipalImageEditor({
-  focus,
-  image,
-  onFocusChange,
-  onSizeChange,
-  onUpload,
-  readOnly,
-  size,
-  uploadAvailable,
-  uploading,
-}: {
-  focus: CoverImageFocus;
-  image: PrincipalCoverImage | null;
-  onFocusChange: (focus: CoverImageFocus) => void;
-  onSizeChange: (size: CoverImageSize) => void;
-  size: CoverImageSize;
-  onUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
-  readOnly: boolean;
-  uploadAvailable: boolean;
-  uploading: boolean;
-}) {
-  const disabled = readOnly || !uploadAvailable || uploading || !onUpload;
-  return (
-    <div className="mt-4 rounded-lg border bg-background p-3">
-      <div className="grid gap-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:items-center">
-        <div className="flex h-24 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-          {image?.url ? (
-            <ImageThumbnail
-              buttonClassName="h-full w-full"
-              className="h-full w-full object-cover"
-              style={coverImageStyle(focus, size)}
-              src={image.url}
-              title="Imagen principal del bien"
-            />
-          ) : (
-            <ImagePlus className="size-7" />
-          )}
-        </div>
-        <div className="min-w-0 space-y-2">
-          <div>
-            <FieldTitle>Imagen principal</FieldTitle>
-            <FieldDescription>
-              {image
-                ? image.filename
-                : uploadAvailable
-                  ? "Selecciona la imagen que aparecerá en la Carátula."
-                  : "Guarda primero el avalúo para subir su imagen principal."}
-            </FieldDescription>
-          </div>
-          <label
-            aria-disabled={disabled}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              disabled && "pointer-events-none opacity-50",
-            )}
-          >
-            <ImagePlus />
-            {uploading ? "Subiendo…" : image ? "Reemplazar imagen" : "Subir imagen principal"}
-            <input
-              className="sr-only"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              disabled={disabled}
-              onChange={onUpload}
-            />
-          </label>
-          {onUpload ? (
-            <PasteImageButton baseName="imagen-principal" disabled={disabled} onFiles={(files) => onUpload(filesAsChangeEvent(files))} />
-          ) : null}
-          {/* Matrix 1.5, «Fotografías y textos». */}
-        </div>
-      </div>
-      {image?.url ? (
-        <div className="mt-3 border-t pt-3">
-          <ImageFramingControl
-            idPrefix="caratula-imagen"
-            title="Encuadre en la carátula"
-            description="Mueve la imagen dentro del recuadro de la portada."
-            fitHint="Imagen completa muestra todo un vehículo o una máquina aunque la foto sea muy ancha o muy alta, sin fondo alrededor."
-            focus={focus}
-            size={size}
-            defaultSize={DEFAULT_COVER_IMAGE_SIZE}
-            imageUrl={image.url}
-            pannableFor={coverImagePannableAxes}
-            readOnly={readOnly}
-            onFocusChange={onFocusChange}
-            onSizeChange={onSizeChange}
+            onChange={(folio) => onUpdate({ folio })}
           />
         </div>
-      ) : null}
-    </div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
+          <HeaderExtraFieldsEditor
+            fields={caratula.camposEncabezado ?? []}
+            readOnly={readOnly}
+            onChange={(camposEncabezado) => onUpdate({ camposEncabezado })}
+          />
+        </div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
+          <DocumentHeaderImageEditor
+            image={headerImage}
+            readOnly={readOnly}
+            uploading={headerImageUploading}
+            onRemove={onHeaderImageRemove}
+            onUpload={onHeaderImageUpload}
+          />
+        </div>
+      </div>
+    </ConfigFold>
   );
 }
 
@@ -362,43 +211,39 @@ function DocumentHeaderImageEditor({
   const confirmDelete = useConfirmDelete();
 
   return (
-    <div className="rounded-lg border border-muted-foreground/20 bg-muted/50 p-3">
-      <div className="grid gap-3 sm:grid-cols-[72px_minmax(0,1fr)_auto] sm:items-center">
-        <div className="flex h-14 w-18 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-          {image?.src ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="max-h-full max-w-full object-contain" src={image.src} alt={image.title || "Imagen del encabezado"} />
-          ) : (
-            <ImagePlus className="size-5" />
-          )}
-        </div>
-        <div className="min-w-0">
-          <FieldLabel>Imagen del encabezado</FieldLabel>
-          <FieldDescription className="truncate">
-            {image?.title || "Imagen opcional para el encabezado del documento."}
-          </FieldDescription>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <UploadButton
-            accept="image/png,image/jpeg,image/webp"
-            disabled={uploadDisabled}
-            label={uploading ? "Subiendo…" : image ? "Reemplazar imagen" : "Agregar imagen"}
-            onChange={onUpload ?? (() => undefined)}
-          />
-          {image ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Quitar imagen del encabezado"
-              title="Quitar imagen del encabezado"
-              disabled={readOnly || !onRemove}
-              onClick={() => onRemove && confirmDelete({ ...deleteConfirmation("image", "Imagen del encabezado"), onConfirm: onRemove })}
-            >
-              <Trash2 />
-            </Button>
-          ) : null}
-        </div>
+    <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/20 p-2">
+      <div className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
+        {image?.src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="max-h-full max-w-full object-contain" src={image.src} alt={image.title || "Imagen del encabezado"} />
+        ) : (
+          <ImagePlus className="size-5" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <FieldLabel>Imagen del encabezado</FieldLabel>
+        <FieldDescription className="truncate">{image?.title || "Opcional; el logo del documento."}</FieldDescription>
+      </div>
+      <div className="flex items-center gap-1">
+        <UploadButton
+          accept="image/png,image/jpeg,image/webp"
+          disabled={uploadDisabled}
+          label={uploading ? "Subiendo…" : image ? "Reemplazar imagen" : "Agregar imagen"}
+          onChange={onUpload ?? (() => undefined)}
+        />
+        {image ? (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Quitar imagen del encabezado"
+            title="Quitar imagen del encabezado"
+            disabled={readOnly || !onRemove}
+            onClick={() => onRemove && confirmDelete({ ...deleteConfirmation("image", "Imagen del encabezado"), onConfirm: onRemove })}
+          >
+            <Trash2 />
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -480,9 +325,12 @@ function HeaderExtraFieldsEditor({
     onChange(fields.map((field, position) => (position === index ? { ...field, ...patch } : field)));
   return (
     <div className="space-y-2" data-testid="header-extra-fields">
-      <p className="text-xs text-muted-foreground">
-        Datos adicionales del encabezado (hasta {MAX_HEADER_EXTRA_FIELDS}): un nombre corto y su valor, por ejemplo RFC, cédula o sitio web.
-      </p>
+      <div className="flex items-center gap-1.5 text-sm font-medium">
+        Datos adicionales
+        <ConfigHint label="Qué son los datos adicionales del encabezado">
+          Hasta {MAX_HEADER_EXTRA_FIELDS} datos con un nombre corto y su valor, por ejemplo RFC, cédula o sitio web. Se imprimen en el encabezado de cada página.
+        </ConfigHint>
+      </div>
       {fields.map((field, index) => (
         <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2">
           <Input

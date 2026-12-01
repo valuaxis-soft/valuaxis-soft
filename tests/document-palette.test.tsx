@@ -233,14 +233,18 @@ test("the calculation memory prints with the valuation's palette, and with the b
 test("the picker offers the palettes and «Personalizada», marks the one chosen and tells of a poor contrast without refusing it", () => {
   const html = (value: typeof VINO) => renderToStaticMarkup(<DocumentPalettePicker value={value} onChange={() => {}} />);
   const vino = html(VINO);
-  assert.equal((vino.match(/role="radio"/g) ?? []).length, DOCUMENT_PALETTE_PRESETS.length + 1);
-  assert.match(vino, /aria-checked="true"[^>]*data-palette-option="vino"/);
-  assert.match(vino, /aria-checked="false"[^>]*data-palette-option="personalizada"/);
+  // One list, not a card per palette (video 9.1, 01:45): what it shows is the palette chosen, beside its sample.
+  assert.match(vino, /data-document-palette="vino"/);
+  assert.match(vino, /role="combobox"[^>]*aria-label="Paleta de colores del dictamen"|aria-label="Paleta de colores del dictamen"[^>]*role="combobox"/);
+  assert.match(vino, />Vino</);
+  assert.doesNotMatch(vino, /role="radio"/);
+  assert.match(vino, /data-palette-sample/);
   assert.doesNotMatch(vino, /data-palette-warnings/);
   assert.doesNotMatch(vino, /data-palette-custom/);
 
   const own = html({ strong: "#123456", pastel: "#E8F0F8" });
-  assert.match(own, /aria-checked="true"[^>]*data-palette-option="personalizada"/);
+  assert.match(own, /data-document-palette="personalizada"/);
+  assert.match(own, />Personalizada</);
   assert.match(own, /data-palette-custom/);
   assert.match(own, /type="color"[^>]*value="#123456"/);
   assert.doesNotMatch(own, /data-palette-warnings/);

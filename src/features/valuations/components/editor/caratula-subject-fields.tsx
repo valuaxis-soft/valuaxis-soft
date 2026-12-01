@@ -37,7 +37,7 @@ import {
 import { ExtendableSelect } from "../extendable-select";
 import { useFirmLists } from "./firm-lists-context";
 
-const FIELD = "min-w-0 md:col-span-3 xl:col-span-3";
+const FIELD = "min-w-0";
 
 /** The meta a class and an essence stand for: the essence and the «Tipo de bien» (with its name when it is «Otro»). */
 export function subjectPatch(appraisalClass: AppraisalClass, essence: string): Partial<ValuationMeta> {

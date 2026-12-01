@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal } from "lucide-react";
+import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal, Type } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +10,12 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -27,6 +32,7 @@ import {
   type TransferDestination,
   type TransferPosition,
 } from "@/features/valuations/services/structure-transfer";
+import { BLOCK_TITLE_STYLES, BLOCK_TITLE_STYLE_LABELS, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { sectionDisplayName } from "../workspace/model/section-numbering";
 import { useStructureTransfer } from "../workspace/structure-transfer-context";
 
@@ -287,7 +293,44 @@ function PrintTitleItem({ choice, disabled }: { choice: PrintTitleChoice; disabl
   );
 }
 
-export function BlockTransferMenu({ section, block, label, lock, visibility, pageBreak, printTitle }: {
+/**
+ * «Estilo del título» of a block (video 9.1, 06:24): how the dictamen prints
+ * its title. The same choice in its ⋯ and in the right-click menu of its title.
+ */
+export type TitleStyleChoice = {
+  value: BlockTitleStyle | "auto";
+  options: ReadonlyArray<BlockTitleStyle | "auto">;
+  onChange: (value: BlockTitleStyle | "auto") => void;
+};
+
+/** The choice of a block: «Automático» is no style of its own, the document's. */
+export function blockTitleStyleChoice(block: Pick<Block, "titleStyle">, onUpdateBlock: (patch: Pick<Block, "titleStyle">) => void): TitleStyleChoice {
+  return {
+    value: block.titleStyle ?? "auto",
+    options: ["auto", ...BLOCK_TITLE_STYLES],
+    onChange: (value) => onUpdateBlock({ titleStyle: value === "auto" ? undefined : value }),
+  };
+}
+
+function TitleStyleMenu({ choice, disabled }: { choice: TitleStyleChoice; disabled: boolean }) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={disabled} data-title-style-menu="">
+        <Type />
+        Estilo del título
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-60">
+        <DropdownMenuRadioGroup value={choice.value} onValueChange={(value) => choice.onChange(value as BlockTitleStyle | "auto")}>
+          {choice.options.map((option) => (
+            <DropdownMenuRadioItem key={option} value={option} closeOnClick data-title-style-option={option}>{BLOCK_TITLE_STYLE_LABELS[option]}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+export function BlockTransferMenu({ section, block, label, lock, visibility, pageBreak, printTitle, titleStyle }: {
   section: AppSection;
   block: Block;
   label: string;
@@ -298,6 +341,7 @@ export function BlockTransferMenu({ section, block, label, lock, visibility, pag
   /** "Salto de página antes", as the toolbar's page break; null shows it disabled. */
   pageBreak?: { before: boolean; onChange: (before: boolean) => void } | null;
   printTitle?: PrintTitleChoice;
+  titleStyle?: TitleStyleChoice;
 }) {
   const transfer = useStructureTransfer();
   const [moving, setMoving] = useState(false);
@@ -347,6 +391,7 @@ export function BlockTransferMenu({ section, block, label, lock, visibility, pag
           </>
         ) : null}
         {printTitle ? <PrintTitleItem choice={printTitle} disabled={transfer.readOnly} /> : null}
+        {titleStyle ? <TitleStyleMenu choice={titleStyle} disabled={transfer.readOnly} /> : null}
       </TransferMenu>
       <DestinationPicker
         open={moving}

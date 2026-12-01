@@ -23,6 +23,7 @@ import { ConceptSelectionScope } from "../editor/concept-selection";
 import {
   ApartadoTransferMenu,
   BlockTransferMenu,
+  blockTitleStyleChoice,
   MoveConceptsButton,
   PasteApartadoButton,
   PasteBlockButton,
@@ -43,6 +44,7 @@ import {
   blockToolbarState,
   CARATULA_CONCLUSION_DELETE_REASON,
   CARATULA_LONG_TEXT_SELECTION_REASON,
+  CARATULA_PAGE_BREAK_REASON,
 } from "../editor/block-toolbar";
 import { deleteConfirmation, useConfirmDelete } from "../editor/delete-confirm";
 import {
@@ -63,7 +65,9 @@ import {
 
 import { blockChartRows } from "../conclusion-preview-modules";
 import { cleanText, hasTextToClean } from "@/features/valuations/services/text-cleanup";
-import { CaratulaEditor, CalculatedValuesEditor } from "../editor/caratula-editor";
+import { CalculatedValuesEditor, CaratulaHeaderSettings } from "../editor/caratula-editor";
+import { CaratulaSubjectFields } from "../editor/caratula-subject-fields";
+import { CoverFields, CoverImageRow, useDocumentTitleEdit } from "../editor/cover-block-editor";
 import { ThirdPartyDataNotice } from "../legal-notice";
 import { ValuationSettingsPanel } from "../editor/valuation-settings-panel";
 import { ReportInclusionBadge, SectionDocumentSettings } from "../editor/section-document-settings";
@@ -142,7 +146,9 @@ import { pageBreakPatch, resolvePageBreak, resolvePageOrientation } from "@/feat
 import { isNumericConcept, supportsValueFormat } from "@/features/valuations/services/concept-value-format";
 import { setConceptRowsTagStyle } from "@/features/valuations/services/content-layout";
 import { applyTextMark, type TextMark } from "@/features/valuations/services/text-marks";
-import { titlePrints } from "@/features/valuations/services/block-title";
+import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
+import { coverLinesBlock } from "@/features/valuations/services/cover-lines";
+import { DOCUMENT_TITLE_MAX, documentPagePresentation } from "@/features/valuations/services/page-presentation";
 
 const PRE_MARKET_EDITOR_SECTION_KEYS = new Set([
   "DATOS_GENERALES",
@@ -542,7 +548,25 @@ export function ValuationEditorPanel(props: {
         <ConceptValueFormatEverywhere enabled={!isCaratula}>
         <ConceptCalculationLinkScope value={calculationLink}>
         {isCaratula ? (
-          <ValuationSettingsPanel section={section} readOnly={props.readOnly} valuationId={props.valuationId} onUpdateSection={props.onUpdateSection} />
+          <ValuationSettingsPanel
+            section={section}
+            readOnly={props.readOnly}
+            valuationId={props.valuationId}
+            onUpdateSection={props.onUpdateSection}
+            subject={props.meta && props.onUpdateMeta ? <CaratulaSubjectFields meta={props.meta} readOnly={props.readOnly} onUpdateMeta={props.onUpdateMeta} /> : null}
+            header={props.caratula && props.meta && props.onUpdateCaratula ? (
+              <CaratulaHeaderSettings
+                caratula={props.caratula}
+                meta={props.meta}
+                readOnly={props.readOnly}
+                onUpdate={props.onUpdateCaratula}
+                headerImage={props.documentHeaderImage ?? null}
+                headerImageUploading={props.documentHeaderImageUploading ?? false}
+                onHeaderImageRemove={props.onDocumentHeaderImageRemove}
+                onHeaderImageUpload={props.onDocumentHeaderImageUpload}
+              />
+            ) : null}
+          />
         ) : (
           <SectionDocumentSettings section={section} allSections={props.allSections} readOnly={props.readOnly} onUpdateSection={props.onUpdateSection} machinery={isMachineryPropertyKind(props.meta?.propertyKind)} />
         )}
@@ -552,23 +576,6 @@ export function ValuationEditorPanel(props: {
         <CaptureSlotTarget address={{ table: SECTION_TOP_SLOT, part: "before" }} className="sticky top-0 z-20 empty:hidden" />
         {/* The calculation panels save on their own: Ctrl+Z in their fields is the browser's (or the panel's) own. */}
         {props.calculationPanel ? <div data-native-undo="" data-calculation-panel="">{props.calculationPanel}</div> : null}
-        {isCaratula && props.caratula && props.meta && props.onUpdateCaratula && props.onUpdateMeta ? (
-          <CaratulaEditor
-            caratula={props.caratula}
-            meta={props.meta}
-            readOnly={props.readOnly}
-            onUpdate={props.onUpdateCaratula}
-            onUpdateMeta={props.onUpdateMeta}
-            headerImage={props.documentHeaderImage ?? null}
-            headerImageUploading={props.documentHeaderImageUploading ?? false}
-            onHeaderImageRemove={props.onDocumentHeaderImageRemove}
-            onHeaderImageUpload={props.onDocumentHeaderImageUpload}
-            principalImage={props.principalCoverImage ?? null}
-            imageUploadAvailable={props.principalCoverImageAvailable ?? false}
-            imageUploading={props.principalCoverImageUploading ?? false}
-            onImageUpload={props.onPrincipalCoverImageUpload}
-          />
-        ) : null}
         {isCaratula ? (
           <ContentDndScope
             id={`blocks-${section.id}`}
@@ -602,6 +609,7 @@ export function ValuationEditorPanel(props: {
                       </Button>
                     </div>
                   </div>
+                  {headerBlock ? <CoverBlockEditor editor={props} section={section} block={headerBlock} /> : null}
                   {editableBlocks.map((block, index) => renderBlockEditor(block, index, editableBlocks.length))}
                   {valueConclusionId ? null : calculatedValuesEditor}
                 </section>
@@ -749,6 +757,7 @@ function SortableBlockEditor(props: {
     printed: !block.titleHidden,
     onChange: (printed: boolean) => props.onUpdateBlock(section.id, block.id, { titleHidden: printed ? undefined : true }),
   };
+  const titleStyle = blockTitleStyleChoice(block, (patch) => props.onUpdateBlock(section.id, block.id, patch));
   // «Agregar → Croquis de localización» (V5.7-01): the croquis generator for this block or one of its subbloques.
   const croquisGenerator = useCroquisGenerator();
   const apartadoCapabilities = isCaratula
@@ -859,6 +868,7 @@ function SortableBlockEditor(props: {
             onChange: (before) => props.onUpdateBlock(section.id, block.id, pageBreakPatch(before ? "new-page" : "auto")),
           } : null}
           printTitle={printBlockTitle}
+          titleStyle={titleStyle}
         />
       }
       titleContextMenu={!readOnly ? ({ titleRef }) => (
@@ -877,6 +887,7 @@ function SortableBlockEditor(props: {
             onChange: (before) => props.onUpdateBlock(section.id, block.id, pageBreakPatch(before ? "new-page" : "auto")),
           } : undefined}
           printTitle={printBlockTitle}
+          titleStyle={titleStyle}
           onDelete={toolbar.delete.enabled ? () => props.onRemoveBlock(section.id, block.id) : undefined}
         />
       ) : undefined}
@@ -1067,6 +1078,164 @@ function SortableBlockEditor(props: {
           </DraftScopeProvider>
         </ConceptSelectionScope>
 
+    </BlockCard>
+  );
+}
+
+/** Why the controls that do not apply to «Dictamen valuatorio» are disabled: it opens the carátula and always prints. */
+const COVER_BLOCK_REASON = "Abre la carátula y da título a todas las páginas: siempre se imprime, en su lugar.";
+const COVER_BLOCK_LOCKS = {
+  move: COVER_BLOCK_REASON,
+  visibility: COVER_BLOCK_REASON,
+  pageBreak: CARATULA_PAGE_BREAK_REASON,
+  pageOrientation: CARATULA_PAGE_BREAK_REASON,
+  alignment: "Sus conceptos se imprimen centrados bajo la ubicación del bien.",
+  delete: COVER_BLOCK_REASON,
+};
+
+/**
+ * «Dictamen valuatorio», the first block of the carátula (video 9.1): its
+ * title is the one printed in the band of every page, and it holds the title,
+ * the location and the postal code of the property, the concepts the
+ * appraiser adds (printed centred under the location) and the principal image.
+ */
+function CoverBlockEditor({ editor, section, block }: {
+  editor: Parameters<typeof ValuationEditorPanel>[0];
+  section: AppSection;
+  /** The company header block, which keeps the appraiser's own concepts. */
+  block: Block;
+}) {
+  const { readOnly, caratula, meta, onUpdateCaratula, onUpdateMeta, allSections } = editor;
+  const [conceptSearch, setConceptSearch] = useState("");
+  const { titleBand, documentTitle } = documentPagePresentation([section]);
+  const titleEdit = useDocumentTitleEdit({
+    stored: section.documentTitle || undefined,
+    automatic: appraisedGoodWording(meta?.propertyKind).documentTitle,
+    onChange: (title) => editor.onUpdateSection(section.id, { documentTitle: title }),
+  });
+  const own = useMemo(() => coverLinesBlock(block), [block]);
+  // The band prints as the document says; here and in «Formato del documento» it is the same choice.
+  const titleStyle = {
+    value: titleBand,
+    options: ["filled", "outline"] as const,
+    onChange: (value: BlockTitleStyle | "auto") => editor.onUpdateSection(section.id, { titleBand: value === "outline" ? "outline" as const : "filled" as const }),
+  };
+  const name = documentTitle ?? appraisedGoodWording(meta?.propertyKind).documentTitle;
+  return (
+    <BlockCard
+      blockId={block.id}
+      cardRef={() => undefined}
+      className="rounded-xl"
+      title={name}
+      dragHandle={
+        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Mover ${name}`} title={COVER_BLOCK_REASON} disabled>
+          <GripVertical />
+        </Button>
+      }
+      titleEdit={{ ...titleEdit, disabled: readOnly, maxLength: DOCUMENT_TITLE_MAX }}
+      extraActions={
+        <BlockTransferMenu section={section} block={block} label="el bloque" lock={COVER_BLOCK_REASON} visibility={null} pageBreak={null} titleStyle={titleStyle} />
+      }
+      titleContextMenu={!readOnly ? ({ titleRef }) => (
+        <BlockTitleContextMenu
+          section={section}
+          block={block}
+          label="el bloque"
+          name={name}
+          titleRef={titleRef}
+          canRename
+          lock={COVER_BLOCK_REASON}
+          hints={{ hide: COVER_BLOCK_REASON, pageBreak: CARATULA_PAGE_BREAK_REASON, delete: COVER_BLOCK_REASON }}
+          titleStyle={titleStyle}
+        />
+      ) : undefined}
+      structuralActions={{
+        disabled: readOnly,
+        itemLabel: BLOCK_TERM,
+        locks: COVER_BLOCK_LOCKS,
+        move: { canMoveUp: false, canMoveDown: false, onMoveUp: () => undefined, onMoveDown: () => undefined },
+        visibility: { visible: true, onChange: () => undefined },
+        pageBreak: { value: "auto", onChange: () => undefined },
+        pageOrientation: { value: "portrait", onChange: () => undefined },
+        onConceptPresentationChange: () => undefined,
+        deleteAction: { size: "icon", onDelete: () => undefined },
+      }}
+    >
+      <ConceptSelectionScope
+        concepts={own.concepts}
+        readOnly={readOnly}
+        lockedReason={COVER_BLOCK_LOCKS.alignment}
+        actions={
+          <ActionStrip
+            capabilities={{ concepts: true }}
+            locks={{ subblock: "Este bloque lleva los datos del bien y conceptos, sin subbloques." }}
+            readOnly={readOnly}
+            conceptControl={
+              <ConceptCreationControl
+                conceptReferences={searchedConceptReferences(allSections, block.id, conceptSearch)}
+                conceptSearch={conceptSearch}
+                readOnly={readOnly}
+                triggerClassName="h-10 w-full justify-start text-sm"
+                triggerVariant="ghost"
+                onAddConcept={(type) => editor.onAddConcept(section.id, block.id, type)}
+                onAddConceptFromExisting={(concept, mode) => editor.onAddConceptFromExisting(section.id, block.id, concept, mode)}
+                onConceptSearchChange={setConceptSearch}
+              />
+            }
+            onAddImage={() => undefined}
+            onAddApartado={() => undefined}
+            onAddTable={() => undefined}
+            subBlockLabel={ADD_SUBBLOCK_LABEL}
+          />
+        }
+        onApplySpacing={(conceptIds, field, lines) => editor.onUpdateConcepts(section.id, block.id, conceptIds, { [field]: lines })}
+        onApplyValueFormat={(conceptIds, valueFormat, customUnit) =>
+          editor.onUpdateConcepts(section.id, block.id, formattableConceptIds(own.concepts, conceptIds), valueFormatPatch(valueFormat, customUnit))
+        }
+        onApplyTextMark={(conceptIds, mark) => editor.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark))}
+        onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
+        onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds)}
+        onRemove={(conceptIds) => editor.onRemoveConcepts(section.id, block.id, conceptIds)}
+      >
+        <div className="space-y-3">
+          {caratula && meta && onUpdateCaratula && onUpdateMeta ? (
+            <CoverFields caratula={caratula} meta={meta} readOnly={readOnly} onUpdate={onUpdateCaratula} onUpdateMeta={onUpdateMeta} />
+          ) : null}
+          {own.concepts.length ? (
+            <BlockFlowRenderer
+              block={own}
+              allConcepts={workspaceConcepts(allSections)}
+              conceptCallbacks={{
+                onRemove: (conceptId) => editor.onRemoveConcept(section.id, block.id, conceptId),
+                onUpdate: (conceptId, patch) => editor.onUpdateConcept(section.id, block.id, conceptId, patch),
+                onDuplicate: (conceptId) => editor.onDuplicateConcepts(section.id, block.id, [conceptId]),
+                onUpdateEverywhere: editor.onUpdateConceptEverywhere,
+                onChangeRelation: editor.onChangeConceptRelation,
+                onUnlink: editor.onUnlinkConcept,
+              }}
+              imageCallbacks={{ onRemove: () => undefined, onUpdate: () => undefined }}
+              tableCallbacks={{ onAddColumn: () => undefined, onAddRow: () => undefined, onRemove: () => undefined, onUpdate: () => undefined }}
+              readOnly={readOnly}
+              enableLayoutControls
+              layout="caratulaGrid"
+              requireTitle
+              onContentLayoutChange={(contentLayout) => editor.onUpdateBlock(section.id, block.id, { contentLayout })}
+              renderApartado={() => null}
+            />
+          ) : null}
+          {caratula && onUpdateCaratula ? (
+            <CoverImageRow
+              caratula={caratula}
+              image={editor.principalCoverImage ?? null}
+              readOnly={readOnly}
+              uploadAvailable={editor.principalCoverImageAvailable ?? false}
+              uploading={editor.principalCoverImageUploading ?? false}
+              onUpdate={onUpdateCaratula}
+              onUpload={editor.onPrincipalCoverImageUpload}
+            />
+          ) : null}
+        </div>
+      </ConceptSelectionScope>
     </BlockCard>
   );
 }
@@ -1412,6 +1581,7 @@ function GeneratedBlockEditor({
   };
   const visibility = { visible: block.enabled, onChange: setVisible };
   const printTitle = { printed: !block.titleHidden, onChange: (printed: boolean) => onUpdateBlock({ titleHidden: printed ? undefined : true }) };
+  const titleStyle = blockTitleStyleChoice(block, onUpdateBlock);
   const pageBreak = {
     before: resolvePageBreak(block) === "new-page",
     onChange: (before: boolean) => onUpdateBlock(pageBreakPatch(before ? "new-page" : "auto")),
@@ -1439,6 +1609,7 @@ function GeneratedBlockEditor({
           visibility={visibility}
           pageBreak={pageBreak}
           printTitle={printTitle}
+          titleStyle={titleStyle}
         />
       }
       titleContextMenu={!readOnly ? ({ titleRef }) => (
@@ -1455,6 +1626,7 @@ function GeneratedBlockEditor({
           visibility={visibility}
           pageBreak={pageBreak}
           printTitle={printTitle}
+          titleStyle={titleStyle}
         />
       ) : undefined}
       title={stripLeadingRomanNumeral(block.title)}

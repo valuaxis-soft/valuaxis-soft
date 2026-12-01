@@ -1,8 +1,9 @@
 "use client";
 
-import { Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, CircleHelp, Settings, TriangleAlert } from "lucide-react";
+import { useId, useSyncExternalStore, type ReactNode } from "react";
 
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,17 +14,20 @@ import { cn } from "@/lib/utils";
 export function EditorConfigPanel({
   title,
   description,
+  badge = "Configuración — no se imprime",
   children,
   className,
 }: {
   title: string;
+  /** What the panel says of itself; the carátula's holds the header of the pages, which does print. */
+  badge?: string;
   description?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section
-      className={cn("grid gap-3 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 sm:p-4 dark:bg-muted/40", className)}
+      className={cn("grid gap-2 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 dark:bg-muted/40", className)}
       data-editor-config=""
       aria-label={title}
     >
@@ -33,11 +37,100 @@ export function EditorConfigPanel({
           {title}
         </h3>
         <span className="rounded-full border border-dashed border-muted-foreground/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-          Configuración — no se imprime
+          {badge}
         </span>
       </header>
       {description ? <p className="-mt-1 text-xs text-muted-foreground">{description}</p> : null}
       {children}
+    </section>
+  );
+}
+
+/** The long explanation of a choice, behind a «?» reached with the mouse or the keyboard, so the panel stays short. */
+export function ConfigHint({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex shrink-0 rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+            aria-label={label}
+            title={label}
+          />
+        }
+      >
+        <CircleHelp className="size-3.5" aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-3 text-xs text-muted-foreground" data-config-hint="">{children}</PopoverContent>
+    </Popover>
+  );
+}
+
+const FOLD_KEY = "valuaxis:config-abierta:";
+const FOLD_EVENT = "valuaxis:config-abierta";
+
+function readFold(id: string): string | null {
+  try {
+    return window.localStorage.getItem(FOLD_KEY + id);
+  } catch {
+    return null;
+  }
+}
+
+function subscribeFold(onChange: () => void) {
+  window.addEventListener(FOLD_EVENT, onChange);
+  return () => window.removeEventListener(FOLD_EVENT, onChange);
+}
+
+/**
+ * A part of the panel that folds, with what it holds in one line while it is
+ * folded; whether it is open is remembered in this browser. What is wrong
+ * inside (`problems`) shows on its header, folded or not.
+ */
+export function ConfigFold({
+  id,
+  title,
+  summary,
+  problems = [],
+  children,
+}: {
+  id: string;
+  title: string;
+  summary: ReactNode;
+  problems?: string[];
+  children: ReactNode;
+}) {
+  const contentId = useId();
+  const open = useSyncExternalStore(subscribeFold, () => readFold(id), () => null) === "1";
+  const toggle = () => {
+    try {
+      window.localStorage.setItem(FOLD_KEY + id, open ? "0" : "1");
+    } catch {
+      // Without storage the part stays as it is.
+    }
+    window.dispatchEvent(new Event(FOLD_EVENT));
+  };
+  return (
+    <section className="min-w-0 rounded-md border bg-background" data-config-fold={id}>
+      <button
+        type="button"
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={toggle}
+      >
+        <span className="text-sm font-medium">{title}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-xs text-muted-foreground", open && "invisible")}>{summary}</span>
+        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      {problems.length ? (
+        <p className="flex items-start gap-1.5 px-3 pb-2 text-xs text-destructive" role="alert" data-config-problems={id}>
+          <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span>{problems.join(" ")}</span>
+        </p>
+      ) : null}
+      <div id={contentId} className="border-t p-3" hidden={!open}>{children}</div>
     </section>
   );
 }

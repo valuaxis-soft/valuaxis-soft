@@ -166,8 +166,8 @@ test("every block of the carátula has the first line of any block, the assumpti
   const html = renderPanel(section);
   const blocks = editableBlocks(section);
   const subbloques = blocks.reduce((total, block) => total + block.apartados.length, 0);
-  // One «Seleccionar conceptos» per block and per subbloque, as in Datos.
-  assert.equal(count(html, /data-concept-selection-start=""/), blocks.length + subbloques);
+  // One «Seleccionar conceptos» per block and per subbloque, as in Datos; and the one of «Dictamen valuatorio», which opens the carátula.
+  assert.equal(count(html, /data-concept-selection-start=""/), blocks.length + subbloques + 1);
   assert.equal(count(html, /El texto de este bloque se escribe en su recuadro/), blocks.filter((block) => getCaratulaBlockKind(block) !== "intermediate").length);
 });
 

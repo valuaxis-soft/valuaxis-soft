@@ -21,6 +21,8 @@ export function PasteImageButton(props: {
   label?: string;
   variant?: "outline" | "ghost";
   className?: string;
+  /** Only its icon, with the label as its name and tooltip. */
+  iconOnly?: boolean;
 }) {
   const paste = async () => {
     try {
@@ -36,9 +38,17 @@ export function PasteImageButton(props: {
     }
   };
 
+  const label = props.label ?? "Pegar del portapapeles";
+  if (props.iconOnly) {
+    return (
+      <Button type="button" size="icon-sm" variant={props.variant ?? "ghost"} className={props.className} aria-label={label} title={label} disabled={props.disabled} onClick={() => void paste()}>
+        <ClipboardPaste />
+      </Button>
+    );
+  }
   return (
     <Button type="button" size="sm" variant={props.variant ?? "outline"} className={props.className} disabled={props.disabled} onClick={() => void paste()}>
-      <ClipboardPaste data-icon="inline-start" /> {props.label ?? "Pegar del portapapeles"}
+      <ClipboardPaste data-icon="inline-start" /> {label}
     </Button>
   );
 }
