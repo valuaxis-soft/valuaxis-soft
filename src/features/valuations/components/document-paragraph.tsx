@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import type { Concept, ContentRowTagStyle } from "@/features/valuations/model";
 import { useDocumentTheme } from "@/features/valuations/components/document-theme";
 import { cn } from "@/lib/utils";
+import { DocumentFormula } from "./document-formula";
 import { DocumentConceptValue } from "./document-concept-value";
 
 /** The margins of a concept's "Espacio": above and below, in document pixels. */
@@ -26,6 +27,13 @@ export function DocumentParagraph({
   style?: CSSProperties;
 }) {
   const theme = useDocumentTheme();
+  if (concept.formulaDisplay) {
+    return (
+      <div className={theme.conceptRow} style={style}>
+        <DocumentFormula source={concept.value} display={concept.formulaDisplay} />
+      </div>
+    );
+  }
   return (
     <div className={cn(theme.conceptRow, className)} style={style} data-concept-tag={tagStyle}>
       <p className={theme.conceptValue}>

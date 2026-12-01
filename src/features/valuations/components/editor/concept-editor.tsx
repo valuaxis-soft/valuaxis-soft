@@ -80,7 +80,8 @@ import { MAX_CUSTOM_UNIT_LENGTH, findCustomUnit, normalizeCustomUnit } from "@/f
 import { useDeleteConcepts } from "./delete-confirm";
 import { MoveConceptMenuItem } from "./structure-transfer-actions";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
-import { CONCEPT_CREATION_OPTIONS, conceptDataTypePatch, conceptDataTypeValue } from "@/features/valuations/services/concept-types";
+import { FormulaConceptField } from "./formula-concept-field";
+import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptDataTypePatch, conceptDataTypeValue } from "@/features/valuations/services/concept-types";
 
 import { ValueFormatSelect, firmUnitOptionValue } from "./value-format-select";
 import { useRefusedDraft } from "./refused-draft";
@@ -122,7 +123,8 @@ function isSingleLineConceptType(type: ConceptType | undefined) {
 }
 
 /** Bold, italic and underline apply to plain texts and paragraphs, never to dates, numbers or units. */
-function takesTextMarks(concept: Pick<Concept, "type" | "valueFormat">) {
+function takesTextMarks(concept: Pick<Concept, "type" | "valueFormat" | "formulaDisplay">) {
+  if (concept.formulaDisplay) return false;
   const type = concept.type ?? "text";
   return (type === "text" || type === "longText" || type === "paragraph") && !isNumericConcept(concept);
 }
@@ -132,7 +134,8 @@ function unmarkedField(value: string): MarkedTextField {
   return { text: value, valueOf: (text) => text };
 }
 
-function canNormalizeConceptLineBreaks(concept: Pick<Concept, "type" | "value">) {
+function canNormalizeConceptLineBreaks(concept: Pick<Concept, "type" | "value" | "formulaDisplay">) {
+  if (concept.formulaDisplay) return false;
   const type = concept.type ?? "text";
   // The paragraphs too (video 8.16, 13:05): they lost it when they became a type of their own.
   return (type === "text" || type === "longText" || type === "paragraph") && /[\r\n]/.test(concept.value);
@@ -1488,6 +1491,44 @@ export function ConceptEditorRow({
           <ConceptCalculationLinkIcon concept={concept} readOnly />
           <ConceptOptionsMenu
             concept={concept}
+            concepts={concepts}
+            enableSpacingControl={enableLayoutControls}
+            enableValueFormatControl={false}
+            enableWidthControl={false}
+            signature
+            moveSource={moveSource}
+            readOnly={readOnly}
+            onDuplicate={onDuplicate}
+            onRemove={onRemove}
+            onUpdate={onUpdate}
+          />
+        </div>
+      </div>,
+      { showValueFormat: false, writeValue: () => undefined, order: false },
+    );
+  }
+
+  // A formula shown is written in its own window, with buttons and a live view.
+  if (effectiveConcept.formulaDisplay) {
+    const write = (patch: Partial<Concept>) => {
+      const { value, ...rest } = patch;
+      if (value !== undefined && linkState !== "none" && onUpdateEverywhere) {
+        onUpdateEverywhere(concept.id, { value });
+        onUpdate(concept.id, rest);
+      } else onUpdate(concept.id, patch);
+    };
+    return withContextMenu(
+      <div className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2" data-concept-id={concept.id} data-formula-concept="" ref={setNodeRef} style={{ opacity: isDragging ? 0.35 : undefined }}>
+        <div className="flex items-start">
+          <ConceptSelectionCheckbox conceptId={concept.id} label={FORMULA_KIND_LABEL} />
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Mover concepto" className={cn(!dragEnabled && "hidden")} disabled={readOnly || !dragEnabled} title="Mover concepto" {...attributes} {...listeners}>
+            <ArrowUpDown />
+          </Button>
+        </div>
+        <FormulaConceptField concept={effectiveConcept} readOnly={readOnly} onChange={write} />
+        <div className="flex shrink-0 items-center justify-end gap-1">
+          <ConceptOptionsMenu
+            concept={effectiveConcept}
             concepts={concepts}
             enableSpacingControl={enableLayoutControls}
             enableValueFormatControl={false}

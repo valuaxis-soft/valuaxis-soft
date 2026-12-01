@@ -1,3 +1,4 @@
+import type { FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { Prisma } from "@prisma/client";
 import {
@@ -191,6 +192,8 @@ export type ValuationConceptDto = {
   calculationKey?: string;
   headerDate?: "valuation" | "validity";
   coverLine?: boolean;
+  /** A formula shown: how it prints. */
+  formulaDisplay?: FormulaDisplay;
 };
 
 export type ValuationTableDto = {

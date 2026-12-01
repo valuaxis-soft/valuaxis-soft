@@ -37,7 +37,9 @@ function defaultTitleForKind(kind?: ConceptCreationKind): string {
     case "email": return "Correo";
     case "percent": return "Porcentaje";
     // A paragraph has no label: its text runs edge to edge.
-    case "paragraph": return "";
+    case "paragraph":
+    // Nor a formula.
+    case "formula": return "";
     default: return "Nuevo concepto";
   }
 }
@@ -50,7 +52,11 @@ export function createConcept(label?: string, kind?: ConceptCreationKind): Conce
       : defaultTitleForKind(kind);
   const preset = conceptCreationPreset(kind);
   const concept = createIndependentConcept({ id: newId(), label: resolvedLabel, value: "", type: preset.type, valueFormat: preset.valueFormat });
-  return preset.options ? { ...concept, options: preset.options } : concept;
+  return {
+    ...concept,
+    ...(preset.options ? { options: preset.options } : {}),
+    ...(preset.formulaDisplay ? { formulaDisplay: preset.formulaDisplay } : {}),
+  };
 }
 
 export function createBlock(conceptLabel?: string): Block {

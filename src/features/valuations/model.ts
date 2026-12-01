@@ -81,7 +81,8 @@ export type Letterhead = {
  */
 export type ConceptType = "text" | "date" | "phone" | "email" | "number" | "currency" | "measurement" | "longText" | "url" | "paragraph" | "list";
 /** What "+ Concepto" offers: a type, or a text with a unit already chosen ("percent": a number in %). */
-export type ConceptCreationKind = ConceptType | "percent";
+/** "formula": a formula shown, never calculated: a paragraph with `formulaDisplay`. */
+export type ConceptCreationKind = ConceptType | "percent" | "formula";
 export type ConceptValueFormat =
   | "plain"
   | "mxn"
@@ -156,6 +157,12 @@ export type Concept = {
    * 9.1). What else that block holds (the firm's data) is not printed there.
    */
   coverLine?: boolean;
+  /**
+   * The concept shows a formula, set as in a book (services/formula-notation.ts):
+   * its value is the formula as written and its type a paragraph, so code
+   * that does not know it prints the line. It never calculates.
+   */
+  formulaDisplay?: import("./services/formula-notation").FormulaDisplay;
 };
 
 export type TableContent = {

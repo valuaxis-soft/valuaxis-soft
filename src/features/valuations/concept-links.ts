@@ -24,6 +24,7 @@ export function createIndependentConcept(input: {
   valueFormat?: Concept["valueFormat"];
   sourceUnit?: Concept["sourceUnit"];
   customUnit?: string;
+  formulaDisplay?: Concept["formulaDisplay"];
 }): Concept {
   return {
     id: input.id,
@@ -36,6 +37,7 @@ export function createIndependentConcept(input: {
     labelKey: nextIdentityKey(keyPrefix(input.id, "label")),
     valueKey: nextIdentityKey(keyPrefix(input.id, "value")),
     enabled: true,
+    ...(input.formulaDisplay ? { formulaDisplay: input.formulaDisplay } : {}),
   };
 }
 
@@ -48,6 +50,7 @@ export function copyConceptAsIndependent(source: Concept, id: string): Concept {
     valueFormat: source.valueFormat,
     sourceUnit: source.sourceUnit,
     customUnit: source.customUnit,
+    formulaDisplay: source.formulaDisplay,
   });
 }
 

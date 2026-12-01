@@ -6,6 +6,7 @@ import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import { isBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { readFormulaDisplay, type FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { readDocumentTypography, type DocumentTypography } from "@/features/valuations/services/document-typography";
 import { readDocumentPalette, type DocumentPalette } from "@/features/valuations/services/document-palette";
 import { normalizeHeaderExtraFields } from "@/features/valuations/services/caratula-company-header";
@@ -62,6 +63,8 @@ export type ConceptMetadata = {
   headerDate?: "valuation" | "validity";
   /** A line of the appraiser's own of «Dictamen valuatorio» (caratula-company-header.ts). */
   coverLine?: boolean;
+  /** How the formula the concept shows prints (formula-notation.ts). */
+  formulaDisplay?: FormulaDisplay;
 };
 
 export type ImageMetadata = {
@@ -237,6 +240,7 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
     calculationKey: content.calculationKey || undefined,
     ...(content.headerDate ? { headerDate: content.headerDate } : {}),
     ...(content.coverLine ? { coverLine: true } : {}),
+    ...(readFormulaDisplay(content.formulaDisplay) ? { formulaDisplay: readFormulaDisplay(content.formulaDisplay) } : {}),
   };
 }
 
@@ -261,7 +265,13 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
     calculationKey: conceptStringMetadata(config, "calculationKey"),
     ...readHeaderDate(config),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "coverLine")) ? { coverLine: true } : {}),
+    ...readStoredFormulaDisplay(config),
   };
+}
+
+function readStoredFormulaDisplay(config: unknown): { formulaDisplay?: FormulaDisplay } {
+  const formulaDisplay = readConfigMetadata(config, (value) => (isRecord(value) ? readFormulaDisplay(value.formulaDisplay) : undefined));
+  return formulaDisplay ? { formulaDisplay } : {};
 }
 
 function readHeaderDate(config: unknown): { headerDate?: "valuation" | "validity" } {

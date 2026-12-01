@@ -89,7 +89,7 @@ export type TemplateOptions = Required<Pick<CopyOptions, "includeImages">> & Pic
 const keepsEveryText = (section: Pick<AppSection, "id">) => getCanonicalSectionKey(section.id) === "CONSIDERACIONES";
 
 /** A text of the appraiser's own, not a datum of the client or the property. */
-const isNarrativeConcept = (concept: Pick<Concept, "type">) => concept.type === "longText" || concept.type === "paragraph";
+const isNarrativeConcept = (concept: Pick<Concept, "type" | "formulaDisplay">) => !concept.formulaDisplay && (concept.type === "longText" || concept.type === "paragraph");
 
 const sameText = (text: string) => text.replace(/\s+/g, " ").trim();
 

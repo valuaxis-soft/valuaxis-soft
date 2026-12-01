@@ -19,6 +19,7 @@ import {
   LongTextConceptEditor,
 } from "../editor/concept-editor";
 import { ValueChartStyleControl } from "../editor/value-chart-style-control";
+import { AddMethodMenu } from "../editor/add-method-menu";
 import { ConceptSelectionScope } from "../editor/concept-selection";
 import {
   ApartadoTransferMenu,
@@ -267,7 +268,7 @@ export function ValuationEditorPanel(props: {
   readOnly: boolean;
   /** "Desvincular" / "Volver a vincular" of a concept the conclusion fills. */
   onSetConceptCalculationLink: (sectionId: string, conceptId: string, linked: boolean) => void;
-  onAddBlock: (sectionId: string) => void;
+  onAddBlock: (sectionId: string, ready?: Block) => void;
   onAddConcept: (sectionId: string, blockId: string, type?: ConceptCreationKind) => void;
   onAddConceptFromExisting: (sectionId: string, blockId: string, source: Concept, mode: "copy" | "full" | "value", apartadoId?: string) => void;
   onAddImage: (sectionId: string, blockId: string, event: ChangeEvent<HTMLInputElement>, apartadoId?: string, replaceImageId?: string) => void;
@@ -537,6 +538,9 @@ export function ValuationEditorPanel(props: {
             <>
               <PasteBlockButton section={section} />
               <ImportBlockButton section={section} />
+              {section.custom || getCanonicalSectionKey(section.id) === "METODOS_ALTERNATIVOS" ? (
+                <AddMethodMenu readOnly={props.readOnly} onAdd={(block) => props.onAddBlock(section.id, block)} />
+              ) : null}
               <Button type="button" size="sm" disabled={props.readOnly} title="Agregar un bloque al final de la sección" onClick={() => props.onAddBlock(section.id)}>
                 <Plus />
                 {ADD_BLOCK_LABEL}
@@ -831,6 +835,7 @@ function SortableBlockEditor(props: {
         onAddImage={(event) =>
           props.onAddImage(section.id, block.id, event)
         }
+        onAddFormula={() => props.onAddConcept(section.id, block.id, "formula")}
         onAddCroquis={croquisGenerator ? () => croquisGenerator.openInsert({ sectionId: section.id, blockId: block.id }) : undefined}
         croquisLock={croquisInsertLock(section.id)}
         onAddApartado={() =>
@@ -1184,6 +1189,7 @@ function CoverBlockEditor({ editor, section, block }: {
                 onConceptSearchChange={setConceptSearch}
               />
             }
+            onAddFormula={() => editor.onAddConcept(section.id, block.id, "formula")}
             onAddImage={() => undefined}
             onAddApartado={() => undefined}
             onAddTable={() => undefined}
@@ -1357,6 +1363,7 @@ function ContentApartadoEditor({
               onAddImage={(event) =>
                 editor.onAddImage(section.id, block.id, event, subBlock.id)
               }
+              onAddFormula={() => editor.onAddSubConcept(section.id, block.id, subBlock.id, "formula")}
               onAddCroquis={croquisGenerator ? () => croquisGenerator.openInsert({ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }) : undefined}
               croquisLock={croquisInsertLock(section.id)}
               onAddTable={() =>
@@ -1453,7 +1460,7 @@ function ContentApartadoEditor({
         concepts={subBlock.concepts}
         allConcepts={allWorkspaceConcepts}
         tables={subBlock.tables}
-        target={[...subBlock.concepts].reverse().find((concept) => concept.type === "longText" || concept.type === "paragraph") ?? null}
+        target={[...subBlock.concepts].reverse().find((concept) => concept.type === "longText" || (concept.type === "paragraph" && !concept.formulaDisplay)) ?? null}
         onInsert={(conceptId, value) => editor.onUpdateSubConcept(section.id, block.id, subBlock.id, conceptId, { value })}
       />
       </DraftScopeProvider>
@@ -1482,7 +1489,7 @@ function formattableConceptIds(concepts: Concept[], conceptIds: string[]) {
 function textMarkPatch(mark: TextMark) {
   return (concept: Concept): Partial<Concept> => {
     const type = concept.type ?? "text";
-    const takesMarks = (type === "text" || type === "longText" || type === "paragraph") && !isNumericConcept(concept);
+    const takesMarks = !concept.formulaDisplay && (type === "text" || type === "longText" || type === "paragraph") && !isNumericConcept(concept);
     return takesMarks && concept.value.trim() ? { value: applyTextMark(concept.value, mark).value } : {};
   };
 }

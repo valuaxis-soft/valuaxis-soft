@@ -40,9 +40,10 @@ export function useBlockMutations({
   updateSectionBlocks,
   updateSections,
 }: Pick<EditorState, "updateSectionBlocks" | "updateSections">) {
-  const addBlock = (sectionId: string) => {
+  /** A new block, or one ready made (an alternative method) when it is given. */
+  const addBlock = (sectionId: string, ready?: Block) => {
     updateSectionBlocks(sectionId, (blocks) => {
-      if (sectionId !== "caratula") return [...blocks, createBlock()];
+      if (sectionId !== "caratula") return [...blocks, ready ?? createBlock()];
       return withCaratulaBlockAdded(blocks, createBlock(UNTITLED_CARATULA_CONCEPT));
     });
   };

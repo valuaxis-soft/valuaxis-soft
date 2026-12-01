@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 import type { Block, CaratulaFormData, PrincipalCoverImage } from "../model";
 import type { ValuationMeta } from "../model";
+import { DocumentFormula } from "./document-formula";
 import { DocumentConceptValue } from "./document-concept-value";
 import { ImageCaptionLine } from "./document-image";
 import { printedImageCaptions } from "@/features/valuations/services/image-captions";
@@ -56,12 +57,14 @@ export function CaratulaCoverModule({
         <p className="text-sm font-semibold leading-tight text-slate-600">{meta.location || "Ubicación pendiente"}</p>
         {lines.map((row) => (
           <div className="flex flex-wrap justify-center gap-x-6" key={row[0].id} data-cover-line>
-            {row.map((concept) => (
+            {row.map((concept) => (concept.formulaDisplay ? (
+              <div className="w-full min-w-0" key={concept.id} style={conceptSpacingStyle(concept)}><DocumentFormula source={concept.value} display={concept.formulaDisplay} /></div>
+            ) : (
               <p className="min-w-0 whitespace-pre-wrap break-words text-[11px] leading-snug text-slate-700" key={concept.id} style={conceptSpacingStyle(concept)}>
                 {concept.type !== "paragraph" && concept.label.trim() ? <strong>{formatConceptTitleWithColon(concept.label)} </strong> : null}
                 <DocumentConceptValue concept={concept} />
               </p>
-            ))}
+            )))}
           </div>
         ))}
       </section>
