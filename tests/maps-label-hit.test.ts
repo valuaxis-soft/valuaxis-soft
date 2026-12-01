@@ -25,3 +25,10 @@ test("the handle is part of the name, at any angle, and reaches no farther", () 
     assert.ok(!labelHit({ x: -handle.x, y: -handle.y }, label), `${angle}°: the other end has no handle`);
   }
 });
+
+test("the notice after generating names the comparables left out by market, as the panel does", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/features/maps/components/location-panel.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /omittedPins\.join/);
+  assert.match(source, /pinsByMarketText\(pinsOutsideFrame\(/);
+});

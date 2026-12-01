@@ -39,6 +39,7 @@ import {
   legendOverlaySvg,
   pinsInFrame,
   pinsOfChoice,
+  pinsByMarketText,
   pinsOutsideFrame,
   printedLabels,
   withComparablesChoice,
@@ -943,7 +944,8 @@ export function CroquisGeneratorBody({
         states[kind] = { frame, labels: labelPlacements, parts };
         generated.push({ kind, src: image.url, marker: { kind, frame, ...(labelPlacements.length ? { labels: labelPlacements } : {}), comparables: choice, drawn: parts } });
         if (omittedStreets.length) omitted.push(`${croquisKind(kind).title}: ${omittedStreets.join(", ")}`);
-        if (omittedPins.length) outside.push(`${croquisKind(kind).title}: ${omittedPins.length} de ${included.length} (${omittedPins.join(", ")})`);
+        // The same pins the server left out, named with their market: each market numbers its own from C-1.
+        if (omittedPins.length) outside.push(`${croquisKind(kind).title}: ${omittedPins.length} de ${included.length} (${pinsByMarketText(pinsOutsideFrame(frameCenter(frame, subject), frame.zoom, included))})`);
       }
       keepChoicesForNext();
       const missing = onGenerated(generated, replacements, options);
