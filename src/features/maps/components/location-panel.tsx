@@ -133,6 +133,8 @@ const MEXICO_VIEW: MapView = { center: [23.6, -102.5], zoom: 5 };
 const NO_STREETS: readonly StreetWay[] = [];
 /** The names placed by hand save this long after the last move, not on every step of a drag. */
 const LABELS_SAVE_DELAY_MS = 600;
+/** The dashed box over the satellite photo: a light ring at both sides of its dark dashes, which alone do not show on it. */
+const FRAME_HALO = "0 0 0 2px var(--background), inset 0 0 0 2px var(--background), ";
 /** Two clicks closer than this many screen pixels are one vertex (a double click's two clicks). */
 const SAME_VERTEX_PIXELS = 4;
 /** The frame the map shows saves this long after the map stops, not on every step of a pan. */
@@ -1180,7 +1182,7 @@ export function CroquisGeneratorBody({
           <div
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-dashed border-primary"
-            style={{ width: STATIC_MAP_SIZE.width, height: STATIC_MAP_SIZE.height, boxShadow: "0 0 0 200vmax color-mix(in oklab, var(--foreground) 16%, transparent)" }}
+            style={{ width: STATIC_MAP_SIZE.width, height: STATIC_MAP_SIZE.height, boxShadow: `${isScreenOnlyMapType(settings.mapType) ? FRAME_HALO : ""}0 0 0 200vmax color-mix(in oklab, var(--foreground) 16%, transparent)` }}
             data-croquis-frame-box={active}
           >
             {asPrinted && framed ? (

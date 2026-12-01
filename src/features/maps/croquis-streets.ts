@@ -229,7 +229,8 @@ const overlapArea = (a: Box, b: Box) =>
 
 /**
  * V5.7-14, FAL-35: one name per drawn street, turned along it. The names the
- * appraiser placed by hand stay where they are; every other one is tried at
+ * appraiser placed by hand stay where they are, and moving one leaves the
+ * rest where they were unless it covers them; every other one is tried at
  * points along the longest pieces of its street the image shows (the middle
  * first), so it does not cover the subject's pin, a comparable with its
  * number, the legend or another name. When every spot is taken it goes
@@ -261,18 +262,17 @@ export function frameLabels(drawn: readonly HighlightedWay[], center: LatLon, zo
     for (const { x, y, width, height } of [northArrowBox(avoid.corner), attributionBox(avoid.corner)]) taken.push({ x: x + width / 2, y: y + height / 2, halfX: width / 2 + 2, halfY: height / 2 + 2 });
   }
   const placed = new Map((avoid.placements ?? []).map((placement) => [placement.name, placement]));
-  const labels = new Map<string, StreetLabel>();
-  for (const [name, { color }] of byName) {
-    const placement = placed.get(name);
-    if (!placement) continue;
-    const label: StreetLabel = { name, point: placement.point, color, angle: uprightAngle(placement.angle) };
-    taken.push(boxOf(center, zoom, { ...label, size }));
-    labels.set(name, label);
-  }
   const ordered = [...byName.entries()].sort(([, a], [, b]) => Number(b.front) - Number(a.front));
-  for (const [name, { pieces, color }] of ordered.filter(([key]) => !placed.has(key))) {
+  const boxed = (label: StreetLabel) => boxOf(center, zoom, { ...label, size });
+  const coverage = (label: StreetLabel, obstacles: readonly Box[]) => {
+    const box = boxed(label);
+    return obstacles.reduce((sum, other) => sum + overlapArea(box, other), 0);
+  };
+  /** The spot of a name among `obstacles`; null when the image shows none of its street. */
+  const spotFor = (name: string, obstacles: readonly Box[]): StreetLabel | null => {
+    const { pieces, color } = byName.get(name)!;
     const runs = visibleRuns(pieces, center, zoom).sort((a, b) => b.length - a.length).slice(0, LABEL_RUNS);
-    if (!runs.length) continue;
+    if (!runs.length) return null;
     const samples = runs.flatMap((run) => LABEL_SPOTS.map((spot) => run[Math.min(run.length - 1, Math.floor(spot * run.length))]));
     // On the street first; then just beside it, on either side, before covering anything.
     const candidates = LABEL_SIDE_OFFSETS.flatMap((offset) =>
@@ -282,18 +282,37 @@ export function frameLabels(drawn: readonly HighlightedWay[], center: LatLon, zo
         return { name, point: pointAtPixel(center, zoom, sample.x - Math.sin(radians) * offset, sample.y + Math.cos(radians) * offset), color, angle: sample.angle };
       }),
     );
-    const covering = (label: StreetLabel) => {
-      const box = boxOf(center, zoom, { ...label, size });
-      return taken.reduce((sum, other) => sum + overlapArea(box, other), 0);
-    };
     // Nothing free on or beside its street (a short line, a crowded macro): the nearest free spot around it, so a
     // name never covers another (PR #171: «Circuito del León» hidden under a free line's name). Covering is the last resort.
-    const chosen =
-      candidates.find((label) => covering(label) === 0) ??
-      aroundSpots(samples[0], center, zoom).map((point): StreetLabel => ({ name, point, color, angle: samples[0].angle })).find((label) => covering(label) === 0) ??
-      candidates.reduce((best, label) => (covering(label) < covering(best) ? label : best), candidates[0]);
-    taken.push(boxOf(center, zoom, { ...chosen, size }));
-    labels.set(name, chosen);
+    return (
+      candidates.find((label) => coverage(label, obstacles) === 0) ??
+      aroundSpots(samples[0], center, zoom).map((point): StreetLabel => ({ name, point, color, angle: samples[0].angle })).find((label) => coverage(label, obstacles) === 0) ??
+      candidates.reduce((best, label) => (coverage(label, obstacles) < coverage(best, obstacles) ? label : best), candidates[0])
+    );
+  };
+  // Every name at its own spot, as if none had been placed by hand: moving one leaves the others where they were.
+  const labels = new Map<string, StreetLabel>();
+  const automatic = [...taken];
+  for (const [name] of ordered) {
+    const label = spotFor(name, automatic);
+    if (!label) continue;
+    automatic.push(boxed(label));
+    labels.set(name, label);
+  }
+  const placedBoxes: Box[] = [];
+  for (const [name, { color }] of byName) {
+    const placement = placed.get(name);
+    if (!placement) continue;
+    const label: StreetLabel = { name, point: placement.point, color, angle: uprightAngle(placement.angle) };
+    placedBoxes.push(boxed(label));
+    labels.set(name, label);
+  }
+  // Only a name that one placed by hand covers looks for another spot, clear of all the others.
+  for (const [name] of ordered) {
+    const label = labels.get(name);
+    if (!label || placed.has(name) || coverage(label, placedBoxes) === 0) continue;
+    const others = [...labels.values()].filter((other) => other.name !== name).map(boxed);
+    labels.set(name, spotFor(name, [...taken, ...others]) ?? label);
   }
   return ordered.flatMap(([name]) => (labels.has(name) ? [{ ...labels.get(name)!, size }] : []));
 }

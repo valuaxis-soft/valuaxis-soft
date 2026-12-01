@@ -231,6 +231,33 @@ test("FAL-35: a name placed by hand stays where it is, the others keep clear of 
   assert.equal(readCroquisSettings({}).comparablesOnMap, true);
 });
 
+test("moving a name by hand leaves the others where they were; only one it covers looks for another spot (1 Dec 2026)", () => {
+  const zoom = 15;
+  const center: [number, number] = [SUBJECT[0] + 450 * METER, SUBJECT[1]];
+  const draw = (placements: { name: string; point: readonly [number, number]; angle: number }[]) =>
+    croquisStreets("comparables", center, zoom, crowdHighlights, CROWD, SUBJECT, { placements: placements.map((item) => ({ ...item, point: [item.point[0], item.point[1]] as [number, number] })) }).labels;
+  const before = draw([]);
+  const without = (labels: typeof before, name: string) => labels.filter((label) => label.name !== name);
+  // To an empty corner, whichever name is moved or turned: the rest do not take the room it left.
+  for (const { name, angle } of before) {
+    const corner = [center[0] + 700 * METER, center[1] + east(900)] as const;
+    assert.deepEqual(without(draw([{ name, point: corner, angle }]), name), without(before, name), `${name} moved`);
+  }
+  // Dropped on another name: that one moves clear of it and the rest stay.
+  for (const over of before) {
+    const moved = before.find((label) => label.name !== over.name)!;
+    const after = draw([{ name: moved.name, point: over.point, angle: over.angle }]);
+    const rects = after.map((label) => rectOf(label, zoom, center));
+    const covered = after.findIndex((label) => label.name === over.name);
+    rects.forEach((rect, index) => index !== covered && assert.equal(overlap(rect, rects[covered]), false, `${after[index].name} / ${over.name}`));
+    const dropped = rects[after.findIndex((label) => label.name === moved.name)];
+    for (const label of before) {
+      if (label.name === moved.name || overlap(rectOf(label, zoom, center), dropped)) continue;
+      assert.deepEqual(after.find((item) => item.name === label.name), label, `${label.name} stays`);
+    }
+  }
+});
+
 test("FAL-35: the subject's street takes the address's spelling everywhere the maps show it", () => {
   assert.equal(addressStreet("Beristáin y Souza 1234, Col. Centro, Guadalajara"), "Beristáin y Souza");
   assert.equal(addressStreet("Av. López Mateos Sur No. 2375 Int. 4, Zapopan"), "Av. López Mateos Sur");
