@@ -35,7 +35,7 @@ export function useExternalPreviewSync({
   workspaceMode,
 }: {
   /** The window asked for the previous or next section: the preview browses there, the window follows. */
-  onNavigate?: (direction: -1 | 1) => void;
+  onNavigate?: (direction: -1 | 1, from?: string) => void;
   payload: ExternalPreviewPayload;
   splitLayout: SplitLayout;
   valuationId: string | null;
@@ -48,7 +48,7 @@ export function useExternalPreviewSync({
   // Whether the layout was external, so leaving it (not a reload) clears the stored choice.
   const wasExternalRef = useRef(false);
   const externalPreviewChannelName = getExternalPreviewChannelName(valuationId);
-  const navigate = useEffectEvent((direction: -1 | 1) => onNavigate?.(direction));
+  const navigate = useEffectEvent((direction: -1 | 1, from?: string) => onNavigate?.(direction, from));
 
   const postExternalPreviewState = useCallback(() => {
     const payload = externalPreviewPayloadRef.current;
@@ -118,8 +118,8 @@ export function useExternalPreviewSync({
       if (event.data?.type === "preview-ready" || event.data?.type === "main-ready") {
         postExternalPreviewState();
       }
-      const direction = externalPreviewNavigation(event.data);
-      if (direction !== null) navigate(direction);
+      const asked = externalPreviewNavigation(event.data);
+      if (asked) navigate(asked.direction, asked.from);
     };
 
     // Announce main is ready so external popup can request state after F5

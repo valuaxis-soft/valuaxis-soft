@@ -151,8 +151,8 @@ test("a block whose apartados are all hidden prints nothing, not even its title,
 /* ------------------------------------------------------------------ */
 
 test("the projection window asks the editor for the previous or next section, and nothing else is read as that", () => {
-  assert.equal(externalPreviewNavigation({ type: "preview-navigate", direction: 1 }), 1);
-  assert.equal(externalPreviewNavigation({ type: "preview-navigate", direction: -1 }), -1);
+  assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: 1 }), { direction: 1 });
+  assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: -1 }), { direction: -1 });
   for (const message of [null, "x", { type: "preview-navigate", direction: 2 }, { type: "preview-ready" }]) {
     assert.equal(externalPreviewNavigation(message), null);
   }

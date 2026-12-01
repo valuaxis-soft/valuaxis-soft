@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight, FileImage } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PreviewViewer } from "./preview-viewer";
+import { sectionInView } from "./workspace/model/preview-navigation";
 import type {
   AppSection,
   Block,
@@ -83,9 +84,15 @@ export type PreviewSectionNavigation = {
   position: { index: number; total: number };
   canPrevious: boolean;
   canNext: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
+  /** The sections that share its pages, by id, so scrolling over them names the one in view (video 9.1, 8:13). */
+  shared?: Record<string, PreviewSectionPlace>;
+  /** `from`: the section in view, when it is not the one shown. */
+  onPrevious: (from?: string) => void;
+  onNext: (from?: string) => void;
 };
+
+/** A section among the ones the preview browses. */
+export type PreviewSectionPlace = { label: string; index: number };
 
 export function ReportPreview({
   navigation,
@@ -110,6 +117,22 @@ export function ReportPreview({
     : null;
   const documentRef = useRef<HTMLDivElement>(null);
   useScrollToSectionStart(documentRef, startItemId, props.section.id);
+  const starts = sharedWith.length && group
+    ? group.map((section) => ({ sectionId: section.id, itemId: sectionFlowItems(section, unaccreditedNotice, undefined, printVersion)[0]?.id ?? null }))
+    : [];
+  const { inView, showStart } = useSectionInView(documentRef, starts, props.section.id);
+  const place = navigation?.shared?.[inView];
+  const label = place?.label ?? navigation?.label;
+  const index = place?.index ?? navigation?.position.index ?? 1;
+  const total = navigation?.position.total ?? 1;
+  const canPrevious = place ? index > 1 : navigation?.canPrevious;
+  const canNext = place ? index < total : navigation?.canNext;
+  const browse = (direction: -1 | 1) => {
+    const shownPlace = navigation?.shared?.[props.section.id];
+    // Back to the section shown, whose pages are already here: only its place.
+    if (place && shownPlace && index + direction === shownPlace.index) showStart(props.section.id);
+    else (direction === 1 ? navigation?.onNext : navigation?.onPrevious)?.(place ? inView : undefined);
+  };
 
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">
@@ -126,14 +149,14 @@ export function ReportPreview({
               size="icon-sm"
               aria-label="Sección anterior"
               title="Ver la sección anterior"
-              disabled={!navigation.canPrevious}
-              onClick={navigation.onPrevious}
+              disabled={!canPrevious}
+              onClick={() => browse(-1)}
             >
               <ChevronLeft />
             </Button>
-            <span className="max-w-56 truncate text-xs text-muted-foreground" title={navigation.label}>
-              {navigation.label}
-              <span className="ml-1 tabular-nums">({navigation.position.index}/{navigation.position.total})</span>
+            <span className="max-w-56 truncate text-xs text-muted-foreground" title={label}>
+              {label}
+              <span className="ml-1 tabular-nums">({index}/{total})</span>
             </span>
             <Button
               type="button"
@@ -141,8 +164,8 @@ export function ReportPreview({
               size="icon-sm"
               aria-label="Sección siguiente"
               title="Ver la sección siguiente"
-              disabled={!navigation.canNext}
-              onClick={navigation.onNext}
+              disabled={!canNext}
+              onClick={() => browse(1)}
             >
               <ChevronRight />
             </Button>
@@ -150,7 +173,7 @@ export function ReportPreview({
         ) : null}
         {sharedWith.length ? (
           <p className="col-span-full text-xs text-muted-foreground" data-preview-shared-pages="">
-            Comparte páginas con {sharedWith.map((section) => section.title).join(", ")}: se muestra como se imprime, una sección
+            Comparte páginas con {(group ?? []).filter((section) => section.id !== inView).map((section) => section.title).join(", ")}: se muestra como se imprime, una sección
             a continuación de la otra.
           </p>
         ) : null}
@@ -189,8 +212,7 @@ function useScrollToSectionStart(rootRef: { current: HTMLElement | null }, start
     const scroll = () => {
       const pagination = root.querySelector("[data-document-pagination]");
       if (pagination?.getAttribute("data-document-pagination") !== "ready") return false;
-      const item = [...root.querySelectorAll<HTMLElement>('[data-document-pagination-content="visible"] [data-document-flow-item-id]')]
-        .find((element) => element.getAttribute("data-document-flow-item-id") === startItemId);
+      const item = startElement(root, startItemId);
       const scroller = item?.closest<HTMLElement>("[data-preview-scroller]");
       if (!item || !scroller) return false;
       // Only the viewer scrolls, to the section's first title (on its page, even halfway down); the editor stays where it is.
@@ -209,6 +231,62 @@ function useScrollToSectionStart(rootRef: { current: HTMLElement | null }, start
       window.clearTimeout(stop);
     };
   }, [rootRef, startItemId, sectionId]);
+}
+
+/** How far down the view a section has to start to be the one in view. */
+const IN_VIEW_LINE = 0.35;
+
+type SectionStart = { sectionId: string; itemId: string | null };
+
+const startElement = (root: HTMLElement | null, itemId: string | null) =>
+  itemId === null ? undefined : [...(root?.querySelectorAll<HTMLElement>('[data-document-pagination-content="visible"] [data-document-flow-item-id]') ?? [])]
+    .find((element) => element.getAttribute("data-document-flow-item-id") === itemId);
+
+/**
+ * The section the appraiser scrolled to, of those that share their pages: the
+ * one shown until he moves the preview himself. The preview moving on its own
+ * (to where a section starts, to the block edited) names no other.
+ */
+function useSectionInView(rootRef: { current: HTMLElement | null }, starts: SectionStart[], shownId: string) {
+  const [scrolledTo, setScrolledTo] = useState<{ shownId: string; sectionId: string } | null>(null);
+  const read = useEffectEvent((scroller: HTMLElement) => {
+    const view = scroller.getBoundingClientRect();
+    // At the end of the pages the last section is in view, however short.
+    const atEnd = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    const line = atEnd ? view.bottom : view.top + view.height * IN_VIEW_LINE;
+    const sectionId = sectionInView(starts.map((start) => ({ sectionId: start.sectionId, top: startElement(rootRef.current, start.itemId)?.getBoundingClientRect().top ?? null })), line);
+    if (sectionId) setScrolledTo((current) => (current?.shownId === shownId && current.sectionId === sectionId ? current : { shownId, sectionId }));
+  });
+  const shares = starts.length > 1;
+  useEffect(() => {
+    const scroller = rootRef.current?.closest<HTMLElement>("[data-preview-scroller]");
+    // The viewer with its toolbar: its page buttons move the pages too.
+    const viewer = scroller?.parentElement?.parentElement;
+    if (!shares || !scroller || !viewer) return;
+    let moved = false;
+    let frame = 0;
+    const byHand = () => { moved = true; };
+    const onScroll = () => {
+      if (!moved) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => read(scroller));
+    };
+    const gestures = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const gesture of gestures) viewer.addEventListener(gesture, byHand, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      for (const gesture of gestures) viewer.removeEventListener(gesture, byHand);
+      scroller.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [rootRef, shares, shownId]);
+  const showStart = (sectionId: string) => {
+    const item = startElement(rootRef.current, starts.find((start) => start.sectionId === sectionId)?.itemId ?? null);
+    const scroller = item?.closest<HTMLElement>("[data-preview-scroller]");
+    if (!item || !scroller) return;
+    scroller.scrollTop += item.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24;
+  };
+  return { inView: scrolledTo?.shownId === shownId && starts.some((start) => start.sectionId === scrolledTo.sectionId) ? scrolledTo.sectionId : shownId, showStart };
 }
 
 /**

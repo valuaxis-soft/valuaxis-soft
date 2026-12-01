@@ -352,17 +352,25 @@ export function ValuationWorkspace({
     previewSectionId: previewSection.id,
     sectionStartBlockId: previewStartBlockId,
   });
-  const browsePreview = (direction: -1 | 1) => {
-    const next = adjacentPreviewSectionId(enabledSections, previewSection.id, direction);
+  const browsePreview = (direction: -1 | 1, from = previewSection.id) => {
+    const next = adjacentPreviewSectionId(enabledSections, from, direction);
     if (next) setPreviewSectionId(next);
   };
+  const previewShared = useMemo(
+    () => previewGroup && Object.fromEntries(previewGroup.map((section) => [
+      section.id,
+      { label: sectionDisplayName(section), index: previewSectionPosition(enabledSections, section.id).index },
+    ])),
+    [enabledSections, previewGroup],
+  );
   const previewNavigation = {
     label: sectionDisplayName(previewSection),
     position: previewSectionPosition(enabledSections, previewSection.id),
     canPrevious: adjacentPreviewSectionId(enabledSections, previewSection.id, -1) !== null,
     canNext: adjacentPreviewSectionId(enabledSections, previewSection.id, 1) !== null,
-    onPrevious: () => browsePreview(-1),
-    onNext: () => browsePreview(1),
+    shared: previewShared,
+    onPrevious: (from?: string) => browsePreview(-1, from),
+    onNext: (from?: string) => browsePreview(1, from),
   };
   // One choice for the whole document: the editor, the preview and the external window write numbers the same way.
   const numberPresentation = useMemo(() => documentNumberPresentation(sections), [sections]);
@@ -408,6 +416,7 @@ export function ValuationWorkspace({
       position: { index: navigationIndex, total: navigationTotal },
       canPrevious: navigationCanPrevious,
       canNext: navigationCanNext,
+      shared: previewShared,
     },
     // «Continuar donde terminó» and the block followed: the window shows and moves as the preview beside the editor.
     group: previewGroup,
@@ -416,6 +425,7 @@ export function ValuationWorkspace({
     followedBlockId,
     previewGroup,
     previewStartBlockId,
+    previewShared,
     navigationLabel,
     navigationIndex,
     navigationTotal,
