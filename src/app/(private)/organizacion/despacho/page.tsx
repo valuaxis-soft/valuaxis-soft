@@ -6,6 +6,7 @@ import { DashboardHeader } from "@/features/dashboard/components/header";
 import { OrganizationTabs } from "@/features/dashboard/components/organization-tabs";
 import { PageContainer, PageHeader } from "@/features/dashboard/components/page-header";
 import { ComparableReviewChecklistCard } from "@/features/firm/components/comparable-review-checklist-card";
+import { DocumentTypographyCard } from "@/features/firm/components/document-typography-card";
 import { DocumentPaletteCard } from "@/features/firm/components/document-palette-card";
 import { FirmSettingsForm } from "@/features/firm/components/firm-settings-form";
 import { requireSession } from "@/security/guards/require-session";
@@ -25,6 +26,7 @@ export default async function FirmPage() {
         <div className="grid gap-6">
           <FirmSettingsForm />
           <DocumentPaletteCard />
+          <DocumentTypographyCard />
           <ComparableReviewChecklistCard />
         </div>
       </PageContainer>

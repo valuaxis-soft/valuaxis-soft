@@ -43,6 +43,8 @@ import type { FirmSettingsDto } from "@/features/firm/firm.service";
 import type { FirmListItem, FirmLists } from "@/features/firm/firm-lists";
 import type { ComparableReviewSettingsDto } from "@/features/firm/comparable-review-settings.service";
 import type { TrashedComparable } from "@/features/valuations/comparable-base/comparable-trash.service";
+import type { FirmDocumentTypographyDto } from "@/features/firm/document-typography.service";
+import type { DocumentTypography } from "@/features/valuations/services/document-typography";
 import type { FirmDocumentPaletteDto } from "@/features/firm/document-palette.service";
 import type { DocumentPalette } from "@/features/valuations/services/document-palette";
 import type { BillingOverviewDto } from "@/features/billing/billing.service";
@@ -641,6 +643,10 @@ export const api = {
     documentPalette: () => request<FirmDocumentPaletteDto>(`/organizacion/despacho/paleta`),
     saveDocumentPalette: (palette: DocumentPalette | null) =>
       request<FirmDocumentPaletteDto>(`/organizacion/despacho/paleta`, { method: "PUT", body: JSON.stringify({ palette }) }),
+    /** Despacho → Letra del dictamen: the typeface and size new valuations and templates start with. */
+    documentTypography: () => request<FirmDocumentTypographyDto>(`/organizacion/despacho/letra`),
+    saveDocumentTypography: (typography: DocumentTypography | null) =>
+      request<FirmDocumentTypographyDto>(`/organizacion/despacho/letra`, { method: "PUT", body: JSON.stringify({ typography }) }),
     comparableKinds: () => request<{ kinds: ComparableKind[] }>(`/organizacion/despacho/tipos-comparable`),
     addComparableKind: (label: string, kindClass: ComparableClass) =>
       request<{ kinds: ComparableKind[]; kind: ComparableKind | null }>(`/organizacion/despacho/tipos-comparable`, {

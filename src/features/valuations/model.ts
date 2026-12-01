@@ -448,6 +448,8 @@ export type AppSection = {
    * blues the document always printed.
    */
   palette?: { strong: string; pastel: string };
+  /** The letter of the dictamen and its size (services/document-typography.ts). Carátula section only; absent, the format's. */
+  typography?: import("./services/document-typography").DocumentTypography;
   /**
    * Carátula section only: its blocks print in the editor's order. Absent on a
    * carátula saved before they moved freely; reading it puts them in the order

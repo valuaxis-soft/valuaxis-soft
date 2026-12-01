@@ -7,6 +7,7 @@ import {
   type ValuationSignature,
 } from "@/features/valuations/services/valuation-signatures";
 import { comparableReviewChecklistSchema } from "@/features/valuations/calculation/comparable-review-checklist";
+import { documentTypographySchema } from "@/features/valuations/services/document-typography";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
 import { normalizeFolioPrefix } from "./firm-rules";
 
@@ -51,3 +52,6 @@ export type ComparableReviewSettingsInput = z.infer<typeof comparableReviewSetti
 
 /** Despacho → Colores del dictamen: the firm's palette, or null to go back to the document's own blue. */
 export const firmDocumentPaletteSchema = z.object({ palette: documentPaletteSchema.nullable() });
+
+/** Despacho → Letra del dictamen: the firm's letter, or null to go back to the format's. */
+export const firmDocumentTypographySchema = z.object({ typography: documentTypographySchema.nullable() });

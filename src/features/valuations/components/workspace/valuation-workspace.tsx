@@ -382,6 +382,8 @@ export function ValuationWorkspace({
   const pagePresentationChoice = documentPagePresentation(sections);
   const paletteStrong = pagePresentationChoice.palette?.strong;
   const palettePastel = pagePresentationChoice.palette?.pastel;
+  const typeface = pagePresentationChoice.typography?.typeface;
+  const textScale = pagePresentationChoice.typography?.textScale;
   // Kept by value: a new object on every edit would repaint every page of the preview.
   const pagePresentation = useMemo(
     () => ({
@@ -390,8 +392,9 @@ export function ValuationWorkspace({
       titleBand: pagePresentationChoice.titleBand,
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
+      ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(

@@ -9,6 +9,7 @@ import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, mem
 import { textWidthEm } from "../../services/table-print-fit";
 import { cn } from "@/lib/utils";
 import { documentPaletteVars, type DocumentPalette } from "../../services/document-palette";
+import { textScaleOf, typefaceOf, type DocumentTypography } from "../../services/document-typography";
 import { ComparableCardView } from "../calculation/comparable-card-view";
 import { DocumentPreviewHeader } from "../document-preview-header";
 import { UnaccreditedNotice } from "@/features/accreditation/components/unaccredited-notice";
@@ -437,6 +438,7 @@ export function CalculationMemoryDocument({
   propertyKind,
   unaccreditedNotice = false,
   palette,
+  typography,
 }: {
   caratula: CaratulaFormData;
   headerImage: ImageContent | null;
@@ -449,11 +451,15 @@ export function CalculationMemoryDocument({
   unaccreditedNotice?: boolean;
   /** The colours of the valuation's dictamen, so the memory prints as it does. */
   palette?: DocumentPalette;
+  /** The letter of the valuation's dictamen and its size: the memory prints in them too, scaled whole. */
+  typography?: DocumentTypography;
 }) {
   const chapters = memoryChapters(memory);
+  const scale = textScaleOf(typography);
+  const letterStyle = typography?.typeface ? { "--font-document": typefaceOf(typography).family, fontFamily: "var(--font-document)" } : {};
   return (
-    <main data-print-memory data-memory-layout="columns" className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
-      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none">
+    <main data-print-memory data-memory-layout="columns" className="py-8 print:p-0" style={{ ...documentPaletteVars(palette), ...letterStyle } as CSSProperties}>
+      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none" style={scale !== 1 ? { zoom: scale } : undefined} data-memory-scale={scale !== 1 ? scale : undefined}>
         <thead className="memory-page-header">
           <tr>
             <td>

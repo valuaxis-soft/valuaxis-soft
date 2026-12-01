@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   TableBody,
   TableCaption,
@@ -29,11 +29,13 @@ import { evaluateTableFormulas, getCellPrintedValue } from "../services/table-fo
 import { TITLE_STYLE_KEY, cellStyleCss, cellStyleKey, headerStyleKey, tableCellStyle } from "../services/table-cell-style";
 import type { DocumentTableFragment } from "../services/table-pagination";
 import { HALVES_GAP_PX, halvesLineCount, halvesRows, planTableHalves, type TableHalvesFit } from "../services/table-halves";
-import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns, type TablePrintFit } from "../services/table-print-fit";
+import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns, textWidthEm, type TablePrintFit } from "../services/table-print-fit";
 import { useLayoutInvalidation } from "./document-preview-page";
 import { TABLE_HEADER_BAND, TABLE_HEADER_RULE, TABLE_TEXT_SIZE } from "./document-theme";
 import type { NumberPresentation } from "../services/number-presentation";
 import { printsWith } from "../services/print-version";
+import { textScaleOf } from "../services/document-typography";
+import { usePagePresentation } from "./page-presentation-context";
 import { useNumberPresentation } from "./number-presentation-context";
 import { usePrintVersion } from "./print-version-context";
 
@@ -640,6 +642,18 @@ function useContentBox(ref: RefObject<HTMLElement | null>): { width: number; fon
   return box;
 }
 
+/** How many times the browser finished bringing letters, while `watch`; 0 otherwise. */
+function useLoadedFonts(watch: boolean): number {
+  const [loaded, setLoaded] = useState(0);
+  useEffect(() => {
+    if (!watch || typeof document === "undefined" || !document.fonts) return;
+    const bump = () => setLoaded((current) => current + 1);
+    document.fonts.addEventListener("loadingdone", bump);
+    return () => document.fonts.removeEventListener("loadingdone", bump);
+  }, [watch]);
+  return loaded;
+}
+
 /**
  * How a printed table fits its page (table-print-fit.ts). Estimated from its
  * text; after layout, a table still wider than the page or a value still out
@@ -672,9 +686,13 @@ function usePrintFit({
   const width = box?.width ?? null;
   // Measured with the document's own letter.
   const fontFamily = box?.fontFamily ?? "";
-  const measure = useMemo(() => canvasTextMeasure(fontFamily), [fontFamily]);
+  // A letter the document chose may arrive after the first layout: measured again with it.
+  const { typography } = usePagePresentation();
+  const fonts = useLoadedFonts(Boolean(typography?.typeface));
+  const measure = useMemo(() => (fonts >= 0 ? canvasTextMeasure(fontFamily) : textWidthEm), [fontFamily, fonts]);
   const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation), [tableV2, formulaResults, presentation]);
-  const key = `${width}|${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
+  const textScale = textScaleOf(typography);
+  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
   // Steps taken after layout, for this content and width only.
   const [overflow, setOverflow] = useState<{ key: string; fromStep: number }>({ key: "", fromStep: 0 });
   const measured = fragment?.fitStep;
@@ -683,13 +701,13 @@ function usePrintFit({
   const halvesFromStep = measured !== undefined ? measured + 1 : overflow.key === halvesKey ? overflow.fromStep : 1;
   const tryHalves = halvable && (fragment ? fragment.halves === true : overflow.key !== key);
   const halves = useMemo(
-    () => (tryHalves && width !== null ? planTableHalves(columns, rowCount, width, { fromStep: halvesFromStep, measure }) : null),
-    [columns, halvesFromStep, measure, rowCount, tryHalves, width],
+    () => (tryHalves && width !== null ? planTableHalves(columns, rowCount, width, { fromStep: halvesFromStep, measure, textScale }) : null),
+    [columns, halvesFromStep, measure, rowCount, textScale, tryHalves, width],
   );
   const fromStep = measured !== undefined ? measured + 1 : overflow.key === key ? overflow.fromStep : 0;
   const fit = useMemo<TablePrintFit>(
-    () => (plain || width === null ? { kind: "natural" } : halves ? { kind: "fit", fits: true, ...halves } : planTablePrintFit(columns, width, { fromStep, measure })),
-    [columns, fromStep, halves, measure, plain, width],
+    () => (plain || width === null ? { kind: "natural" } : halves ? { kind: "fit", fits: true, ...halves } : planTablePrintFit(columns, width, { fromStep, measure, textScale })),
+    [columns, fromStep, halves, measure, plain, textScale, width],
   );
   const step = fit.kind === "fit" ? fit.step : -1;
   const squeezed = fit.kind === "fit" && !fit.fits;
@@ -702,10 +720,10 @@ function usePrintFit({
     const cells = Array.from(grid.querySelectorAll<HTMLElement>("th, td"));
     const overflows = grid.offsetWidth > width + 1 || cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
     // No step left for its halves: one column, as any table, which then takes its own steps.
-    const moreHalves = halves && planTableHalves(columns, rowCount, width, { fromStep: step + 2, measure });
+    const moreHalves = halves && planTableHalves(columns, rowCount, width, { fromStep: step + 2, measure, textScale });
     const next = { key: moreHalves ? halvesKey : key, fromStep: halves && !moreHalves ? 0 : step + 2 };
     if (overflows) setOverflow(next);
-  }, [columns, halves, halvesKey, key, measure, measured, plain, rowCount, squeezed, step, tableRef, width]);
+  }, [columns, halves, halvesKey, key, measure, measured, plain, rowCount, squeezed, step, tableRef, textScale, width]);
 
   // The pages are measured again once the table changed its letter.
   useLayoutEffect(() => {

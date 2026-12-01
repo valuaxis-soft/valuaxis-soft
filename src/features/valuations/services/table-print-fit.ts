@@ -170,13 +170,13 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
  * header keeps half its length on a line), figures whole, texts wrapped. Over
  * the width, the table would leave the page.
  */
-export function naturalTableWidth(columns: PrintFitColumn[], measure: TextMeasure = textWidthEm): number {
+export function naturalTableWidth(columns: PrintFitColumn[], measure: TextMeasure = textWidthEm, textScale = 1): number {
   const padding = naturalPadding(columns.length);
   return sum(columns.map((column) => {
     if (column.width) return column.width;
     const cells = cellsEm(column, measure);
     const header = headerEm(column.header, measure);
-    return Math.max(header.preferred, cells.min) * TABLE_FONT_PX + 2 * padding + COLUMN_RULE_PX;
+    return Math.max(header.preferred, cells.min) * TABLE_FONT_PX * textScale + 2 * padding + COLUMN_RULE_PX;
   }));
 }
 
@@ -198,21 +198,35 @@ function shareWidth(needs: ColumnNeeds[], available: number): number[] {
 const rounded = (widths: number[]) => widths.map((width) => Math.floor(width * 100) / 100);
 
 /**
+ * A step for a document with a size of letter of its own: from its letter
+ * (11 px scaled) down to the same legible floor, through the same number of steps.
+ */
+function fitStepAt(step: number, textScale: number) {
+  const { fontPx, paddingPx } = TABLE_FIT_STEPS[step];
+  if (textScale === 1) return { fontPx, paddingPx };
+  const start = TABLE_FONT_PX * textScale;
+  const floor = Math.min(MIN_TABLE_FONT_PX, start);
+  const share = (fontPx - MIN_TABLE_FONT_PX) / (TABLE_FONT_PX - MIN_TABLE_FONT_PX);
+  return { fontPx: Math.round((floor + (start - floor) * share) * 100) / 100, paddingPx };
+}
+
+/**
  * How the table prints in `available` px. `fromStep` forces a step at least
  * (the printed table asks for it when a value still overflows after layout).
  */
 export function planTablePrintFit(
   columns: PrintFitColumn[],
   available: number,
-  options: { fromStep?: number; measure?: TextMeasure } = {},
+  options: { fromStep?: number; measure?: TextMeasure; textScale?: number } = {},
 ): TablePrintFit {
+  const textScale = options.textScale ?? 1;
   const measure = options.measure ?? textWidthEm;
   const fromStep = Math.max(0, Math.min(options.fromStep ?? 0, TABLE_FIT_STEPS.length));
   if (!columns.length || !(available > 0)) return { kind: "natural" };
-  if (fromStep === 0 && naturalTableWidth(columns, measure) <= available) return { kind: "natural" };
+  if (fromStep === 0 && naturalTableWidth(columns, measure, textScale) <= available) return { kind: "natural" };
 
   for (let step = Math.max(0, fromStep - 1); step < TABLE_FIT_STEPS.length; step += 1) {
-    const { fontPx, paddingPx } = TABLE_FIT_STEPS[step];
+    const { fontPx, paddingPx } = fitStepAt(step, textScale);
     const needs = columnNeeds(columns, fontPx, paddingPx, measure);
     if (sum(needs.map((need) => need.min)) <= available) {
       return { kind: "fit", fontPx, paddingPx, widths: rounded(shareWidth(needs, available)), fits: true, step };
@@ -221,7 +235,7 @@ export function planTablePrintFit(
 
   // Not even the floor fits: every column takes its share of the page and the values wrap.
   const step = TABLE_FIT_STEPS.length - 1;
-  const { fontPx, paddingPx } = TABLE_FIT_STEPS[step];
+  const { fontPx, paddingPx } = fitStepAt(step, textScale);
   const needs = columnNeeds(columns, fontPx, paddingPx, measure);
   const minimum = sum(needs.map((need) => need.min));
   return { kind: "fit", fontPx, paddingPx, widths: rounded(needs.map((need) => (need.min * available) / minimum)), fits: false, step };

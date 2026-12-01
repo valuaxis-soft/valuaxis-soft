@@ -6,6 +6,8 @@ import { api } from "@/lib/api-client";
 import type { AppSection } from "@/features/valuations/model";
 import type { CalculationPrecision } from "@/features/valuations/calculation/calculation-precision";
 import { CalculationPrecisionControl } from "../calculation/calculation-precision-control";
+import { DocumentTypographyControl } from "./document-typography-control";
+import { typographySummary } from "@/features/valuations/services/document-typography";
 import { DocumentPaletteControl } from "./document-palette-control";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
@@ -40,12 +42,13 @@ export function ValuationSettingsPanel({
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
   const { thousandsSeparator } = documentNumberPresentation([section]);
-  const { bindingMargin, titleBars, titleBand } = documentPagePresentation([section]);
+  const { bindingMargin, titleBars, titleBand, typography } = documentPagePresentation([section]);
   const summary = [
     thousandsSeparator ? "Con separador de miles" : "Sin separador de miles",
     bindingMargin === "wide" ? "Margen amplio" : "Margen normal",
     titleBars === "outline" ? "Títulos con marco" : "Títulos en barra",
     titleBand === "outline" ? "Banda sin relleno" : "Banda en barra",
+    typographySummary(typography),
   ].join(" · ");
   return (
     <EditorConfigPanel title="Configuración del avalúo" badge="Se aplica a todo el documento">
@@ -56,6 +59,7 @@ export function ValuationSettingsPanel({
           <div className="grid gap-3">
             <DocumentNumberFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
             <DocumentPageFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
+            <DocumentTypographyControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
             {valuationId ? <ReportPrintChoicesControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} /> : null}
           </div>
         </ConfigFold>

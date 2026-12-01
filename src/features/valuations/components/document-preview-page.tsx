@@ -22,6 +22,7 @@ const useIsClient = () => useSyncExternalStore(subscribeNever, () => true, () =>
 import type { AppSection } from "../model";
 import { splitTableRows, type DocumentTableFragment, type MeasuredTable } from "../services/table-pagination";
 import { BINDING_MARGIN_EXTRA_PX } from "../services/page-presentation";
+import { typographyProps } from "../services/document-typography";
 import { canMeasure, PAGINATION_STATE_ATTRIBUTE } from "../services/pagination-state";
 import { printsWith } from "../services/print-version";
 import { useDocumentTheme } from "./document-theme";
@@ -248,12 +249,17 @@ export function DocumentPreviewPage({
   pageNumber?: number;
 }) {
   // The binding margin: every page, in the preview and the PDF, leaves it on its left.
-  const bindingExtraPx = BINDING_MARGIN_EXTRA_PX[usePagePresentation().bindingMargin];
+  const { bindingMargin, typography } = usePagePresentation();
+  const bindingExtraPx = BINDING_MARGIN_EXTRA_PX[bindingMargin];
+  // The letter of the document and its size, on the page: what it prints inherits them.
+  const { style: letterStyle, ...letter } = typographyProps(typography);
+  const pageStyle = { ...(bindingExtraPx ? { paddingLeft: bindingExtraPx } : {}), ...letterStyle } as CSSProperties;
   const footer = useContext(DocumentPageFooterContext);
   const size = landscape ? "h-[816px] max-h-[816px] w-[1056px] max-w-[1056px]" : "h-[1056px] max-h-[1056px] w-[816px] max-w-[816px]";
   return (
     <article
-      style={bindingExtraPx ? { paddingLeft: bindingExtraPx } : undefined}
+      style={Object.keys(pageStyle).length ? pageStyle : undefined}
+      {...letter}
       data-binding-margin={bindingExtraPx ? "wide" : undefined}
       data-page-orientation={landscape ? "landscape" : undefined}
       className={`light relative mx-auto break-inside-avoid print:break-before-page print:border-0 print:shadow-none ${size} overflow-hidden border border-slate-300 bg-white text-slate-900 shadow-xl shadow-slate-900/10 ${className}`}
@@ -537,12 +543,12 @@ function AutoPaginatedDocumentFlowRun({
   // after hydration (isClient), and its mount is a change to measure too:
   // without it a hydrated page kept the provisional split.
   // The name of the document may take two lines of the header of every page.
-  const { bindingMargin, titleBars, titleBand, documentTitle } = usePagePresentation();
+  const { bindingMargin, titleBars, titleBand, documentTitle, typography } = usePagePresentation();
   const isClient = useIsClient();
   useLayoutEffect(() => {
     measureAndPaginate();
     requestPagination();
-  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, titleBand, documentTitle, repeatsTitles, isClient, measureAndPaginate, requestPagination]);
+  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, titleBand, documentTitle, typography?.typeface, typography?.textScale, repeatsTitles, isClient, measureAndPaginate, requestPagination]);
 
   // Window/container resize and web fonts that finish loading: schedule measurement
   useEffect(() => {

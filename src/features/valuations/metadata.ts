@@ -6,6 +6,7 @@ import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import { isBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { readDocumentTypography, type DocumentTypography } from "@/features/valuations/services/document-typography";
 import { readDocumentPalette, type DocumentPalette } from "@/features/valuations/services/document-palette";
 import { normalizeHeaderExtraFields } from "@/features/valuations/services/caratula-company-header";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "@/features/valuations/services/cover-image-focus";
@@ -95,6 +96,8 @@ export type SectionMetadata = {
   documentTitle?: string;
   /** The document's colours, carried by its carátula section. */
   palette?: DocumentPalette;
+  /** The document's letter and its size, carried by its carátula section. */
+  typography?: DocumentTypography;
   /** The carátula prints its blocks in the editor's order. */
   freeBlockOrder?: boolean;
   /** The document prints the advertisers' name and phone (matrix 1.5 bis), carried by its carátula section. */
@@ -302,6 +305,7 @@ export function hydrateImageMetadata(config: unknown): ImageMetadata {
 
 export function sectionMetadataFromContent(content: SectionMetadataContent): SectionMetadata {
   const palette = readDocumentPalette(content.palette);
+  const typography = readDocumentTypography(content.typography);
   return {
     enabled: content.enabled !== false,
     startOnNewPage: content.startOnNewPage,
@@ -312,6 +316,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     titleBand: content.titleBand,
     ...(readDocumentTitle(content.documentTitle) ? { documentTitle: readDocumentTitle(content.documentTitle) } : {}),
     ...(palette ? { palette } : {}),
+    ...(typography ? { typography } : {}),
     ...(content.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(content.advertiserData ? { advertiserData: true } : {}),
     ...(content.aiToolsLegend ? { aiToolsLegend: true } : {}),
@@ -344,6 +349,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     titleBand: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBandStyle(value.titleBand) ? value.titleBand : undefined)),
     documentTitle: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTitle(value.documentTitle) : undefined)),
     palette: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentPalette(value.palette) : undefined)),
+    typography: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTypography(value.typography) : undefined)),
     freeBlockOrder: sectionBooleanMetadata(config, "freeBlockOrder"),
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
     aiToolsLegend: sectionBooleanMetadata(config, "aiToolsLegend"),
