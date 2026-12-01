@@ -981,7 +981,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
       const stored = decodeStoredTable({
         id: tableId,
         title: read(table, table.SNombre),
-        enabled: jsonRecord(table.JConfiguracion)?.enabled !== false,
+        enabled: jsonRecord(table.JConfiguracion)?.hidden !== true,
         schema,
         columns: columns.map((column) => {
           const config = jsonRecord(column.JConfiguracion);
@@ -1021,7 +1021,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
         columnKeys: JSON.stringify(columns.map((column) => column.SClave)),
         rows: JSON.stringify(rows),
         boundaryDistanceFormats: boundaryDistanceFormats.length ? JSON.stringify(boundaryDistanceFormats) : undefined,
-        enabled: true,
+        enabled: stored.enabled !== false,
         ...(schema ? { schema } : {}),
       };
     });

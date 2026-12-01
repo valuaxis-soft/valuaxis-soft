@@ -1872,6 +1872,7 @@ function GeneratedApartadoCard({
   onAddTable: () => void;
   children: ReactNode;
 }) {
+  const hidden = isGeneratedOut(block, "apartado", "hidden", apartado.id);
   const printTitle = { printed: !apartado.titleHidden, onChange: (printed: boolean) => onChange({ titleHidden: printed ? undefined : true }) };
   return (
     <ApartadoEditor
@@ -1885,13 +1886,18 @@ function GeneratedApartadoCard({
       printTitle={lock ? undefined : printTitle}
       displayLabel={displayLabel}
       readOnly={readOnly}
-      subBlock={apartado}
+      // «Mostrar» puts back what was hidden by the subbloque itself; what its tables hide, they show.
+      subBlock={{ ...apartado, enabled: !hidden }}
       subBlockTerm={SUBBLOCK_TERM}
       siblingIndex={siblingIndex}
       capabilities={getApartadoEditorCapabilities()}
       locks={{ move: lock, pageBreak: lock, alignment: GENERATED_APARTADO_CONCEPTS_REASON, design: GENERATED_APARTADO_CONCEPTS_REASON }}
       notice={
-        !apartado.enabled ? <p className="mb-3 text-xs font-medium text-highlight-strong" data-apartado-hidden="">Oculto: no sale en el dictamen. El cálculo lo sigue usando.</p>
+        !apartado.enabled ? (
+          <p className="mb-3 text-xs font-medium text-highlight-strong" data-apartado-hidden="">
+            {hidden ? "Oculto: no sale en el dictamen. El cálculo lo sigue usando." : "No sale en el dictamen: todas sus tablas están ocultas o eliminadas."}
+          </p>
+        )
           : unprinted ? <UnprintedNotice>{unprinted}</UnprintedNotice> : null
       }
       conceptPresentation={apartado.conceptPresentation}

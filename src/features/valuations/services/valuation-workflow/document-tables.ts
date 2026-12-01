@@ -62,9 +62,11 @@ export async function syncTablesForNode(input: {
     const tableName = limitDbText(tableTitle, DOCUMENT_TABLE_NAME_MAX_LENGTH);
     const tableConfig: Record<string, unknown> = {
       clientId: table.id ?? null,
-      enabled: table.enabled ?? true,
+      enabled: true,
       version: 2,
     };
+    // Hidden by the appraiser («Ocultar la tabla»), under a key of its own: before it, every table read as shown whatever `enabled` said.
+    if (table.enabled === false) tableConfig.hidden = true;
     if (table.boundaryDistanceFormats?.length) {
       tableConfig.boundaryDistanceFormats = table.boundaryDistanceFormats.map((format) => ({
         ...(format.valueFormat ? { valueFormat: format.valueFormat } : {}),

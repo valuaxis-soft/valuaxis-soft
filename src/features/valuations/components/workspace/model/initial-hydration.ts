@@ -275,7 +275,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
         conceptPresentation: subBlock.conceptPresentation,
         concepts: subBlock.concepts,
         flowSpacingBeforePx: subBlock.flowSpacingBeforePx,
-        tables: subBlock.tables.map((table) => hydrateTable(table, true)),
+        tables: subBlock.tables.map((table) => hydrateTable(table, table.enabled)),
         images: subBlock.images.map((image) => withLegacyCroquisMarker({
           id: image.id,
           title: image.title,

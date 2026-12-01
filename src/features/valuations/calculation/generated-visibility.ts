@@ -14,6 +14,7 @@
  * Pure: no React, no requests.
  */
 import type { Apartado, Block, TableContent } from "../model";
+import { isOwnApartado } from "./generated-block-layout";
 
 /** What is hidden or deleted of a block: the ids of its subbloques and tables. */
 export type GeneratedVisibility = Pick<Block, "removedApartados" | "hiddenApartados" | "removedTables" | "hiddenTables">;
@@ -45,6 +46,13 @@ const prints = (block: GeneratedVisibility, kind: VisibilityKind, id: string) =>
 const tableShown = (block: GeneratedVisibility, table: TableContent): TableContent =>
   (prints(block, "table", table.id) ? table : { ...table, enabled: false });
 
+/**
+ * A subbloque whose every table is out prints nothing: it is out too, so it
+ * takes no number. One of the appraiser's own keeps what he chose for it.
+ */
+const holdsNothing = (apartado: Pick<Apartado, "concepts" | "images" | "tables">) =>
+  apartado.tables.length > 0 && !apartado.concepts.length && !apartado.images.length && apartado.tables.every((table) => table.enabled === false);
+
 /** The block the calculation writes with what the appraiser hid or deleted of it out of the dictamen. */
 export function withGeneratedVisibility(block: Block, lists: GeneratedVisibility | undefined): Block {
   if (!lists || !Object.values(LISTS).some((list) => lists[list.hidden]?.length || lists[list.removed]?.length)) return block;
@@ -53,7 +61,8 @@ export function withGeneratedVisibility(block: Block, lists: GeneratedVisibility
     tables: block.tables.map((table) => tableShown(lists, table)),
     apartados: block.apartados.map((apartado): Apartado => {
       const tables = apartado.tables.map((table) => tableShown(lists, table));
-      return { ...apartado, tables, ...(prints(lists, "apartado", apartado.id) ? {} : { enabled: false }) };
+      const shown = prints(lists, "apartado", apartado.id) && (isOwnApartado(apartado) || !holdsNothing({ ...apartado, tables }));
+      return { ...apartado, tables, ...(shown ? {} : { enabled: false }) };
     }),
   };
 }
@@ -78,14 +87,18 @@ export function generatedVisibilityPatch(block: Block, kind: VisibilityKind, id:
   const lists: GeneratedVisibility = { ...visibilityListsOf(block), [list]: out ? [...(without(block[list], id) ?? []), id] : without(block[list], id) };
   const enabled = prints(lists, kind, id);
   const patched = <T extends { id: string; enabled?: boolean }>(items: T[]) => items.map((item) => (key(item.id) === key(id) ? { ...item, enabled } : item));
+  const withShown = (apartado: Apartado): Apartado => (isOwnApartado(apartado) ? apartado : { ...apartado, enabled: prints(lists, "apartado", apartado.id) && !holdsNothing(apartado) });
   return {
     removedApartados: lists.removedApartados,
     hiddenApartados: lists.hiddenApartados,
     removedTables: lists.removedTables,
     hiddenTables: lists.hiddenTables,
     ...(kind === "apartado"
-      ? { apartados: patched(block.apartados) }
-      : { tables: patched(block.tables), apartados: block.apartados.map((apartado) => ({ ...apartado, tables: patched(apartado.tables) })) }),
+      ? { apartados: patched(block.apartados).map((apartado) => (key(apartado.id) === key(id) ? withShown(apartado) : apartado)) }
+      : {
+          tables: patched(block.tables),
+          apartados: block.apartados.map((apartado) => (apartado.tables.some((table) => key(table.id) === key(id)) ? withShown({ ...apartado, tables: patched(apartado.tables) }) : apartado)),
+        }),
   };
 }
 
