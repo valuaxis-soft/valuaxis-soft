@@ -38,6 +38,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `croquis-generator.e2e.ts` maneja el generador de croquis con el ratón en un navegador (mismas condiciones; la llave puede ser cualquiera): como Google rechaza `localhost`, la página recibe un sustituto de la API de Maps (`google-maps-stub.ts`) y lo demás (componente, panel, servidor e imagen guardada) es lo real. `E2E_SHOTS=<carpeta>` guarda las capturas. No cubre los mosaicos, el arrastre táctil ni los estilos de Google.
 
+`preview-section-in-view.e2e.ts` se desplaza en un navegador por la vista previa de tres secciones unidas («Continuar donde terminó»): el nombre sigue a la que se ve y se olvida al mostrar otra (mismas condiciones, sin llave de Maps).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:
