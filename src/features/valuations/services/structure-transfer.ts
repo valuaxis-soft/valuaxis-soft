@@ -400,6 +400,13 @@ export type CopyOptions = {
   withoutPersonalData?: boolean;
   /** With `withoutPersonalData`, the people of the source (applicant, owner, client): their names leave every text (personal-data.ts). */
   personalNames?: readonly string[];
+  /**
+   * A concept with a value that shares its link key with one of the document
+   * the copy goes into (both valuations were made from one template) leaves
+   * that link and keeps its value: "always" when theirs differs, "over-blank"
+   * only when theirs is blank. Absent: it stays linked and shows theirs.
+   */
+  ownValues?: "always" | "over-blank";
 };
 
 type CopyContext = {
@@ -408,14 +415,16 @@ type CopyContext = {
   keys: Map<string, string>;
   /** Link keys shared with concepts outside the copy: the copy stays linked to them. */
   externalKeys: ReadonlySet<string>;
-  options: Required<CopyOptions>;
+  /** The value shown under each link key of the document the copy goes into. */
+  externalValues: ReadonlyMap<string, string>;
+  options: Required<Omit<CopyOptions, "ownValues">> & Pick<CopyOptions, "ownValues">;
   /** The concepts and tables of the document the copy goes into: a formula may read them. */
   destination: ReadonlySet<string>;
   /** Every id stays: the same content without its data, for a document of its own (a template). */
   keepIds: boolean;
 };
 
-const COPY_ALL: Required<CopyOptions> = { includeData: true, includeImages: true, withoutPersonalData: false, personalNames: [] };
+const COPY_ALL: Required<Omit<CopyOptions, "ownValues">> = { includeData: true, includeImages: true, withoutPersonalData: false, personalNames: [] };
 
 function containersOf(item: Block | Apartado): Array<Block | Apartado> {
   return "apartados" in item ? [item, ...item.apartados] : [item];
@@ -438,6 +447,19 @@ function keysOutside(sections: AppSection[], inside: ReadonlySet<string>): Set<s
   return keys;
 }
 
+/** The value each link key shows: the first concept's that has it. */
+function valuesByKey(sections: AppSection[]): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const section of sections) {
+    for (const block of section.blocks) {
+      for (const container of containersOf(block)) {
+        for (const { valueKey, value } of container.concepts) if (valueKey && !values.has(valueKey)) values.set(valueKey, value);
+      }
+    }
+  }
+  return values;
+}
+
 function createCopyContext(item: Block | Apartado, sections: AppSection[], options: CopyOptions, keepIds = false): CopyContext {
   const concepts = new Map<string, string>();
   const tables = new Map<string, string>();
@@ -450,6 +472,7 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
     tables,
     keys: new Map(),
     externalKeys: keepIds ? new Set() : keysOutside(sections, new Set(concepts.keys())),
+    externalValues: keepIds ? new Map() : valuesByKey(sections),
     options: { ...COPY_ALL, ...options, personalNames: options.personalNames ?? [] },
     destination: new Set(sections.flatMap((section) => section.blocks.flatMap((block) => containersOf(block).flatMap((container) => [
       ...container.concepts.map((concept) => concept.id), ...container.tables.map((table) => table.id),
@@ -458,8 +481,8 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
   };
 }
 
-function copyKey(key: string | undefined, context: CopyContext): string | undefined {
-  if (!key || context.keepIds || context.externalKeys.has(key)) return key;
+function copyKey(key: string | undefined, context: CopyContext, own = false): string | undefined {
+  if (!key || context.keepIds || (!own && context.externalKeys.has(key))) return key;
   let copied = context.keys.get(key);
   if (!copied) {
     copied = `${newId()}-key`;
@@ -544,18 +567,37 @@ const withoutPersonalText = (text: string, context: CopyContext) => withoutConta
 /** A title that names a person's datum, or a concept filled with who signs: its value is personal. */
 const isPersonalConcept = (concept: Concept) => isPersonalDataTitle(concept.label) || followsSigners(concept);
 
+/**
+ * What an imported concept that comes blank shows: the value of the destination's concept it
+ * stays linked to. Blank, it would be read by every concept of that link that
+ * comes after it, and their datum would be gone from view.
+ */
+function blankOrTheirs(concept: Concept, value: string, context: CopyContext): string {
+  if (value.trim() || concept.valueKey === undefined || !context.options.withoutPersonalData) return value;
+  return context.externalValues.get(concept.valueKey) ?? value;
+}
+
+/** The copy leaves a link key of the destination: its value would be hidden by theirs (`ownValues`). */
+function keepsOwnValue(concept: Concept, value: string, context: CopyContext): boolean {
+  const theirs = concept.valueKey === undefined ? undefined : context.externalValues.get(concept.valueKey);
+  if (theirs === undefined || !value.trim() || theirs === value) return false;
+  return context.options.ownValues === "always" || (context.options.ownValues === "over-blank" && !theirs.trim());
+}
+
 function copyConcept(concept: Concept, context: CopyContext): Concept {
+  const value = context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
+  const own = keepsOwnValue(concept, value, context);
   const copy: Concept = {
     ...concept,
     id: context.concepts.get(concept.id) ?? newId(),
-    labelKey: copyKey(concept.labelKey, context),
-    valueKey: copyKey(concept.valueKey, context),
+    labelKey: copyKey(concept.labelKey, context, own),
+    valueKey: copyKey(concept.valueKey, context, own),
+    value: blankOrTheirs(concept, value, context),
   };
   if (concept.formula) {
     if (keepsFormula(concept.formula, context)) copy.formula = remapFormula(concept.formula, context);
     else delete copy.formula;
   }
-  copy.value = context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
   if (!copy.labelKey) delete copy.labelKey;
   if (!copy.valueKey) delete copy.valueKey;
   return copy;

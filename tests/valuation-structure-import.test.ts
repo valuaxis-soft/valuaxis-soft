@@ -385,3 +385,66 @@ test("the calculation's Blocks are not offered to link to", () => {
   const sections = destinationDocument([block("motor-costos", [concept("calc", "Valor físico", "1,000,000.00")])]);
   assert.ok(!linkableConcepts(sections).some((item) => item.concept.id === "calc"));
 });
+
+/* ------------------------------------------------------------------ */
+/*  Video 9.1, 9:27: «Equipamiento urbano» came blank                   */
+/* ------------------------------------------------------------------ */
+
+test("video 9.1: a concept linked in its source brings the value it shows there, not the one kept under the link", () => {
+  const shown = concept("s-agua-1", "Agua potable", "Red municipal");
+  const under: Concept = { ...concept("s-agua-2", "Agua potable", ""), valueKey: shown.valueKey };
+  const source = [section("considera", "Consideraciones", [block("c", [shown])]), section("datos", "DATOS", [block("zona", [], [apartado("equipamiento", [under])])])];
+  assert.equal(resolveEffectiveConcept(under, allConcepts(source)).value, "Red municipal");
+  const tree = importTree(source);
+  const item = datosIn(tree).blocks[0];
+  const plan = planImport(tree, select(tree, [apartadoKey(item, item.block.apartados[0])]), destinationDocument());
+  const result = importStructure(destinationDocument(), "datos", plan, { includeData: true, withoutPersonalData: true });
+  assert.equal(byLabel(result.sections, "Agua potable", "datos")[0].value, "Red municipal");
+});
+
+/** Two valuations born from one template share the link keys of their concepts. */
+const sharedKeys = (value: string, destinationValue: string) => {
+  const inSource = concept("s-luz", "Alumbrado público", value);
+  const twin: Concept = { ...concept("d-luz", "Iluminación", destinationValue), valueKey: inSource.valueKey };
+  const source = [section("datos", "DATOS", [block("zona", [], [apartado("equipamiento", [inSource])])])];
+  const destination = [section("caratula", "Carátula", [block("car", [twin])]), section("datos", "DATOS", [])];
+  return { source, destination };
+};
+
+const importInto = ({ source, destination }: ReturnType<typeof sharedKeys>, options: { includeData?: boolean; autoLink?: boolean }) => {
+  const tree = importTree(source);
+  const plan = planImport(tree, select(tree, sectionLeaves(datosIn(tree))), destination);
+  const { sections } = importStructure(destination, "datos", plan, { ...options, withoutPersonalData: true });
+  const all = allConcepts(sections);
+  return { copy: resolveEffectiveConcept(byLabel(sections, "Alumbrado público", "datos")[0], all), twin: resolveEffectiveConcept(byLabel(sections, "Iluminación", "caratula")[0], all) };
+};
+
+test("video 9.1: the imported datum is not hidden by one of this valuation that shares its key", () => {
+  const blank = importInto(sharedKeys("Lámparas LED", ""), { includeData: true });
+  assert.equal(blank.copy.value, "Lámparas LED");
+  assert.equal(blank.twin.value, "");
+  assert.equal(importInto(sharedKeys("Lámparas LED", ""), { includeData: true, autoLink: true }).copy.value, "Lámparas LED");
+  // With another value here: «Incluir datos» brings the source's and changes nothing of this valuation.
+  const other = importInto(sharedKeys("Lámparas LED", "Sin alumbrado"), { includeData: true });
+  assert.equal(other.copy.value, "Lámparas LED");
+  assert.equal(other.twin.value, "Sin alumbrado");
+  // «Autovincular» and an import without data keep the link, as before.
+  assert.equal(importInto(sharedKeys("Lámparas LED", "Sin alumbrado"), { includeData: true, autoLink: true }).copy.value, "Sin alumbrado");
+  assert.equal(importInto(sharedKeys("Lámparas LED", "Sin alumbrado"), {}).copy.value, "Sin alumbrado");
+});
+
+test("importing without data, or a person's datum, does not blank the one of this valuation it stays linked to (QA, 1 Dec 2026)", () => {
+  for (const [label, options] of [["Uso del suelo", {}], ["Solicitante", { includeData: true }]] as const) {
+    const inSource = concept("s-dato", label, "Del origen");
+    const here: Concept = { ...concept("d-dato", "Dato de aquí", "Del destino"), valueKey: inSource.valueKey };
+    const source = [section("datos", "DATOS", [block("zona", [inSource])])];
+    // The copy comes before the concept it is linked to: the link reads the first one.
+    const destination = [section("datos", "DATOS", []), section("terreno", "INFO TERRENO", [block("ter", [here])])];
+    const tree = importTree(source);
+    const plan = planImport(tree, select(tree, sectionLeaves(datosIn(tree))), destination);
+    const { sections } = importStructure(destination, "datos", plan, { ...options, withoutPersonalData: true });
+    const all = allConcepts(sections);
+    assert.equal(resolveEffectiveConcept(all.find((item) => item.id === "d-dato")!, all).value, "Del destino", label);
+    assert.equal(resolveEffectiveConcept(byLabel(sections, label, "datos")[0], all).value, "Del destino", label);
+  }
+});

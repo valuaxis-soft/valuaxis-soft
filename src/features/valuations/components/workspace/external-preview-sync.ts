@@ -74,6 +74,8 @@ export type ExternalPreviewNavigation = {
   position: { index: number; total: number };
   canPrevious: boolean;
   canNext: boolean;
+  /** The sections that share its pages, so the window names the one scrolled to; absent from an older main tab. */
+  shared?: Record<string, { label: string; index: number }>;
 };
 
 export type ExternalPreviewMessage =
@@ -85,14 +87,15 @@ export type ExternalPreviewMessage =
   | { type: "main-closed" }
   /** A preview window of the valuation just opened; any other one gives way to it. */
   | { type: "preview-opened"; windowId: string }
-  /** The window asks the editor for the previous or next section of the document. */
-  | { type: "preview-navigate"; direction: -1 | 1 };
+  /** The window asks the editor for the section before or after `from` (the one scrolled to), or after the one shown. */
+  | { type: "preview-navigate"; direction: -1 | 1; from?: string };
 
-/** The previous or next section the window asked for; null for any other message. */
-export function externalPreviewNavigation(message: unknown): -1 | 1 | null {
+/** The previous or next section the window asked for, and from which; null for any other message. */
+export function externalPreviewNavigation(message: unknown): { direction: -1 | 1; from?: string } | null {
   if (!message || typeof message !== "object") return null;
-  const data = message as { type?: unknown; direction?: unknown };
-  return data.type === "preview-navigate" && (data.direction === -1 || data.direction === 1) ? data.direction : null;
+  const data = message as { type?: unknown; direction?: unknown; from?: unknown };
+  if (data.type !== "preview-navigate" || (data.direction !== -1 && data.direction !== 1)) return null;
+  return { direction: data.direction, ...(typeof data.from === "string" ? { from: data.from } : {}) };
 }
 
 /**

@@ -160,14 +160,14 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
     if (payload) document.title = `Vista previa · ${previewWindowLabel({ folio, title, valuationId })}`;
   }, [payload, folio, title, valuationId]);
   // The window browses the whole document as the preview beside the editor does: it asks the editor for the section.
-  const navigate = (direction: -1 | 1) => {
+  const navigate = (direction: -1 | 1, from?: string) => {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(getExternalPreviewChannelName(valuationId));
-    channel.postMessage({ type: "preview-navigate", direction } satisfies ExternalPreviewMessage);
+    channel.postMessage({ type: "preview-navigate", direction, ...(from ? { from } : {}) } satisfies ExternalPreviewMessage);
     channel.close();
   };
   const navigation = payload?.navigation
-    ? { ...payload.navigation, onPrevious: () => navigate(-1), onNext: () => navigate(1) }
+    ? { ...payload.navigation, onPrevious: (from?: string) => navigate(-1, from), onNext: (from?: string) => navigate(1, from) }
     : undefined;
 
   useEffect(() => {
@@ -254,8 +254,8 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
           Esta sección está oculta en el documento.
           {navigation ? (
             <span className="flex gap-2">
-              <Button type="button" variant="outline" size="sm" disabled={!navigation.canPrevious} onClick={navigation.onPrevious}>Sección anterior</Button>
-              <Button type="button" variant="outline" size="sm" disabled={!navigation.canNext} onClick={navigation.onNext}>Sección siguiente</Button>
+              <Button type="button" variant="outline" size="sm" disabled={!navigation.canPrevious} onClick={() => navigation.onPrevious()}>Sección anterior</Button>
+              <Button type="button" variant="outline" size="sm" disabled={!navigation.canNext} onClick={() => navigation.onNext()}>Sección siguiente</Button>
             </span>
           ) : null}
         </div>

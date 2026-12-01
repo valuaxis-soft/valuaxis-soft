@@ -25,3 +25,13 @@ export function previewSectionPosition(sections: Pick<AppSection, "id" | "enable
   const browsable = browsableSections(sections, currentId);
   return { index: browsable.findIndex((section) => section.id === currentId) + 1, total: browsable.length };
 }
+
+/**
+ * Of sections laid out one after another on the same pages, the one in view:
+ * the last that starts above `line` (screen pixels); the first while none
+ * does. One not laid out (`top` null) is never in view. Pure.
+ */
+export function sectionInView(starts: ReadonlyArray<{ sectionId: string; top: number | null }>, line: number): string | null {
+  const laidOut = starts.filter((start): start is { sectionId: string; top: number } => start.top !== null);
+  return (laidOut.findLast((start) => start.top <= line) ?? laidOut[0])?.sectionId ?? null;
+}
