@@ -226,3 +226,42 @@ Cada avalúo elige su paleta en «Carátula › Configuración del avalúo › C
 - **Datos de terceros (1.4):** arriba de la carátula y de Datos generales, una línea con el aviso literal de la matriz sobre los datos del solicitante y del propietario. No bloquea ni se repite por campo.
 - **Imágenes (1.5):** sin aviso al subirlas (26 nov 2026): el valuador declara su derecho a usarlas una sola vez, en los Términos que acepta al registrarse ([COMPARABLES.md](COMPARABLES.md#avisos-y-datos-del-anunciante-matriz-de-we-law-25-nov-2026)).
 - **Envío por correo (1.7 y 3.4), verificado:** cada envío queda en la auditoría con destinatarios, fecha y hora, quién lo ordenó, su IP y la versión, y el historial del avalúo lo muestra («Envió el dictamen por correo · A: …»).
+
+## Recuadros de conclusión de valores
+
+Videos 9.2 y 9.3 (1 dic 2026). Un solo elemento para todos los recuadros que van arriba o debajo de una tabla: subtotales, estadísticos, valor concluido, «Tasa a utilizar» y «Determinación del valor» de Ingresos, y los que agrega el valuador. El modelo puro está en `calculation/conclusion-boxes.ts`; el editor (`editor/conclusion-boxes-editor.tsx`) y el dictamen (`document-table.tsx`, `ConclusionBoxes`) leen de ahí el mismo acomodo, así que imprimen lo que se ve.
+
+**Qué lo escribe.** El cálculo sigue escribiendo `schema.summaryBoxes` (y las filas de las tablas de cierre de Ingresos); nada de lo que escribe cambió. Encima se aplica, al leer, lo que el valuador acomodó, guardado en el JSON que ya existía (`schema.generated.layout` en una tabla del cálculo; `schema.ownBoxes` en una tabla propia). No hay migración:
+
+```jsonc
+{
+  "boxLabels": { "sumas.0": "Suma de privativas:", "dispersion.caption": "Estadísticos" }, // nombres y títulos (de antes)
+  "boxRows": {
+    "sumas": {
+      "order": ["sumas.2", "sumas.0", "sumas.propio-1"], // de antes
+      "hidden": ["sumas.1"],                              // de antes: no se imprime, se ve atenuado
+      "extra": [{ "id": "propio-1", "label": "Dato mío:", "value": "$ 1.00", "cell": { "kind": "formula", "…": "…" } }], // `cell`: fórmula o vínculo
+      "removed": ["sumas.0"],            // quitado; vuelve desde «Quitados»
+      "taken": ["dispersion.min"]        // renglones de otro recuadro arrastrados a este
+    }
+  },
+  "boxes": {
+    "lines": [                           // sin esto, el acomodo del cálculo (`defaultBoxLines`)
+      { "id": "fila-1", "position": "top", "align": "end", "boxes": ["zona"] },
+      { "id": "fila-2", "position": "bottom", "boxes": ["sujeto", "dispersion", "valores"] }
+    ],
+    "own": [{ "id": "recuadro-1" }],     // sus renglones son boxRows["recuadro-1"].extra
+    "hidden": [], "removed": [],         // recuadros completos
+    "untitled": ["valores"],             // título del cálculo borrado
+    "styles": { "valor.valor": { "bold": true, "italic": false, "underline": false, "shade": "pastel" } }
+  }
+}
+```
+
+- La clave de un renglón es `recuadro.renglón` (`summaryRowKey`) y no cambia aunque el renglón esté en otro recuadro: lo propio se guarda siempre donde nació. Los renglones del cálculo que se escriben por primera vez entran después del que siguen.
+- **Filas:** de uno a tres recuadros, del mismo ancho. Un recuadro que no cabe en un tercio ocupa la mitad, y si no, toda la fila (`boxUnits`); los que sobran bajan. Uno solo en su fila va a la izquierda, al centro o a la derecha. Sin acomodo propio no quedan «dobles niveles»: cada recuadro toma su lugar libre de la fila y el que concluye (barra sólida) cierra en la suya.
+- **Tablas de cierre de Ingresos** (`BOXED_TABLE_IDS`: tasa a utilizar, determinación del valor y anualidad): se editan e imprimen como recuadro. Sus filas son los renglones del recuadro `filas` (clave `filas.<idDeFila>`), con lo que el valuador ya les había puesto (nombres, filas propias y ocultas, negritas); la barra del valor es su último renglón. Si el valuador le agregó columnas, encabezado doble u ocultó una columna, se queda como la tabla que él hizo. Bravo Armejo sigue en tabla.
+- **Estadísticos, «+ Valor», costos indirectos (D) y monto adicional** son renglones: «+ Renglón» los ofrece (`boxRowOptions` de `capture-host.tsx`) y siguen siendo datos del cálculo. Quitar un renglón del cálculo no cambia ninguna cifra; quitar un valor agregado o el monto adicional sí lo saca de la suma, y se dice, con «Deshacer».
+- **Fórmulas y vínculos:** el valor de un renglón propio acepta texto o «=…» con celdas de su tabla, de otras y conceptos; cada renglón de recuadro tiene nombre para las fórmulas (`boxRowReferenceId`), también en «Buscar valor». Los resultados se calculan con todo el avalúo y no se guardan (`boxResults`).
+- **En cualquier bloque:** «+ Agregar → Recuadro de conclusión» agrega una tabla con `schema.boxesOnly` (solo recuadros, sin rejilla), que se arrastra, oculta y borra como cualquier tabla. Toda tabla propia ofrece «Agregar recuadro de conclusión».
+- **Impresión:** regla 3 de `print-version.ts`. Un avalúo concluido antes imprime con `SummaryBoxes`, como siempre. El sombreado pastel y sólido salen de la paleta, con la letra que contrasta.

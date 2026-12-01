@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { documentBlockFlowItems } from "../src/features/valuations/components/document-block-renderer";
 import { AutoPaginatedDocumentFlow } from "../src/features/valuations/components/document-preview-page";
 import { DocumentTable } from "../src/features/valuations/components/document-table";
@@ -379,7 +380,8 @@ test("a generated table prints its header group, aligned figures and no caption"
 });
 
 test("summary boxes print with their table: the basis above, subtotals and the final bar below", () => {
-  const html = render(createElement(DocumentTable, { variant: "report", table: homologationTable() }));
+  // As a dictamen concluded before print rule 3 prints them; with it, tests/valuation-conclusion-boxes.test.tsx.
+  const html = render(createElement(PrintVersionProvider, { version: 2 }, createElement(DocumentTable, { variant: "report", table: homologationTable() })));
   const [top, rest] = html.split("<thead");
   const bottom = rest.split("</tbody>").slice(1).join("</tbody>");
   assert.match(top, /Homologación de acuerdo a:/);

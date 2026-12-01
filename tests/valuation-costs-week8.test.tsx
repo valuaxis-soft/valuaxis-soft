@@ -223,8 +223,8 @@ test("the tables of a calculation's block are dragged as any block's, without «
   }));
   assert.equal((html.match(/aria-label="Reordenar elemento"/g) ?? []).length, 3, "one handle per table, as in any block");
   assert.ok(!html.includes("Junto a la anterior") && !html.includes("En su renglón"));
-  // «Ajustar al contenido» narrows «Tasa a utilizar» in the editor too, not only in the dictamen.
-  assert.match(html, /data-width-mode="content"/);
+  // «Tasa a utilizar» is a box since video 9.3, with no grid.
+  assert.match(html, /data-boxed-table=""[\s\S]*Recuadros de conclusión de valores/);
 });
 
 test("«—» of a table captured in place is marked as a missing datum from the start, and says what is missing", () => {

@@ -24,6 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import {
   arrangeBoxes,
   boxRowReferenceId,
+  printsOnlyBoxes,
   withBoxHidden,
   withBoxMoved,
   withBoxRemoved,
@@ -45,7 +46,7 @@ import {
 } from "@/features/valuations/calculation/conclusion-boxes";
 import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { boxRowText } from "@/features/valuations/services/box-row-text";
-import { compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
+import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
   tableValueFormat,
@@ -92,6 +93,9 @@ const useBoxes = () => useContext(BoxesContext)!;
 
 type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string };
 type DropData = { accepts: "box"; target: BoxTarget } | { accepts: "row"; box: string; row: string | null };
+
+/** After what was moved with the keyboard is drawn again, its handle takes the focus back. */
+const focusAgain = (selector: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
 
 const without = (list: string[] | undefined, id: string) => (list ?? []).filter((item) => item !== id);
 
@@ -157,7 +161,7 @@ export function ConclusionBoxesScope(props: {
         sensors={sensors}
         collisionDetection={collisionDetection}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        autoScroll={{ canScroll: editorCanScroll }}
+        autoScroll={{ canScroll: editorCanScroll, threshold: { x: 0.05, y: 0.1 } }}
         onDragStart={(event) => setDragging(event.active.data.current as DragData)}
         onDragMove={(event) => setOver(event.over ? { id: String(event.over.id), after: afterOf(event) } : null)}
         onDragCancel={() => {
@@ -176,12 +180,15 @@ export function ConclusionBoxesScope(props: {
 }
 
 /** The frame of the boxes over the table or under it, with its name, so it is told from the table (video 9.2, 27:08). */
-export function ConclusionBoxLines({ position, onlyBoxes = false, actions }: { position: Position; onlyBoxes?: boolean; actions?: ReactNode }) {
+export function ConclusionBoxLines({ position, actions }: { position: Position; actions?: ReactNode }) {
   const editing = useBoxes();
   const { arranged, readOnly, change, dragging } = editing;
   const lines = arranged.lines.filter((line) => line.position === position);
   const bottom = position === "bottom";
   const removed = bottom ? arranged.removedRows.length + arranged.removedBoxes.length : 0;
+  // With no grid there is no «over the table».
+  const only = printsOnlyBoxes(editing.table);
+  if (!bottom && only && !lines.length) return null;
   if (!lines.length && dragging !== "box" && (!bottom || (readOnly && !removed))) return null;
   const addBox = () => {
     const next = withOwnBox(editing.table.schema?.generated?.layout ?? editing.table.schema?.ownBoxes ?? {}, position);
@@ -192,6 +199,14 @@ export function ConclusionBoxLines({ position, onlyBoxes = false, actions }: { p
     change((layout) => withOwnBox(layout, position).layout);
     editing.setFresh({ key: `${next.id}.propio-1`, formula: false });
   };
+  if (!lines.length && !removed && !only && dragging !== "box") {
+    // A table without boxes only offers them: no empty frame under every table.
+    return (
+      <Button type="button" size="sm" variant="ghost" className="mt-1 h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
+        <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
+      </Button>
+    );
+  }
   return (
     <section
       className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2", bottom ? "mt-3" : "mb-2")}
@@ -201,7 +216,7 @@ export function ConclusionBoxLines({ position, onlyBoxes = false, actions }: { p
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h5 className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80" title="Se imprimen como se ven aquí. Arrastra un recuadro o un renglón a otro lugar; clic derecho para negritas, sombreado y más.">
-          <SquareCheckBig className="size-3.5 text-primary" aria-hidden /> {CONCLUSION_BOXES_TITLE}{bottom || onlyBoxes ? "" : " · arriba de la tabla"}
+          <SquareCheckBig className="size-3.5 text-primary" aria-hidden /> {CONCLUSION_BOXES_TITLE}{bottom ? "" : " · arriba de la tabla"}
         </h5>
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {actions}
@@ -345,6 +360,22 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   const sameSide = arranged.lines.filter((item) => item.position === line.position);
   const at = sameSide.indexOf(line);
   const lone = line.boxes.length === 1;
+  /** With the arrows on its handle: to a side in its line, or to the line over or under it. */
+  const stepBox = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const [above, below] = [sameSide[at - 1], sameSide[at + 1]];
+    const target: BoxTarget | null | undefined = ({
+      ArrowLeft: index > 0 ? { kind: "line", line: line.id, index: index - 1 } : null,
+      ArrowRight: index < line.boxes.length - 1 ? { kind: "line", line: line.id, index: index + 2 } : null,
+      ArrowUp: above && above.boxes.length < 3 ? { kind: "line", line: above.id, index: above.boxes.length } : null,
+      ArrowDown: below && below.boxes.length < 3 ? { kind: "line", line: below.id, index: 0 } : null,
+    } as Record<string, BoxTarget | null>)[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    if (!target) return;
+    move(target);
+    focusAgain(`[data-box-grip="${window.CSS.escape(box.id)}"]`);
+  };
   return (
     <div
       ref={setDragRef}
@@ -355,7 +386,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
       <SideZones line={line} index={index} />
       <div className="flex min-w-0 items-center gap-0.5 border-b border-primary/15 pr-0.5">
         {!readOnly ? (
-          <Button type="button" size="icon-xs" variant="ghost" className="cursor-grab touch-none text-muted-foreground" aria-label={`Mover el recuadro «${label}»`} title="Arrastra el recuadro a otro lugar" data-box-grip={box.id} {...attributes} {...listeners}>
+          <Button type="button" size="icon-xs" variant="ghost" className="cursor-grab touch-none text-muted-foreground" aria-label={`Mover el recuadro «${label}»`} title="Arrastra el recuadro a otro lugar" data-box-grip={box.id} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" {...attributes} {...listeners} onKeyDown={stepBox}>
             <GripVertical />
           </Button>
         ) : null}
@@ -364,11 +395,14 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
           value={box.title}
           placeholder="Título (opcional)"
           disabled={readOnly}
-          className="text-xs font-semibold"
+          className="text-xs font-semibold!"
           onCommit={(text) => change((layout) => withBoxTitle(layout, box, text))}
         />
         {!readOnly ? (
-          <span className="ml-auto flex shrink-0 items-center opacity-60 group-hover/box:opacity-100 focus-within:opacity-100">
+          <AddRow box={box} />
+        ) : null}
+        {!readOnly ? (
+          <span className="flex shrink-0 items-center opacity-60 group-hover/box:opacity-100 focus-within:opacity-100">
             <Button
               type="button"
               size="icon-xs"
@@ -402,19 +436,17 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => move({ kind: "new", position: line.position === "top" ? "bottom" : "top", before: line.position === "top" ? arranged.lines.find((item) => item.position === "bottom")?.id ?? null : null, align: lone ? line.align : "start" })}>
+                {printsOnlyBoxes(editing.table) && line.position === "bottom" ? null : <DropdownMenuItem className="mt-1 border-t" onClick={() => move({ kind: "new", position: line.position === "top" ? "bottom" : "top", before: line.position === "top" ? arranged.lines.find((item) => item.position === "bottom")?.id ?? null : null, align: lone ? line.align : "start" })}>
                   {line.position === "top" ? "Poner debajo de la tabla" : "Poner arriba de la tabla"}
-                </DropdownMenuItem>
+                </DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
         ) : null}
       </div>
       <div ref={setBodyRef} className={cn("grid min-w-0", overBody && editing.dragging === "row" && !box.rows.length && "bg-primary/10")}>
-        {box.rows.map((row) => <BoxRow key={row.key} row={row} box={box} />)}
+        {box.rows.map((row) => <BoxRow key={row.key} row={row} box={box} roomyTools={ROOMY_TOOLS[line.boxes.length]} />)}
       </div>
-      {!readOnly ? <AddRow box={box} /> : null}
     </div>
   );
 }
@@ -443,7 +475,7 @@ function AddRow({ box }: { box: BoxView }) {
   const groups = [...new Set(options.map((option) => option.group))];
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" className="h-6 w-fit px-1.5 text-xs text-muted-foreground" data-box-add-row={box.id}><Plus data-icon="inline-start" /> Renglón</Button>} />
+      <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" className="ml-auto h-6 shrink-0 px-1 text-xs text-muted-foreground" title="Agregar un renglón a este recuadro" data-box-add-row={box.id}><Plus data-icon="inline-start" /> Renglón</Button>} />
       <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-y-auto">
         <DropdownMenuItem onClick={() => add(false)} data-box-add="dato">Dato escrito</DropdownMenuItem>
         <DropdownMenuItem onClick={() => add(true)} data-box-add="formula">Fórmula o vínculo con un dato del avalúo</DropdownMenuItem>
@@ -468,7 +500,10 @@ const EDITOR_SHADE: Record<BoxShade, string> = {
   solid: "bg-[var(--caratula-dark-blue,#00285A)] text-[color:var(--doc-on-strong,#fff)]",
 };
 
-function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
+/** The eye and the trash of a row show where the box has room for them; the menu of its format has them always. */
+const ROOMY_TOOLS = ["", "", "hidden @2xl:inline-flex @max-md:inline-flex", "hidden @4xl:inline-flex @max-xl:inline-flex"] as const;
+
+function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomyTools: string }) {
   const editing = useBoxes();
   const { table, change, readOnly, arranged, over, dragging } = editing;
   const managed = useCaptureColumnsOf(table.id);
@@ -524,6 +559,15 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
     toggle(mark);
   };
   const at = box.rows.indexOf(row);
+  /** With the arrows on its handle it moves one place, and the handle keeps the focus. */
+  const stepRow = (event: KeyboardEvent) => {
+    if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const step = event.key === "ArrowUp" ? -1 : 1;
+    if (at + step < 0 || at + step >= box.rows.length) return;
+    shift(step);
+    focusAgain(`[data-sortable-handle="${window.CSS.escape(row.key)}"]`);
+  };
   const shift = (step: -1 | 1) => change((layout) => withBoxRowMoved(layout, arranged, row.key, box.id, at + step));
   const menu = (parts: MenuParts) => (
     <RowMenu
@@ -537,6 +581,11 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
       onRemove={remove}
     />
   );
+  // While a formula is written in another field, a click on the row writes its figure in it.
+  const { index } = useFormulaEditing();
+  const reference = useFormulaReferenceTarget(ownFieldKey(table.id, row.key), (homeTableId) => (row.at
+    ? cellReferenceText(index, table.id, table, row.at.row, row.at.value, homeTableId)
+    : conceptReferenceText(index, boxRowReferenceId(table.id, row.key))));
   const overThis = dragging === "row" && !isDragging && over?.id === id;
   const shaded = row.style.shade !== "none";
   const content = (
@@ -546,7 +595,7 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
         setDropRef(element);
       }}
       className={cn(
-        "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-0.5 pr-1 text-sm",
+        "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-0.5 pr-0.5 text-sm",
         EDITOR_SHADE[row.style.shade],
         row.style.bold && "font-bold",
         row.style.italic && "italic",
@@ -556,12 +605,13 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
         overThis && (over?.after ? "shadow-[inset_0_-3px_0_var(--primary)]" : "shadow-[inset_0_3px_0_var(--primary)]"),
       )}
       onKeyDown={keys}
+      onMouseDownCapture={reference.onMouseDownCapture}
       data-box-row={row.key}
       data-box-row-hidden={hidden ? "" : undefined}
       data-box-shade={shaded ? row.style.shade : undefined}
     >
       {!readOnly ? (
-        <button type="button" className="flex h-6 w-4 cursor-grab touch-none items-center justify-center opacity-40 group-hover/row:opacity-100" aria-label={`Mover «${name}»`} title="Arrastra para cambiar el orden o llevarlo a otro recuadro" data-sortable-handle={row.key} {...attributes} {...listeners}>
+        <button type="button" className="flex h-6 w-4 cursor-grab touch-none items-center justify-center opacity-40 group-hover/row:opacity-100" aria-label={`Mover «${name}»`} title="Arrastra para cambiar el orden o llevarlo a otro recuadro" data-sortable-handle={row.key} aria-keyshortcuts="ArrowUp ArrowDown" {...attributes} {...listeners} onKeyDown={stepRow}>
           <GripVertical className="size-3.5" />
         </button>
       ) : <span className="w-1" />}
@@ -574,16 +624,14 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
           disabled={readOnly || (row.at !== undefined && !editing.writeCell)}
           autoFocus={editing.fresh?.key === row.key && !editing.fresh.formula}
           onFocused={() => editing.setFresh(null)}
+          className="text-right"
           onCommit={rename}
         />
       </span>
       <RowValue row={row} name={name} shaded={shaded} />
       {!readOnly ? (
-        <span className={cn(
-          "absolute inset-y-0 right-0 z-20 hidden items-center rounded-sm border bg-background pl-0.5 text-foreground no-underline shadow-sm",
-          "group-hover/row:flex group-focus-within/row:has-[:focus-visible]:flex [@media(hover:none)]:static [@media(hover:none)]:col-span-3 [@media(hover:none)]:flex [@media(hover:none)]:justify-end [@media(hover:none)]:border-0 [@media(hover:none)]:shadow-none",
-          dragging && "group-hover/row:hidden",
-        )} data-box-row-tools="">
+        // Beside the figure, never over it: the figure is a field, or has its rounding.
+        <span className="flex shrink-0 items-center text-current opacity-40 no-underline group-hover/row:opacity-100 focus-within:opacity-100 [&_button]:size-5 [&_button]:text-current [&_button:hover]:bg-foreground/10" data-box-row-tools="">
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Formato de «${name}»`} title="Negrita, cursiva, subrayado y sombreado" data-box-row-format={row.key}><PaintBucket /></Button>} />
             <DropdownMenuContent align="end" className="w-60">{menu(DROPDOWN_PARTS)}</DropdownMenuContent>
@@ -592,6 +640,7 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
             type="button"
             size="icon-xs"
             variant="ghost"
+            className={roomyTools}
             aria-pressed={hidden}
             aria-label={hidden ? `Mostrar «${name}» en el dictamen` : `Ocultar «${name}» en el dictamen`}
             title={hidden ? "Oculto en el dictamen: clic para mostrarlo" : "Ocultar en el dictamen"}
@@ -599,7 +648,7 @@ function BoxRow({ row, box }: { row: BoxRowView; box: BoxView }) {
           >
             {hidden ? <EyeOff /> : <Eye />}
           </Button>
-          <Button type="button" size="icon-xs" variant="ghost" aria-label={`Quitar «${name}»`} title="Quitar el renglón" onClick={remove}><Trash2 /></Button>
+          <Button type="button" size="icon-xs" variant="ghost" className={roomyTools} aria-label={`Quitar «${name}»`} title="Quitar el renglón" onClick={remove}><Trash2 /></Button>
         </span>
       ) : null}
     </div>
@@ -699,7 +748,7 @@ function RowValue({ row, name, shaded }: { row: BoxRowView; name: string; shaded
   const address: CaptureAddress = row.at ? { table: table.id, row: row.at.row, column: row.at.value } : { table: table.id, box: row.key };
   const declared = useCaptureDeclared(address);
   // Over a shade the figure takes its letter, not the gray of a calculated cell; the fields of the capture keep their white.
-  const tone = cn("[&_[data-slot=input]]:text-foreground [&_input]:text-foreground", shaded && "[&_span]:bg-transparent! [&_button]:text-current");
+  const tone = cn("[&_input]:text-right [&_input]:text-foreground", shaded && "[&_span]:bg-transparent! [&_button]:text-current");
   if (captured && declared) return <CaptureSlotTarget address={address} className={cn("flex items-center justify-end font-[inherit]", tone)} />;
   const text = boxRowText(table, row, results, presentation);
   if (row.own) return <OwnValue row={row} name={name} text={text} readOnly={readOnly} />;
@@ -708,11 +757,14 @@ function RowValue({ row, name, shaded }: { row: BoxRowView; name: string; shaded
   );
 }
 
+/** The field of a row's own figure, among the ones that write formulas. */
+const ownFieldKey = (tableId: string, rowKey: string) => `recuadro:${tableId}:${rowKey}`;
+
 /** A figure of the appraiser's: a text, a formula or a link, written as in any cell. */
 function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string; text: string; readOnly: boolean }) {
   const { table, change, writeCell, fresh, setFresh } = useBoxes();
   const { index } = useFormulaEditing();
-  const fieldKey = `recuadro:${table.id}:${row.key}`;
+  const fieldKey = ownFieldKey(table.id, row.key);
   const stored = row.cell?.kind === "formula" ? `=${formulaToText(row.cell.formula, { index, table })}` : null;
   const written = row.cell?.kind === "formula" ? "" : row.value;
   const unread = !stored && isFormulaText(written);
@@ -740,7 +792,6 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
       set({ value: next });
     },
   });
-  const reference = useFormulaReferenceTarget(fieldKey, () => conceptReferenceText(index, boxRowReferenceId(table.id, row.key)));
   const startsFormula = fresh?.key === row.key && fresh.formula;
   const startRef = useRef(start);
   useEffect(() => {
@@ -758,7 +809,7 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
   };
   const shown = draftText ?? draft ?? (stored ? text : written);
   return (
-    <span className="relative min-w-0" onMouseDownCapture={reference.onMouseDownCapture}>
+    <span className="relative min-w-0">
       <input
         ref={inputRef}
         autoComplete="off"

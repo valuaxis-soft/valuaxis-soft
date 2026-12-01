@@ -1,10 +1,10 @@
 "use client";
 
-import { SquareCheckBig, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
-import { arrangeBoxes, withOwnBox, withOwnTableBoxes } from "@/features/valuations/calculation/conclusion-boxes";
+import { withOwnTableBoxes } from "@/features/valuations/calculation/conclusion-boxes";
 import type { TableContent } from "@/features/valuations/model";
 import { ensureTableV2, type GeneratedTableLayout, type TableV2 } from "@/features/valuations/services/table";
 import { ConclusionBoxLines, ConclusionBoxesScope } from "./conclusion-boxes-editor";
@@ -25,8 +25,6 @@ export function OwnTableEditor(props: ComponentProps<typeof TableEditorItem>) {
   const confirmDelete = useConfirmDelete();
   const changeLayout = (change: (layout: GeneratedTableLayout) => GeneratedTableLayout) =>
     onUpdate(table.id, (current) => asContent(withOwnTableBoxes(ensureTableV2(current), change)));
-  const arranged = arrangeBoxes(shown);
-  const hasBoxes = arranged.lines.length + arranged.removedBoxes.length + arranged.removedRows.length > 0;
   const only = shown.schema?.boxesOnly === true;
 
   if (only) {
@@ -36,7 +34,6 @@ export function OwnTableEditor(props: ComponentProps<typeof TableEditorItem>) {
           <ConclusionBoxLines position="top" />
           <ConclusionBoxLines
             position="bottom"
-            onlyBoxes
             actions={readOnly ? null : (
               <Button
                 type="button"
@@ -71,19 +68,7 @@ export function OwnTableEditor(props: ComponentProps<typeof TableEditorItem>) {
         footer={(
           <>
             {props.footer}
-            {hasBoxes ? <ConclusionBoxLines position="bottom" /> : readOnly ? null : (
-              // A table without boxes only offers them: no frame of its own in every table of the document.
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="mt-1 h-6 w-fit px-1.5 text-xs text-muted-foreground"
-                onClick={() => changeLayout((layout) => withOwnBox(layout).layout)}
-                data-add-conclusion-box=""
-              >
-                <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
-              </Button>
-            )}
+            <ConclusionBoxLines position="bottom" />
           </>
         )}
       />

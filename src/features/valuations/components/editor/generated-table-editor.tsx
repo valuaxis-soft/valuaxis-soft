@@ -250,7 +250,7 @@ export function GeneratedTableEditor(props: {
           <ConclusionBoxLines position="top" />
           {boxed ? (
             <>
-              <ConclusionBoxLines position="bottom" onlyBoxes />
+              <ConclusionBoxLines position="bottom" />
               <CaptureSlotTarget address={{ table: source.id, part: "footer" }} className="mt-2 grid gap-2 empty:hidden" />
               {removedRowsNotice}
               {notesEditor}

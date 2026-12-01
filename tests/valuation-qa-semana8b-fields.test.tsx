@@ -96,7 +96,7 @@ test("the label of a box row is as wide as its text: «Valor homologado a utiliz
       summaryBoxes: [{ id: "adoptado", position: "bottom", align: "end", rows: [{ id: "valor", label, value: "$ 35,000.00", emphasis: "strong" }] }],
     });
     const html = renderToStaticMarkup(createElement(GeneratedTableEditor, { table, readOnly: false, onUpdate: noop }));
-    const field = html.match(new RegExp(`<input[^>]*value="${label}"[^>]*>`));
+    const field = html.match(new RegExp(`<textarea[^>]*aria-label="Etiqueta ${label}"[^>]*>${label}</textarea>`));
     assert.ok(field, label);
     assert.match(field[0], /field-sizing-content/, "the field grows with its text");
   }

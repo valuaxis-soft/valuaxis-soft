@@ -20,7 +20,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { figureColumn, generatedTable, moneyColumn, resultantColumn } from "../src/features/valuations/calculation/generated-content";
+import { figureColumn, generatedTable, moneyColumn, resultantColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
 import {
   applyTableLayout,
   carriedLayout,
@@ -32,7 +32,6 @@ import {
 } from "../src/features/valuations/calculation/generated-table-layout";
 import { incomeCaptureBlocks } from "../src/features/valuations/calculation/income-document";
 import { DEFAULT_INCOME, type IncomeCalculationDto } from "../src/features/valuations/calculation/income-types";
-import { StatisticsTable } from "../src/features/valuations/components/calculation/market-statistics-table";
 import { steppedIds } from "../src/features/valuations/components/calculation/sortable-rows";
 import { DocumentTable } from "../src/features/valuations/components/document-table";
 import { GeneratedTableEditor } from "../src/features/valuations/components/editor/generated-table-editor";
@@ -332,21 +331,16 @@ test("8.13 25:45: the rows the calculation writes show no handle; the appraiser'
 
 /* ── 8.13, 01:27: the statistics are dragged ───────────────────────────── */
 
-test("8.13 01:27: the statistics are reordered by dragging their handle (Space and the arrows from the keyboard), with no arrows", () => {
-  const html = renderToStaticMarkup(createElement(StatisticsTable, {
-    choice: { order: ["offerMin", "offerMax", "mean"], hidden: [] },
-    values: () => "—",
-    readOnly: false,
-    onChange: () => {},
-  }));
-  assert.equal(html.match(/aria-label="Mover [^"]+"/g)?.length, 3);
-  assert.match(html, /aria-roledescription="sortable"/, "a dnd-kit handle, reachable with the keyboard");
+test("8.13 01:27: the statistics are rows of their box, reordered by dragging their handle or with its arrow keys, with no arrows", () => {
+  const table = generatedTable("motor-mercado-x-tabla-homologacion", "Homologación", [textColumn("A")], [["x"]], {
+    summaryBoxes: [{ id: "dispersion", position: "bottom", rows: ["offerMin", "offerMax", "mean"].map((id) => ({ id, label: `${id}:`, value: "—" })) }],
+  });
+  const html = renderToStaticMarkup(createElement(GeneratedTableEditor, { table, readOnly: false, onUpdate: () => {} }));
+  assert.equal(html.match(/data-sortable-handle="dispersion\./g)?.length, 3);
   assert.equal(html.match(/aria-keyshortcuts="ArrowUp ArrowDown"/g)?.length, 3, "the arrows on the focused handle move its row");
   assert.deepEqual(steppedIds(["offerMin", "offerMax", "mean"], "offerMin", 1), ["offerMax", "offerMin", "mean"]);
   assert.deepEqual(steppedIds(["offerMin", "offerMax", "mean"], "offerMin", -1), ["offerMin", "offerMax", "mean"], "the first stays first");
   assert.doesNotMatch(html, /aria-label="(Subir|Bajar) /);
-  const source = readFileSync("src/features/valuations/components/calculation/market-statistics-table.tsx", "utf8");
-  assert.doesNotMatch(source, /ArrowUp|ArrowDown/);
 });
 
 /* ── 8.14, 20:44: «Mostrar el título en el dictamen» ──────────────────── */
