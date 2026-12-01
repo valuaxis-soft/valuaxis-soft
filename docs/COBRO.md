@@ -42,9 +42,9 @@ Así no hay doble cobro (el índice único y la regla de arriba) ni pase gratis 
 
 Antes de desplegar, y después para confirmar, `pnpm billing:policies-report` (simulación, no escribe) lista por organización el cobro activo o no, el saldo, la prueba, cuántos avalúos abiertos sin cobrar se cobrarán al concluirse y cuántos concluidos antes del libro ya no se cobrarán. Con `--apply` solo escribe los vencimientos de pruebas ya vencidas.
 
-### Precio acordado: $170 MXN con IVA por avalúo
+### Precio acordado: $199 MXN con IVA por avalúo
 
-El precio por avalúo es **$170.00 MXN finales, IVA incluido** (Políticas comerciales 1.2; video 5.2 del 2 nov 2026). Se guarda como $146.55 antes de IVA (16 %), que con el redondeo a centavos da $170.00. Lo publica el paquete `AVALUO_1` ("1 avalúo", 1 crédito, activo y público), que crea o corrige un script idempotente; no toca Stripe ni los demás paquetes:
+El precio por avalúo es **$199.00 MXN finales, IVA incluido** (video 9.2 del 1 dic 2026; antes, $170.00). Se guarda como $171.55 antes de IVA (16 %), que con el redondeo a centavos da $199.00. **No se aplica en producción hasta publicar unas Políticas comerciales que digan $199 en su sección 1.2 y cumplir el aviso de un mes de la 7.1** (ver «Cambio de precio»). Lo publica el paquete `AVALUO_1` ("1 avalúo", 1 crédito, activo y público), que crea o corrige un script idempotente; no toca Stripe ni los demás paquetes:
 
 ```bash
 pnpm billing:set-unit-price            # simulación: muestra qué crearía o cambiaría

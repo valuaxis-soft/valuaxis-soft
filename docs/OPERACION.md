@@ -230,9 +230,9 @@ Google se consulta desde dos lugares distintos, y por eso conviene tener dos lla
   - **Para diagnosticar:** `docker logs valuos-app 2>&1 | grep STREETS`. `source=db n=…` quiere decir que salieron de la base; `source=db n=0`, que la zona no tiene calles con nombre; `source=overpass n=…`, de un espejo (la tabla está vacía); `source=db failed`, que la tabla no se pudo leer (¿falta la migración 061?). Cuántas calles hay: `docker exec valuos-database-migrated psql -U devpware_avaluos_user -d devpware_avaluos_local -Atc 'select count(*), pg_size_pretty(pg_total_relation_size($$devpware_calles_osm$$)) from devpware_calles_osm'`.
 - La CSP agrega los dominios de Google (`maps.googleapis.com`, `*.googleapis.com`, `*.gstatic.com`, `fonts.googleapis.com`, `fonts.gstatic.com`, `worker-src blob:`) solo en el editor (`/workspace`) y en las rutas `/demo/`; el resto de la app, incluidos el dictamen y la ventana de vista previa, conserva la política de siempre (`googleMapsPage` en `src/security/headers/security-headers.ts`).
 
-## 8. Precio por avalúo ($170 MXN con IVA) y cobro con Stripe
+## 8. Precio por avalúo ($199 MXN con IVA) y cobro con Stripe
 
-El precio acordado es **$170.00 MXN con IVA incluido** por avalúo (video 5.2 del 2 nov 2026): paquete `AVALUO_1`, guardado como $146.55 antes de IVA + 16 %. Para crearlo o corregirlo, con el contenedor arriba:
+El precio acordado es **$199.00 MXN con IVA incluido** por avalúo (video 9.2 del 1 dic 2026; antes, $170.00): paquete `AVALUO_1`, guardado como $171.55 antes de IVA + 16 %. Para crearlo o corregirlo, con el contenedor arriba:
 
 ```bash
 docker exec -it valuos-app node --import tsx scripts/billing-set-unit-price.ts           # simulación
