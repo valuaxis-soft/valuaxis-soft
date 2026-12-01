@@ -252,10 +252,10 @@ function withoutCoverData<T extends Pick<AppSection, "id" | "blocks">>(section: 
 /** The template of a valuation's document: without the client's data, or with the property's but no personal data. */
 export function buildDocumentTemplate(sections: AppSection[], options: TemplateOptions): DocumentTemplateContent {
   // What a valuation made with another template still has to review is not of this one.
-  const kept = sections.map(({ inheritedTexts: _toReview, ...section }) => ({
+  // Nor the name a valuation gave its document, which may tell its client: only the one written in the template's editor is the template's.
+  const kept = sections.map(({ inheritedTexts: _toReview, documentTitle, ...section }) => ({
     ...section,
-    // A valuation's name of its document may tell its client: only the one written in the template's editor is the template's.
-    ...(options.ownTexts ? {} : { documentTitle: undefined }),
+    ...(options.ownTexts && documentTitle !== undefined ? { documentTitle } : {}),
     blocks: withoutCoverData(section).blocks
       .filter((block) => !isGeneratedBlock(block))
       .map((block) => templateBlock(section, block, options)),
