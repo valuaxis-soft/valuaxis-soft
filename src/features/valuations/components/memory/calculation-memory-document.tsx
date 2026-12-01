@@ -405,7 +405,11 @@ function DataTable({ table }: { table: MemoryDataTable }) {
 }
 
 /** "Memoria técnica de comparables": the sheet of each comparable used, with its photos and an active link to its listing. */
-function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] }) {
+/** Room the larger page header of a larger letter takes from a sheet, which fills its page. */
+const SHEET_ROOM = 0.94;
+
+/** `scale`: of the memory's letter. A sheet is a page: with a larger letter it keeps its own size and stays on one. */
+function ComparableSheets({ comparables, scale }: { comparables: ComparableCardDto[]; scale: number }) {
   if (!comparables.length) return null;
   return (
     <section className="mt-4 scroll-mt-24 break-before-page" id={COMPARABLES_ANCHOR} data-memory-comparables>
@@ -413,7 +417,7 @@ function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] })
       <p className="mb-3 text-[9.5px] text-slate-600">
         La ficha de cada comparable que usa el avalúo, con los datos capturados, sus fotografías y su fuente. La liga del anuncio queda activa en el PDF.
       </p>
-      <div className="grid gap-4">
+      <div className="grid gap-4" style={scale > 1 ? { zoom: SHEET_ROOM / scale } : undefined}>
         {comparables.map((card) => (
           <div key={card.comparable.id} data-memory-item className="break-inside-avoid text-[10px]">
             <ComparableCardView card={card} printable="compact" />
@@ -501,7 +505,7 @@ export function CalculationMemoryDocument({
                 <p data-memory-item className="mb-4 text-[10px] text-slate-600">El avalúo todavía no tiene tablas con fórmulas ni enfoques calculados.</p>
               )}
 
-              <ComparableSheets comparables={comparables} />
+              <ComparableSheets comparables={comparables} scale={scale} />
             </td>
           </tr>
         </tbody>
