@@ -2,10 +2,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ContourLines } from "@/components/brand/contour-lines";
 import { buttonVariants } from "@/components/ui/button";
+import { getCurrentUser } from "@/features/auth/session";
 import { cn } from "@/lib/utils";
 
-/** The invitation at the end of the blog's pages: whoever came for a news item meets the software. */
-export function BlogCallToAction() {
+/** The invitation at the end of the blog's pages: whoever came for a news item meets the software. Not for who already works in it. */
+export async function BlogCallToAction() {
+  if (await getCurrentUser()) return null;
   return (
     <aside aria-labelledby="blog-cta" className="relative isolate grid gap-6 overflow-hidden rounded-3xl bg-ink px-6 py-10 text-ink-foreground sm:px-10 md:grid-cols-[1fr_auto] md:items-center">
       <ContourLines className="absolute inset-0 -z-10 size-full text-ink-foreground/[0.08]" />

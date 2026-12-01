@@ -7,7 +7,6 @@ import { findPostDraft } from "@/features/blog/blog-admin.service";
 import { OPERATOR_BLOG_HREF } from "@/features/blog/blog-categories";
 import { findPostForPreview } from "@/features/blog/blog.repository";
 import { BlogArticle } from "@/features/blog/components/blog-article";
-import { BlogCallToAction } from "@/features/blog/components/blog-call-to-action";
 import { BlogStatusBadge } from "@/features/blog/components/blog-status-badge";
 import { SiteFooter, SiteHeader } from "@/features/marketing/components/site-chrome";
 import { cn } from "@/lib/utils";
@@ -34,7 +33,6 @@ export default async function OperatorBlogPreviewPage({ params }: { params: Prom
       <SiteHeader sectionLinks={false} current="/blog" signedIn />
       <main id="contenido" className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[minmax(0,1fr)] content-start gap-10 px-4 pt-8 pb-20 sm:px-6 sm:pt-12">
         <BlogArticle post={post} />
-        <BlogCallToAction />
       </main>
       <SiteFooter />
     </div>

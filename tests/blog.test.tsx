@@ -7,7 +7,7 @@ import { blogListHref } from "../src/features/blog/blog-categories";
 import { parseBlogListParams } from "../src/features/blog/blog-list-params";
 import { blogPlainText, parseBlogMarkdown, safeLink } from "../src/features/blog/blog-markdown";
 import { blogRss } from "../src/features/blog/blog-rss";
-import { blogPostActionSchema, blogPostSaveSchema, blogStatus, formatEventDates, mexicoDateTime, mexicoLocalInput, normalizeBlogSearch, problemsSentence, publishProblems, slugify } from "../src/features/blog/blog-rules";
+import { blogPostActionSchema, blogPostSaveSchema, blogStatus, formatBlogDateTime, formatEventDates, mexicoDateTime, mexicoLocalInput, normalizeBlogSearch, problemsSentence, publishProblems, slugify } from "../src/features/blog/blog-rules";
 import { blogPostStructuredData } from "../src/features/blog/blog-structured-data";
 import type { BlogPostView } from "../src/features/blog/blog.repository";
 import { BlogContent } from "../src/features/blog/components/blog-content";
@@ -80,6 +80,7 @@ test("addresses, search and dates", () => {
   assert.equal(mexicoDateTime("2027-07-15T09:30")?.toISOString(), "2027-07-15T15:30:00.000Z", "no daylight saving in central Mexico");
   assert.equal(mexicoLocalInput(new Date("2027-07-15T15:30:00Z")), "2027-07-15T09:30");
   assert.equal(mexicoDateTime("2027-02-30T09:30"), null);
+  assert.equal(formatBlogDateTime("2027-01-10T22:38:00Z"), "10 de enero de 2027, 16:38");
   assert.equal(formatEventDates("2027-03-05", null), "5 de marzo de 2027");
   assert.equal(formatEventDates("2027-03-05", "2027-03-07"), "del 5 al 7 de marzo de 2027");
   assert.equal(formatEventDates("2027-03-30", "2027-04-02"), "del 30 de marzo de 2027 al 2 de abril de 2027");

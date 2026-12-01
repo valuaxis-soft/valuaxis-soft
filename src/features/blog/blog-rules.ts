@@ -166,11 +166,12 @@ export function mexicoDateTime(local: string): Date | null {
 export const mexicoLocalInput = (date: Date) => new Date(date.getTime() - 6 * 3_600_000).toISOString().slice(0, 16);
 
 const longDate = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" });
-const longDateTime = new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeStyle: "short", timeZone: "America/Mexico_City" });
+// Not «timeStyle»: the server and the browser join the date and the hour with different words, and the page would not hydrate.
+const hourOfDay = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Mexico_City" });
 const eventDay = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export const formatBlogDate = (iso: string) => longDate.format(new Date(iso));
-export const formatBlogDateTime = (iso: string) => longDateTime.format(new Date(iso));
+export const formatBlogDateTime = (iso: string) => `${longDate.format(new Date(iso))}, ${hourOfDay.format(new Date(iso))}`;
 
 /** «5 de marzo de 2027», or «del 5 al 7 de marzo de 2027». */
 export function formatEventDates(start: string, end: string | null) {

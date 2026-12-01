@@ -216,7 +216,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
           <Panel title="Buscadores">
             <Field label="Dirección" hint={post.slugLocked ? "Ya estuvo en el sitio: no cambia, para que las ligas compartidas sigan abriendo." : "El final de la liga. Se puede cambiar hasta que se publique."}>
               <div className="flex gap-2">
-                <Input value={fields.slug} maxLength={BLOG_LIMITS.slug} readOnly={post.slugLocked} aria-readonly={post.slugLocked} autoComplete="off" spellCheck={false} className={cn(post.slugLocked && "bg-muted")} onChange={(event) => set("slug", event.target.value.toLowerCase())} />
+                <Input value={fields.slug} maxLength={BLOG_LIMITS.slug} readOnly={post.slugLocked} aria-readonly={post.slugLocked} autoComplete="off" spellCheck={false} className={cn(post.slugLocked && "bg-muted")} onChange={(event) => set("slug", event.target.value)} onBlur={() => !post.slugLocked && fields.slug !== post.slug && set("slug", slugify(fields.slug))} />
                 {post.slugLocked ? null : <Button type="button" variant="outline" onClick={() => set("slug", slugify(fields.title))}>Usar el título</Button>}
               </div>
             </Field>
@@ -331,7 +331,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
               <DialogTitle>Programar</DialogTitle>
               <DialogDescription>Sale al sitio sola en esa fecha y hora (centro de México).</DialogDescription>
             </DialogHeader>
-            <Field label="Fecha y hora"><Input type="datetime-local" value={when} autoFocus onChange={(event) => setWhen(event.target.value)} /></Field>
+            <Field label="Fecha y hora"><Input type="datetime-local" value={when} autoFocus onChange={(event) => { setWhen(event.target.value); setError(null); }} /></Field>
             {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={disabled} onClick={() => setScheduling(false)}>Cancelar</Button>

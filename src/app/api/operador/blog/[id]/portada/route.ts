@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/oper
     if (Number(request.headers.get("content-length") ?? 0) > env.MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 64 * 1024) {
       return NextResponse.json({ error: `La imagen pesa más de ${env.MAX_UPLOAD_SIZE_MB} MB.` }, { status: 413 });
     }
-    const candidate = (await request.formData()).get("file");
+    const candidate = (await request.formData().catch(() => null))?.get("file");
     if (!(candidate instanceof File)) return NextResponse.json({ error: "No se envió ninguna imagen." }, { status: 400 });
     return NextResponse.json({ data: await replaceCover(user, id, candidate, originOf(request)) }, { status: 201 });
   });

@@ -51,7 +51,7 @@ export default async function BlogPostPage({ params }: Props) {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
-      <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: blogPostStructuredData(post, { name: SITE_NAME, url: getSiteUrl() }) }} />
+      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: blogPostStructuredData(post, { name: SITE_NAME, url: getSiteUrl() }) }} />
       <nav aria-label="Ruta" className="mx-auto w-full max-w-3xl text-sm text-muted-foreground">
         <ol className="flex flex-wrap gap-1.5">
           <li><Link href="/" className="inline-flex min-h-6 items-center hover:text-foreground hover:underline">Inicio</Link></li>
