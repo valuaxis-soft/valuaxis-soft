@@ -74,14 +74,14 @@ type TakeRow = { since: Date; beforeTab: string | null };
 /**
  * Takes the lock, in one statement: nobody holds it, or this same tab does (or
  * did before its reload), or it is the same person asking to go on here, or
- * the page that had it is going away. A heartbeat does not take back what an
- * administrator let go.
+ * the page that had it is going away. A heartbeat takes nothing from a page
+ * that is reloading, nor takes back what an administrator let go.
  */
 async function take(target: Target, user: LockUser, input: { tab: string; previous?: string | null; own?: boolean; beat?: boolean; force?: boolean; device: string }): Promise<TakeRow | null> {
   const mine = input.previous ? [input.tab, input.previous] : [input.tab];
   const allowed = input.force ? Prisma.sql`TRUE` : Prisma.sql`
     (NOT ${live(row)}
-      OR (c."IdUsuario" = ${user.id}::int AND (c."SPestana" IN (${Prisma.join(mine)}) OR c."BSaliendo" OR ${input.own === true}::boolean)))
+      OR (c."IdUsuario" = ${user.id}::int AND (c."SPestana" IN (${Prisma.join(mine)}) OR (c."BSaliendo" AND NOT ${input.beat === true}::boolean) OR ${input.own === true}::boolean)))
     AND (${input.beat !== true}::boolean OR c."SPestanaLiberada" IS DISTINCT FROM ${input.tab})`;
   const rows = await prisma.$queryRaw<TakeRow[]>(Prisma.sql`
     WITH before AS (

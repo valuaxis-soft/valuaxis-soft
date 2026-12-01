@@ -54,13 +54,13 @@ test("the dashboard counts only the organization's live valuations, per status i
   for (const status of ["EN_EDICION", "TERMINADO", "EN_REVISION"]) await addValuation(other, status);
 
   const summary = await getDashboardSummary(user);
-  const catalog = await prisma.estadoAvaluo.findMany({ where: { BActivo: true }, orderBy: [{ IOrden: "asc" }, { IdEstadoAvaluo: "asc" }] });
 
-  assert.deepEqual(Object.keys(summary.valuations.byStatus), catalog.map((status) => status.SClave.toLowerCase()), "every status, in catalog order");
-  assert.equal(summary.valuations.byStatus.nuevo, 1);
-  assert.equal(summary.valuations.byStatus.en_edicion, 1, "the deleted one is not counted");
-  assert.equal(summary.valuations.byStatus.terminado, 2);
-  assert.equal(summary.valuations.byStatus.en_revision, 0, "the other firm's review is not counted");
+  assert.deepEqual(summary.valuations.byStatus.map((status) => status.key), ["nuevo", "en_edicion", "en_revision", "terminado", "cancelado"], "every status, in order; nothing is reopened");
+  const count = (key: string) => summary.valuations.byStatus.find((status) => status.key === key)?.count;
+  assert.equal(count("nuevo"), 1);
+  assert.equal(count("en_edicion"), 1, "the deleted one is not counted");
+  assert.equal(count("terminado"), 2);
+  assert.equal(count("en_revision"), 0, "the other firm's review is not counted");
   assert.equal(summary.valuations.total, 4);
   assert.equal(summary.valuations.active, 2, "concluded valuations are not active");
   assert.equal(summary.limits.activeValuations, 2);
@@ -68,24 +68,26 @@ test("the dashboard counts only the organization's live valuations, per status i
   assert.deepEqual(summary.user, { id: user.id, name: user.name, email: user.email, role: "ADMINISTRADOR" });
 });
 
-test("recent valuations are the five last modified of the organization, never another firm's", async () => {
+test("recent valuations are the six open ones last modified of the organization, never another firm's nor a concluded one", async () => {
   const fixture = await createValuationFixture();
   const user = await joinWithRole(fixture, "VALUADOR");
   const base = Date.now() - 60 * 60 * 1000;
   const ids: string[] = [];
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < 7; index += 1) {
     ids.push(await addValuation(fixture, "EN_EDICION", { modifiedAt: new Date(base + index * 1000), client: `Cliente ${index}` }));
   }
   await prisma.avaluo.update({ where: { UIdentificadorPublico: fixture.publicId }, data: { DFechaModificacion: new Date(base - 1000) } });
   const other = await createValuationFixture();
   const foreign = await addValuation(other, "EN_EDICION", { modifiedAt: new Date() });
+  // Concluded a moment ago: there is nothing to continue in it.
+  await addValuation(fixture, "TERMINADO", { modifiedAt: new Date() });
 
   const summary = await getDashboardSummary(user);
-  assert.equal(summary.valuations.total, 7);
-  assert.deepEqual(summary.valuations.recent.map((item) => item.id), ids.slice(1).reverse(), "newest first, five of them");
+  assert.equal(summary.valuations.total, 9);
+  assert.deepEqual(summary.valuations.recent.map((item) => item.id), ids.slice(1).reverse(), "newest first, six of them");
   assert.ok(!summary.valuations.recent.some((item) => item.id === foreign));
-  assert.equal(summary.valuations.recent[0].client, "Cliente 5");
-  assert.equal(summary.valuations.recent[0].status, "en_edicion");
+  assert.match(summary.valuations.recent[0].detail, /Cliente 6/);
+  assert.equal(summary.valuations.recent[0].status.key, "en_edicion");
 });
 
 test("actions follow the member's role in the organization", async () => {
@@ -122,7 +124,7 @@ test("an organization without valuations shows zero everywhere", async () => {
   assert.equal(summary.valuations.total, 0);
   assert.equal(summary.valuations.active, 0);
   assert.deepEqual(summary.valuations.recent, []);
-  assert.ok(Object.values(summary.valuations.byStatus).every((count) => count === 0));
+  assert.ok(summary.valuations.byStatus.every((status) => status.count === 0));
 });
 
 test("a cancelled valuation is not counted as active", async () => {
@@ -131,7 +133,7 @@ test("a cancelled valuation is not counted as active", async () => {
   await addValuation(fixture, "CANCELADO");
   const summary = await getDashboardSummary(user);
   assert.equal(summary.valuations.total, 2);
-  assert.equal(summary.valuations.byStatus.cancelado, 1);
+  assert.equal(summary.valuations.byStatus.find((status) => status.key === "cancelado")?.count, 1);
   assert.equal(summary.valuations.active, 1, "only the NUEVO one is active");
 });
 
@@ -182,8 +184,8 @@ test("recent activity shows the firm's status changes and nothing to a non-membe
   const summary = await getDashboardSummary(user);
   assert.equal(summary.activity.length, 1, "only this firm's change");
   assert.equal(summary.activity[0].valuationId, fixture.publicId);
-  assert.equal(summary.activity[0].from, "nuevo");
-  assert.equal(summary.activity[0].to, "en_edicion");
+  assert.equal(summary.activity[0].changed, true);
+  assert.equal(summary.activity[0].toView.key, "en_edicion");
   assert.equal(summary.credits, null, "Consulta does not see the billing");
 
   const outsider = await getDashboardSummary({ ...other.user, permissions: ["AVALUO_VER"] });

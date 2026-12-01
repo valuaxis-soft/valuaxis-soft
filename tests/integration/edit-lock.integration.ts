@@ -134,6 +134,10 @@ test("the same person elsewhere: one place at a time, «Continuar aquí» moves 
   assert.deepEqual([refused?.status, refused?.body.code], [409, EDIT_LOCKED_CODE]);
   assert.match(refused!.body.error, /otra pestaña o equipo/);
   assert.equal(await refusalOf(publicId, user, "casa"), null);
+  // Going on elsewhere reloads that page: the one left paused does not take it back meanwhile with its heartbeat.
+  await act(publicId, user, { action: "salir", tab: "casa", leaving: true });
+  assert.equal((await act(publicId, user, { action: "latir", tab: "oficina" })).state, "taken");
+  assert.equal((await act(publicId, user, { action: "entrar", tab: "casa-2", previous: "casa" })).state, "inside");
   // Two «Continuar aquí» at once: one is inside at the end, the other is told.
   await Promise.all([act(publicId, user, { action: "continuar", tab: "uno-1" }), act(publicId, user, { action: "continuar", tab: "dos-2" })]);
   const beats = await Promise.all([act(publicId, user, { action: "latir", tab: "uno-1" }), act(publicId, user, { action: "latir", tab: "dos-2" })]);
