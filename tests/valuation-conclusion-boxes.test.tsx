@@ -352,6 +352,9 @@ test("the physical value's box keeps its arrangement when it closes another tabl
   const next = withTableLayouts(costBlocks({ ...cost(), indirects: [{ concept: "Proyecto", percentage: 0.05, base: 0 }] } as CostCalculationDto).blocks, previous);
   const closing = next[0].apartados.at(-1)!.tables.at(-1)!;
   assert.match(closing.id, /indirectos/);
+  // A formula that read one of its rows still reads it.
+  assert.equal(boxRowReferenceId(table.id, "valor-fisico.B"), boxRowReferenceId(closing.id, "valor-fisico.B"));
+  assert.notEqual(boxRowReferenceId(table.id, "valor.0"), boxRowReferenceId(closing.id, "valor.0"));
   const rows = rowsOf(arrangeBoxes(v2(closing)), "valor-fisico");
   assert.deepEqual([rows[0].label, rows[0].style.italic], ["Terreno:", true]);
   assert.ok(rows.some((row) => row.label === "Nota:" && row.own) && rows.some((row) => row.label === "D) Costos Indirectos:"));

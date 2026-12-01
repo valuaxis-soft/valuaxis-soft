@@ -633,8 +633,16 @@ export function withBoxMoved<L extends TableBoxes>(layout: L, arranged: Arranged
 
 /* ── The figures of the boxes, as formulas name them ───────────────── */
 
-/** The id formulas name a row of a box by: they read it as a concept of the valuation. */
-export const boxRowReferenceId = (tableId: string, rowKey: string) => `recuadro:${tableId}:${rowKey}`.toLowerCase();
+/**
+ * The id formulas name a row of a box by: they read it as a concept of the
+ * valuation. The physical value's box closes the last table of its page,
+ * another one once there are indirects: it is named by its page.
+ */
+export function boxRowReferenceId(tableId: string, rowKey: string): string {
+  const id = tableId.toLowerCase();
+  const place = id.startsWith("motor-") && splitRowKey(rowKey).box === "valor-fisico" ? id.replace(/-tabla-.*$/, "") : id;
+  return `recuadro:${place}:${rowKey}`.toLowerCase();
+}
 
 /** Every row of the boxes of a table a formula may name: not the cells of a closing table, which are named as cells. */
 export function namedBoxRows(table: TableV2): Array<{ id: string; label: string; value: string; formula?: Extract<TableCellV2, { kind: "formula" }> }> {

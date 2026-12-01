@@ -1481,7 +1481,7 @@ function MarketTypePanel(props: {
                   // The one cell typed among the automated ones, in a colour of its own and wide enough for the whole figure
                   // (video 8.13, 04:14: «no aparece el dato completo… resálteme dónde se pone el valor a utilizar»).
                   className={cn(
-                    "h-8 w-44 min-w-40 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
+                    "h-8 w-36 min-w-32 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
                     result?.adoptedOutsideLimits && "border-destructive focus-visible:ring-destructive/30",
                   )}
                   onChange={setDraftField("adoptedUnitValue")}
