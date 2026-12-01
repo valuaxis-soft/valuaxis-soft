@@ -222,6 +222,25 @@ function boxOf(center: LatLon, zoom: number, label: Pick<StreetLabel, "name" | "
   };
 }
 
+/**
+ * Whether two names touch as they are drawn, turned: the straight boxes of
+ * two slanted names overlap long before the names do.
+ */
+function namesTouch(center: LatLon, zoom: number, a: StreetLabel, b: StreetLabel): boolean {
+  const bands = [a, b].map((label) => {
+    const box = streetLabelBox(center, zoom, label);
+    const radians = (box.angle * Math.PI) / 180;
+    const along = { x: Math.cos(radians), y: Math.sin(radians) };
+    return { box, axes: [{ ...along, half: box.width / 2 }, { x: -along.y, y: along.x, half: box.height / 2 }] };
+  });
+  const [first, second] = bands;
+  const reach = (band: (typeof bands)[number], axis: { x: number; y: number }) => band.axes.reduce((sum, side) => sum + Math.abs(side.x * axis.x + side.y * axis.y) * side.half, 0);
+  // Two rectangles are apart when the sides of one of them separate them.
+  return bands.every(({ axes }) =>
+    axes.every((axis) => Math.abs((first.box.x - second.box.x) * axis.x + (first.box.y - second.box.y) * axis.y) < reach(first, axis) + reach(second, axis)),
+  );
+}
+
 /** How much two boxes overlap, in square map pixels; 0 when they do not touch. */
 const overlapArea = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.halfX, b.x + b.halfX) - Math.max(a.x - a.halfX, b.x - b.halfX)) *
@@ -299,18 +318,18 @@ export function frameLabels(drawn: readonly HighlightedWay[], center: LatLon, zo
     automatic.push(boxed(label));
     labels.set(name, label);
   }
-  const placedBoxes: Box[] = [];
+  const byHand: StreetLabel[] = [];
   for (const [name, { color }] of byName) {
     const placement = placed.get(name);
     if (!placement) continue;
     const label: StreetLabel = { name, point: placement.point, color, angle: uprightAngle(placement.angle) };
-    placedBoxes.push(boxed(label));
+    byHand.push(label);
     labels.set(name, label);
   }
   // Only a name that one placed by hand covers looks for another spot, clear of all the others.
   for (const [name] of ordered) {
     const label = labels.get(name);
-    if (!label || placed.has(name) || coverage(label, placedBoxes) === 0) continue;
+    if (!label || placed.has(name) || !byHand.some((other) => namesTouch(center, zoom, { ...label, size }, { ...other, size }))) continue;
     const others = [...labels.values()].filter((other) => other.name !== name).map(boxed);
     labels.set(name, spotFor(name, [...taken, ...others]) ?? label);
   }

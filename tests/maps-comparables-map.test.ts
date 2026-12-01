@@ -33,7 +33,7 @@ import { croquisStreets } from "../src/features/maps/croquis-streets";
 import { DEFAULT_HIGHLIGHT_STYLES, withPlacedLabel, type StreetHighlights } from "../src/features/maps/highlights";
 import { MICRO_FRAME, frameCenter } from "../src/features/maps/map-styles";
 import { composeCroquisImage } from "../src/features/maps/server/croquis-image.service";
-import { STATIC_MAP_SIZE, imagePixel } from "../src/features/maps/static-map";
+import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../src/features/maps/static-map";
 import { addressStreet, preferredStreetName, sameStreet, withPreferredStreetNames } from "../src/features/maps/street-names";
 import type { StreetWay } from "../src/features/maps/streets";
 import type { Block, ImageContent } from "../src/features/valuations/model";
@@ -256,6 +256,24 @@ test("moving a name by hand leaves the others where they were; only one it cover
       assert.deepEqual(after.find((item) => item.name === label.name), label, `${label.name} stays`);
     }
   }
+});
+
+test("a name turned beside another does not move it: what counts is the name as drawn, not the straight box around it (1 Dec 2026)", () => {
+  const zoom = 15;
+  const center: [number, number] = [SUBJECT[0] + 450 * METER, SUBJECT[1]];
+  const draw = (placements: { name: string; point: readonly [number, number]; angle: number }[]) => croquisStreets("comparables", center, zoom, crowdHighlights, CROWD, SUBJECT, { placements }).labels;
+  const before = draw([]);
+  const beside = before.find((label) => label.name === "Calle Francisco de Quevedo")!;
+  const at = imagePixel(center, zoom, [beside.point[0], beside.point[1]]);
+  const turned = before.find((label) => label.name === "Avenida Mariano Otero")!;
+  // A slanted name whose straight box reaches the corner of the other, and whose band does not.
+  const point = pointAtPixel(center, zoom, at.x - 60, at.y - 60);
+  const after = draw([{ name: turned.name, point, angle: -45 }]);
+  assert.ok(overlap(rectOf(after.find((label) => label.name === turned.name)!, zoom, center), rectOf(beside, zoom, center)), "their straight boxes overlap");
+  assert.deepEqual(after.find((label) => label.name === beside.name), beside, "and it stays");
+  // Really over it, it gives way.
+  const over = draw([{ name: turned.name, point: [beside.point[0], beside.point[1]], angle: -45 }]);
+  assert.notDeepEqual(over.find((label) => label.name === beside.name)!.point, beside.point);
 });
 
 test("FAL-35: the subject's street takes the address's spelling everywhere the maps show it", () => {
