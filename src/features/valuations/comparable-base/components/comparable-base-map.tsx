@@ -24,7 +24,7 @@ import { comparablePinCardHtml, formatMoney, pinFeatures, pinPriceLine, valuatio
 import { RADIUS_METERS, RADIUS_MAX_HITS, clampRadius, formatDistance, radiusSummary } from "@/features/maps/base-map/radius";
 import type { ComparablePinDto, ComparablePinsDto, RadiusHitDto, ValuationPinDto } from "@/features/maps/base-map/types";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
-import { loadGoogleMaps } from "@/features/maps/google-maps-loader";
+import { detachFromMap, loadGoogleMaps } from "@/features/maps/google-maps-loader";
 import { CLEAN_MAP_STYLES } from "@/features/maps/map-styles";
 import type { LatLon } from "@/features/maps/types";
 import { formatComparableId, formatDay } from "@/features/valuations/calculation/comparable-card";
@@ -207,8 +207,10 @@ export function ComparableBaseMap({
     });
     partsRef.current = { map, hover: new google.maps.InfoWindow({ disableAutoPan: true }), popup: new google.maps.InfoWindow() };
     return () => {
-      google.maps.event.clearInstanceListeners(map);
       partsRef.current = null;
+      detachFromMap(() => {
+        google.maps.event.clearInstanceListeners(map);
+      });
     };
   }, [mode]);
 
@@ -307,11 +309,13 @@ export function ComparableBaseMap({
       }
     }
     return () => {
-      parts.hover.close();
-      for (const marker of markers) {
-        google.maps.event.clearInstanceListeners(marker);
-        marker.setMap(null);
-      }
+      detachFromMap(() => {
+        parts.hover.close();
+        for (const marker of markers) {
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+      });
     };
   }, [shown, zoom, tab, mode]);
 
@@ -345,11 +349,13 @@ export function ComparableBaseMap({
       parts.map.fitBounds(bounds, 40);
     }
     return () => {
-      parts.hover.close();
-      for (const marker of markers) {
-        google.maps.event.clearInstanceListeners(marker);
-        marker.setMap(null);
-      }
+      detachFromMap(() => {
+        parts.hover.close();
+        for (const marker of markers) {
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+      });
     };
   }, [valuations, tab, mode]);
 
@@ -375,9 +381,11 @@ export function ComparableBaseMap({
       setFoundAddress(null);
     });
     return () => {
-      circle.setMap(null);
-      google.maps.event.clearInstanceListeners(marker);
-      marker.setMap(null);
+      detachFromMap(() => {
+        circle.setMap(null);
+        google.maps.event.clearInstanceListeners(marker);
+        marker.setMap(null);
+      });
     };
   }, [center, radius, mode]);
 
@@ -411,8 +419,10 @@ export function ComparableBaseMap({
       setSelectedValuation(null);
     });
     return () => {
-      listener.remove();
-      parts.popup.close();
+      detachFromMap(() => {
+        listener.remove();
+        parts.popup.close();
+      });
     };
   }, [selected, selectedValuation, popupHost, mode]);
 
