@@ -211,7 +211,8 @@ function FormulaDialog({ value, display, onClose, onSave }: { value: string; dis
           <FieldDescription>Una línea por dato: lo que va antes del «=» se imprime en negrita. Con espacios al inicio, la línea lleva sangría.</FieldDescription>
         </Field>
 
-        <DialogFooter>
+        {/* In view whatever the height of the window: saving never takes a scroll. */}
+        <DialogFooter className="sticky -bottom-4 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6">
           <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
           <Button type="button" disabled={!source.trim()} onClick={() => onSave({ value: source.trim(), formulaDisplay: draft })} data-formula-save="">Guardar fórmula</Button>
         </DialogFooter>
