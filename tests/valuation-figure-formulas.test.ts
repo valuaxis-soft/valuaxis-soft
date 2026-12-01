@@ -32,7 +32,7 @@ import { computeMarketApproach } from "../src/features/valuations/engine/market"
 import { Trace } from "../src/features/valuations/engine/trace";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { construccionSection } from "../src/features/valuations/sections/construccion";
-import { buildFormulaIndex, shiftedFormulaText, withLiveTables, type FormulaIndex } from "../src/features/valuations/services/formula-references";
+import { buildFormulaIndex, formulaTextProblem, shiftedFormulaText, withLiveTables, type FormulaIndex } from "../src/features/valuations/services/formula-references";
 import { liveFormulaText, liveFormulaWarning, readableFormulaText, resolveCaptureFormulas, resolveLiveFormula, systemFormulaText, withReferencesMoved, withValueAtPath, type LiveFormulaOwner } from "../src/features/valuations/services/live-formulas";
 import { appendTableColumn, ensureTableV2, getDisplayColumns, headerGroupOfColumn, moveColumnBesideHeaderGroup, removeTableColumn, type TableV2 } from "../src/features/valuations/services/table";
 
@@ -295,6 +295,10 @@ test("a formula follows its row and the columns the calculation moves", () => {
   assert.deepEqual(withValueAtPath<unknown>({ otherFactor: 2 }, "otherFactor", null), { otherFactor: 1 });
 });
 
+test("a formula with #REF! says what happened, not that it is badly written", () => {
+  assert.match(formulaTextProblem("=I1*J1*#REF!")!, /lee algo que ya no existe \(#REF!\).*bórralo/);
+});
+
 test("a formula copied along moves its cells, but the parts fixed with $ and the concepts", () => {
   assert.equal(shiftedFormulaText("=I1*$J$1+J$1*[Valores]!F2-[Superficie total]", { rows: 2 }), "=I3*$J$1+J$1*[Valores]!F4-[Superficie total]");
   assert.equal(shiftedFormulaText("=SUMA(A1:A3)*LN(B2)", { columns: 1 }), "=SUMA(B1:B3)*LN(C2)");
@@ -343,7 +347,7 @@ test("construcciones: an emptied # takes the number of its place again, not the 
 
 test("a yellow conservation says what each side has and whether it is a state of the criterion", () => {
   const text = conservationWarning("Reparaciones Mayores", "1", "Nuevo", { kind: "ROSS_HEIDECKE", name: "", options: [] });
-  assert.match(text, /aquí dice «Reparaciones Mayores» y en Costos la 1 está como «Nuevo»/);
+  assert.match(text, /Aquí dice «Reparaciones Mayores» y en Costos la 1 está como «Nuevo»/);
   assert.match(text, /no es un estado del criterio de Costos \(Ross-Heidecke: Nuevo, Regular/);
   assert.match(text, /elige el estado en la flecha/);
 });

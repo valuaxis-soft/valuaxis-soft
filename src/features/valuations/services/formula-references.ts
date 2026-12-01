@@ -478,6 +478,7 @@ const FUNCTION_LIST = (() => {
 
 /** Why a formula cannot be read, as precisely as the text tells. */
 function formulaSyntaxProblem(source: string): string {
+  if (source.includes(MISSING_REFERENCE_TEXT)) return `La fórmula lee algo que ya no existe (${MISSING_REFERENCE_TEXT}): se borró su columna, su dato o su tabla. Cámbialo por otra celda o bórralo.`;
   let depth = 0;
   for (const character of source.replace(/\[[^\]]*\]|'[^']*'/g, "")) {
     if (character === "(") depth += 1;

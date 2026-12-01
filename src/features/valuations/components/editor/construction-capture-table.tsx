@@ -197,9 +197,9 @@ export function conservationWarning(written: string, ref: string, inCosts: strin
   const states = [...new Set(criterion.kind === "ROSS_HEIDECKE" ? CONSERVATION_RATINGS.map((item) => item.state) : criterion.options.map((option) => option.label))];
   const known = readConservationWord(written, criterion, null) !== null;
   return [
-    `En amarillo: aquí dice «${written.trim()}» y en Costos la ${ref} está como «${inCosts}».`,
+    `Aquí dice «${written.trim()}» y en Costos la ${ref} está como «${inCosts}», que es lo que se calcula.`,
     known ? "" : `«${written.trim()}» no es un estado del criterio de Costos (${name}: ${states.join(", ")}).`,
-    "No cambia el cálculo: Costos usa lo suyo. Para dejarlos iguales, elige el estado en la flecha de la celda; el criterio se cambia en la configuración del enfoque de costos.",
+    "Para dejarlos iguales, elige el estado en la flecha de la celda.",
   ].filter(Boolean).join(" ");
 }
 

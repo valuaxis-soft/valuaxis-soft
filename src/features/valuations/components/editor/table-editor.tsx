@@ -1756,7 +1756,7 @@ export function TableEditorItem({
       duration: 12_000,
       description: `${choice.inside
         ? edge ? "Si la querías fuera del encabezado doble, sácala sin moverla de lugar." : "Si la querías fuera del encabezado doble, sácala: queda a su lado."
-        : "Si la querías bajo el encabezado doble, métela sin moverla de lugar."} Ctrl+Z deshace el movimiento. Suelta sobre el título del grupo para dejarla fuera, o sobre sus columnas para meterla.`,
+        : "Si la querías bajo el encabezado doble, métela sin moverla de lugar."} Ctrl+Z lo deshace. Al arrastrar: sobre el título del grupo queda fuera; sobre sus columnas, dentro.`,
       action: {
         label: choice.inside ? "Sacarla" : "Meterla",
         onClick: () => onUpdate(table.id, v2Updater((v2) => (choice.inside ? moveColumnOutOfHeaderGroup(v2, columnId) : moveColumnIntoHeaderGroup(v2, columnId, choice.group.id)))),

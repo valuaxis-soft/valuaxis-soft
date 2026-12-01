@@ -528,7 +528,7 @@ export function liveFormulaWarning(problems: LiveFormulaProblem[]): string | nul
     if (problem.kind === "circular") {
       return `Referencia circular: ${problem.reference} se calcula con este campo, así que no se vuelve a leer.${kept(problem)}`;
     }
-    if (problem.kind === "pending") return `${problem.reference} está vacía: la fórmula se queda escrita y se calcula en cuanto tenga su número. Mientras tanto no cuenta.`;
+    if (problem.kind === "pending") return `${problem.reference} está vacía: la fórmula se queda escrita y se calcula en cuanto tenga su número; mientras tanto cuenta la del sistema.`;
     if (problem.kind === "empty") return `${problem.reference} ya no tiene un número.${kept(problem)}`;
     return `La fórmula lee algo que ya no existe (#REF!): se borró la columna, el dato o su tabla.${kept(problem)} Corrígela, o bórrala para quitarla.`;
   }).join(" ");
