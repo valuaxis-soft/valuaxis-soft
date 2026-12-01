@@ -45,7 +45,9 @@ export function DocumentPreviewHeader({
   const extraFields = normalizeHeaderExtraFields(caratula.camposEncabezado);
   const firmName = letterhead.legalName?.trim() || letterhead.name;
   const rfcLine = letterhead.rfc ? `RFC ${letterhead.rfc}` : "";
-  const { titleBand } = usePagePresentation();
+  const { titleBand, documentTitle } = usePagePresentation();
+  // The name the appraiser gave the document; without one, what is appraised names it.
+  const bandTitle = documentTitle ?? appraisedGoodWording(propertyKind).documentTitle;
 
   return (
     <header className="px-5 pt-5 sm:px-8 sm:pt-7" data-document-preview-header>
@@ -106,14 +108,14 @@ export function DocumentPreviewHeader({
           className="mt-1 border-2 border-[var(--caratula-dark-blue)] bg-white px-5 py-0.5 text-center text-base font-black leading-tight text-[var(--caratula-dark-blue)]"
           data-title-band={titleBand}
         >
-          {appraisedGoodWording(propertyKind).documentTitle}
+          {bandTitle}
         </div>
       ) : (
         <div
           className="mt-1 bg-[var(--caratula-dark-blue)] px-5 py-0.5 text-center text-base font-black leading-tight text-[color:var(--doc-on-strong,#fff)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
           data-title-band={titleBand}
         >
-          {appraisedGoodWording(propertyKind).documentTitle}
+          {bandTitle}
         </div>
       )}
     </header>

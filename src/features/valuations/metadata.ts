@@ -12,11 +12,13 @@ import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize }
 import {
   isBindingMargin,
   isTitleBandStyle,
+  readDocumentTitle,
   isTitleBarStyle,
   type BindingMargin,
   type TitleBandStyle,
   type TitleBarStyle,
 } from "@/features/valuations/services/page-presentation";
+import { isBlockTitleStyle, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { isContentLayout, normalizeContentLayout } from "@/features/valuations/services/content-layout";
 import { readCaptureHeaders, type SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import {
@@ -57,6 +59,8 @@ export type ConceptMetadata = {
   calculationKey?: string;
   /** A date linked to the header's: the valuation date or the validity. */
   headerDate?: "valuation" | "validity";
+  /** A line of the appraiser's own of «Dictamen valuatorio» (caratula-company-header.ts). */
+  coverLine?: boolean;
 };
 
 export type ImageMetadata = {
@@ -87,6 +91,8 @@ export type SectionMetadata = {
   titleBars?: TitleBarStyle;
   /** The document's style of title band, carried by its carátula section. */
   titleBand?: TitleBandStyle;
+  /** The name of the document, in the band of every page, carried by its carátula section. */
+  documentTitle?: string;
   /** The document's colours, carried by its carátula section. */
   palette?: DocumentPalette;
   /** The carátula prints its blocks in the editor's order. */
@@ -121,6 +127,8 @@ export type BlockMetadata = {
   enabled: boolean;
   /** The title is not printed («Imprimir título: no»). */
   titleHidden?: boolean;
+  /** How the title prints, when the appraiser chose («Estilo del título»). */
+  titleStyle?: BlockTitleStyle;
   startOnNewPage?: boolean;
   pageBreak?: PageBreakMode;
   /** Only when "landscape": the block prints on pages lying on their side. */
@@ -223,6 +231,7 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
     calculationUnlinked: content.calculationUnlinked || undefined,
     calculationKey: content.calculationKey || undefined,
     ...(content.headerDate ? { headerDate: content.headerDate } : {}),
+    ...(content.coverLine ? { coverLine: true } : {}),
   };
 }
 
@@ -246,6 +255,7 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
     calculationUnlinked: readConfigMetadata(config, (value) => readBooleanMetadata(value, "calculationUnlinked")) || undefined,
     calculationKey: conceptStringMetadata(config, "calculationKey"),
     ...readHeaderDate(config),
+    ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "coverLine")) ? { coverLine: true } : {}),
   };
 }
 
@@ -298,6 +308,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     bindingMargin: content.bindingMargin,
     titleBars: content.titleBars,
     titleBand: content.titleBand,
+    ...(readDocumentTitle(content.documentTitle) ? { documentTitle: readDocumentTitle(content.documentTitle) } : {}),
     ...(palette ? { palette } : {}),
     ...(content.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(content.advertiserData ? { advertiserData: true } : {}),
@@ -329,6 +340,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     bindingMargin: readConfigMetadata(config, (value) => (isRecord(value) && isBindingMargin(value.bindingMargin) ? value.bindingMargin : undefined)),
     titleBars: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBarStyle(value.titleBars) ? value.titleBars : undefined)),
     titleBand: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBandStyle(value.titleBand) ? value.titleBand : undefined)),
+    documentTitle: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTitle(value.documentTitle) : undefined)),
     palette: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentPalette(value.palette) : undefined)),
     freeBlockOrder: sectionBooleanMetadata(config, "freeBlockOrder"),
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
@@ -354,6 +366,7 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
   return {
     enabled: content.enabled !== false,
     ...(content.titleHidden ? { titleHidden: true } : {}),
+    ...(isBlockTitleStyle(content.titleStyle) ? { titleStyle: content.titleStyle } : {}),
     startOnNewPage: content.startOnNewPage,
     ...(content.pageBreak ? { pageBreak: content.pageBreak } : {}),
     ...(content.pageOrientation === "landscape" ? { pageOrientation: "landscape" } : {}),
@@ -398,9 +411,11 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const removedApartados = readConfigMetadata(config, (value) => (isRecord(value) ? readRemovedApartados(value.removedApartados) : undefined));
   const ownTitles = readConfigMetadata(config, (value) => (isRecord(value) ? readOwnTitles(value.ownTitles) : undefined));
   const photoGrid = readConfigMetadata(config, (value) => (isRecord(value) ? readPhotoGrid(value.photoGrid) : undefined));
+  const titleStyle = readConfigMetadata(config, (value) => (isRecord(value) && isBlockTitleStyle(value.titleStyle) ? value.titleStyle : undefined));
   return {
     enabled: true,
     ...(sectionBooleanMetadata(config, "titleHidden") ? { titleHidden: true } : {}),
+    ...(titleStyle ? { titleStyle } : {}),
     startOnNewPage: sectionBooleanMetadata(config, "startOnNewPage"),
     ...(pageBreak ? { pageBreak } : {}),
     ...(pageOrientation === "landscape" ? { pageOrientation } : {}),
@@ -666,7 +681,7 @@ function readStringMetadata(value: unknown, key: "labelKey" | "valueKey" | "cust
   return typeof metadata === "string" ? metadata : undefined;
 }
 
-function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden") {
+function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden" | "coverLine") {
   if (!isRecord(value)) return undefined;
   const metadata = value[key];
   return typeof metadata === "boolean" ? metadata : undefined;

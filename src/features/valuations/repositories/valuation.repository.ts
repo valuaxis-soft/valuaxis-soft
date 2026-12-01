@@ -102,6 +102,7 @@ export type ValuationSectionDto = {
   bindingMargin?: "normal" | "wide";
   titleBars?: "filled" | "outline";
   titleBand?: "filled" | "outline";
+  documentTitle?: string;
   /** The document's colours, on the carátula section. */
   palette?: SectionMetadata["palette"];
   freeBlockOrder?: boolean;
@@ -137,6 +138,7 @@ export type ValuationBlockDto = {
   pageBreak?: BlockMetadata["pageBreak"];
   pageOrientation?: BlockMetadata["pageOrientation"];
   titleHidden?: boolean;
+  titleStyle?: BlockMetadata["titleStyle"];
   flowSpacingBeforePx?: number;
   contentLayout?: ContentLayout;
   blockFlow?: BlockFlowV2;
@@ -184,6 +186,7 @@ export type ValuationConceptDto = {
   calculationUnlinked?: boolean;
   calculationKey?: string;
   headerDate?: "valuation" | "validity";
+  coverLine?: boolean;
 };
 
 export type ValuationTableDto = {
@@ -719,6 +722,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.bindingMargin ? { bindingMargin: sectionMetadata.bindingMargin } : {}),
     ...(sectionMetadata.titleBars ? { titleBars: sectionMetadata.titleBars } : {}),
     ...(sectionMetadata.titleBand ? { titleBand: sectionMetadata.titleBand } : {}),
+    ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
     ...(sectionMetadata.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
@@ -844,6 +848,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     label,
     title: savedTitle(read(node, node.STitulo)),
     ...(blockMetadata.titleHidden ? { titleHidden: true } : {}),
+    ...(blockMetadata.titleStyle ? { titleStyle: blockMetadata.titleStyle } : {}),
     enabled: node.BVisible,
     required: node.BObligatorio,
     sortOrder: node.IOrden,

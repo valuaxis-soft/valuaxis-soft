@@ -11,7 +11,8 @@ import { IssuedCalculationMemoryDocument } from "@/features/valuations/component
 import { CalculationMemoryToolbar } from "@/features/valuations/components/memory/calculation-memory-toolbar";
 import { getDocumentHeaderImage } from "@/features/valuations/components/workspace/model/section-content";
 import { loadCalculationMemory } from "@/features/valuations/memory/calculation-memory.service";
-import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
+import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
+import { DEFAULT_PAGE_PRESENTATION, documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { ValuationWorkflowError } from "@/features/valuations/services/valuation-workflow/errors";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,7 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
     });
   }
 
+  const pages = documentPagePresentation(loaded.sections);
   const MemoryDocument = loaded.issued ? IssuedCalculationMemoryDocument : CalculationMemoryDocument;
   return (
     <div className={cn("min-h-dvh bg-muted/40 print:bg-white", !loaded.issued && "print:min-h-0")}>
@@ -56,16 +58,19 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
       {!loaded.memory.concluded ? <p className="hidden p-8 text-center text-sm print:block" data-preview-print-notice="">{DELIVERABLES_NEED_CONCLUSION}</p> : null}
       {/* Before the conclusion the memory is read on screen; the paper only says why it is empty. */}
       <div className={loaded.memory.concluded ? undefined : "print:hidden"}>
-        <MemoryDocument
-          caratula={loaded.caratula}
-          comparables={loaded.comparables}
-          headerImage={getDocumentHeaderImage(loaded.sections)}
-          letterhead={loaded.letterhead}
-          memory={loaded.memory}
-          palette={documentPagePresentation(loaded.sections).palette}
-          propertyKind={loaded.propertyKind}
-          unaccreditedNotice={unaccreditedNotice}
-        />
+        {/* The memory carries the document's name in its band; its layout is its own, not the dictamen's. */}
+        <PagePresentationProvider presentation={{ ...DEFAULT_PAGE_PRESENTATION, ...(pages.documentTitle ? { documentTitle: pages.documentTitle } : {}) }}>
+          <MemoryDocument
+            caratula={loaded.caratula}
+            comparables={loaded.comparables}
+            headerImage={getDocumentHeaderImage(loaded.sections)}
+            letterhead={loaded.letterhead}
+            memory={loaded.memory}
+            palette={pages.palette}
+            propertyKind={loaded.propertyKind}
+            unaccreditedNotice={unaccreditedNotice}
+          />
+        </PagePresentationProvider>
       </div>
     </div>
   );

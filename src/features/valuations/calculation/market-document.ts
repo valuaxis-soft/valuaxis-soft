@@ -797,6 +797,7 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
     ...block,
     ...(previous.enabled === false ? { enabled: false } : {}),
     ...(previous.titleHidden ? { titleHidden: true } : {}),
+    ...(previous.titleStyle ? { titleStyle: previous.titleStyle } : {}),
     ...(previous.pageBreak ? { pageBreak: previous.pageBreak } : {}),
     ...(previous.startOnNewPage !== undefined ? { startOnNewPage: previous.startOnNewPage } : {}),
     ...(previous.pageOrientation ? { pageOrientation: previous.pageOrientation } : {}),

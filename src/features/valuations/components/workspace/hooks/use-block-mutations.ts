@@ -3,6 +3,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 
 import type { Apartado, AppSection, Block, Concept, ConceptCreationKind } from "@/features/valuations/model";
 import { COMPANY_HEADER_BLOCK_ID } from "@/features/valuations/services/caratula-company-header";
+import { asCoverLine } from "@/features/valuations/services/cover-lines";
 import {
   UNTITLED_CARATULA_CONCEPT,
   withCaratulaBlockAdded,
@@ -64,7 +65,7 @@ export function useBlockMutations({
     updateSectionBlocks(sectionId, (blocks) =>
       blocks.map((block) => {
         if (block.id !== blockId) return block;
-        const newConcept = createConcept(sectionId === "caratula" ? UNTITLED_CARATULA_CONCEPT : undefined, type);
+        const newConcept = asCoverLine(blockId, createConcept(sectionId === "caratula" ? UNTITLED_CARATULA_CONCEPT : undefined, type));
         // Persist both ContentLayoutV2 and BlockFlowV2 atomically
         return withAddedBlockContent(
           { ...block, concepts: [...block.concepts, newConcept] },
@@ -101,7 +102,7 @@ export function useBlockMutations({
 
           const added = { type: "concept" as const, id: linkedConcept.id };
           if (section.id === sectionId && block.id === blockId && !apartadoId) {
-            return withAddedBlockContent({ ...nextBlock, concepts: [...nextBlock.concepts, linkedConcept] }, added);
+            return withAddedBlockContent({ ...nextBlock, concepts: [...nextBlock.concepts, asCoverLine(blockId, linkedConcept)] }, added);
           }
 
           if (section.id === sectionId && block.id === blockId && apartadoId) {
@@ -276,7 +277,7 @@ export function useBlockMutations({
   const duplicateConcepts = (sectionId: string, blockId: string, conceptIds: readonly string[], apartadoId?: string) => {
     const chosen = new Set(conceptIds);
     const copiesOf = (concepts: Concept[]) =>
-      new Map(concepts.filter((concept) => chosen.has(concept.id)).map((concept) => [concept.id, { ...copyConceptAsIndependent(concept, newId()), options: concept.options }]));
+      new Map(concepts.filter((concept) => chosen.has(concept.id)).map((concept) => [concept.id, asCoverLine(apartadoId ? "" : blockId, { ...copyConceptAsIndependent(concept, newId()), options: concept.options })]));
     updateSectionBlocks(sectionId, (blocks) =>
       blocks.map((block) => {
         if (block.id !== blockId) return block;

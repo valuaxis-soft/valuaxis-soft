@@ -172,7 +172,7 @@ export function documentBlockFlowItems(
       ...(pageBreak === "continue" ? { continuesPrevious: true } : {}),
       node: renderBlockTitle
         ? <>{renderBlockTitle(block)}</>
-        : <DocumentBlockTitleBar label={block.sectionLabel} title={block.title} />,
+        : <DocumentBlockTitleBar label={block.sectionLabel} title={block.title} titleStyle={block.titleStyle} />,
     });
 
   }
