@@ -82,7 +82,7 @@ export function SectionDocumentSettings({
     <EditorConfigPanel
       title="Configuración de la sección"
       fold={{ id: "seccion", summary }}
-      actions={<CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "after" }} className="flex flex-wrap items-center gap-1 empty:hidden" />}
+      actions={<CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "after" }} className="flex min-w-0 max-w-full flex-wrap items-center gap-1 empty:hidden" />}
     >
       {/* In few lines (video 9.3, 10:53: «no abarcar tanto»): what each choice does is behind its «?». */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -105,12 +105,13 @@ export function SectionDocumentSettings({
           </div>
         ) : null}
         {choosesRole ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full items-center gap-2">
             <label htmlFor={id("role")} className="text-sm font-medium">Tipo de sección</label>
             <ConfigHint label="Qué es el tipo de sección">Las secciones después de la conclusión son anexos, salvo que elijas otra cosa.</ConfigHint>
             <NativeSelect
               id={id("role")}
               size="sm"
+              className="min-w-0"
               value={role}
               disabled={readOnly}
               onChange={(event) => {
@@ -123,7 +124,7 @@ export function SectionDocumentSettings({
           </div>
         ) : null}
         {role === "annex" ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full items-center gap-2">
             <label htmlFor={id("annex-title")} className="text-sm font-medium">Rótulo del anexo</label>
             <ConfigHint label="Qué es el rótulo del anexo">Se imprime en lugar del número romano. Vacío, se numera solo.</ConfigHint>
             <Input
@@ -137,7 +138,7 @@ export function SectionDocumentSettings({
             />
           </div>
         ) : null}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
           <label htmlFor={id("page-break")} className="text-sm font-medium">Inicio de la sección</label>
           <ConfigHint label="Dónde empieza la sección">
             {pageBreak === "continue"
@@ -147,6 +148,7 @@ export function SectionDocumentSettings({
           <NativeSelect
             id={id("page-break")}
             size="sm"
+            className="min-w-0"
             value={pageBreak}
             disabled={readOnly}
             onChange={(event) => {
@@ -161,7 +163,7 @@ export function SectionDocumentSettings({
         </div>
       </div>
       {/* What its calculation configures and does not print. */}
-      <CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "before" }} className="grid gap-2 border-t pt-2 empty:hidden" />
+      <CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "before" }} className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t pt-2 empty:hidden" />
     </EditorConfigPanel>
   );
 }

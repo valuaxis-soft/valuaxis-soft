@@ -35,7 +35,7 @@ export function EditorConfigPanel({
   const open = useSyncExternalStore(subscribeFold, () => (fold ? readFold(fold.id) : null), () => null) !== "0";
   return (
     <section
-      className={cn("grid gap-2 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 dark:bg-muted/40", className)}
+      className={cn("grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 dark:bg-muted/40", className)}
       data-editor-config=""
       aria-label={title}
     >
@@ -68,7 +68,7 @@ export function EditorConfigPanel({
         </span>
       </header>
       {description ? <p className="-mt-1 text-xs text-muted-foreground">{description}</p> : null}
-      {fold ? <div id={contentId} className="grid gap-2" hidden={!open}>{children}</div> : children}
+      {fold ? <div id={contentId} className="grid grid-cols-[minmax(0,1fr)] gap-2" hidden={!open}>{children}</div> : children}
     </section>
   );
 }

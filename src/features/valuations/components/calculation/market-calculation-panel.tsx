@@ -1067,7 +1067,7 @@ function MarketTypePanel(props: {
             </span>
           </ConfigHint>
           {!readOnly ? (
-            <span className="inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+            <span className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
               <Button type="button" size="xs" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => { const current = snapshot(); if (current) history.undo(current); }}>
                 <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
               </Button>

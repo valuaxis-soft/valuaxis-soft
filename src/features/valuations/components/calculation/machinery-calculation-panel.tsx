@@ -179,7 +179,7 @@ function PanelFrame(props: {
     >
       {props.inBlock ? (
         <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
-          <span className="inline-flex items-center gap-1">{busy}{props.actions}</span>
+          <span className="inline-flex flex-wrap items-center gap-1">{busy}{props.actions}</span>
         </CaptureSlot>
       ) : (
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -929,7 +929,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       onBlur={() => save()}
       onKeyDown={(event) => history.onKeyDown(event, latest.current)}
       actions={!readOnly ? (
-        <span className="ml-auto inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+        <span className="ml-auto inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
           <ConfigHint label="Cómo se captura este enfoque">
             <span data-machinery-strip-note="">
               Todo se captura abajo, en el bloque del enfoque de mercado y en el orden de tu formato: nivel de oferta, resumen de comparables, información de contacto,
