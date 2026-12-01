@@ -19,6 +19,9 @@ const COMPUTED = "text-[#1d4ed8]";
 const generatedAtText = (iso: string) =>
   new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeStyle: "short", timeZone: "America/Mexico_City" }).format(new Date(iso));
 
+/** «1 de diciembre de 2026, 10:30 a.m. · Ana López». */
+const recordText = (iso: string, by: string) => [generatedAtText(iso), by].filter(Boolean).join(" · ");
+
 /** Consecutive items with the same place go under one heading. */
 function byLocation<T extends { location: string[] }>(items: T[]) {
   const groups: Array<{ heading: string; items: T[] }> = [];
@@ -60,6 +63,10 @@ function Cover({ memory }: { memory: CalculationMemory }) {
     ["Fecha del avalúo", formatDateValue(memory.valuationDate, "normal") || "—"],
     ["Despacho", memory.firmName || "—"],
     ["Estado", memory.concluded ? "Concluido (versión final, de solo lectura)" : "En proceso (versión de trabajo)"],
+    ...(memory.record ? [
+      ["Inicio del avalúo", recordText(memory.record.startedAt, memory.record.startedBy)],
+      ["Conclusión del avalúo", memory.record.concludedAt ? recordText(memory.record.concludedAt, memory.record.concludedBy) : "Sin concluir"],
+    ] satisfies Array<[string, string]> : []),
     ["Versión del motor de cálculo", memory.engineVersion],
     ["Generada", generatedAtText(memory.generatedAt)],
   ];

@@ -29,8 +29,11 @@
  *    - The calculation memory goes in two columns, with margins of its own;
  *      one issued before keeps its text and its layout
  *      (issued-calculation-memory-document.tsx).
+ * 3. Videos 9.2 and 9.3 (1 Dec 2026), one rule for the whole round:
+ *    - The calculation memory says when the valuation was started and when it
+ *      was concluded, and by whom.
  */
-export const CURRENT_PRINT_VERSION = 2;
+export const CURRENT_PRINT_VERSION = 3;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
