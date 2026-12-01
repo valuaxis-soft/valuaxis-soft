@@ -189,7 +189,7 @@ test("the list shows cards on a phone and a table from md up, with relative date
       now,
     }),
   );
-  assert.match(html, /<ul class="grid gap-2 md:hidden" aria-label="Avalúos">/);
+  assert.match(html, /<ul class="grid grid-cols-\[minmax\(0,1fr\)\] gap-2 md:hidden" aria-label="Avalúos">/);
   assert.match(html, /hace 3 días/);
   assert.match(html, /data-status="en_edicion"/);
 });

@@ -105,7 +105,7 @@ export default async function ValuationsPage({
           }
         />
 
-        <section aria-label="Lista de avalúos" className="grid gap-4 rounded-2xl border border-border bg-card p-3 sm:p-5">
+        <section aria-label="Lista de avalúos" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-2xl border border-border bg-card p-3 sm:p-5">
           <ValuationsFilters
             params={params}
             statuses={shownStatuses(statuses, counts)}

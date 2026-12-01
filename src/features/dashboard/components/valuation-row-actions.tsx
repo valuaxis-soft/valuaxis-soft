@@ -177,7 +177,7 @@ export function ValuationRowActions({ item, statuses = [], view, permissions }: 
                       })}
                     >
                       {assignable.map((status) => (
-                        <DropdownMenuRadioItem key={status.key} value={status.key}>
+                        <DropdownMenuRadioItem key={status.key} value={status.key} closeOnClick>
                           <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_COLOR_CLASSES[status.color].dot)} />
                           {status.label}
                         </DropdownMenuRadioItem>

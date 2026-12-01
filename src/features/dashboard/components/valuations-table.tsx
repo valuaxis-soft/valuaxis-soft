@@ -315,7 +315,7 @@ export function ValuationsTable({ items, params, permissions, initialLayout, ins
 
   return (
     <>
-      <ul className="grid gap-2 md:hidden" aria-label="Avalúos">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 md:hidden" aria-label="Avalúos">
         {items.map((item) => (
           <li key={item.id} className="relative flex items-start gap-2 rounded-xl border border-border bg-card p-3 transition-colors duration-150 focus-within:border-ring/50 hover:border-ring/40">
             <div className="min-w-0 flex-1">

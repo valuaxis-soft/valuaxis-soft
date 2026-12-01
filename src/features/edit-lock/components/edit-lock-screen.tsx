@@ -68,7 +68,7 @@ export function EditLockScreen({
 
   const screen = (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-background p-4" role="alertdialog" aria-labelledby="edit-lock-title" aria-describedby="edit-lock-detail" data-edit-lock-screen={stop.kind} data-edit-lock-same-user={holder ? String(holder.sameUser) : undefined}>
-      <section className="brand-rule w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+      <section className="brand-rule w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
         <div className="grid gap-5 p-6 sm:p-8">
           <span className={cn("grid size-12 place-items-center rounded-xl", other ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary")}>
             {other ? <Lock className="size-6" aria-hidden="true" /> : <PauseCircle className="size-6" aria-hidden="true" />}

@@ -189,7 +189,7 @@ export function ValuationReviewBar({
             <DropdownMenuContent align="start" className="min-w-52">
               <DropdownMenuRadioGroup value={view.key} onValueChange={(key: string) => void giveStatus(key)}>
                 {assignable.map((item) => (
-                  <DropdownMenuRadioItem key={item.key} value={item.key}>
+                  <DropdownMenuRadioItem key={item.key} value={item.key} closeOnClick>
                     <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_COLOR_CLASSES[item.color].dot)} />
                     {item.label}
                   </DropdownMenuRadioItem>

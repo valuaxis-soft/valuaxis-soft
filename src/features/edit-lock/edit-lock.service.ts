@@ -27,7 +27,7 @@ type LockUser = Pick<AuthUser, "id" | "organizationId">;
 type Target = { object: EditLockObject; id: string };
 
 type LockRow = {
-  userId: number; tab: string; since: Date; device: string; live: boolean; previousTab: string | null; releasedTab: string | null; releasedBy: number | null;
+  userId: number; tab: string; since: Date; device: string; live: boolean; leaving: boolean; previousTab: string | null; releasedTab: string | null; releasedBy: number | null;
 };
 
 const seconds = (ms: number) => Prisma.sql`make_interval(secs => ${ms / 1000}::double precision)`;
@@ -54,7 +54,7 @@ async function readLock({ object, id }: Target, organizationId: number): Promise
   if (!UUID.test(id)) return null;
   const rows = await prisma.$queryRaw<LockRow[]>(Prisma.sql`
     SELECT c."IdUsuario" AS "userId", c."SPestana" AS "tab", c."DFechaInicio" AS "since", c."SEquipo" AS "device", ${live(row)} AS "live",
-      c."SPestanaAnterior" AS "previousTab", c."SPestanaLiberada" AS "releasedTab", c."IdUsuarioLibero" AS "releasedBy"
+      c."BSaliendo" AS "leaving", c."SPestanaAnterior" AS "previousTab", c."SPestanaLiberada" AS "releasedTab", c."IdUsuarioLibero" AS "releasedBy"
     FROM "devpware_candados_edicion" c
     WHERE c."SObjeto" = ${object} AND c."UIdentificador" = ${id}::uuid AND c."IdOrganizacion" = ${organizationId}`);
   return rows[0] ?? null;
@@ -191,7 +191,7 @@ export async function editLocksOf(ids: string[], organizationId: number): Promis
  * The refusal (409) of a write sent by whoever is not inside, or null to go
  * on. Nobody inside, or a page whose heartbeats were late and whose place
  * nobody took: it goes on. A request that names no tab (a client of before, a
- * script) is the person's own.
+ * script) is the person's own, as is one while their other page is closing.
  */
 export async function editLockRefusal(request: Request, target: Target, user: LockUser): Promise<NextResponse | null> {
   const lock = await readLock(target, user.organizationId);
@@ -203,7 +203,7 @@ export async function editLockRefusal(request: Request, target: Target, user: Lo
     return refuse(`No se hizo el cambio: ${by || "un administrador"} liberó ${target.object === "AVALUO" ? "este avalúo" : "esta plantilla"} y tu página quedó en pausa.`, await holderOf(lock, user.id));
   }
   if (!lock.live) return null;
-  if (lock.userId === user.id && (!tab || tab === lock.tab || tab === lock.previousTab)) return null;
+  if (lock.userId === user.id && (!tab || lock.leaving || tab === lock.tab || tab === lock.previousTab)) return null;
   const holder = await holderOf(lock, user.id);
   return refuse(refusalText(target.object, holder), holder);
 }
