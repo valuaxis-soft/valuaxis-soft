@@ -18,6 +18,7 @@
  * never overwritten by an older one.
  */
 import type { AppSection, TableContent } from "../model";
+import { gridColumn } from "./generated-content";
 import { construccionSection } from "../sections/construccion";
 import {
   ensureTableV2,
@@ -183,6 +184,23 @@ export function computedColumnIds(table: TableContent | TableV2): string[] {
   if (!kind) return [];
   const { byColumn } = columnMap(ensureTableV2(table), kind);
   return [...byColumn.entries()].filter(([, column]) => column.role === "computed").map(([id]) => id);
+}
+
+/** The formula of a figure the system works out in a row, as the table names its cells: «=MAX(G1-F1;0)»; null for any other. */
+export function computedFormulaText(content: TableContent | TableV2, rowId: string, columnId: string): string | null {
+  const kind = captureKindOf(content);
+  if (!kind) return null;
+  const table = ensureTableV2(content);
+  const { byColumn, byKey } = columnMap(table, kind);
+  const columns = getDisplayColumns(table);
+  const row = table.rows.findIndex((item) => item.id === rowId) + 1;
+  const letter = (key: string) => {
+    const index = columns.findIndex((column) => column.id === byKey.get(key));
+    return index === -1 ? null : gridColumn(index);
+  };
+  const [age, life] = [letter("edad"), letter("vut")];
+  if (byColumn.get(columnId)?.key !== "vur" || !age || !life || !row) return null;
+  return `=MAX(${life}${row}-${age}${row};0)`;
 }
 
 /** The ids of the columns whose data enter the cost approach: they are hidden, not deleted. */

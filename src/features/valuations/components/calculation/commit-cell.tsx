@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
+import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
+import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
 import { isFormulaText } from "@/features/valuations/services/formula-references";
-import { liveFormulaText, readableFormulaText } from "@/features/valuations/services/live-formulas";
+import { isWaiting, liveFormulaText, readableFormulaText, systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
 import { cn } from "@/lib/utils";
 import { CAPTURE_CELL_WRITE_EVENT, focusCaptureCell } from "./calc-table-context-menu";
-import { LIVE_WARNING_CLASS, LiveCellMark, useLiveCell } from "./live-cell";
+import { cellLabel, placeInTable, useLiveFormulaOwner } from "./formula-input";
+import { LIVE_WARNING_CLASS, useLiveCell } from "./live-cell";
 
 /**
  * A cell of a capture table, as in a spreadsheet: it shows `display` (the
@@ -50,28 +53,39 @@ export function CommitCell(props: {
    * sent, so the calculation keeps computing it.
    */
   editText?: string;
+  /** Its panel keeps a formula that waits for an empty cell. */
+  pending?: boolean;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   // Escape leaves the cell without sending: the blur that follows must know.
   const cancelled = useRef(false);
   const { index } = useFormulaEditing();
   const withFormulas = Boolean(props.formulaKey);
-  const warningId = useId();
+  const owner = useLiveFormulaOwner();
+  const slot = useFormulaCell();
+  const home = useMemo(() => (withFormulas ? placeInTable(slot, index) : null), [withFormulas, slot, index]);
+  // The formula the calculation computes it with while nothing is typed in it, with the cells it reads.
+  const system = useMemo(() => systemFormulaText(home, index), [home, index]);
+  const captured = (text: string) => liveFormulaText(text, index, { home, owner, pending: props.pending });
   const formula = useFormulaField({
     fieldKey: props.formulaKey ?? `commit-cell:${props.ariaLabel}`,
-    storedFormulaText: () => (withFormulas && isFormulaText(props.value) ? readableFormulaText(props.value.trim(), index) : null),
+    homeTableId: home?.tableId,
+    storedFormulaText: () => (withFormulas && isFormulaText(props.value) ? readableFormulaText(props.value.trim(), index, home) : null),
+    systemFormulaText: withFormulas ? system : null,
+    overridden: props.value.trim() !== "",
+    label: home ? cellLabel(home, index) ?? props.ariaLabel : props.ariaLabel,
     onCommit: (text) => {
       setEditing(null);
       if (!isFormulaText(text)) {
         props.onCommit(props.numeric ? percentAsNumberText(text) : text);
         return;
       }
-      const captured = liveFormulaText(text, index);
-      if (captured.ok) {
-        props.onCommit(captured.text);
+      const formulaText = captured(text);
+      if (formulaText.ok) {
+        props.onCommit(formulaText.text);
         return;
       }
-      toast.error("La fórmula no se aplicó", { description: captured.message, duration: 12_000 });
+      toast.error("La fórmula no se aplicó", { description: formulaText.message, duration: 12_000 });
     },
   });
 
@@ -83,9 +97,9 @@ export function CommitCell(props: {
   const send = useEffectEvent((text: string) => {
     if (props.disabled || text === props.value) return;
     if (withFormulas && isFormulaText(text)) {
-      const captured = liveFormulaText(text, index);
-      if (captured.ok) props.onCommit(captured.text);
-      else toast.error("La fórmula no se aplicó", { description: captured.message, duration: 12_000 });
+      const formulaText = captured(text);
+      if (formulaText.ok) props.onCommit(formulaText.text);
+      else toast.error("La fórmula no se aplicó", { description: formulaText.message, duration: 12_000 });
       return;
     }
     props.onCommit(props.numeric ? percentAsNumberText(text) : text);
@@ -144,18 +158,20 @@ export function CommitCell(props: {
     fixed: Boolean(props.disabled),
     busy: editing !== null || formula.draftText !== null,
     onFollow: props.onCommit,
+    home,
   });
+  const waiting = withFormulas && isWaiting(props.value);
 
   // Letters in a numeric cell: marked in red, and left out of the calculation (a warning only).
   const problem = props.numeric && editing === null && formula.draftText === null ? numericFieldProblem(props.value) : null;
+  const notice = problem ? `${problem}: lo escrito no entra en los cálculos.` : live.warning;
   const shown = withFormulas && formula.draftText !== null ? formula.draftText : editing ?? props.display ?? props.value;
   const input = (
     <input
       ref={fieldRef}
       data-commit-cell=""
       aria-label={props.ariaLabel}
-      aria-describedby={live.warning ? warningId : undefined}
-      title={problem ? `${problem}: lo escrito no entra en los cálculos.` : live.title ? `${props.title ? `${props.title}. ` : ""}${live.title}` : props.title}
+      title={notice ? undefined : live.title ? `${props.title ? `${props.title}. ` : ""}${live.title}` : system && !props.value ? `${system}${props.title ? `. ${props.title}` : ""}` : props.title}
       aria-invalid={problem ? true : undefined}
       data-numeric-problem={problem ?? undefined}
       data-no-fill={props.noFill === "computed" ? "computed" : props.noFill ? "" : undefined}
@@ -164,6 +180,7 @@ export function CommitCell(props: {
       inputMode={props.numeric ? "decimal" : undefined}
       // The formula behind the result shown, for the table's menu ("Copiar fórmula a toda la fila").
       data-formula={live.readable ?? (isFormulaText(props.value) ? props.value.trim() : undefined)}
+      data-system-formula={system ?? undefined}
       data-formula-warning={live.warning ?? undefined}
       // What is captured, not what is shown: an empty factor shows the 1.00 it counts as (video 7.4, 05:49).
       data-value={props.value}
@@ -177,7 +194,8 @@ export function CommitCell(props: {
         props.className,
         // An italic figure aligned right keeps the room of its last letter.
         props.computed && props.numeric && editing === null && "pr-2.5",
-        live.warning && cn(LIVE_WARNING_CLASS, "pl-4"),
+        (live.warning || waiting) && LIVE_WARNING_CLASS,
+        notice && "pl-4",
       )}
       value={shown}
       onFocus={() => {
@@ -194,12 +212,7 @@ export function CommitCell(props: {
       onKeyDown={onKeyDown}
     />
   );
-  if (!live.warning) return input;
-  // The mark shows in the cell; the reason, in its tooltip.
-  return (
-    <span className="relative block">
-      {input}
-      <LiveCellMark id={warningId} warning={live.warning} />
-    </span>
-  );
+  if (!withFormulas && !props.numeric) return input;
+  // The mark shows in the cell; what it says, in a notice over the page.
+  return <CellNotice text={notice} tone={problem ? "error" : "warning"}>{input}</CellNotice>;
 }

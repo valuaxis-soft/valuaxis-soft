@@ -27,6 +27,12 @@ import {
 /** A formula's result as the field shows it: the number without the noise of the arithmetic. */
 const resultText = (value: number) => String(Number(value.toPrecision(12)));
 
+/** What a formula gives, as the field shows it out of it; nothing while it does not compute. */
+function resultOf(text: string) {
+  const value = parseDecimal(text);
+  return value === null ? undefined : resultText(value);
+}
+
 const grouped = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 4 });
 
 /** An amount or an area with its thousands separator, "1,250,000.5"; what is not a plain number stays as typed. */
@@ -178,6 +184,7 @@ export function FormulaInput({
       aria-invalid={problem ? true : props["aria-invalid"]}
       data-formula={readable ?? undefined}
       data-system-formula={system ?? undefined}
+      data-result={isFormulaText(value) ? resultOf(value) : undefined}
       // What is captured: while the formula waits or the system's shows, the field shows something else.
       data-value={waiting ? followed : undefined}
       data-numeric-problem={problem ?? undefined}
@@ -225,7 +232,7 @@ export function FormulaInput({
 }
 
 /** The cell of a field as the index knows it: a table whose ids are not the calculation's names its columns by their place. */
-function placeInTable(slot: FormulaCellPlace | null, index: FormulaIndex): FormulaCellPlace | null {
+export function placeInTable(slot: FormulaCellPlace | null, index: FormulaIndex): FormulaCellPlace | null {
   if (!slot) return null;
   const entry = index.tableById.get(slot.tableId);
   if (!entry) return null;

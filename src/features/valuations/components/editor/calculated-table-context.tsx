@@ -55,6 +55,8 @@ export type CaptureTableLock = {
   rowRemoval: (rowId: string) => DeleteConfirmation | null;
   /** Why the table is not removed. */
   removeHint: string;
+  /** The formula a figure of the system is computed with, as the table names its cells. */
+  formula?: (rowId: string, columnId: string) => string | null;
 };
 
 const CalculatedTableContext = createContext<CalculatedTableLock | null>(null);

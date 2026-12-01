@@ -8,6 +8,7 @@ import {
   captureColumnIds,
   captureLinkPlan,
   computedColumnIds,
+  computedFormulaText,
   conservationCells,
   conservationCostOf,
   conservationTextOf,
@@ -282,6 +283,7 @@ function CaptureTableEditor({ table, kind, context, readOnly, onAddColumn, onRem
         keyColumn: (columnId) => keys.has(columnId),
         rowRemoval: (rowId) => (saved.has(rowId) ? deleteConfirmation(kind === "types" ? "constructionType" : "installation", refOf(rowId)) : null),
         removeHint: wording.removeHint,
+        formula: (rowId, columnId) => computedFormulaText(table, rowId, columnId),
       },
     };
   }, [costs, kind, linked, table, wording.removeHint]);

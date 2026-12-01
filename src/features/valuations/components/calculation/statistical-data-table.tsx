@@ -28,7 +28,8 @@ import { liveFormulaText, readableFormulaText } from "@/features/valuations/serv
 import { cn } from "@/lib/utils";
 import { CALC_HEAD, CALC_HEAD_CELL, CALC_ROW, CALC_TABLE, CALC_TABLE_FRAME } from "./calculation-table-style";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
-import { LIVE_WARNING_CLASS, LiveCellMark, useLiveCell } from "./live-cell";
+import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
+import { LIVE_WARNING_CLASS, useLiveCell } from "./live-cell";
 
 /** A datum of the subject the appraiser may bring with "=": the market's capture of the subject. */
 export type SubjectSource = { label: string; value: string };
@@ -184,10 +185,12 @@ function GridCell(props: {
   const result = stored === null ? null : parseDecimal(stored);
   // Letters in a figure column: marked in red, and left out of the calculation (a warning only).
   const problem = idle && props.numeric ? numericFieldProblem(props.value) : null;
+  const notice = problem ? `${problem}: lo escrito no entra en los cálculos.` : live.warning;
   const shown = draftText ?? editing ?? (result !== null ? resultText(result) : props.display ?? props.value);
 
   return (
     <div className="relative">
+      <CellNotice text={notice} tone={problem ? "error" : "warning"}>
       <input
         ref={inputRef}
         data-row={props.row}
@@ -196,8 +199,7 @@ function GridCell(props: {
         disabled={props.disabled}
         inputMode={props.numeric ? "decimal" : undefined}
         autoComplete="off"
-        title={problem ? `${problem}: lo escrito no entra en los cálculos.` : live.title ?? (stored ? `Fórmula: ${stored}` : undefined)}
-        aria-describedby={live.warning ? `${fieldId}-aviso` : undefined}
+        title={notice ? undefined : live.title ?? (stored ? `Fórmula: ${stored}` : undefined)}
         data-formula-warning={live.warning ?? undefined}
         aria-invalid={problem ? true : undefined}
         data-formula={live.readable ?? stored ?? undefined}
@@ -209,7 +211,8 @@ function GridCell(props: {
           stored && "text-blue-700 dark:text-blue-300",
           problem && "border-destructive text-destructive dark:text-red-400",
           writingFormula && "font-mono text-blue-700 ring-2 ring-blue-500 dark:text-blue-300",
-          live.warning && cn(LIVE_WARNING_CLASS, "pl-4"),
+          live.warning && LIVE_WARNING_CLASS,
+          notice && "pl-4",
         )}
         value={shown}
         onFocus={(event) => {
@@ -221,7 +224,7 @@ function GridCell(props: {
         onBlur={finish}
         onKeyDown={onKeyDown}
       />
-      {live.warning ? <LiveCellMark id={`${fieldId}-aviso`} warning={live.warning} /> : null}
+      </CellNotice>
       {choosing ? (
         <ul
           role="listbox"

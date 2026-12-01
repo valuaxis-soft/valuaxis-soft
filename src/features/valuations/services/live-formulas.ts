@@ -461,6 +461,10 @@ export function resolveLiveFormula(text: string, index: FormulaIndex, owner?: Li
       problems.push({ kind: "broken", reference: shown, last });
       return tag;
     }
+    if (inPages && currentValue(reference, index, owners) === undefined) {
+      problems.push({ kind: "broken", reference: shown, last });
+      return tag;
+    }
     const circular = fed && (inPages ? comesFromCell(reference, home!, index, owners, fed) : [...producersOf(reference, index)].some((producer) => fed.has(producer)));
     if (circular) {
       problems.push({ kind: "circular", reference: shown, last });

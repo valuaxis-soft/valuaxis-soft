@@ -1849,6 +1849,22 @@ export function moveColumnOutOfHeaderGroup(table: TableV2, columnId: string): Ta
 }
 
 /**
+ * The column beside a double header, out of it: what dropping it on the
+ * header's title means (the second row is inside, the title's row is the
+ * group as a whole). A group it was under loses it.
+ */
+export function moveColumnBesideHeaderGroup(table: TableV2, columnId: string, groupId: string, side: "before" | "after"): TableV2 {
+  if (!rearrangeable(table) || !table.schema?.headerGroups?.some((group) => group.id === groupId)) return table;
+  const members = headerGroupColumns(table, groupId).filter((id) => id !== columnId);
+  if (!members.length) return table;
+  const order = getDisplayColumns(table).map((column) => column.id).filter((id) => id !== columnId);
+  order.splice(side === "before" ? order.indexOf(members[0]) : order.indexOf(members.at(-1)!) + 1, 0, columnId);
+  const groupOf = headerGroupMembership(table);
+  groupOf.delete(columnId);
+  return withHeaderRuns(table, order, groupOf);
+}
+
+/**
  * The column under the double header `groupId`: one beside it joins it where
  * it is; one farther goes to its end. A group it was under loses it.
  */

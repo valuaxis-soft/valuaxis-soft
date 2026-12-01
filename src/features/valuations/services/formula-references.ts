@@ -496,6 +496,30 @@ function formulaSyntaxProblem(source: string): string {
   return `La fórmula está incompleta o mal escrita. Ejemplos: =B2*C2, =(B2+C2)/2, =SUMA(A1:A5), =MIN(B:B), =RAIZ(B2; 3). Funciones: ${FUNCTION_LIST}.`;
 }
 
+/**
+ * A formula copied `by` rows down and columns to the right, as a spreadsheet
+ * copies it: each cell it reads moves as much, but the parts fixed with "$";
+ * a concept stays. A cell moved past the first row or column reads #REF!.
+ */
+export function shiftedFormulaText(text: string, by: { rows?: number; columns?: number }): string {
+  let shifted = "";
+  let at = 0;
+  for (const span of referenceSpansOf(text)) {
+    const reference = text.slice(span.start, span.end);
+    const bang = reference.lastIndexOf("!");
+    const concept = /^[['[]/.test(reference) && bang === -1;
+    const cells = concept ? reference : reference.slice(bang + 1).replace(/(\$?)([A-Za-z]{1,3})(?:(\$?)(\d{1,5}))?/g, (_cell, fixedColumn: string, letters: string, fixedRow: string | undefined, row: string | undefined) => {
+      const column = [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1 + (fixedColumn ? 0 : by.columns ?? 0);
+      const line = row === undefined ? null : Number(row) + (fixedRow ? 0 : by.rows ?? 0);
+      if (column < 0 || (line !== null && line < 1)) return MISSING_REFERENCE_TEXT;
+      return `${fixedColumn}${columnLetter(column)}${line === null ? "" : `${fixedRow ?? ""}${line}`}`;
+    });
+    shifted += text.slice(at, span.start) + (concept ? "" : reference.slice(0, bang + 1)) + cells;
+    at = span.end;
+  }
+  return shifted + text.slice(at);
+}
+
 /** A reference a click wrote into a formula: where it is and what it says. */
 export type InsertedReference = { start: number; end: number; text: string };
 

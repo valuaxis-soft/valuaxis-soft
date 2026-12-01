@@ -1,6 +1,5 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 
 import { useFormulaEditing } from "@/features/valuations/components/editor/formula-editing";
@@ -10,6 +9,7 @@ import {
   liveFormulaWarning,
   readableFormulaText,
   resolveLiveFormula,
+  type FormulaCellPlace,
 } from "@/features/valuations/services/live-formulas";
 import { useLiveFormulaOwner } from "./formula-input";
 
@@ -31,13 +31,15 @@ export function useLiveCell(props: {
   /** Being edited or written: nothing is sent and no warning shows. */
   busy: boolean;
   onFollow: (text: string) => void;
+  /** The cell of the calculation's pages it sits in, if it does. */
+  home?: FormulaCellPlace | null;
 }) {
   const { index } = useFormulaEditing();
   const owner = useLiveFormulaOwner();
   const stored = props.value.trim();
   const live = useMemo(
-    () => (props.enabled && hasLiveReferences(stored) ? resolveLiveFormula(stored, index, owner) : null),
-    [props.enabled, stored, index, owner],
+    () => (props.enabled && hasLiveReferences(stored) ? resolveLiveFormula(stored, index, owner, props.home) : null),
+    [props.enabled, stored, index, owner, props.home],
   );
   // Sent once per change: the cell waits for its table to hold the new formula.
   const sentRef = useRef<string | null>(null);
@@ -47,7 +49,7 @@ export function useLiveCell(props: {
     sentRef.current = live.text;
     onFollow(live.text);
   });
-  const readable = live ? readableFormulaText(stored, index) : null;
+  const readable = live ? readableFormulaText(stored, index, props.home) : null;
   const warning = live && !props.busy ? liveFormulaWarning(live.problems) : null;
   const formulaTitle = readable ? `Fórmula: ${readable} (con los valores ${formulaWithLastValues(stored)})` : null;
   return {
@@ -62,12 +64,3 @@ export function useLiveCell(props: {
 /** Classes of a cell whose references could not be read: marked in amber, as a panel's field. */
 export const LIVE_WARNING_CLASS = "bg-amber-50 text-amber-800 ring-1 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-300";
 
-/** The mark inside a cell whose references could not be read, with the reason for screen readers. */
-export function LiveCellMark({ id, warning }: { id: string; warning: string }) {
-  return (
-    <>
-      <AlertTriangle aria-hidden className="pointer-events-none absolute top-1/2 left-0.5 size-3 -translate-y-1/2 text-amber-600 dark:text-amber-400" data-formula-warning-mark="" />
-      <span id={id} className="sr-only">{warning}</span>
-    </>
-  );
-}
