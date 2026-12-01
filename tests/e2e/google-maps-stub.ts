@@ -5,7 +5,10 @@
  * (Web Mercator, fractional zoom, pan with the mouse, wheel zoom, «idle»,
  * markers with icon, anchor, shape and drag, polylines, info windows,
  * overlay views) and draws them in the page, so the real component is driven
- * with the real mouse. The base is a plain grid: Google's own tiles, styles
+ * with the real mouse. A press on a marker also reaches the street or the map
+ * under it (the bubble and the click), as seen in production on 1 Dec 2026:
+ * the worst Google does, so the component cannot count on its order of events.
+ * The base is a plain grid: Google's own tiles, styles
  * and touch gestures are not tested here.
  */
 
@@ -56,6 +59,10 @@ function stub() {
     svg: SVGSVGElement;
     idleTimer: any = null;
     options: any;
+    pointer: { x: number; y: number } | null = null;
+    pressed = false;
+    hoverLine: any = null;
+    hoverMarker: any = null;
     constructor(readonly div: HTMLElement, options: any) {
       super();
       this.options = { ...options };
@@ -74,6 +81,7 @@ function stub() {
       Object.assign(this.svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
       this.panes.overlayLayer.appendChild(this.svg);
       div.addEventListener("pointerdown", (event) => this.down(event));
+      div.addEventListener("pointermove", (event) => this.hovered(this.local(event)));
       div.addEventListener("wheel", (event) => {
         event.preventDefault();
         const at = this.local(event);
@@ -111,11 +119,45 @@ function stub() {
       for (const line of this.lines) line.draw();
       for (const overlay of this.overlays) overlay.draw?.();
     }
+    top(items: Set<any>, at: { x: number; y: number }) {
+      return [...items].filter((item) => item.hit(at)).sort((a, b) => (b.options.zIndex ?? 0) - (a.options.zIndex ?? 0))[0] ?? null;
+    }
+    /** The mouse over the map: while it is on a marker the streets hear nothing, not even that it left. */
+    hovered(at: { x: number; y: number }) {
+      this.pointer = at;
+      if (this.pressed) return;
+      const marker = this.top(this.markers, at);
+      if (marker !== this.hoverMarker) {
+        if (this.hoverMarker) fire(this.hoverMarker, "mouseout");
+        this.hoverMarker = marker;
+        if (marker) fire(marker, "mouseover");
+      }
+      if (!marker) this.overLine(at);
+    }
+    overLine(at: { x: number; y: number }) {
+      const line = this.top(this.lines, at);
+      const payload = { latLng: this.toLatLng(at.x, at.y) };
+      if (line === this.hoverLine) {
+        if (line) fire(line, "mousemove", payload);
+        return;
+      }
+      if (this.hoverLine) fire(this.hoverLine, "mouseout", payload);
+      this.hoverLine = line;
+      if (line) fire(line, "mouseover", payload);
+    }
+    /** What is under a marker gets the click meant for it, and its bubble. */
+    passThrough(at: { x: number; y: number }) {
+      const line = this.top(this.lines, at);
+      this.overLine(at);
+      fire(line ?? this, "click", { latLng: this.toLatLng(at.x, at.y), stop: () => undefined });
+    }
     down(event: PointerEvent) {
       if (event.button !== 0) return;
       const start = this.local(event);
-      const marker = [...this.markers].filter((item) => item.hit(start)).sort((a, b) => (b.options.zIndex ?? 0) - (a.options.zIndex ?? 0))[0];
-      const line = marker ? null : [...this.lines].filter((item) => item.hit(start)).sort((a, b) => (b.options.zIndex ?? 0) - (a.options.zIndex ?? 0))[0];
+      const marker = this.top(this.markers, start);
+      const line = marker ? null : this.top(this.lines, start);
+      this.pressed = true;
+      if (marker) fire(marker, "mousedown");
       let moved = false;
       let last = start;
       const origin = marker ? this.toPixel(marker.position) : null;
@@ -138,11 +180,18 @@ function stub() {
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        if (moved && marker?.options.draggable) fire(marker, "dragend");
+        this.pressed = false;
+        if (moved && marker?.options.draggable) {
+          fire(marker, "dragend");
+          this.passThrough(last);
+        }
         else if (moved && !marker) this.changed();
         else if (!moved) {
           const payload = { latLng: this.toLatLng(start.x, start.y), stop: () => undefined };
-          if (marker) fire(marker, "click", payload);
+          if (marker) {
+            fire(marker, "click", payload);
+            this.passThrough(start);
+          }
           else if (line) fire(line, "click", payload);
           else fire(this, "click", payload);
         }
@@ -187,7 +236,12 @@ function stub() {
     getPosition() { return this.position; }
     setPosition(value: any) { this.position = latLng(value); this.draw(); }
     setDraggable(value: boolean) { this.options.draggable = value; }
-    setIcon(icon: any) { this.options.icon = icon; this.draw(); }
+    setIcon(icon: any) {
+      this.options.icon = icon;
+      this.draw();
+      // A new icon is a new image in the page: for a moment the mouse is on what it covers.
+      if (this.map?.pointer && this.hit(this.map.pointer)) this.map.overLine(this.map.pointer);
+    }
     setShape(shape: any) { this.options.shape = shape; }
     box() {
       const icon = this.options.icon ?? {};
@@ -293,10 +347,21 @@ function stub() {
   }
 
   class InfoWindow extends Base {
-    setContent() {}
-    setPosition() {}
-    open() {}
-    close() {}
+    element = document.createElement("div");
+    at: LatLng | undefined;
+    constructor() {
+      super();
+      Object.assign(this.element.style, { position: "absolute", transform: "translate(-50%, calc(-100% - 10px))", background: "#fff", padding: "6px 10px", borderRadius: "8px", boxShadow: "0 2px 7px rgba(0,0,0,.3)", fontSize: "13px", zIndex: "2000" });
+      this.element.dataset.stubBubble = "";
+    }
+    setContent(html: string) { this.element.innerHTML = html; }
+    setPosition(value: any) { this.at = latLng(value); }
+    open({ map, anchor }: any) {
+      const pixel = map.toPixel(anchor?.position ?? this.at ?? map.center);
+      Object.assign(this.element.style, { left: `${pixel.x}px`, top: `${pixel.y}px` });
+      map.panes.floatPane.appendChild(this.element);
+    }
+    close() { this.element.remove(); }
   }
   class OverlayView extends Base {
     map: Map2 | null = null;

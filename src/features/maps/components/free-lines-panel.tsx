@@ -118,12 +118,18 @@ export function FreeLinesPanel({
         <WeightInput key={selected?.id ?? "next"} label={`Grosor del ${styleOf}`} value={style.weight} disabled={disabled} onChange={(weight) => changeStyle({ weight })} />
       </div>
 
+      {/* With lines, always there: appearing when one is selected, it pushed the list being clicked. */}
       {selected ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <label htmlFor={`trazo-nombre-${selected.id}`} className="min-w-28">
             Nombre de la calle
           </label>
           <LineNameInput key={selected.id} line={selected} disabled={disabled} onChange={(name) => onLineNameChange(selected.id, name)} />
+        </div>
+      ) : lines.length ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-28">Nombre de la calle</span>
+          <Input className="h-7 min-w-40 flex-1 text-xs" placeholder="Selecciona un trazo" disabled aria-label="Nombre de la calle del trazo" />
         </div>
       ) : null}
 

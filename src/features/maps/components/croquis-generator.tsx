@@ -140,7 +140,8 @@ export function CroquisGeneratorProvider({
   return (
     <CroquisGeneratorContext.Provider value={api}>
       {children}
-      <Dialog open={Boolean(target && resolved)} onOpenChange={(next) => (next || closeGuard.current?.() === false ? null : setTarget(null))}>
+      {/* A drag of the map released over a message or past the edge of the window is not a click outside: it closes with its X (or Esc). */}
+      <Dialog open={Boolean(target && resolved)} disablePointerDismissal onOpenChange={(next) => (next || closeGuard.current?.() === false ? null : setTarget(null))}>
         <DialogContent
           className="flex h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none sm:p-0"
           data-croquis-dialog=""
