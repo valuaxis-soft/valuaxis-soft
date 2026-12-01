@@ -35,7 +35,8 @@ export function bodyCellHeight(height: TableRowHeight | undefined, compact: bool
   return { className: asked === "compact" && thin ? "py-0" : BODY[asked] };
 }
 
-const WIDTH_PX: Record<TableFrame, number> = { none: 0, thin: 1, medium: 1.5, thick: 2.5 };
+// Whole pixels: the browser and the PDF round a border down.
+const WIDTH_PX: Record<TableFrame, number> = { none: 0, thin: 1, medium: 2, thick: 3 };
 
 /** The frame around the table as a CSS border; undefined, the table's own. */
 export const frameBorder = (frame: TableFrame | undefined): string | undefined =>

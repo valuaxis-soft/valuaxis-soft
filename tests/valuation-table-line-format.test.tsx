@@ -53,8 +53,8 @@ test("compact, normal, wide or a value: titles and rows apart", () => {
 
 test("the frame and the lines have the width chosen, and the last row ends with the frame", () => {
   const html = report(set(own(), { frame: "thick", rules: "medium" }));
-  assert.match(html, /<table[^>]*style="[^"]*border:2\.5px solid/);
-  assert.equal((html.match(/border-bottom-width:1\.5px/g) ?? []).length, 2);
+  assert.match(html, /<table[^>]*style="[^"]*border:3px solid/);
+  assert.equal((html.match(/border-bottom-width:2px/g) ?? []).length, 2);
   assert.match(report(set(own(), { frame: "none" })), /<table[^>]*style="[^"]*border:none/);
 });
 
