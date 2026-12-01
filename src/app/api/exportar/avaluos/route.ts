@@ -4,7 +4,7 @@ import { parseColumnsParam } from "@/features/dashboard/valuation-columns";
 import { parseValuationListParams } from "@/features/dashboard/valuation-list-params";
 import { MAX_VALUATION_EXPORT_ROWS, buildValuationListWorkbook } from "@/features/dashboard/valuation-list-workbook";
 import { todayInMexico } from "@/features/valuations/calculation/comparable-card";
-import { listValuationStatuses } from "@/features/valuations/repositories/valuation.repository";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
 import { listValuationsForExport } from "@/features/valuations/repositories/valuation-list.repository";
 import { internalError } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const search = new URL(request.url).searchParams;
     const raw: Record<string, string> = {};
     for (const key of new Set(search.keys())) raw[key] = search.get(key) ?? "";
-    const statuses = await listValuationStatuses();
+    const { statuses } = await getValuationDisplay(auth.user.organizationId);
     const params = parseValuationListParams(raw, statuses.map((status) => status.key));
     const columns = parseColumnsParam(search.get("columnas"));
 

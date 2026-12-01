@@ -5,6 +5,7 @@
  * that is stored as-is in JConfiguracion, so unknown keys are kept.
  */
 import { z } from "zod";
+import { OWN_NAME_MAX } from "@/features/firm/valuation-identity";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
 import { BLOCK_TITLE_STYLES } from "@/features/valuations/services/block-title";
 import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
@@ -18,6 +19,8 @@ const positiveId = z.coerce.number().int().positive();
 export const createValuationSchema = z.object({
   title: z.string().trim().min(1).max(250),
   clientName: shortText.optional(),
+  /** «Nombre para ubicarlo»: how the firm finds it in its lists (firm/valuation-identity.ts). */
+  ownName: z.string().trim().max(OWN_NAME_MAX).optional(),
   appraisalTypeId: positiveId,
   propertyTypeId: positiveId,
   operationTypeId: positiveId,

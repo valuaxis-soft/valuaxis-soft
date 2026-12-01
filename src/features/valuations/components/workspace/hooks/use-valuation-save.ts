@@ -247,6 +247,8 @@ export function useValuationSave({
         // One request: the full save updates the metadata and the sections together.
         const saved = await api.valuations.saveFull(valuationId, {
           ...valuationMetaPayload(meta),
+          // The carátula's «Título del bien» is the valuation's: left empty, it keeps the one it has.
+          ...(caratula.tituloInmueble.trim() ? { title: caratula.tituloInmueble.trim() } : {}),
           sections: sectionsPayload,
           caratula: caratulaForSave,
         });

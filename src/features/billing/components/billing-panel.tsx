@@ -231,7 +231,7 @@ function CreditsCard({
           {credits.enforced ? <Badge variant="secondary">Cobro por avalúo activo</Badge> : null}
           {negative ? <Badge variant="destructive">Pendiente de pago</Badge> : null}
         </CardTitle>
-        <CardDescription>Se usa uno al crear cada avalúo. Concluirlo, cancelarlo o reabrirlo no usa otro.</CardDescription>
+        <CardDescription>Se usa uno al crear cada avalúo. Concluirlo o cancelarlo no usa otro.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <p data-credit-balance={credits.balance}>

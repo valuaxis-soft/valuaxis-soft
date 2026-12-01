@@ -23,6 +23,9 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
 
 import { RADIUS_MAX_HITS, sortByDistance } from "./radius";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { stageOf, statusView } from "@/features/firm/valuation-statuses";
+import { nameOfValuation, namedValuationSelect } from "@/features/valuations/services/valuation-name";
 import type { ComparablePinDto, ComparablePinsDto, RadiusHitDto, ValuationPinDto } from "./types";
 
 /** Pins past this many are not sent: the appraiser filters, the map says so. */
@@ -239,21 +242,17 @@ export async function listValuationPins(organizationId: number): Promise<Valuati
   const rows = await prisma.avaluo.findMany({
     where: { IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null, IdPropiedadSujeto: { not: null } },
     select: {
-      UIdentificadorPublico: true,
-      SFolio: true,
-      STitulo: true,
-      SNombreCliente: true,
+      ...namedValuationSelect,
+      SEstadoPropio: true,
       DFechaModificacion: true,
       DFechaArchivo: true,
       estadoAvaluo: { select: { SClave: true, SNombre: true } },
       tipoInmueble: { select: { SNombre: true } },
-      propiedadSujeto: {
-        select: { JCaracteristicas: true, direccionesPropiedad: { where: { BEsDireccionActual: true }, select: { SDireccionCompleta: true }, take: 1 } },
-      },
     },
     orderBy: [{ DFechaModificacion: "desc" }, { IdAvaluo: "desc" }],
     take: MAX_VALUATIONS,
   });
+  const display = await getValuationDisplay(organizationId);
   const pins: ValuationPinDto[] = [];
   for (const row of rows) {
     const location = readSubjectLocation(row.propiedadSujeto?.JCaracteristicas ?? null);
@@ -261,10 +260,10 @@ export async function listValuationPins(organizationId: number): Promise<Valuati
     pins.push({
       id: row.UIdentificadorPublico,
       folio: row.SFolio,
-      title: row.STitulo,
+      title: nameOfValuation(row, display).name,
       client: row.SNombreCliente,
-      status: row.estadoAvaluo.SClave.toLowerCase(),
-      statusName: row.estadoAvaluo.SNombre,
+      status: stageOf(row.estadoAvaluo.SClave),
+      statusName: statusView(display.statuses, row.estadoAvaluo.SClave, row.SEstadoPropio, row.estadoAvaluo.SNombre).label,
       propertyKindName: row.tipoInmueble.SNombre,
       updatedAt: row.DFechaModificacion.toISOString(),
       archived: row.DFechaArchivo !== null,

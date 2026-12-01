@@ -42,6 +42,9 @@ import type { TeamRole } from "@/features/team/team-rules";
 import type { MyInvitationDto, SentInvitationDto, TeamDto } from "@/features/team/team.service";
 import type { ComparableReviewSettingsInput, FirmSettingsInput } from "@/features/firm/firm-schemas";
 import type { FirmSettingsDto } from "@/features/firm/firm.service";
+import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
+import type { IdentityPart } from "@/features/firm/valuation-identity";
+import type { StatusItemInput, StatusView } from "@/features/firm/valuation-statuses";
 import type { FirmListItem, FirmLists } from "@/features/firm/firm-lists";
 import type { ComparableReviewSettingsDto } from "@/features/firm/comparable-review-settings.service";
 import type { TrashedComparable } from "@/features/valuations/comparable-base/comparable-trash.service";
@@ -346,6 +349,10 @@ export const api = {
     /** «Enviar a revisión», «Aprobar» or «Regresar a edición». */
     review: (id: ApiId, action: "enviar" | "aprobar" | "regresar", note?: string) =>
       request<{ id: string; status: string; approvedAt: string | null }>(`/avaluos/${id}/revision`, { method: "POST", body: JSON.stringify({ action, note: note ?? null }) }),
+    /** «Nombre para ubicarlo»; null goes back to the firm's combination. */
+    setName: (id: ApiId, name: string | null) => request<{ ownName: string | null }>(`/avaluos/${id}/nombre`, { method: "PUT", body: JSON.stringify({ name }) }),
+    /** One of the firm's statuses of the stage it is in, or the stage. */
+    setStatus: (id: ApiId, status: string) => request<{ ownStatus: string | null; view: StatusView }>(`/avaluos/${id}/estado`, { method: "PUT", body: JSON.stringify({ status }) }),
     history: (id: ApiId) => request<ValuationHistory>(`/avaluos/${id}/historial`),
     reopen: (id: ApiId, input: { reason: string; acceptedText: string }) =>
       request<JsonRecord>(`/avaluos/${id}/reopen`, { method: "POST", body: JSON.stringify(input) }),
@@ -660,6 +667,12 @@ export const api = {
     get: () => request<FirmSettingsDto>(`/organizacion/despacho`),
     save: (input: FirmSettingsInput) =>
       request<FirmSettingsDto>(`/organizacion/despacho`, { method: "PUT", body: JSON.stringify(input) }),
+    /** How the firm's valuations are named and its statuses. */
+    valuationDisplay: () => request<ValuationDisplayDto>("/organizacion/despacho/identificacion-avaluos"),
+    saveValuationIdentity: (parts: IdentityPart[]) =>
+      request<ValuationDisplayDto>("/organizacion/despacho/identificacion-avaluos", { method: "PUT", body: JSON.stringify({ parts }) }),
+    saveValuationStatuses: (statuses: StatusItemInput[]) =>
+      request<ValuationDisplayDto>("/organizacion/despacho/estados-avaluos", { method: "PUT", body: JSON.stringify({ statuses }) }),
     uploadLogo: (file: File) => uploadForm<{ logoUrl: string | null }>(`/organizacion/despacho/logo`, { file }),
     deleteLogo: () => request<void>(`/organizacion/despacho/logo`, { method: "DELETE" }),
     factors: () => request<{ catalog: FactorCatalog; customized: boolean }>(`/organizacion/despacho/factores`),

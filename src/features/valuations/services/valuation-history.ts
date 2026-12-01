@@ -82,7 +82,7 @@ const cleanReason = (reason: string | null) => {
 };
 
 const STATUS_NAMES: Record<string, string> = {
-  NUEVO: "Nuevo", EN_EDICION: "En edición", EN_REVISION: "En revisión", TERMINADO: "Terminado", REABIERTO: "Reabierto", CANCELADO: "Cancelado",
+  NUEVO: "Nuevo", EN_EDICION: "En edición", EN_REVISION: "En revisión", TERMINADO: "Terminado", REABIERTO: "En edición", CANCELADO: "Cancelado",
 };
 const statusName = (key: string | null, fallback: string | null) => (key ? STATUS_NAMES[key.toUpperCase()] : undefined) ?? fallback ?? key ?? "";
 

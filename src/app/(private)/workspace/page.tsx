@@ -11,6 +11,8 @@ import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
 import { requireSession } from "@/security/guards/require-session";
 import { getValuationByPublicId } from "@/features/valuations/repositories/valuation.repository";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { valuationIdentity } from "@/features/firm/valuation-identity";
 import { getCustomUnits, getFirmLists, getLetterhead } from "@/features/firm/firm.service";
 import { isAiEnabled } from "@/features/ai/ai-gateway-provider";
 import { getValuationCreationCatalogs } from "@/features/valuations/services/valuation-catalogs.service";
@@ -32,19 +34,20 @@ export default async function WorkspacePage({
   if (action === "new") {
     if (!hasPermission(user, AUTH_PERMISSIONS.createValuations)) redirect("/dashboard");
     const [catalogs, phoneBlock] = await Promise.all([getValuationCreationCatalogs(user.organizationId), phoneRequirementBlock(user.id)]);
-    return <CreateValuationForm catalogs={catalogs} preselectedTemplate={params.plantilla ?? null} phoneRequired={phoneBlock?.message ?? null} />;
+    return <CreateValuationForm catalogs={catalogs} identityParts={(await getValuationDisplay(user.organizationId)).parts} preselectedTemplate={params.plantilla ?? null} phoneRequired={phoneBlock?.message ?? null} />;
   }
 
   if (!valuationId || !hasPermission(user, AUTH_PERMISSIONS.viewValuations)) redirect("/dashboard");
 
   // Before the document: whoever leaves in between is seen inside, never the other way around.
   const holder = await currentEditLock({ object: "AVALUO", id: valuationId }, user);
-  const [initialValuation, letterhead, customUnits, firmLists, preferences] = await Promise.all([
+  const [initialValuation, letterhead, customUnits, firmLists, preferences, display] = await Promise.all([
     getValuationByPublicId(valuationId, user.organizationId),
     getLetterhead(user.organizationId),
     getCustomUnits(user.organizationId),
     getFirmLists(user.organizationId),
     getUserPreferences(user.id),
+    getValuationDisplay(user.organizationId),
   ]);
   if (!initialValuation) redirect("/dashboard");
   const issuerNotice = await valuationIssuerNotice(valuationId, user.organizationId);
@@ -63,7 +66,7 @@ export default async function WorkspacePage({
       // Concluded, or without permission to edit: read-only, it takes no lock.
       enabled={!initialValuation.locked && hasPermission(user, AUTH_PERMISSIONS.editValuations)}
       initialHolder={holder}
-      title={[initialValuation.folio, initialValuation.client].filter(Boolean).join(" · ")}
+      title={valuationIdentity(initialValuation, display.parts).name}
       previewHref={canPreview ? `/avaluos/${valuationId}/dictamen` : null}
       backHref="/avaluos"
       backLabel="Volver a Avalúos"
@@ -74,6 +77,7 @@ export default async function WorkspacePage({
         letterhead={letterhead}
         customUnits={customUnits}
         firmLists={firmLists}
+        display={display}
         autosaveSeconds={preferences.autosaveSeconds}
         layoutRefresh={layoutRefreshPolicy(env.VALUATION_LAYOUT_REFRESH)}
         valuationId={valuationId}

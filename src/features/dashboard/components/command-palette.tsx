@@ -115,8 +115,8 @@ export function valuationCommands(hits: readonly ValuationSearchHit[], go: (href
   return hits.map((hit) => ({
     id: `valuation-${hit.id}`,
     group: "Avalúos",
-    label: [hit.folio, hit.title].filter(Boolean).join(" · "),
-    hint: [hit.client, hit.location].filter(Boolean).join(" · ") || undefined,
+    label: hit.name,
+    hint: [hit.detail, hit.location].filter(Boolean).join(" · ") || undefined,
     icon: FileText,
     run: () => go(`/workspace?id=${hit.id}`),
   }));
@@ -258,7 +258,7 @@ export function CommandPalette({ navigation }: { navigation: AppNavigation }) {
         id: "search-valuations",
         group: "Buscar",
         label: `Buscar «${text}» en avalúos`,
-        hint: "Por folio, título o cliente",
+        hint: "Por nombre, folio, título, cliente o ubicación",
         icon: Search,
         run: () => go(`/avaluos?q=${encodeURIComponent(text)}`),
       });

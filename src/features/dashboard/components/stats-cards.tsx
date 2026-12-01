@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { STATUS_TONE_CLASSES, getStatusPresentation } from "@/features/dashboard/valuation-status";
+import { STATUS_COLOR_CLASSES } from "@/features/dashboard/valuation-status";
 import { buildValuationListHref } from "@/features/dashboard/valuation-list-params";
+import type { StatusView } from "@/features/firm/valuation-statuses";
 import { cn } from "@/lib/utils";
 
 type Stats = {
   total: number;
-  /** Count per lowercase status key, in display order. */
-  byStatus: Record<string, number>;
+  /** The firm's statuses in its order, with how many valuations each has. */
+  byStatus: Array<StatusView & { count: number }>;
 };
 
 /**
@@ -15,7 +16,7 @@ type Stats = {
  * status and a legend whose entries open the list filtered by that status.
  */
 export function StatsCards({ stats }: { stats: Stats }) {
-  const entries = Object.entries(stats.byStatus).map(([key, value]) => ({ key, value, ...getStatusPresentation(key) }));
+  const entries = stats.byStatus;
 
   return (
     <section aria-labelledby="cartera-title" className="rounded-2xl border border-border bg-card p-5 sm:p-6">
@@ -35,18 +36,18 @@ export function StatsCards({ stats }: { stats: Stats }) {
       <div aria-hidden="true" className="mt-4 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
         {stats.total > 0
           ? entries
-              .filter((entry) => entry.value > 0)
+              .filter((entry) => entry.count > 0)
               .map((entry) => (
                 <span
                   key={entry.key}
-                  className={cn("h-full first:rounded-l-full last:rounded-r-full", STATUS_TONE_CLASSES[entry.tone].dot)}
-                  style={{ width: `${(entry.value / stats.total) * 100}%` }}
+                  className={cn("h-full first:rounded-l-full last:rounded-r-full", STATUS_COLOR_CLASSES[entry.color].dot)}
+                  style={{ width: `${(entry.count / stats.total) * 100}%` }}
                 />
               ))
           : null}
       </div>
 
-      <ul className="mt-4 grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
+      <ul className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-1">
         {entries.map((entry) => (
           <li key={entry.key}>
             <Link
@@ -54,9 +55,9 @@ export function StatsCards({ stats }: { stats: Stats }) {
               title={entry.hint || undefined}
               className="group flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-2 transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", STATUS_TONE_CLASSES[entry.tone].dot)} />
+              <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", STATUS_COLOR_CLASSES[entry.color].dot)} />
               <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground group-hover:text-foreground">{entry.pluralLabel}</span>
-              <span className="text-lg font-semibold tabular-nums">{entry.value}</span>
+              <span className="text-lg font-semibold tabular-nums">{entry.count}</span>
             </Link>
           </li>
         ))}

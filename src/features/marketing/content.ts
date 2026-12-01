@@ -112,7 +112,7 @@ export const TEAM_FEATURES = [
   },
   {
     title: "Bitácora de cada acción",
-    description: "Inicios de sesión, cambios de permisos y cada avalúo creado, concluido, reabierto o exportado quedan registrados.",
+    description: "Inicios de sesión, cambios de permisos y cada avalúo creado, concluido o exportado quedan registrados.",
   },
 ] as const;
 
@@ -133,7 +133,7 @@ export const FAQS = [
   {
     question: "¿Cuándo se descuenta un avalúo?",
     answer:
-      "Al crearlo. Concluirlo, cancelarlo o reabrirlo para corregir algo no descuenta otro. Los de prueba se usan antes que los pagados, y los pagados no vencen.",
+      "Al crearlo. Concluirlo o cancelarlo no descuenta otro. Los de prueba se usan antes que los pagados, y los pagados no vencen.",
   },
   {
     question: "¿Necesito instalar algo?",

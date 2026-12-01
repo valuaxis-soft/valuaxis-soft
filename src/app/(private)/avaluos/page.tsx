@@ -20,7 +20,10 @@ import {
   parseValuationListParams,
   totalPages,
 } from "@/features/dashboard/valuation-list-params";
-import { listValuationStatuses } from "@/features/valuations/repositories/valuation.repository";
+import { editLocksOf } from "@/features/edit-lock/edit-lock.service";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { shownStatuses } from "@/features/firm/valuation-statuses";
+import { countValuationsByStatus } from "@/features/valuations/repositories/valuation.repository";
 import {
   TRASH_RETENTION_DAYS,
   listValuationAppraisers,
@@ -43,8 +46,8 @@ export default async function ValuationsPage({
   const user = await requireSession("/avaluos");
   if (!hasPermission(user, AUTH_PERMISSIONS.viewValuations)) redirect("/dashboard");
 
-  const [statuses, kinds, appraisers, preferences] = await Promise.all([
-    listValuationStatuses(),
+  const [{ statuses }, kinds, appraisers, preferences] = await Promise.all([
+    getValuationDisplay(user.organizationId),
     listValuationKinds(),
     listValuationAppraisers(user.organizationId),
     getUserPreferences(user.id),
@@ -59,6 +62,10 @@ export default async function ValuationsPage({
     pageSize: VALUATION_LIST_PAGE_SIZE,
   });
 
+  const [counts, locks] = await Promise.all([
+    countValuationsByStatus(user.organizationId, statuses),
+    params.trash ? new Map<string, string>() : editLocksOf(items.map((item) => item.id), user.organizationId),
+  ]);
   const pages = totalPages(total);
   if (total > 0 && params.page > pages) redirect(buildValuationListHref({ ...params, page: pages }));
 
@@ -101,7 +108,7 @@ export default async function ValuationsPage({
         <section aria-label="Lista de avalúos" className="grid gap-4 rounded-2xl border border-border bg-card p-3 sm:p-5">
           <ValuationsFilters
             params={params}
-            statuses={statuses}
+            statuses={shownStatuses(statuses, counts)}
             propertyKinds={kinds.propertyKinds}
             appraisalKinds={kinds.appraisalKinds}
             appraisers={appraisers}
@@ -118,7 +125,7 @@ export default async function ValuationsPage({
                 }
                 description={
                   hasFilters
-                    ? "Prueba con otro folio, título o cliente, o quita algún filtro."
+                    ? "Prueba con otro nombre, folio, cliente o ubicación, o quita algún filtro."
                     : params.trash
                       ? `Cuando elimines un avalúo, lo encontrarás aquí durante ${TRASH_RETENTION_DAYS} días.`
                       : "Cuando archives uno desde el menú ··· de su renglón, lo encontrarás aquí."
@@ -154,6 +161,8 @@ export default async function ValuationsPage({
                 items={items}
                 params={params}
                 permissions={permissions}
+                inside={Object.fromEntries(locks)}
+                statuses={statuses}
                 initialLayout={preferences.valuationListColumns}
                 now={currentTime()}
               />
