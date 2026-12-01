@@ -41,6 +41,7 @@ export type CostLandDto = {
   surfaceFactor: number | null;
   /** FRe (P18); empty to take the product of the factors. */
   resultantFactor: number | null;
+  figures?: TypedFiguresDto<LandFigure>;
 };
 
 /**
@@ -228,7 +229,30 @@ export function readInstallationShare(text: string): "P" | "C" | null {
 }
 
 /** Factors the appraiser may add to the demerit factors of a table, after "Otro". */
-export const MAX_EXTRA_DEMERIT_FACTORS = 2;
+export const MAX_EXTRA_DEMERIT_FACTORS = 6;
+
+/**
+ * Figures of the calculation the appraiser typed over (video 9.3, 25:08), by
+ * the cell they are: they follow their row, and what comes after them is
+ * calculated with them. Each one's step of the calculation:
+ */
+export const ROW_FIGURES = { vrn: "vrnParcial", netUnit: "vnrUnitario", vnr: "vnrParcial" } as const;
+export const LAND_FIGURES = { netUnit: "valorUnitarioNeto", value: "valorParcial" } as const;
+export const INDIRECT_FIGURES = { amount: "" } as const;
+export type RowFigure = keyof typeof ROW_FIGURES;
+export type LandFigure = keyof typeof LAND_FIGURES;
+export type IndirectFigure = keyof typeof INDIRECT_FIGURES;
+export type TypedFiguresDto<K extends string> = Partial<Record<K, number>>;
+
+/** The figures typed over as stored: numbers of the ones known; nothing when there are none. */
+export function typedFiguresOf<K extends string>(stored: unknown, known: Readonly<Record<K, string>>): TypedFiguresDto<K> | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const found = (Object.keys(known) as K[]).flatMap((key) => {
+    const value = (stored as Record<string, unknown>)[key];
+    return typeof value === "number" && Number.isFinite(value) ? [[key, value] as const] : [];
+  });
+  return found.length ? Object.fromEntries(found) as TypedFiguresDto<K> : undefined;
+}
 
 /**
  * The names of the demerit columns of the constructions or the installations:
@@ -406,6 +430,7 @@ export type ConstructionCostDto = {
   completion: number;
   undivided: number;
   unitReplacementCost: number | null;
+  figures?: TypedFiguresDto<RowFigure>;
 };
 
 /** A construction as the engine and the dictamen see it: the type with its cost columns. */
@@ -494,6 +519,7 @@ export function constructionCostOf(row: ConstructionDto): ConstructionCostDto {
     ageFactor: row.ageFactor, otherFactor: row.otherFactor,
     extraFactors: row.extraFactors, resultantFactor: row.resultantFactor,
     completion: row.completion, undivided: row.undivided, unitReplacementCost: row.unitReplacementCost,
+    ...(row.figures ? { figures: row.figures } : {}),
   };
 }
 
@@ -530,10 +556,11 @@ export type InstallationDto = {
   completion: number;
   undivided: number;
   unitReplacementCost: number | null;
+  figures?: TypedFiguresDto<RowFigure>;
 };
 
 /** `base` empty: the value of constructions and special installations. */
-export type IndirectDto = { concept: string; percentage: number | null; base: number | null };
+export type IndirectDto = { concept: string; percentage: number | null; base: number | null; figures?: TypedFiguresDto<IndirectFigure> };
 
 /** Excel ROUND digits of each part and of the physical value, the appraiser's choice; null is no rounding. */
 export type CostRoundingDto = Record<"land" | "constructions" | "installations" | "physicalValue", RoundingDigits> & {
@@ -739,8 +766,16 @@ export function toCostEngineInput(
 
   const factorSlots: FactorSlot[] = LAND_FACTORS.map((factor) =>
     factor.key === "surface" ? SURFACE_SLOT : { key: factor.key, label: factor.label, value: land.factors[factor.key] ?? 1 });
-  const indirects = calculation.indirects
-    .filter((row) => row.concept.trim() && positive(row.percentage))
+  const typed: Record<string, number> = {};
+  const takeFigures = <K extends string>(prefix: string, figures: TypedFiguresDto<K> | undefined, steps: Readonly<Record<K, string>>) => {
+    for (const [key, value] of Object.entries(typedFiguresOf(figures, steps) ?? {})) typed[[prefix, steps[key as K]].filter(Boolean).join(".")] = value as number;
+  };
+  if (hasLand) takeFigures("costos.terreno", land.figures, LAND_FIGURES);
+  for (const row of constructions) takeFigures(`costos.construcciones.${row.ref}`, row.figures, ROW_FIGURES);
+  for (const row of installations) takeFigures(`costos.instalaciones.${row.ref}`, row.figures, ROW_FIGURES);
+  const valuedIndirects = calculation.indirects.filter((row) => row.concept.trim() && positive(row.percentage));
+  valuedIndirects.forEach((row, index) => takeFigures(`costos.indirectos.${index + 1}`, row.figures, INDIRECT_FIGURES));
+  const indirects = valuedIndirects
     .map((row) => ({ concept: row.concept, percentage: row.percentage as number, ...(positive(row.base) ? { base: row.base } : {}) }));
 
   return {
@@ -791,6 +826,7 @@ export function toCostEngineInput(
       })),
       indirects,
       ...(additions.length ? { additions } : {}),
+      ...(Object.keys(typed).length ? { typed } : {}),
     },
   };
 }

@@ -241,6 +241,46 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   return index;
 }
 
+/** A table of a calculation's pages as its capture holds it now, and the block it belongs to. */
+export type LiveFormulaTable = { blockId: string; blockTitle: string; table: TableContent };
+
+/**
+ * The index with the tables of the calculation being captured as the editor
+ * shows them: the rows still being written are in them, and each figure with
+ * its decimals and its formula. A formula of a page reads what is on screen,
+ * not the last pages saved. The results of the appraiser's own formulas are
+ * the document's, which computes them.
+ */
+export function withLiveTables(index: FormulaIndex, live: readonly LiveFormulaTable[]): FormulaIndex {
+  if (!live.length) return index;
+  const replaced = new Map<string, FormulaTableEntry>();
+  const taken = new Set(index.tables.map((entry) => nameKey(entry.name)));
+  let order = index.tables.length + index.concepts.length;
+  for (const { blockId, blockTitle, table } of live) {
+    // Saved ids come back in lower case.
+    const known = index.tableById.get(table.id) ?? index.tables.find((entry) => entry.id.toLowerCase() === table.id.toLowerCase());
+    const canonical = canonicalTable(table);
+    const results = known?.table.formulaResults;
+    const entry: FormulaTableEntry = {
+      ...(known ?? {
+        sectionId: "", sectionTitle: "", blockId, blockTitle, order: order++, removed: false, place: { block: blockTitle }, generated: true,
+        name: uniqueName(writableName(table.title, "Tabla"), taken),
+      }),
+      id: table.id,
+      blockId,
+      table: results && !canonical.formulaResults ? { ...canonical, formulaResults: results } : canonical,
+    };
+    replaced.set(known?.id ?? table.id, entry);
+  }
+  const tables = [...index.tables.map((entry) => replaced.get(entry.id) ?? entry), ...[...replaced].flatMap(([id, entry]) => (index.tableById.has(id) ? [] : [entry]))];
+  return {
+    ...index,
+    tables,
+    tableById: new Map(tables.flatMap((entry) => [[entry.id, entry] as const])),
+    tableByName: new Map(tables.map((entry) => [nameKey(entry.name), entry])),
+  };
+}
+
 export type FormulaPlaceGroup = { key: string; block: string; apartado?: string; concepts: FormulaConceptEntry[]; tables: FormulaTableEntry[] };
 export type FormulaSectionGroup = { id: string; title: string; places: FormulaPlaceGroup[] };
 

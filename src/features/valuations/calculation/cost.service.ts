@@ -22,15 +22,21 @@ import {
   COST_PERCENT_FIELDS,
   DEFAULT_COST_ROUNDING,
   DEFAULT_LAND,
+  INDIRECT_FIGURES,
+  ROW_FIGURES,
   costColumnsOf,
   costEngineConfig,
   isConservationRating,
   remainingUsefulLife,
   toCostEngineInput,
+  typedFiguresOf,
   type CostCalculationDto,
   type CostColumnsDto,
   type CostLandDto,
   type CostRoundingDto,
+  type IndirectFigure,
+  type RowFigure,
+  type TypedFiguresDto,
 } from "./cost-types";
 
 const CALCULATION_KEY = "MOTOR.COSTOS";
@@ -64,6 +70,8 @@ type CapturedFactors = {
   extraFactors: number[];
   /** An installation's own name in the cost approach, unlinked from its description. */
   costName?: string | null;
+  /** Figures of the calculation typed over in the row. */
+  figures?: TypedFiguresDto<RowFigure>;
   /** The installation was saved before it had its description: its row holds UNDESCRIBED, which reads back as empty. */
   undescribed?: boolean;
 };
@@ -80,6 +88,8 @@ type StoredFactors = {
   constructions?: Record<string, CapturedFactors>;
   /** By installation reference: the installations are rewritten on every save. */
   installations?: Record<string, CapturedFactors>;
+  /** The figures typed over in the indirects, by their place. */
+  indirects?: Record<string, TypedFiguresDto<IndirectFigure>>;
 };
 
 const capturedOf = (stored: Partial<CapturedFactors> | undefined): CapturedFactors => ({
@@ -91,6 +101,7 @@ const capturedOf = (stored: Partial<CapturedFactors> | undefined): CapturedFacto
     ? stored.extraFactors.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
     : [],
   ...(typeof stored?.costName === "string" && stored.costName.trim() ? { costName: stored.costName.trim() } : {}),
+  ...(typedFiguresOf(stored?.figures, ROW_FIGURES) ? { figures: typedFiguresOf(stored?.figures, ROW_FIGURES) } : {}),
   ...(stored?.undescribed === true ? { undescribed: true } : {}),
 });
 const refKey = (ref: string) => ref.trim().toLowerCase();
@@ -141,6 +152,7 @@ async function loadInput(tx: Tx, versionId: number): Promise<StoredCost> {
         completion: decimal(shares?.NGradoTerminacion) ?? 1,
         undivided: decimal(shares?.NIndiviso) ?? 1,
         unitReplacementCost: decimal(cost.NValorUnitarioReposicionNuevo),
+        ...(captured.figures ? { figures: captured.figures } : {}),
       }];
     }),
     installations: installations.map((row) => {
@@ -166,9 +178,13 @@ async function loadInput(tx: Tx, versionId: number): Promise<StoredCost> {
         completion: decimal(row.NGradoTerminacion) ?? 1,
         undivided: decimal(row.NIndiviso) ?? 1,
         unitReplacementCost: decimal(cost?.NValorUnitarioVRN),
+        ...(captured.figures ? { figures: captured.figures } : {}),
       };
     }),
-    indirects: indirects.map((row) => ({ concept: row.SConcepto, percentage: decimal(row.NPorcentaje), base: decimal(row.NValorBase) })),
+    indirects: indirects.map((row, index) => {
+      const figures = typedFiguresOf(factors.indirects?.[String(index)], INDIRECT_FIGURES);
+      return { concept: row.SConcepto, percentage: decimal(row.NPorcentaje), base: decimal(row.NValorBase), ...(figures ? { figures } : {}) };
+    }),
     ...(rounding ? { rounding: { ...DEFAULT_COST_ROUNDING, ...rounding } } : {}),
     columns: costColumnsOf(configuration.columns),
     formulas: storedFormulas(configuration.formulas),
@@ -211,7 +227,7 @@ const capturedFactors = (row: Partial<CapturedFactors>): CapturedFactors => capt
 const hasCaptured = (row: Partial<CapturedFactors>) => {
   const factors = capturedOf(row);
   return factors.ageFactor !== null || factors.resultantFactor !== null || factors.conservationRating !== null || factors.conservationState !== null
-    || factors.extraFactors.length > 0 || Boolean(factors.costName) || Boolean(factors.undescribed);
+    || factors.extraFactors.length > 0 || Boolean(factors.costName) || Boolean(factors.figures) || Boolean(factors.undescribed);
 };
 
 /** Replaces the whole capture of the version and recomputes the approach. */
@@ -237,6 +253,10 @@ export async function saveCostCalculation(publicId: string, user: AuthUser, payl
         .map((row) => (row.description.trim() ? row : { ...row, undescribed: true }))
         .filter(hasCaptured)
         .map((row) => [refKey(row.ref), capturedFactors(row)])),
+      indirects: Object.fromEntries(indirects.flatMap((row, index) => {
+        const figures = typedFiguresOf(row.figures, INDIRECT_FIGURES);
+        return figures ? [[String(index), figures]] : [];
+      })),
     };
     const approach = await tx.enfoqueCosto.upsert({
       where: { IdVersionAvaluo: versionId },

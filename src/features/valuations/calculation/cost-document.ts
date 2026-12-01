@@ -7,6 +7,7 @@
  * (construction-capture.ts).
  */
 import { demeritPreview, type CostApproachResult } from "../engine/costs";
+import { effectiveUsefulLife } from "../engine/factors";
 import { roundIfSet } from "../engine/rounding";
 import type { Trace } from "../engine/trace";
 import type { Apartado, Block, TableContent } from "../model";
@@ -26,7 +27,10 @@ import {
   type CostBoxAmount,
   type CostCalculationDto,
   type DemeritColumnsDto,
+  type LandFigure,
+  type RowFigure,
 } from "./cost-types";
+import type { FormulaCellPlace } from "../services/live-formulas";
 import { factorDecimals } from "./calculation-precision";
 import {
   EMPTY,
@@ -37,6 +41,7 @@ import {
   generatedColumnId,
   generatedRowIds,
   generatedTable,
+  gridColumn,
   money,
   moneyColumn,
   percent,
@@ -44,6 +49,9 @@ import {
   squareMetres,
   textColumn,
   whole,
+  type FormulaGrid,
+  type GeneratedCell,
+  type GeneratedFigure,
 } from "./generated-content";
 import { GENERATED_BLOCK_PREFIX } from "./market-document";
 
@@ -70,6 +78,8 @@ const demeritColumns = (columns: DemeritColumnsDto) => [
   resultantColumn("FRe", DEMERIT),
 ];
 const INDIRECT_COLUMNS = [textColumn("Concepto"), figureColumn("Porcentaje"), moneyColumn("Base $"), moneyColumn("Importe $")];
+/** A number as a formula writes it. */
+const plainNumber = (value: number) => String(Number(value.toPrecision(12)));
 const remainingLife = (usefulLife: number | null, age: number | null) =>
   (usefulLife !== null && age !== null ? whole(Math.max(usefulLife - age, 0)) : EMPTY);
 
@@ -127,6 +137,49 @@ export function costDocumentBlocks(
     return { age: preview.ageFactor, resultant: preview.resultantFactor };
   };
   const apartados: Apartado[] = [];
+  // Being captured, each figure goes with its decimals and the formula it is calculated with, for the appraiser to see and
+  // write over (video 9.3, 25:08); the document keeps only what it prints.
+  const fig = (text: string, found: number | null | undefined, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell =>
+    (capture ? { text, value: found, ...more } : text);
+  /** What is typed at a path: its formula, null for a plain number, nothing while the calculation's formula stands. */
+  const typedAt = (path: string, typed: number | null | undefined): string | null | undefined =>
+    calculation.formulas?.[path] ?? (typed === null || typed === undefined ? undefined : null);
+  /** A datum captured: a number or a formula of the appraiser's. */
+  const captured = (text: string, found: number | null | undefined, path: string) => fig(text, found, { typed: calculation.formulas?.[path] ?? null });
+  const life = (row: { age: number | null; usefulLife: number | null }) => (row.usefulLife !== null && row.age !== null ? Math.max(row.usefulLife - row.age, 0) : null);
+  /** Edad as the system computes it, with the life it takes when the age reached the useful one. */
+  const ageFormula = (row: { age: number | null; usefulLife: number | null }, age: string, usefulLife: string) => {
+    const extended = row.age !== null && row.usefulLife !== null && effectiveUsefulLife(row.age, row.usefulLife, config.ageFactor.extendUsefulLife) !== row.usefulLife;
+    const formula = `1-(${age}#/${extended ? `(${age}#+1)` : `${usefulLife}#`})^${config.ageFactor.exponent}`;
+    return config.ageFactor.floor === null ? `=${formula}` : `=MAX(${formula};${config.ageFactor.floor})`;
+  };
+  /** The demerit columns of a row, from the first of them (Cons.) at `start`. */
+  const demeritFigures = (
+    list: "constructions" | "installations", index: number, row: CostCalculationDto["constructions"][number] | CostCalculationDto["installations"][number],
+    key: string, start: number, age: string, usefulLife: string,
+  ): GeneratedCell[] => {
+    const table = columns[list];
+    const found = demeritOf(key, row, table);
+    const at = (field: string) => `${list}.${index}.${field}`;
+    const letters = [0, 1, 2, ...table.extra.map((_, position) => 3 + position)].map((place) => `${gridColumn(start + place)}#`);
+    return [
+      fig(consCell(row), effectiveConservation(row), { typed: null }),
+      fig(factor(found.age), found.age, { typed: typedAt(at("ageFactor"), row.ageFactor), formula: ageFormula(row, age, usefulLife) }),
+      captured(factor(row.otherFactor), row.otherFactor, at("otherFactor")),
+      ...extraFactorsOf(row, table).map((extra, position) => captured(factor(extra), extra, at(`extraFactors.${position}`))),
+      fig(factor(found.resultant), found.resultant, { typed: typedAt(at("resultantFactor"), row.resultantFactor), formula: `=${letters.join("*")}` }),
+      captured(percent(row.completion), row.completion, at("completion")),
+      captured(percent(row.undivided), row.undivided, at("undivided")),
+    ];
+  };
+  /** An amount the calculation gives, by its step, with the figure typed over it. */
+  const step = (key: string, formula: string, path: string, typed: number | undefined): GeneratedCell =>
+    fig(amount(key), value(key), { formula, typed: typedAt(path, typed), step: key });
+  /** The table of the items, for the formulas of the values below it. */
+  const itemsGrid = (name: string, refs: string[], count: number): FormulaGrid => {
+    const id = `${PREFIX}-tabla-${name}`;
+    return { id, columnIds: Array.from({ length: count }, (_, index) => generatedColumnId(index)), rowIds: generatedRowIds(id, refs.length, refs) };
+  };
 
   const land = calculation.land;
   const area = land.subjectArea ?? calculation.market.subjectArea ?? 0;
@@ -144,10 +197,23 @@ export function costDocumentBlocks(
           moneyColumn("Valor Unitario Neto $/m²"), moneyColumn("Valor Parcial $"),
         ],
         [[
-          "I", figure(area), amount("costos.terreno.valorUnitario"),
-          ...LAND_FACTORS.map((item) => factor(item.key === "surface" ? value("costos.terreno.factorSuperficie") : land.factors[item.key])),
-          factor(value("costos.terreno.factorResultante")),
-          amount("costos.terreno.valorUnitarioNeto"), amount("costos.terreno.valorParcial"),
+          "I", captured(figure(area), area, "land.subjectArea"),
+          captured(amount("costos.terreno.valorUnitario"), value("costos.terreno.valorUnitario"), "land.unitValue"),
+          ...LAND_FACTORS.map((item) => {
+            if (item.key !== "surface") return captured(factor(land.factors[item.key]), land.factors[item.key], `land.factors.${item.key}`);
+            const surface = value("costos.terreno.factorSuperficie");
+            const [over, under] = config.surfaceOrientation.costs === "reference-over-subject" ? [plainNumber(referenceArea), "B#"] : ["B#", plainNumber(referenceArea)];
+            return fig(factor(surface), surface, {
+              typed: typedAt("land.surfaceFactor", land.surfaceFactor),
+              formula: againstSubject ? "=(B#/B#)^(1/" + plainNumber(land.surfacePower) + ")" : `=(${over}/${under})^(1/${plainNumber(land.surfacePower)})`,
+            });
+          }),
+          fig(factor(value("costos.terreno.factorResultante")), value("costos.terreno.factorResultante"), {
+            typed: typedAt("land.resultantFactor", land.resultantFactor),
+            formula: `=${LAND_FACTORS.map((_, index) => `${gridColumn(3 + index)}#`).join("*")}`,
+          }),
+          step("costos.terreno.valorUnitarioNeto", `=${gridColumn(3 + LAND_FACTORS.length)}#*C#`, "land.figures.netUnit", land.figures?.netUnit),
+          step("costos.terreno.valorParcial", `=${gridColumn(4 + LAND_FACTORS.length)}#*B#`, "land.figures.value", land.figures?.value),
         ]],
         { summaryBoxes: [
           // Homologated against the subject (no lote tipo), the measure is the subject's and says so.
@@ -174,15 +240,12 @@ export function costDocumentBlocks(
             ...type, figureColumn("Edad"), figureColumn("Vida útil"), figureColumn("Vida remanente"),
             ...demeritColumns(columns.constructions), figureColumn("Grado de terminación"), figureColumn("Indiviso"),
           ],
-          constructions.map((row) => {
-            const key = `costos.construcciones.${row.ref}`;
-            return [
-              row.ref, row.description || EMPTY, figure(row.area), whole(row.age), whole(row.usefulLife), remainingLife(row.usefulLife, row.age),
-              consCell(row), factor(demeritOf(key, row, columns.constructions).age), factor(row.otherFactor),
-              ...extraFactorsOf(row, columns.constructions).map((extra) => factor(extra)), factor(demeritOf(key, row, columns.constructions).resultant),
-              percent(row.completion), percent(row.undivided),
-            ];
-          }),
+          constructions.map((row, index) => [
+            row.ref, row.description || EMPTY, captured(figure(row.area), row.area, `constructions.${index}.area`),
+            captured(whole(row.age), row.age, `constructions.${index}.age`), captured(whole(row.usefulLife), row.usefulLife, `constructions.${index}.usefulLife`),
+            fig(remainingLife(row.usefulLife, row.age), life(row), { formula: "=MAX(E#-D#;0)" }),
+            ...demeritFigures("constructions", index, row, `costos.construcciones.${row.ref}`, 6, "D", "E"),
+          ]),
           { rowKeys: constructions.map((row) => row.ref) }),
         generatedTable(`${PREFIX}-tabla-construcciones-valores`, "Valor de las construcciones",
           [
@@ -191,16 +254,20 @@ export function costDocumentBlocks(
             resultantColumn("Factor Resultante"),
             moneyColumn("Valor Unit. $", NET_VALUE), moneyColumn("Valor Parcial VNR $", NET_VALUE),
           ],
-          constructions.map((row) => {
+          constructions.map((row, index) => {
             const key = `costos.construcciones.${row.ref}`;
+            const resultant = demeritOf(key, row, columns.constructions).resultant;
+            const typed = (name: "vrn" | "netUnit" | "vnr") => [`constructions.${index}.figures.${name}`, row.figures?.[name]] as const;
             return [
-              row.ref, row.description || EMPTY, figure(row.area),
-              money(row.unitReplacementCost ?? 0), amount(`${key}.vrnParcial`),
-              factor(demeritOf(key, row, columns.constructions).resultant),
-              amount(`${key}.vnrUnitario`), amount(`${key}.vnrParcial`),
+              row.ref, row.description || EMPTY, fig(figure(row.area), row.area, { formula: "=tipos!C#" }),
+              captured(money(row.unitReplacementCost ?? 0), row.unitReplacementCost ?? 0, `constructions.${index}.unitReplacementCost`),
+              step(`${key}.vrnParcial`, "=D#*C#", ...typed("vrn")),
+              fig(factor(resultant), resultant, { formula: `=tipos!${gridColumn(9 + columns.constructions.extra.length)}#` }),
+              step(`${key}.vnrUnitario`, "=F#*D#", ...typed("netUnit")),
+              step(`${key}.vnrParcial`, `=G#*C#*tipos!${gridColumn(10 + columns.constructions.extra.length)}#*tipos!${gridColumn(11 + columns.constructions.extra.length)}#`, ...typed("vnr")),
             ];
           }),
-          { rowKeys: constructions.map((row) => row.ref), summaryBoxes: [
+          { rowKeys: constructions.map((row) => row.ref), formulaTables: { tipos: itemsGrid("construcciones-tipos", constructions.map((row) => row.ref), 12 + columns.constructions.extra.length) }, summaryBoxes: [
             { id: "subtotal", position: "bottom", align: "end", rows: [{ label: "Subtotal:", value: boxAmount("constructionsSubtotal", input("costos.construcciones.valor", "subtotal") ?? totals.constructions) }] },
             { id: "superficie", position: "bottom", align: "start", rows: [{ label: "Superficie valuada:", value: squareMetres(builtArea) }] },
             { id: "medio", position: "bottom", align: "center", rows: [{ label: "Valor Unitario Medio ($/m²):", value: boxAmount("constructionsMean", value("costos.construcciones.valorUnitarioMedio")) }] },
@@ -215,6 +282,7 @@ export function costDocumentBlocks(
   const valued = installations.filter((row) => value(`costos.instalaciones.${row.ref}.vnrParcial`) !== undefined);
   if (installations.length) {
     const demerit = (row: (typeof installations)[number]) => demeritOf(`costos.instalaciones.${row.ref}`, row, columns.installations);
+    const extraCount = columns.installations.extra.length;
     const totalNewValue = valued.reduce((sum, row) => sum + (value(`costos.instalaciones.${row.ref}.vrnParcial`) ?? 0), 0);
     const item = [figureColumn("P/C"), figureColumn("Ref."), textColumn("Descripción"), figureColumn("Unidad"), figureColumn("Cant.")];
     const itemCells = (row: (typeof installations)[number]) => [row.share, row.ref, installationName(row) || EMPTY, row.unit || EMPTY, figure(row.quantity)];
@@ -225,15 +293,12 @@ export function costDocumentBlocks(
             ...item, figureColumn("Edad"), figureColumn("Vida útil"), figureColumn("Vida remanente"),
             ...demeritColumns(columns.installations), figureColumn("Grado de terminación"), figureColumn("Indiviso"),
           ],
-          installations.map((row) => {
-            const factors = demerit(row);
-            return [
-              ...itemCells(row), whole(row.age), whole(row.usefulLife), remainingLife(row.usefulLife, row.age),
-              consCell(row), factor(factors.age), factor(row.otherFactor),
-              ...extraFactorsOf(row, columns.installations).map((extra) => factor(extra)), factor(factors.resultant),
-              percent(row.completion), percent(row.undivided),
-            ];
-          }),
+          installations.map((row, index) => [
+            ...itemCells(row).slice(0, 4), captured(figure(row.quantity), row.quantity, `installations.${index}.quantity`),
+            captured(whole(row.age), row.age, `installations.${index}.age`), captured(whole(row.usefulLife), row.usefulLife, `installations.${index}.usefulLife`),
+            fig(remainingLife(row.usefulLife, row.age), life(row), { formula: "=MAX(G#-F#;0)" }),
+            ...demeritFigures("installations", index, row, `costos.instalaciones.${row.ref}`, 8, "F", "G"),
+          ]),
           { rowKeys: installations.map((row) => row.ref) }),
         generatedTable(`${PREFIX}-tabla-instalaciones-valores`, "Valor de las instalaciones especiales",
           [
@@ -242,16 +307,19 @@ export function costDocumentBlocks(
             resultantColumn("F. Result."),
             moneyColumn("Valor Unit. $", NET_VALUE), moneyColumn("Valor Parcial VNR $", NET_VALUE),
           ],
-          installations.map((row) => {
+          installations.map((row, index) => {
             const key = `costos.instalaciones.${row.ref}`;
+            const typed = (name: "vrn" | "netUnit" | "vnr") => [`installations.${index}.figures.${name}`, row.figures?.[name]] as const;
             return [
-              ...itemCells(row),
-              money(row.unitReplacementCost ?? 0), amount(`${key}.vrnParcial`),
-              factor(demerit(row).resultant),
-              amount(`${key}.vnrUnitario`), amount(`${key}.vnrParcial`),
+              ...itemCells(row).slice(0, 4), fig(figure(row.quantity), row.quantity, { formula: "=partidas!E#" }),
+              captured(money(row.unitReplacementCost ?? 0), row.unitReplacementCost ?? 0, `installations.${index}.unitReplacementCost`),
+              step(`${key}.vrnParcial`, "=E#*F#", ...typed("vrn")),
+              fig(factor(demerit(row).resultant), demerit(row).resultant, { formula: `=partidas!${gridColumn(11 + extraCount)}#` }),
+              step(`${key}.vnrUnitario`, "=H#*F#", ...typed("netUnit")),
+              step(`${key}.vnrParcial`, `=I#*E#*partidas!${gridColumn(13 + extraCount)}#*partidas!${gridColumn(12 + extraCount)}#`, ...typed("vnr")),
             ];
           }),
-          { rowKeys: installations.map((row) => row.ref), summaryBoxes: [
+          { rowKeys: installations.map((row) => row.ref), formulaTables: { partidas: itemsGrid("instalaciones-partidas", installations.map((row) => row.ref), 14 + extraCount) }, summaryBoxes: [
             // The total of the VRN column, then the sums and the VNR, as the appraiser's book (video 8.7, 11:55).
             {
               id: "vrn",
@@ -292,17 +360,39 @@ export function costDocumentBlocks(
   const hasIndirects = valuedIndirects.length + pendingIndirects.length > 0;
   if (hasIndirects) {
     const base = (row: (typeof calculation.indirects)[number]) => row.base || totals.constructions + totals.specialInstallations;
+    // Without a base of its own, on B and C: the sums of their values while nothing rounds them.
+    const values = (name: string, refs: string[], count: number) => itemsGrid(name, refs, count);
+    const indirectTables = {
+      construcciones: values("construcciones-valores", constructions.map((row) => row.ref), 8),
+      instalaciones: values("instalaciones-valores", installations.map((row) => row.ref), 10),
+    };
+    const partSum = (digits: number | null, formula: string) => (digits === null ? formula : `REDONDEAR(${formula};${digits})`);
+    const indirectsBase = `=${[
+      ...(constructions.length ? [partSum(config.rounding.costs.constructions, `SUMA(construcciones!H1:H${constructions.length})`)] : []),
+      ...(installations.length ? [partSum(config.rounding.costs.installations, `SUMA(instalaciones!J1:J${installations.length})`)] : []),
+    ].join("+") || "0"}`;
     // Letter D and the wording of the appraiser's TCH book ("D) Costos Indirectos"); the table prints here, not in an annex.
     apartados.push(generatedApartado(COST_INDIRECTS_APARTADO_ID, "D) COSTOS INDIRECTOS", {
       tables: [generatedTable(`${PREFIX}-tabla-indirectos`, "Indirectos", INDIRECT_COLUMNS,
         [
           ...valuedIndirects.map((row, index) => {
             const key = `costos.indirectos.${index + 1}`;
-            return [row.concept, percent(row.percentage ?? 0, 2), money(input(key, "base") ?? base(row)), amount(key)];
+            const path = `indirects.${calculation.indirects.indexOf(row)}`;
+            return [
+              row.concept, captured(percent(row.percentage ?? 0, 2), row.percentage, `${path}.percentage`),
+              fig(money(input(key, "base") ?? base(row)), input(key, "base") ?? base(row), { typed: typedAt(`${path}.base`, row.base), formula: indirectsBase }),
+              step(key, "=B#*C#", `${path}.figures.amount`, row.figures?.amount),
+            ];
           }),
-          ...pendingIndirects.map((row) => [row.concept, percent(row.percentage ?? 0, 2), money(base(row)), money(0)]),
+          ...pendingIndirects.map((row) => {
+            const path = `indirects.${calculation.indirects.indexOf(row)}`;
+            return [
+              row.concept, captured(percent(row.percentage ?? 0, 2), row.percentage, `${path}.percentage`),
+              fig(money(base(row)), base(row), { typed: typedAt(`${path}.base`, row.base), formula: indirectsBase }), money(0),
+            ];
+          }),
         ],
-        { summaryBoxes: [{ id: "valor", position: "bottom", align: "end", rows: [{ label: "D) Costos Indirectos:", value: money(totals.indirects), emphasis: "strong" }] }] })],
+        { formulaTables: indirectTables, summaryBoxes: [{ id: "valor", position: "bottom", align: "end", rows: [{ label: "D) Costos Indirectos:", value: money(totals.indirects), emphasis: "strong" }] }] })],
     }));
   }
 
@@ -409,6 +499,7 @@ export function costCaptureColumns(columns: { constructions: DemeritColumnsDto; 
       unitValue: generatedColumnId(2),
       factors: Object.fromEntries(LAND_FACTORS.map((factor, index) => [factor.key, generatedColumnId(3 + index)])) as Record<(typeof LAND_FACTORS)[number]["key"], string>,
       resultantFactor: generatedColumnId(3 + LAND_FACTORS.length),
+      figures: { netUnit: generatedColumnId(4 + LAND_FACTORS.length), value: generatedColumnId(5 + LAND_FACTORS.length) } satisfies Record<LandFigure, string>,
     },
     constructions: {
       table: table("construcciones-tipos"),
@@ -421,7 +512,7 @@ export function costCaptureColumns(columns: { constructions: DemeritColumnsDto; 
       usefulLife: generatedColumnId(4),
       ...demerit(6, columns.constructions.extra.length),
     },
-    constructionValues: { table: table("construcciones-valores"), rows: rowsOf("construcciones-valores"), unitReplacementCost: generatedColumnId(3) },
+    constructionValues: { table: table("construcciones-valores"), rows: rowsOf("construcciones-valores"), unitReplacementCost: generatedColumnId(3), figures: { vrn: generatedColumnId(4), netUnit: generatedColumnId(6), vnr: generatedColumnId(7) } satisfies Record<RowFigure, string> },
     installations: {
       table: table("instalaciones-partidas"),
       rows: rowsOf("instalaciones-partidas"),
@@ -434,7 +525,7 @@ export function costCaptureColumns(columns: { constructions: DemeritColumnsDto; 
       usefulLife: generatedColumnId(6),
       ...demerit(8, columns.installations.extra.length),
     },
-    installationValues: { table: table("instalaciones-valores"), rows: rowsOf("instalaciones-valores"), unitReplacementCost: generatedColumnId(5) },
+    installationValues: { table: table("instalaciones-valores"), rows: rowsOf("instalaciones-valores"), unitReplacementCost: generatedColumnId(5), figures: { vrn: generatedColumnId(6), netUnit: generatedColumnId(8), vnr: generatedColumnId(9) } satisfies Record<RowFigure, string> },
     indirects: {
       table: table("indirectos"),
       rows: (count: number) => generatedRowIds(table("indirectos"), count),
@@ -487,4 +578,47 @@ export function withSummaryBox(tableItem: TableContent, box: TableSummaryBox): T
   const normalized = ensureTableV2(tableItem);
   const schema = normalized.schema ?? { zones: [] };
   return { ...normalized, schema: { ...schema, summaryBoxes: [...(schema.summaryBoxes ?? []), box] } } as unknown as TableContent;
+}
+
+/**
+ * The cell of the pages each captured datum sits in, by its path
+ * ("installations.0.resultantFactor"): a formula typed there reads the other
+ * cells of its row and only what is calculated with it is circular.
+ */
+export function costFormulaPlaces(calculation: { constructions: Array<{ ref: string }>; installations: Array<{ ref: string }>; indirects: Array<{ concept: string; percentage: number | null }>; columns?: unknown }): (path: string) => FormulaCellPlace | null {
+  const at = costCaptureColumns(costColumnsOf(calculation.columns));
+  const rowsOf = {
+    constructions: calculation.constructions.map((row) => row.ref),
+    installations: calculation.installations.map((row) => row.ref),
+  };
+  const rowIds = {
+    constructions: [at.constructions.rows(rowsOf.constructions), at.constructionValues.rows(rowsOf.constructions)],
+    installations: [at.installations.rows(rowsOf.installations), at.installationValues.rows(rowsOf.installations)],
+  };
+  return (path) => {
+    const [list, key, name, last] = path.split(".");
+    const cell = (tableId: string, rowId: string | undefined, columnId: string | undefined) => (rowId && columnId ? { tableId, rowId, columnId } : null);
+    if (list === "land") {
+      const columnId = key === "factors" ? at.land.factors[name as keyof typeof at.land.factors]
+        : key === "figures" ? at.land.figures[name as LandFigure]
+          : key === "surfaceFactor" ? at.land.factors.surface
+            : ({ subjectArea: at.land.subjectArea, unitValue: at.land.unitValue, resultantFactor: at.land.resultantFactor } as Record<string, string>)[key];
+      return cell(at.land.table, at.land.row, columnId);
+    }
+    const index = Number(key);
+    if (list === "constructions" || list === "installations") {
+      const items = at[list];
+      const values = list === "constructions" ? at.constructionValues : at.installationValues;
+      if (name === "unitReplacementCost") return cell(values.table, rowIds[list][1][index], values.unitReplacementCost);
+      if (name === "figures") return cell(values.table, rowIds[list][1][index], values.figures[last as RowFigure]);
+      const columnId = name === "extraFactors" ? items.extraFactors[Number(last)] : (items as unknown as Record<string, string | undefined>)[name];
+      return cell(items.table, rowIds[list][0][index], typeof columnId === "string" ? columnId : undefined);
+    }
+    if (list === "indirects") {
+      const place = costIndirectOrder(calculation.indirects).indexOf(index);
+      const columnId = name === "figures" ? at.indirects.amount : ({ percentage: at.indirects.percentage, base: at.indirects.base } as Record<string, string>)[name];
+      return cell(at.indirects.table, at.indirects.rows(calculation.indirects.length)[place], columnId);
+    }
+    return null;
+  };
 }

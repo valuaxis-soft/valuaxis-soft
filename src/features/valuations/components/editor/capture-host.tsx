@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   useRef,
   useSyncExternalStore,
@@ -21,6 +22,7 @@ import type { CapturePages } from "@/features/valuations/calculation/capture-dis
 import { toast } from "sonner";
 
 import { parseTabularText } from "@/features/valuations/services/cell-selection";
+import type { FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { cn } from "@/lib/utils";
 import { capturedText, focusCaptureCell, writeCaptureCell } from "../calculation/calc-table-context-menu";
 
@@ -388,9 +390,23 @@ export function CaptureSlot({ at, children, fallback = false }: { at: CaptureAdd
   const key = captureSlotKey(at);
   useLayoutEffect(() => store?.declare(key), [store, key]);
   const element = useSyncExternalStore(store?.subscribe ?? NO_SUBSCRIPTION, () => store?.element(key) ?? null, () => null);
+  const place = useMemo(
+    () => ("column" in at ? { tableId: at.table, rowId: at.row, columnId: at.column } : null),
+    // The place is its key: the address is written again at every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
   if (!element) return fallback ? <>{children}</> : null;
-  return createPortal(<CaptureSlotContent element={element}>{children}</CaptureSlotContent>, element);
+  return createPortal(
+    <FormulaCellContext value={place}><CaptureSlotContent element={element}>{children}</CaptureSlotContent></FormulaCellContext>,
+    element,
+  );
 }
+
+/** The cell of the calculation's pages a field of the capture sits in; null in a panel, outside any table. */
+const FormulaCellContext = createContext<FormulaCellPlace | null>(null);
+
+export const useFormulaCell = () => useContext(FormulaCellContext);
 
 /** Says how many cells a paste or a fill wrote, with «Deshacer»: each goes back to what it held. */
 export function notifyCaptureWrite(written: Array<{ field: CaptureField; previous: string }>, what: string) {

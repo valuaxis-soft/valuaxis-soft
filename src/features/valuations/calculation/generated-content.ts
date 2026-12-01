@@ -15,7 +15,10 @@ import {
   type TableSchema,
   type TableSummaryBox,
   type TableV2,
+  type FormulaExpression,
+  type TableFormula,
 } from "../services/table";
+import { parseFormula, type FormulaSyntax } from "./free-formula";
 import { OFFER_LEVELS, OFFER_LEVEL_LABELS, type OfferLevel } from "./market-types";
 
 const decimals = (digits: number) => new Intl.NumberFormat("es-MX", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -80,6 +83,79 @@ export function generatedRowIds(id: string, count: number, rowKeys?: string[]): 
 /** The id of a column of a table the calculation writes, by its place among the ones it wrote. */
 export const generatedColumnId = (index: number) => `col-${index + 1}`;
 
+/** The columns and rows of a table the calculation writes, as its formulas name them by position. */
+export type FormulaGrid = { id: string; columnIds: string[]; rowIds: string[] };
+
+/**
+ * A figure of a page being captured: what it prints, the figure with all its
+ * decimals and the formula the calculation computes it with, written with the
+ * places of the calculation's own columns and «#» for its own row
+ * ("=I#*J#*K#"; a cell of another of its tables, "=[partidas]!L#").
+ */
+export type GeneratedFigure = { text: string; value: number | null | undefined; formula?: string | null; typed?: string | null; step?: string };
+export type GeneratedCell = string | GeneratedFigure;
+
+function cellOf(cell: GeneratedCell | undefined, grid: FormulaGrid, rowIndex: number, tables: Record<string, FormulaGrid> | undefined): TableCellV2 {
+  if (cell === undefined || typeof cell === "string") return { kind: "value", value: cell ?? "" };
+  const formula = cell.formula ? gridFormula(cell.formula, grid, rowIndex, tables) : null;
+  return {
+    kind: "value",
+    value: cell.text,
+    calc: {
+      value: typeof cell.value === "number" && Number.isFinite(cell.value) ? cell.value : null,
+      ...(formula ? { formula } : {}),
+      ...(cell.typed === undefined ? {} : { typed: cell.typed }),
+      ...(cell.step ? { step: cell.step } : {}),
+    },
+  };
+}
+
+/** A formula written by positions, stored by the ids of the cells it reads; null when one is not there. */
+function gridFormula(text: string, grid: FormulaGrid, rowIndex: number, tables: Record<string, FormulaGrid> = {}): TableFormula | null {
+  const named = new Map(Object.entries(tables));
+  const syntax = parseFormula(text.replace(/^=/, "").replaceAll("#", String(rowIndex + 1)));
+  const cell = (table: string | undefined, position: { row: number; column: number }) => {
+    const place = table === undefined ? grid : named.get(table);
+    const rowId = place?.rowIds[position.row];
+    const columnId = place?.columnIds[position.column];
+    if (!place || !rowId || !columnId) throw new Error("Unknown cell");
+    return { corner: { rowId, columnId }, ...(table === undefined ? {} : { tableId: place.id }) };
+  };
+  const read = (node: FormulaSyntax): FormulaExpression => {
+    switch (node.type) {
+      case "number": return { type: "constant", value: node.value };
+      case "unary": return { type: "function", name: node.operator === "-" ? "NEG" : "PERCENT", args: [read(node.operand)] };
+      case "binary": return { type: "binary", operator: GRID_OPERATORS[node.operator], left: read(node.left), right: read(node.right) };
+      case "group": return { type: "function", name: "PAREN", args: [read(node.inner)] };
+      case "call": return { type: "function", name: node.name, args: node.args.map(read) };
+      case "cell": {
+        const { corner, tableId } = cell(node.table, node.position);
+        return { type: "operand", operand: { type: "cell", ...(tableId ? { tableId } : {}), ...corner } };
+      }
+      case "range": {
+        const from = cell(node.table, node.from);
+        const to = cell(node.table, node.to);
+        return { type: "operand", operand: { type: "span", ...(from.tableId ? { tableId: from.tableId } : {}), from: from.corner, to: to.corner } };
+      }
+      default: throw new Error("Not a formula of the pages");
+    }
+  };
+  try {
+    return syntax ? { expression: read(syntax) } : null;
+  } catch {
+    return null;
+  }
+}
+
+const GRID_OPERATORS = { "+": "ADD", "-": "SUBTRACT", "*": "MULTIPLY", "/": "DIVIDE", "^": "POWER" } as const;
+
+/** The letter of a column of the calculation by its place among the ones it writes. */
+export const gridColumn = (index: number): string => {
+  let letters = "";
+  for (let rest = index; rest >= 0; rest = Math.floor(rest / 26) - 1) letters = String.fromCharCode(65 + (rest % 26)) + letters;
+  return letters;
+};
+
 /**
  * A table with stable column and row ids, so a regenerated table is the same
  * table. The title names it in the editor (a table is saved with a name); the
@@ -89,7 +165,7 @@ export function generatedTable(
   id: string,
   title: string,
   columns: GeneratedColumn[],
-  rows: string[][],
+  rows: GeneratedCell[][],
   options: {
     summaryBoxes?: TableSummaryBox[];
     notes?: TableNote[];
@@ -101,6 +177,8 @@ export function generatedTable(
     rowKeys?: string[];
     /** "content": printed as wide as its columns need (a brief table), not the width of the page. */
     widthMode?: "content";
+    /** The other tables the formulas of its cells name, by the name they name them with. */
+    formulaTables?: Record<string, FormulaGrid>;
   } = {},
 ): TableContent {
   // The columns without an id of their own take the id of their place among them.
@@ -132,6 +210,7 @@ export function generatedTable(
   });
   const boxes = (options.summaryBoxes ?? []).filter((box) => box.rows.length);
   const rowIds = generatedRowIds(id, rows.length, options.rowKeys);
+  const grid: FormulaGrid = { id, columnIds, rowIds };
   const table: TableV2 = {
     id,
     title,
@@ -139,7 +218,7 @@ export function generatedTable(
     columns: columns.map((column, index) => ({ id: columnIds[index], name: column.name })),
     rows: rows.map((row, rowIndex) => ({
       id: rowIds[rowIndex],
-      cells: Object.fromEntries(columnIds.map((columnId, index): [string, TableCellV2] => [columnId, { kind: "value", value: row[index] ?? "" }])),
+      cells: Object.fromEntries(columnIds.map((columnId, index): [string, TableCellV2] => [columnId, cellOf(row[index], grid, rowIndex, options.formulaTables)])),
     })),
     enabled: true,
     schema: {

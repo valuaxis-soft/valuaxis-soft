@@ -7,6 +7,7 @@ import { isMachineryPropertyKind } from "@/features/valuations/calculation/machi
 import { captureDisplayBlocks, templateStripSpaceSection } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
+import { useLiveFormulaTables } from "../editor/formula-editing";
 import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages, useCaptureStore } from "../editor/capture-host";
 import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market-types";
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
@@ -377,6 +378,12 @@ export function ValuationEditorPanel(props: {
   const [captureStore] = useState(() => new CaptureStore());
   const capturePages = useDeferredValue(useCapturePages(captureStore));
   const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages);
+  // The formulas read those tables as they are on screen: the index of the valuation takes them while the section is open.
+  const liveBlocks = useMemo(
+    () => (capturePages ? captureDisplayBlocks(section.blocks, capturePages).filter((item) => item.capture).map((item) => item.block) : NO_BLOCKS),
+    [section.blocks, capturePages],
+  );
+  useLiveFormulaTables(liveBlocks);
   const sortableBlockIds = displayBlocks.map(({ block }) => block.id);
   // The room of the strip of template blocks stays once the first result takes the strip away (see templateStripSpaceSection).
   const hasPlaceholders = displayBlocks.some((item) => item.placeholder);
@@ -681,6 +688,8 @@ export function ValuationEditorPanel(props: {
 
 
 
+
+const NO_BLOCKS: Block[] = [];
 
 function SortableBlockEditor(props: {
   section: AppSection;

@@ -7,15 +7,20 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formulaOfText } from "@/features/valuations/calculation/captured-formulas";
 import { numericFieldProblem, parseDecimal, percentAsNumberText, percentUnitsText } from "@/features/valuations/calculation/free-formula";
+import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
+import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
-import { isFormulaText } from "@/features/valuations/services/formula-references";
+import { cellAddress, isFormulaText, type FormulaIndex } from "@/features/valuations/services/formula-references";
 import {
   formulaWithLastValues,
   hasLiveReferences,
+  isWaiting,
   liveFormulaText,
   liveFormulaWarning,
   readableFormulaText,
   resolveLiveFormula,
+  systemFormulaText,
+  type FormulaCellPlace,
   type LiveFormulaOwners,
 } from "@/features/valuations/services/live-formulas";
 
@@ -51,7 +56,9 @@ const UNREAD_FORMULA_MESSAGE = "Esta fórmula no se pudo calcular: corrígela o 
  * tables: it takes a number or a formula. Typing "=" shows the formula bar
  * of the whole valuation (operations, "Buscar valor", a click on a cell or a
  * concept writes its reference), exactly as in the editor's tables and in
- * the homologation. The references stay live (services/live-formulas.ts):
+ * the homologation. In a cell the calculation computes while it is empty,
+ * entering it shows the calculation's own formula ("=I1*J1*K1"), which is
+ * changed there; emptied, the cell is the system's again. The references stay live (services/live-formulas.ts):
  * the field keeps them with the number each one read, so the server computes
  * it as before, and when the data they read changes the field takes the new
  * value, as a cell of the document's tables does. A reference deleted, or one
@@ -66,17 +73,23 @@ const UNREAD_FORMULA_MESSAGE = "Esta fórmula no se pudo calcular: corrígela o 
  * receives what the field keeps, as from a typed change.
  */
 export function FormulaInput({
-  value, className, title, onFocus, onBlur, onChange, onKeyDown, grouping = false, percentUnits = false, ...props
+  value, className, title, onFocus, onBlur, onChange, onKeyDown, grouping = false, percentUnits = false, pending = true, ...props
 }: ComponentProps<typeof Input> & {
   value: string;
   grouping?: boolean;
   /** The field is written in percent ("3" for 3 %): "3 %" keeps the 3, not the 0.03 of a plain field. */
   percentUnits?: boolean;
+  /** Its panel keeps a formula that waits for an empty cell. */
+  pending?: boolean;
 }) {
   const plainNumber = percentUnits ? percentUnitsText : percentAsNumberText;
   const [editing, setEditing] = useState(false);
   const { index } = useFormulaEditing();
   const owner = useContext(LiveFormulaOwnerContext);
+  const slot = useFormulaCell();
+  // The cell of the calculation's pages it sits in: its table needs no name, and its own formula shows and is changed there.
+  const home = useMemo(() => placeInTable(slot, index), [slot, index]);
+  const system = useMemo(() => systemFormulaText(home, index), [home, index]);
   const fieldId = useId();
   /**
    * A formula applied (Enter or leaving the field) reaches the panel after the
@@ -89,10 +102,16 @@ export function FormulaInput({
     const target = { value: text } as HTMLInputElement;
     onChange?.({ target, currentTarget: target } as ChangeEvent<HTMLInputElement>);
   };
+  const fixed = Boolean(props.disabled || props.readOnly);
+  const overridden = value.trim() !== "";
   // Destructured so the compiler does not treat the field's handlers as refs.
   const { inputRef, draftText, writingFormula, change, onMouseDown, ...field } = useFormulaField({
     fieldKey: `formula-input:${fieldId}`,
-    storedFormulaText: () => (isFormulaText(value) ? readableFormulaText(value.trim(), index) : null),
+    homeTableId: home?.tableId,
+    storedFormulaText: () => (isFormulaText(value) ? readableFormulaText(value.trim(), index, home) : null),
+    systemFormulaText: system,
+    overridden,
+    label: home ? cellLabel(home, index) ?? props["aria-label"] : props["aria-label"],
     onCommit: (text) => {
       if (!isFormulaText(text)) {
         // A formula erased or written over with a number (video 7.3, 4:13: «Frente del sujeto» came back):
@@ -102,7 +121,7 @@ export function FormulaInput({
         send(plain);
         return;
       }
-      const captured = liveFormulaText(text, index);
+      const captured = liveFormulaText(text, index, { home, owner, pending });
       if (captured.ok) {
         appliedRef.current = captured.text;
         send(captured.text);
@@ -116,9 +135,8 @@ export function FormulaInput({
 
   const writing = draftText !== null;
   // The references read again against the document as it is now.
-  const live = useMemo(() => (hasLiveReferences(value) ? resolveLiveFormula(value.trim(), index, owner) : null), [value, index, owner]);
+  const live = useMemo(() => (hasLiveReferences(value) ? resolveLiveFormula(value.trim(), index, owner, home) : null), [value, index, owner, home]);
   const followed = live?.changed ? live.text : value;
-  const fixed = Boolean(props.disabled || props.readOnly);
   useEffect(() => {
     if (appliedRef.current === null || appliedRef.current !== value) return;
     appliedRef.current = null;
@@ -126,19 +144,25 @@ export function FormulaInput({
     if (input && document.activeElement !== input) input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   });
   useEffect(() => {
-    // The data read changed: the field takes the new value, as a cell does; the panel saves it with the rest.
-    if (live?.changed && !fixed && !writing && !editing) send(live.text);
+    // The data read changed: the field takes the new value, as a cell does, and the panel saves it with the rest.
+    if (!live?.changed || fixed || writing || editing) return;
+    if (home) appliedRef.current = live.text;
+    send(live.text);
   });
   const warning = live && !writing && !editing ? liveFormulaWarning(live.problems) : null;
+  const waiting = !writing && !editing && isWaiting(followed);
   const stored = writing || editing ? null : formulaOfText(followed);
   const result = stored === null ? null : parseDecimal(stored);
-  const shown = draftText ?? (result === null ? followed : resultText(result));
-  const problem = writing || editing ? null : isFormulaText(followed) && stored === null ? UNREAD_FORMULA_MESSAGE : numericFieldProblem(followed);
-  const readable = stored && hasLiveReferences(stored) ? readableFormulaText(stored, index) : stored;
-  const formulaText = readable !== stored ? `${readable} (con los valores ${formulaWithLastValues(stored ?? "")})` : stored;
-  const tooltip = problem
-    ? `${problem}: lo escrito no entra en los cálculos.`
-    : stored ? `${title ? `${title}. ` : ""}Fórmula: ${formulaText}${warning ? `. ${warning}` : ""}` : title;
+  // Waiting for a cell, the field shows what counts meanwhile (the system's, as its placeholder); the mark says why.
+  const shown = draftText ?? (waiting ? "" : result === null ? followed : resultText(result));
+  const problem = writing || editing || waiting ? null : isFormulaText(followed) && stored === null ? UNREAD_FORMULA_MESSAGE : numericFieldProblem(followed);
+  const readable = (stored || waiting) && hasLiveReferences(followed) ? readableFormulaText(followed.trim(), index, home) : stored;
+  const formulaText = readable !== stored && !waiting ? `${readable} (con los valores ${formulaWithLastValues(stored ?? "")})` : readable;
+  const notice = problem ? `${problem}: lo escrito no entra en los cálculos.${problem === UNREAD_FORMULA_MESSAGE && live === null ? ` ${followed}` : ""}` : warning;
+  // A formula written shows first; the hint of the field, when nothing is written in it.
+  const tooltip = notice ? undefined
+    : readable ? `${title ? `${title}. ` : ""}Fórmula: ${formulaText}`
+      : system && !overridden ? `${system}${title ? `. ${title}` : ""}` : title;
 
   const warningId = `${fieldId}-aviso`;
   const input = (
@@ -147,19 +171,24 @@ export function FormulaInput({
       autoComplete="off"
       {...props}
       ref={inputRef}
-      aria-describedby={warning ? warningId : props["aria-describedby"]}
+      aria-describedby={notice ? warningId : props["aria-describedby"]}
       inputMode="decimal"
       value={grouping && !editing && !writing ? groupedNumberText(shown) : shown}
       title={tooltip}
       aria-invalid={problem ? true : props["aria-invalid"]}
       data-formula={readable ?? undefined}
+      data-system-formula={system ?? undefined}
+      // What is captured: while the formula waits or the system's shows, the field shows something else.
+      data-value={waiting ? followed : undefined}
       data-numeric-problem={problem ?? undefined}
       data-formula-warning={warning ?? undefined}
       className={cn(
         className,
         stored && "text-blue-700 dark:text-blue-300",
-        warning && "bg-amber-50 text-amber-800 ring-1 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-300",
+        (warning || waiting) && "bg-amber-50 text-amber-800 ring-1 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-300",
         problem && "text-destructive dark:text-red-400",
+        // Room for the mark of the notice.
+        notice && "pl-4",
         writingFormula && "font-mono text-blue-700 ring-2 ring-blue-500 dark:text-blue-300",
       )}
       onFocus={(event) => {
@@ -187,14 +216,28 @@ export function FormulaInput({
       }}
     />
   );
-  if (!warning) return input;
-  // The reason is read under the field, without hovering it.
   return (
-    <>
+    <CellNotice text={notice} tone={problem ? "error" : "warning"}>
       {input}
-      <p id={warningId} data-formula-warning-text className="mt-1 text-[11px] leading-snug text-amber-800 dark:text-amber-300">
-        {warning}
-      </p>
-    </>
+      {notice ? <span id={warningId} className="sr-only" data-formula-warning-text>{notice}</span> : null}
+    </CellNotice>
   );
+}
+
+/** The cell of a field as the index knows it: a table whose ids are not the calculation's names its columns by their place. */
+function placeInTable(slot: FormulaCellPlace | null, index: FormulaIndex): FormulaCellPlace | null {
+  if (!slot) return null;
+  const entry = index.tableById.get(slot.tableId);
+  if (!entry) return null;
+  if (!slot.columnId.startsWith("#")) return slot;
+  const column = (entry.table.schema?.generated?.source ?? entry.table).columns[Number(slot.columnId.slice(1))];
+  return column ? { ...slot, columnId: column.id } : null;
+}
+
+/** «L2 · FRe»: the address of a cell and the name of its column, for the formula bar. */
+export function cellLabel(place: FormulaCellPlace, index: FormulaIndex): string | null {
+  const table = index.tableById.get(place.tableId)?.table;
+  const address = table ? cellAddress(table, place.rowId, place.columnId) : null;
+  const column = table?.columns.find((item) => item.id === place.columnId);
+  return address ? `${address}${column?.name.trim() ? ` · ${column.name.trim()}` : ""}` : null;
 }

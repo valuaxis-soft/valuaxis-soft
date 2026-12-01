@@ -6,7 +6,7 @@
 import type { EngineConfig } from "./config";
 import { ageFactor, effectiveUsefulLife, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
 import { roundIfSet, shownAmount, shownFactor } from "./rounding";
-import { Trace } from "./trace";
+import { Trace, type TypedFigures } from "./trace";
 
 export type UrbanLandInput = {
   kind: "urban";
@@ -99,6 +99,8 @@ export type CostApproachInput = {
   otherAssets?: OtherAssetInput[];
   indirects?: IndirectInput[];
   additions?: CostAdditionInput[];
+  /** Figures the appraiser typed over the calculation's, by the key of their step. */
+  typed?: TypedFigures;
 };
 
 export type CostApproachResult = {
@@ -114,6 +116,7 @@ export type CostApproachResult = {
 
 export function computeCostApproach(input: CostApproachInput, config: EngineConfig, trace = new Trace()): CostApproachResult {
   const rounding = config.rounding.costs;
+  trace.typeOver(input.typed);
   const land = input.land ? costLand(input.land, config, trace) : 0;
   const constructions = input.constructions?.length ? costConstructions(input.constructions, config, trace) : 0;
   const specialInstallations = input.specialInstallations?.length ? costInstallations(input.specialInstallations, config, trace) : 0;

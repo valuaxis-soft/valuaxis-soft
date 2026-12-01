@@ -19,6 +19,7 @@ import { valueAtPath, type CapturedFormulas, type PercentFields } from "../calcu
 import type { ComparableCardDto } from "../calculation/comparable-card.service";
 import { comparableValidity } from "../calculation/comparable-validity";
 import { printableAdvertiser } from "../services/advertiser-data";
+import { costFormulaPlaces } from "../calculation/cost-document";
 import type { CostCalculationDto } from "../calculation/cost-types";
 import { COST_PERCENT_FIELDS, costEngineConfig, toCostEngineInput } from "../calculation/cost-types";
 import type { ConclusionCalculationDto } from "../calculation/conclusion-types";
@@ -54,7 +55,7 @@ import type { Apartado, AppSection, Block, Concept, TableContent } from "../mode
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { formatConceptValueForDocument } from "../services/concept-value-format";
 import { buildFormulaIndex, canonicalTable, cellAddress, columnLetter, formulaToText, type FormulaIndex } from "../services/formula-references";
-import { formulaWithLastValues, hasLiveReferences, readableFormulaText } from "../services/live-formulas";
+import { formulaWithLastValues, hasLiveReferences, readableFormulaText, type FormulaCellPlace } from "../services/live-formulas";
 import { DEFAULT_NUMBER_PRESENTATION, documentNumberPresentation, type NumberPresentation } from "../services/number-presentation";
 import { formulaNumber, formulaWithValues } from "../services/formula-reference-values";
 import { getDisplayColumns, type TableFormula, type TableV2 } from "../services/table";
@@ -121,7 +122,11 @@ export type MemoryStep = {
  * prints with its references ("=[Superficie total de terreno]*2") and, in
  * `withValues`, with the numbers it used ("=1250*2").
  */
-export type MemoryCapturedFormula = { label: string; formula: string; value: string; withValues?: string };
+export type MemoryCapturedFormula = {
+  label: string; formula: string; value: string; withValues?: string;
+  /** The cell of the pages it was typed in, so its own row reads as the appraiser wrote it. */
+  place?: FormulaCellPlace | null;
+};
 
 /**
  * "A decenas de miles (REDONDEAR −4)": the rounding of a step in words, with
@@ -426,6 +431,11 @@ const FIELD_LABELS: Record<string, string> = {
   area: "Superficie",
   age: "Edad",
   usefulLife: "Vida útil",
+  vrn: "Valor parcial VRN",
+  netUnit: "Valor unitario neto",
+  vnr: "Valor parcial VNR",
+  value: "Valor parcial",
+  amount: "Importe",
   percentage: "Porcentaje",
   base: "Base",
   price: "Precio",
@@ -493,7 +503,7 @@ function formulaFieldLabel(path: string, rows: Record<string, (index: number) =>
 export function typedFormulas(
   formulas: CapturedFormulas | undefined,
   source: unknown,
-  options: { rows?: Record<string, (index: number) => string>; names?: Record<string, string>; percent?: PercentFields; prefix?: string } = {},
+  options: { rows?: Record<string, (index: number) => string>; names?: Record<string, string>; percent?: PercentFields; prefix?: string; place?: (path: string) => FormulaCellPlace | null } = {},
 ): MemoryCapturedFormula[] {
   return Object.entries(formulas ?? {}).flatMap(([path, formula]) => {
     const value = valueAtPath(source, path);
@@ -503,6 +513,7 @@ export function typedFormulas(
       label: options.prefix ? `${options.prefix} · ${label}` : label,
       formula,
       value: options.percent?.(path) ? `${formatEngineValue(value * 100)} %` : formatEngineValue(value),
+      ...(options.place ? { place: options.place(path) } : {}),
     }];
   });
 }
@@ -526,6 +537,7 @@ function costTypedFormulas(cost: CostCalculationDto): MemoryCapturedFormula[] {
   return [
     ...typedFormulas(cost.typeFormulas, cost, { rows: { types: refRow("Tipo", cost.types) } }),
     ...typedFormulas(cost.formulas, cost, {
+      place: costFormulaPlaces(cost),
       percent: COST_PERCENT_FIELDS,
       rows: {
         constructions: refRow("Construcción", cost.constructions),
@@ -725,11 +737,10 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
 
 /** The live formulas of an approach's captured values, with their references and the numbers they used. */
 function withLiveCaptured(approach: MemoryApproach, index: FormulaIndex): MemoryApproach {
-  if (!approach.captured.some((item) => hasLiveReferences(item.formula))) return approach;
   return {
     ...approach,
-    captured: approach.captured.map((item) => (hasLiveReferences(item.formula)
-      ? { ...item, formula: readableFormulaText(item.formula, index), withValues: formulaWithLastValues(item.formula) }
+    captured: approach.captured.map(({ place, ...item }) => (hasLiveReferences(item.formula)
+      ? { ...item, formula: readableFormulaText(item.formula, index, place), withValues: formulaWithLastValues(item.formula) }
       : item)),
   };
 }

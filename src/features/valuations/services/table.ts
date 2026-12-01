@@ -31,11 +31,29 @@ export type TableCellFormat = {
   precision?: number | null;
 };
 
+/**
+ * What a cell of a calculation's page is while it is captured: the figure
+ * with all its decimals (the text prints two), the formula the calculation
+ * computes it with and the one the appraiser typed over it. Only in the pages
+ * as the editor captures them (`CapturePages`); a document never keeps it.
+ */
+export type CalculatedFigure = {
+  /** The figure with its decimals; null while it is not there. */
+  value: number | null;
+  /** The calculation's own formula, with references to the cells of its pages. */
+  formula?: TableFormula;
+  /** The formula typed over it, as the capture keeps it; null when a plain number was typed. */
+  typed?: string | null;
+  /** The step of the calculation that gives it, where a figure typed over it enters (engine/trace.ts). */
+  step?: string;
+};
+
 export type TableCellV2 =
   | {
       kind: "value";
       value: string;
       format?: TableCellFormat;
+      calc?: CalculatedFigure;
     }
   | {
       kind: "formula";

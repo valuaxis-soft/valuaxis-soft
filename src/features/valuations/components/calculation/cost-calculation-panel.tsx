@@ -52,6 +52,9 @@ import {
   type IndirectDto,
   type InstallationDto,
   type LandFactorKey,
+  type LandFigure,
+  type RowFigure,
+  ROW_FIGURES,
 } from "@/features/valuations/calculation/cost-types";
 import { computeCostApproach, demeritPreview, type CostApproachResult } from "@/features/valuations/engine/costs";
 import { money } from "@/features/valuations/calculation/generated-content";
@@ -81,6 +84,7 @@ import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from ".
 import { CaptureRowActions, CaptureSlot, captureSlotKey, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
+import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { FormulaInput } from "./formula-input";
 import { EditorConfigPanel } from "../editor/editor-config-panel";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
@@ -92,7 +96,28 @@ import { SortableRows, useSortableRow } from "./sortable-rows";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
 
 /** Completion and undivided share are fractions (1 = 100 %) edited as percentages; the added factors are texts too. */
-type PercentRow<T> = Omit<Texts<T>, "completion" | "undivided" | "extraFactors"> & { completion: string; undivided: string; extraFactors: string[] };
+type PercentRow<T> = Omit<Texts<T>, "completion" | "undivided" | "extraFactors" | "figures"> & { completion: string; undivided: string; extraFactors: string[]; figures: FigureTexts };
+
+/** The figures of the calculation typed over, as they are written; one left empty is the calculation's. */
+type FigureTexts = Record<string, string>;
+const figureTextsOf = (figures: Record<string, number | undefined> | undefined): FigureTexts =>
+  Object.fromEntries(Object.entries(figures ?? {}).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])));
+function figuresOf(texts: FigureTexts): Record<string, number> | undefined {
+  const found = Object.entries(texts).flatMap(([key, text]) => {
+    const value = parseDecimal(text);
+    return value === null ? [] : [[key, value] as const];
+  });
+  return found.length ? Object.fromEntries(found) : undefined;
+}
+const withFigureText = (figures: FigureTexts, name: string, text: string): FigureTexts => {
+  const { [name]: _before, ...rest } = figures;
+  return text.trim() ? { ...rest, [name]: text } : rest;
+};
+const ROW_FIGURE_LABELS: Record<RowFigure, string> = { vrn: "Valor parcial VRN", netUnit: "Valor unitario VNR", vnr: "Valor parcial VNR" };
+const withFigures = (texts: FigureTexts) => {
+  const figures = figuresOf(texts);
+  return figures ? { figures } : {};
+};
 
 /**
  * The data of a construction's type written in the cost approach's own table
@@ -104,13 +129,14 @@ const TYPE_FIELDS = ["description", "area", "age", "usefulLife"] as const;
 type TypeData = Partial<Pick<ConstructionTypeDto, (typeof TYPE_FIELDS)[number]>>;
 
 type Draft = {
-  land: Omit<Texts<CostLandDto>, "factors"> & { factors: Record<LandFactorKey, string> };
+  land: Omit<Texts<CostLandDto>, "factors" | "figures"> & { factors: Record<LandFactorKey, string>; figures: FigureTexts };
   constructions: Array<PercentRow<ConstructionCostDto> & TypeTexts>;
   installations: PercentRow<InstallationDto>[];
-  indirects: Texts<IndirectDto>[];
+  indirects: IndirectTexts[];
   rounding: CostRoundingDto;
   columns: CostColumnsDto;
 };
+type IndirectTexts = Omit<Texts<IndirectDto>, "figures"> & { figures: FigureTexts };
 
 /** D) out of the calculation: its rows are kept as written, to be brought back. */
 export function withoutIndirects<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
@@ -124,7 +150,7 @@ export function withoutIndirects<T extends Pick<Draft, "indirects" | "columns">>
 /** D) back in the calculation with the rows it was taken out with. */
 export function withIndirectsBack<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
   const { removedIndirects, ...columns } = draft.columns;
-  return { ...draft, indirects: [...draft.indirects, ...(removedIndirects ?? []).map((row) => ({ ...row }))], columns };
+  return { ...draft, indirects: [...draft.indirects, ...(removedIndirects ?? []).map((row) => ({ ...row, figures: {} }))], columns };
 }
 
 /** What the panel edits: every column of the capture, factors with a formula empty (null) when they take it. */
@@ -176,7 +202,7 @@ const fractionOf = (text: string) => {
   return percent === null ? 1 : Number((percent / 100).toFixed(10));
 };
 
-type CostRow = { completion: number; undivided: number; extraFactors?: number[] };
+type CostRow = { completion: number; undivided: number; extraFactors?: number[]; figures?: Record<string, number | undefined> };
 
 function percentRow<T extends CostRow>(row: T): PercentRow<T> {
   // Cons. reads «Nuevo = 0.98» when a state was picked: the word and its factor in one cell (video 8.12, 29:30).
@@ -188,6 +214,7 @@ function percentRow<T extends CostRow>(row: T): PercentRow<T> {
     completion: percentText(row.completion),
     undivided: percentText(row.undivided),
     extraFactors: (row.extraFactors ?? []).map(String),
+    figures: figureTextsOf(row.figures),
   } as PercentRow<T>;
 }
 
@@ -205,6 +232,7 @@ function fractionRow<T extends CostRow>(row: PercentRow<T>, template: T, criteri
   const share = (row as unknown as { share?: unknown }).share;
   return {
     ...numbersOf(row as unknown as Texts<T>, template),
+    ...withFigures(row.figures),
     completion: fractionOf(row.completion),
     undivided: fractionOf(row.undivided),
     extraFactors: row.extraFactors.map((text) => parseDecimal(text) ?? 1),
@@ -229,6 +257,7 @@ function plainDraftOf(input: CostCalculationDto): Draft {
       factors: Object.fromEntries(Object.entries(input.land.factors).map(([key, value]) => [key, String(value)])) as Record<LandFactorKey, string>,
       surfaceFactor: toText(input.land.surfaceFactor),
       resultantFactor: toText(input.land.resultantFactor),
+      figures: figureTextsOf(input.land.figures),
     },
     // Every type of the construction section enters with its data; the appraiser only captures its cost columns.
     constructions: [
@@ -237,7 +266,7 @@ function plainDraftOf(input: CostCalculationDto): Draft {
     ],
     installations: input.installations.map(percentRow),
     // The percentage of an indirect is typed as such (10 = 10 %) and kept as its fraction (video 8.14, 45:09).
-    indirects: input.indirects.map((row) => ({ ...textsOf(row), percentage: row.percentage === null ? "" : percentText(row.percentage) })),
+    indirects: input.indirects.map(({ figures, ...row }) => ({ ...textsOf(row), percentage: row.percentage === null ? "" : percentText(row.percentage), figures: figureTextsOf(figures) })),
     rounding: input.rounding ?? DEFAULT_COST_ROUNDING,
     columns: costColumnsOf(input.columns),
   };
@@ -253,13 +282,14 @@ function inputOf(draft: Draft): PanelInput {
       factors: Object.fromEntries(Object.entries(draft.land.factors).map(([key, value]) => [key, parseDecimal(value) ?? 1])) as Record<LandFactorKey, number>,
       surfaceFactor: parseDecimal(draft.land.surfaceFactor),
       resultantFactor: parseDecimal(draft.land.resultantFactor),
+      ...withFigures(draft.land.figures),
     },
     constructions: draft.constructions.map((row) => ({ ...fractionRow(row, emptyConstructionCost(), conservationCriterionOfColumns(draft.columns.constructions)), ...typeDataOf(row) })),
     installations: draft.installations.map((row, index) => fractionRow(row, emptyInstallation(index), conservationCriterionOfColumns(draft.columns.installations))),
     indirects: draft.indirects.map((row) => {
       const numbers = numbersOf(row, { concept: "", percentage: null, base: null });
       const percent = parseDecimal(row.percentage);
-      return { ...numbers, percentage: percent === null ? null : Number((percent / 100).toFixed(10)) };
+      return { ...numbers, percentage: percent === null ? null : Number((percent / 100).toFixed(10)), ...withFigures(row.figures) };
     }),
     rounding: draft.rounding,
     columns: draft.columns,
@@ -282,10 +312,18 @@ const REMOVABLE_INDIRECT_COLUMNS = new Set([INDIRECT_COLUMNS.base, INDIRECT_COLU
 
 /** The rows of the tables of the approach, as the panel takes them out. */
 type CostTableRows = {
+  /** The demerit columns of a table: which one a column is, and what is done with it. */
+  demeritAt: (list: DemeritList, columnId: string) => DemeritColumn | null;
+  renameDemerit: (list: DemeritList, column: DemeritColumn, name: string) => void;
+  insertDemerit: (list: DemeritList, after: DemeritColumn, name: string, columnId: string) => void;
+  removeDemerit: (list: DemeritList, position: number) => void;
   rowsOf: (list: RowList, values: boolean) => string[];
   remove: (list: RowList, index: number) => void;
   clearIndirects: () => void;
 };
+type DemeritList = "constructions" | "installations";
+/** Cons. and Edad, «Otro», one of the factors added (by its place) or the FRe. */
+type DemeritColumn = "conservation" | "age" | "other" | "resultant" | number;
 type RowList = "constructions" | "installations" | "indirects";
 
 /**
@@ -311,11 +349,42 @@ function costTableManagers(current: () => CostTableRows | null) {
       if (index !== -1) rows?.remove(list, index);
     },
   });
+  /**
+   * The factors of demerit are columns of the table (video 9.3, 04:25 and
+   * 24:50: «no lo veo necesario», the panel that named them): «Otro» and the
+   * added ones are renamed in their header, one inserted among them multiplies
+   * the FRe and one taken out leaves it, as in the homologation.
+   */
+  const demerit = (list: DemeritList): Partial<CaptureHeaderRename> => {
+    const at = (columnId: string | null) => (columnId === null ? null : current()?.demeritAt(list, columnId) ?? null);
+    const added = (columnId: string) => typeof at(columnId) === "number";
+    return {
+      handles: (columnId) => at(columnId) === "other" || added(columnId),
+      rename: (columnId, name) => {
+        const column = at(columnId);
+        if (column !== null) current()?.renameDemerit(list, column, name);
+      },
+      removable: added,
+      takesRemoval: added,
+      remove: (columnId) => {
+        const column = at(columnId);
+        if (typeof column === "number") current()?.removeDemerit(list, column);
+      },
+      takesInsert: (after) => {
+        const column = at(after);
+        return column !== null && column !== "resultant";
+      },
+      insert: (after, name, columnId) => {
+        const column = at(after);
+        if (column !== null) current()?.insertDemerit(list, column, name, columnId);
+      },
+    };
+  };
   return {
     land: base,
-    constructions: rowsOf("constructions"),
+    constructions: { ...rowsOf("constructions"), ...demerit("constructions") },
     constructionValues: rowsOf("constructions", true),
-    installations: rowsOf("installations"),
+    installations: { ...rowsOf("installations"), ...demerit("installations") },
     installationValues: rowsOf("installations", true),
     indirects: {
       ...rowsOf("indirects"),
@@ -359,6 +428,56 @@ function typeDataToSend(row: ConstructionCostDto & TypeData, types: Construction
   }
   if (!type) return { description: "", area: null, age: null, usefulLife: null, ...data };
   return data;
+}
+
+/** Every formula of the draft with the cells it reads where they are now. */
+function withDraftReferences(draft: Draft, to: (cell: FormulaCellPlace) => FormulaCellPlace): Draft {
+  const visit = (value: unknown): unknown => {
+    if (typeof value === "string") return value.includes("{") ? withReferencesMoved(value, to) : value;
+    if (Array.isArray(value)) return value.map(visit);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, visit(child)]));
+    return value;
+  };
+  return {
+    ...draft,
+    land: visit(draft.land) as Draft["land"],
+    constructions: visit(draft.constructions) as Draft["constructions"],
+    installations: visit(draft.installations) as Draft["installations"],
+    indirects: visit(draft.indirects) as Draft["indirects"],
+  };
+}
+
+/**
+ * A factor of demerit added (`by` 1) or taken out (-1) at `position` moves
+ * the columns after it one place: the formulas follow them. One that reads
+ * the factor taken out reads something that is gone.
+ */
+function withDemeritColumnsMoved(draft: Draft, list: DemeritList, position: number, by: 1 | -1): Draft {
+  const at = costCaptureColumns({ constructions: { other: "", extra: [] }, installations: { other: "", extra: [] } })[list];
+  const first = Number(at.otherFactor.slice("col-".length)) + 1 + position;
+  return withDraftReferences(draft, (cell) => {
+    const match = cell.tableId === at.table ? /^col-(\d+)$/.exec(cell.columnId) : null;
+    if (!match || Number(match[1]) < first) return cell;
+    if (by === -1 && Number(match[1]) === first) return { ...cell, columnId: "col-quitada" };
+    return { ...cell, columnId: `col-${Number(match[1]) + by}` };
+  });
+}
+
+/** Rows of a list with other references (numbered again, or renamed): the formulas that read them follow them. */
+export function withRowsRenamed<T>(draft: T, list: DemeritList, before: string[], after: string[]): T {
+  const columns = costCaptureColumns({ constructions: { other: "", extra: [] }, installations: { other: "", extra: [] } });
+  const tables = list === "constructions" ? [columns.constructions, columns.constructionValues] : [columns.installations, columns.installationValues];
+  const moved = new Map<string, string>();
+  for (const table of tables) {
+    const from = table.rows(before);
+    const to = table.rows(after);
+    from.forEach((id, index) => { if (to[index] && to[index] !== id) moved.set(`${table.table}|${id}`, to[index]); });
+  }
+  if (!moved.size) return draft;
+  return withDraftReferences(draft as unknown as Draft, (cell) => {
+    const rowId = moved.get(`${cell.tableId}|${cell.rowId}`);
+    return rowId ? { ...cell, rowId } : cell;
+  }) as unknown as T;
 }
 
 /**
@@ -481,59 +600,6 @@ const LAND_REFERENCE_SOURCE = {
 const demeritLabels = (factors: DemeritColumnsDto) => [
   "Cons.", "Edad", factors.other.trim() || "Otro", ...factors.extra.map((name, index) => name.trim() || `Factor ${index + 1}`), "FRe",
 ];
-
-/**
- * The names of the demerit columns of a table and its added factors: "Otro"
- * renamed, and up to two factors more that multiply the FRe as "Otro" does.
- */
-function DemeritColumnsEditor(props: {
-  id: string;
-  factors: DemeritColumnsDto;
-  readOnly: boolean;
-  onRename: (next: DemeritColumnsDto) => void;
-  onAdd: () => void;
-  onRemove: (index: number) => void;
-}) {
-  const { factors } = props;
-  return (
-    <div className="flex flex-wrap items-end gap-2 text-xs" data-testid={`${props.id}-demerit-columns`}>
-      <label className="grid gap-0.5">
-        <span className="text-muted-foreground">Nombre de la columna «Otro»</span>
-        <Input
-          aria-label="Nombre de la columna Otro"
-          className="h-7 w-36 text-xs"
-          value={factors.other}
-          onChange={(event) => props.onRename({ ...factors, other: event.target.value })}
-        />
-      </label>
-      {factors.extra.map((name, index) => (
-        <label key={index} className="grid gap-0.5">
-          <span className="text-muted-foreground">Factor agregado {index + 1}</span>
-          <span className="flex items-center gap-1">
-            <Input
-              aria-label={`Nombre del factor agregado ${index + 1}`}
-              className="h-7 w-36 text-xs"
-              value={name}
-              placeholder={`Factor ${index + 1}`}
-              onChange={(event) => props.onRename({ ...factors, extra: factors.extra.map((item, position) => (position === index ? event.target.value : item)) })}
-            />
-            {!props.readOnly ? (
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar el factor agregado ${index + 1}`} onClick={() => props.onRemove(index)}><Trash2 /></Button>
-            ) : null}
-          </span>
-        </label>
-      ))}
-      {!props.readOnly ? (
-        <Button type="button" size="sm" variant="outline" disabled={factors.extra.length >= MAX_EXTRA_DEMERIT_FACTORS} onClick={props.onAdd}>
-          <Plus data-icon="inline-start" /> Factor de demérito
-        </Button>
-      ) : null}
-      <span className="basis-full text-muted-foreground">
-        Los factores agregados multiplican el FRe igual que «Otro» (vacíos valen 1). Hasta {MAX_EXTRA_DEMERIT_FACTORS} por tabla.
-      </span>
-    </div>
-  );
-}
 
 /**
  * The criterion a table rates its conservation by, chosen before the value:
@@ -905,7 +971,10 @@ export function CostCalculationPanel(props: {
     if (!calculation || !pagesDraft) return null;
     const input = inputOf(pagesDraft);
     const live = compute(calculation, input);
-    const captured = { ...calculation, ...input, constructions: input.constructions.map((row) => withConstructionType(row, calculation.types)) };
+    const captured = {
+      ...calculation, ...input, formulas: collectFormulas(pagesDraft, input),
+      constructions: input.constructions.map((row) => withConstructionType(row, calculation.types)),
+    };
     return { blocks: costDocumentBlocks(captured, live.result, live.trace, { capture: true }), placeholderIds: COST_TEMPLATE_BLOCK_IDS };
   }, [calculation, pagesDraft]);
   usePublishCapturePages(capturePages);
@@ -959,7 +1028,11 @@ export function CostCalculationPanel(props: {
       ? { ...draft.columns, excludedTypes: [...new Set([...(draft.columns.excludedTypes ?? []), removedRef])] }
       : draft.columns;
     const rows = list === "installations" ? withoutInstallation(draft.installations, index) : draft[list].filter((_, rowIndex) => rowIndex !== index);
-    const next = { ...draft, columns, [list]: rows };
+    const moved: Draft = { ...draft, columns, [list]: rows };
+    // Numbered again, the formulas that read the rows after it follow them.
+    const next = list === "installations"
+      ? withRowsRenamed(moved, "installations", draft.installations.filter((_, position) => position !== index).map((row) => row.ref), moved.installations.map((row) => row.ref))
+      : moved;
     history.record(draft, null);
     setDraft(next);
     saveDraft(next);
@@ -987,6 +1060,59 @@ export function CostCalculationPanel(props: {
       },
     });
   }
+  /** The columns of a table changed from the table itself: a step of the panel's undo, saved at once. */
+  function applyColumns(list: DemeritList, factors: DemeritColumnsDto, change: (current: Draft) => Draft = (current) => current) {
+    if (!draft) return;
+    history.record(draft, null);
+    const next = change({ ...draft, columns: { ...draft.columns, [list]: factors } });
+    setDraft(next);
+    saveDraft(next);
+  }
+  const insertedFactors = useRef(new Set<string>());
+  function insertDemerit(list: DemeritList, after: DemeritColumn, name: string, columnId: string) {
+    if (!draft || insertedFactors.current.has(columnId)) return;
+    insertedFactors.current.add(columnId);
+    const factors = draft.columns[list];
+    if (factors.extra.length >= MAX_EXTRA_DEMERIT_FACTORS) {
+      toast.warning(`Los factores de demérito llevan hasta ${MAX_EXTRA_DEMERIT_FACTORS} factores agregados.`, { description: "La columna no se agregó. Una columna fuera de «Factores de Demérito» también se puede usar en la fórmula del FRe." });
+      return;
+    }
+    const position = typeof after === "number" ? after + 1 : 0;
+    const typed = /^(nueva )?columna( \d+)?$/i.test(name.trim()) ? "" : name.trim();
+    const extra = [...factors.extra.slice(0, position), typed || `Factor ${factors.extra.length + 1}`, ...factors.extra.slice(position)];
+    const before = draft;
+    applyColumns(list, { ...factors, extra }, (current) => withDemeritColumnsMoved({
+      ...current,
+      [list]: current[list].map((row) => ({ ...row, extraFactors: [...row.extraFactors.slice(0, position), ...(position > row.extraFactors.length ? [] : [""]), ...row.extraFactors.slice(position)] })),
+    } as Draft, list, position, 1));
+    toast.success(`«${extra[position]}» quedó como factor de demérito y multiplica el FRe.`, {
+      description: "Vacío vale 1. Cambia su nombre en el encabezado; su fórmula está en la celda del FRe.",
+      duration: 10_000,
+      action: { label: "Deshacer", onClick: () => undoTo(before) },
+    });
+  }
+  function removeDemerit(list: DemeritList, position: number) {
+    if (!draft) return;
+    const factors = draft.columns[list];
+    const before = draft;
+    applyColumns(list, { ...factors, extra: factors.extra.filter((_, index) => index !== position) }, (current) => withDemeritColumnsMoved({
+      ...current,
+      [list]: current[list].map((row) => ({ ...row, extraFactors: row.extraFactors.filter((_, index) => index !== position) })),
+    } as Draft, list, position, -1));
+    toast.success(`«${factors.extra[position]?.trim() || `Factor ${position + 1}`}» salió de los factores de demérito y del FRe.`, {
+      description: "Ctrl+Z también lo deshace.",
+      duration: 10_000,
+      action: { label: "Deshacer", onClick: () => undoTo(before) },
+    });
+  }
+  /** The state before a change of the columns, when nothing else changed since; a step back otherwise. */
+  function undoTo(before: Draft) {
+    const current = draftRef.current;
+    if (!current) return;
+    history.record(current, null);
+    setDraft(before);
+    saveDraft(before);
+  }
   useEffect(() => {
     if (!draft || readOnly) {
       tableRows.set(null);
@@ -996,6 +1122,22 @@ export function CostCalculationPanel(props: {
     const constructions = draft.constructions.map((row) => row.ref);
     const installations = draft.installations.map((row) => row.ref);
     tableRows.set({
+      demeritAt: (list, columnId) => {
+        const id = columnId.toLowerCase();
+        const places = at[list];
+        const extra = places.extraFactors.indexOf(id);
+        if (extra !== -1) return extra;
+        const known: Array<[string, DemeritColumn]> = [
+          [places.conservation, "conservation"], [places.ageFactor, "age"], [places.otherFactor, "other"], [places.resultantFactor, "resultant"],
+        ];
+        return known.find(([place]) => place === id)?.[1] ?? null;
+      },
+      renameDemerit: (list, column, name) => {
+        const factors = draft.columns[list];
+        applyColumns(list, column === "other" ? { ...factors, other: name } : { ...factors, extra: factors.extra.map((item, index) => (index === column ? name : item)) });
+      },
+      insertDemerit,
+      removeDemerit,
       rowsOf: (list, values) => {
         if (list === "constructions") return (values ? at.constructionValues : at.constructions).rows(constructions);
         if (list === "installations") return (values ? at.installationValues : at.installations).rows(installations);
@@ -1082,30 +1224,6 @@ export function CostCalculationPanel(props: {
     const next = { ...draft, columns: { ...draft.columns, [list]: { ...draft.columns[list], conservation: criterion } } };
     setDraft(next);
     if (commit) save(next);
-  };
-  // The names of the demerit columns are typed (saved when the field is left); adding or removing a factor saves at once.
-  const renameDemerit = (list: "constructions" | "installations", factors: DemeritColumnsDto) => {
-    record(`columnas.${list}`);
-    setDraft((current) => current && { ...current, columns: { ...current.columns, [list]: factors } });
-  };
-  const addDemerit = (list: "constructions" | "installations") => {
-    const factors = draft.columns[list];
-    if (factors.extra.length >= MAX_EXTRA_DEMERIT_FACTORS) return;
-    record(null);
-    const next = { ...draft, columns: { ...draft.columns, [list]: { ...factors, extra: [...factors.extra, ""] } } };
-    setDraft(next);
-    save(next);
-  };
-  const removeDemerit = (list: "constructions" | "installations", index: number) => {
-    const factors = draft.columns[list];
-    record(null);
-    const next = {
-      ...draft,
-      columns: { ...draft.columns, [list]: { ...factors, extra: factors.extra.filter((_, position) => position !== index) } },
-      [list]: draft[list].map((row) => ({ ...row, extraFactors: row.extraFactors.filter((_, position) => position !== index) })),
-    };
-    setDraft(next);
-    save(next);
   };
   const setExtraFactor = (list: "constructions" | "installations", index: number, position: number, text: string) => {
     record(`${list}.${index}.extraFactors.${position}`);
@@ -1212,7 +1330,7 @@ export function CostCalculationPanel(props: {
       const ref = nextCaptureRef("installations", current.installations.map((row) => row.ref));
       return { ...current, installations: [...current.installations, { ...percentRow(emptyInstallation(current.installations.length)), ref }] };
     }
-    return { ...current, indirects: [...current.indirects, { concept: "", percentage: "", base: "" }] };
+    return { ...current, indirects: [...current.indirects, { concept: "", percentage: "", base: "", figures: {} }] };
   });
 
   /** `grouping`: amounts and areas show their thousands separator; factors, ages and percentages do not. */
@@ -1364,6 +1482,53 @@ export function CostCalculationPanel(props: {
       </>
     );
   };
+  /**
+   * A figure the calculation gives, open to be written over (video 9.3,
+   * 25:08): while it is empty it shows the calculation's, with its formula on
+   * entering it; what is written enters what comes after it. A row that does
+   * not enter the calculation yet has none.
+   */
+  const figureCell = (path: string, text: string, address: CaptureAddress, key: string, label: string, onText: (text: string) => void) => {
+    const given = step(key);
+    if (!given) return null;
+    return (
+      <CaptureSlot at={address}>
+        <FormulaInput
+          grouping
+          aria-label={label}
+          data-no-fill="computed"
+          data-cost-cell={path}
+          className={cn(cell, "text-right", !text && "text-foreground placeholder:text-foreground")}
+          disabled={readOnly}
+          value={text}
+          placeholder={money(given.value)}
+          title={FORMULA_HINT}
+          onChange={(event) => onText(event.target.value)}
+        />
+      </CaptureSlot>
+    );
+  };
+  const setRowFigure = (list: "constructions" | "installations" | "indirects", index: number, name: string) => (text: string) => {
+    record(`${list}.${index}.figures.${name}`);
+    setDraft((current) => current && {
+      ...current,
+      [list]: current[list].map((row, rowIndex) => (rowIndex === index ? { ...row, figures: withFigureText(row.figures, name, text) } : row)),
+    });
+  };
+  const setLandFigure = (name: LandFigure) => (text: string) => {
+    record(`land.figures.${name}`);
+    setDraft((current) => current && { ...current, land: { ...current.land, figures: withFigureText(current.land.figures, name, text) } });
+  };
+  /** The three figures of a row of values: VRN parcial, VNR unitario and VNR parcial. */
+  const rowFigures = (list: "constructions" | "installations", index: number, figures: FigureTexts, key: string, values: typeof at.constructionValues, rowId: string) => (
+    <>
+      {(Object.keys(ROW_FIGURES) as RowFigure[]).map((name) => (
+        <Fragment key={name}>
+          {figureCell(`${list}.${index}.figures.${name}`, figures[name] ?? "", { table: values.table, row: rowId, column: values.figures[name] }, `${key}.${ROW_FIGURES[name]}`, ROW_FIGURE_LABELS[name], setRowFigure(list, index, name))}
+        </Fragment>
+      ))}
+    </>
+  );
   // Where each datum sits in the tables of the page (cost-document.ts): it is typed there, not in a table of the panel.
   const at = costCaptureColumns(draft.columns);
   const constructionKeys = draft.constructions.map((row) => row.ref);
@@ -1477,14 +1642,6 @@ export function CostCalculationPanel(props: {
                 onSave={saveCriterion}
                 onChange={(criterion, commit) => changeCriterion("constructions", criterion, commit)}
               />
-              <DemeritColumnsEditor
-                id="cost-constructions"
-                factors={draft.columns.constructions}
-                readOnly={readOnly}
-                onRename={(factors) => renameDemerit("constructions", factors)}
-                onAdd={() => addDemerit("constructions")}
-                onRemove={(position) => removeDemerit("constructions", position)}
-              />
             </div>
             <div className="grid content-start gap-2">
               <ConservationCriterionEditor
@@ -1495,14 +1652,6 @@ export function CostCalculationPanel(props: {
                 saved={savedCriteria}
                 onSave={saveCriterion}
                 onChange={(criterion, commit) => changeCriterion("installations", criterion, commit)}
-              />
-              <DemeritColumnsEditor
-                id="cost-installations"
-                factors={draft.columns.installations}
-                readOnly={readOnly}
-                onRename={(factors) => renameDemerit("installations", factors)}
-                onAdd={() => addDemerit("installations")}
-                onRemove={(position) => removeDemerit("installations", position)}
               />
             </div>
           </div>
@@ -1652,6 +1801,9 @@ export function CostCalculationPanel(props: {
         />
       </CaptureSlot>
 
+      {figureCell("land.figures.netUnit", draft.land.figures.netUnit ?? "", landCell(at.land.figures.netUnit), "costos.terreno.valorUnitarioNeto", "Valor unitario neto del terreno", setLandFigure("netUnit"))}
+      {figureCell("land.figures.value", draft.land.figures.value ?? "", landCell(at.land.figures.value), "costos.terreno.valorParcial", "Valor parcial del terreno", setLandFigure("value"))}
+
       {/* B) Construcciones: the cost columns of each type, in its rows of the two tables. */}
       {draft.constructions.map((row, index) => {
         const type = findConstructionType(calculation.types, row.ref);
@@ -1712,6 +1864,7 @@ export function CostCalculationPanel(props: {
             <CaptureSlot at={{ table: at.constructionValues.table, row: constructionValueRowIds[index], column: at.constructionValues.unitReplacementCost }}>
               {textInput("constructions", index, "unitReplacementCost", row.unitReplacementCost, "VRN unitario ($/m²)", true, undefined, true, undefined, missing.includes("unitReplacementCost"))}
             </CaptureSlot>
+            {rowFigures("constructions", index, row.figures, `costos.construcciones.${row.ref}`, at.constructionValues, constructionValueRowIds[index])}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.constructions.table, row: rowId }}>
                 <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref} del cálculo`} title={`Quitar ${row.ref} del cálculo (el tipo sigue en INF. CONSTRUCCIÓN)`} onClick={() => removeRow("constructions", index)}><Trash2 /></Button>
@@ -1758,7 +1911,8 @@ export function CostCalculationPanel(props: {
                     return;
                   }
                   record(null);
-                  const next = { ...draft, installations: draft.installations.map((item, position) => (position === index ? { ...item, ref } : item)) };
+                  const renamed = draft.installations.map((item, position) => (position === index ? { ...item, ref } : item));
+                  const next = withRowsRenamed({ ...draft, installations: renamed }, "installations", draft.installations.map((item) => item.ref), renamed.map((item) => item.ref));
                   setDraft(next);
                   save(next);
                 }}
@@ -1777,6 +1931,7 @@ export function CostCalculationPanel(props: {
             <CaptureSlot at={{ table: at.installationValues.table, row: installationValueRowIds[index], column: at.installationValues.unitReplacementCost }}>
               {textInput("installations", index, "unitReplacementCost", row.unitReplacementCost, "VRN unitario", true, undefined, true, undefined, missing.includes("unitReplacementCost"))}
             </CaptureSlot>
+            {rowFigures("installations", index, row.figures, installationKey(row.ref), at.installationValues, installationValueRowIds[index])}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.installations.table, row: rowId }}>
                 <span className="flex items-center">
@@ -1860,6 +2015,7 @@ export function CostCalculationPanel(props: {
             <CaptureSlot at={cellAt(at.indirects.concept)}>{textInput("indirects", index, "concept", row.concept, "Concepto", false)}</CaptureSlot>
             <CaptureSlot at={cellAt(at.indirects.percentage)}>{percentInput("indirects", index, "percentage", row.percentage, "Porcentaje", "")}</CaptureSlot>
             <CaptureSlot at={cellAt(at.indirects.base)}>{textInput("indirects", index, "base", row.base, "Base ($); vacía: construcciones e instalaciones", true, "Construcciones e instalaciones", true)}</CaptureSlot>
+            {figureCell(`indirects.${index}.figures.amount`, row.figures.amount ?? "", cellAt(at.indirects.amount), `costos.indirectos.${indirectPlaces.indexOf(index) + 1}`, "Importe del indirecto", setRowFigure("indirects", index, "amount"))}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.indirects.table, row: rowId }}>
                 <Button type="button" size="icon-sm" variant="ghost" aria-label="Quitar el indirecto" onClick={() => removeRow("indirects", index)}><Trash2 /></Button>

@@ -15,7 +15,7 @@
  * Pure TypeScript — no React, no database.
  */
 import { z } from "zod";
-import { FORMULA_MAX_LENGTH, evaluateFormula, parseDecimal, roundDecimal } from "./free-formula";
+import { FORMULA_MAX_LENGTH, evaluateFormula, isPendingFormula, parseDecimal, roundDecimal } from "./free-formula";
 
 /** Path of a field → the formula typed in it, with its "=". */
 export type CapturedFormulas = Record<string, string>;
@@ -119,6 +119,11 @@ export function reconcileFormulas(input: {
   const formulas: CapturedFormulas = {};
   for (const [path, typed] of Object.entries(input.sent)) {
     const formula = typed.trim();
+    // It reads a datum still empty: kept, and the field counts as if nothing was typed in it.
+    if (isPendingFormula(formula)) {
+      formulas[path] = formula;
+      continue;
+    }
     const value = numberAt(input.next, path);
     if (value === null) return { ok: false, path, message: `La fórmula ${formula} no corresponde a un valor numérico capturado (${path}).` };
     const result = formulaFieldValue(formula, path, percent);
@@ -141,14 +146,20 @@ export function reconcileFormulas(input: {
 export function collectFormulas(draft: unknown, saved: unknown, prefix = ""): CapturedFormulas {
   const formulas: CapturedFormulas = {};
   const visit = (text: unknown, value: unknown, path: string) => {
+    if (typeof text === "string" && isPendingFormula(text)) {
+      if (PATH.test(path)) formulas[path] = text.trim();
+      return;
+    }
     if (typeof value === "number") {
       const formula = typeof text === "string" ? formulaOfText(text) : null;
       if (formula && PATH.test(path)) formulas[path] = formula;
       return;
     }
-    if (!value || typeof value !== "object" || !text || typeof text !== "object") return;
-    for (const [key, child] of Object.entries(value)) {
-      visit((text as Record<string, unknown>)[key], child, path ? `${path}.${key}` : key);
+    if (!text || typeof text !== "object") return;
+    const saved = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    // A pending formula has no value saved yet: what is written says where it is.
+    for (const key of new Set([...Object.keys(saved), ...Object.keys(text)])) {
+      visit((text as Record<string, unknown>)[key], saved[key], path ? `${path}.${key}` : key);
     }
   };
   visit(draft, saved, prefix);
@@ -177,6 +188,11 @@ export function withFormulaTexts<T>(draft: T, formulas: CapturedFormulas | undef
     const last = segments.pop() as string;
     const parent = valueAtPath(copy, segments.join("."));
     const container = segments.length ? parent : copy;
+    // A pending formula of a figure typed over has no text of its own in the draft yet.
+    if (container && typeof container === "object" && isPendingFormula(formula)
+      && (container as Record<string, unknown>)[last] === undefined && segments.at(-1) === "figures") {
+      (container as Record<string, unknown>)[last] = formula;
+    }
     if (container && typeof container === "object" && typeof (container as Record<string, unknown>)[last] === "string") {
       (container as Record<string, unknown>)[last] = formula;
     }

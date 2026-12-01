@@ -18,16 +18,22 @@ import type { AuthUser } from "@/features/auth/model";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { initialSectionsFor } from "../components/workspace/model/initial-hydration";
 import { getValuationByPublicId } from "../repositories/valuation.repository";
-import { buildFormulaIndex, type FormulaIndex } from "../services/formula-references";
+import { computeCostApproach } from "../engine/costs";
+import { Trace } from "../engine/trace";
+import type { AppSection, Block } from "../model";
+import { getCanonicalSectionKey } from "../sections/section-registry";
+import { buildFormulaIndex, withLiveTables, type FormulaIndex, type LiveFormulaTable } from "../services/formula-references";
 import {
   followComparableFormulas,
   followStatisticalFormulas,
   hasLiveReferences,
   resolveCaptureFormulas,
   withValueAtPath,
+  type FormulaCellPlace,
   type LiveFormulaOwner,
 } from "../services/live-formulas";
 import { asRecord } from "./access";
+import { captureDisplayBlocks } from "./capture-display";
 import { storedFormulas, type CapturedFormulas, type PercentFields } from "./captured-formulas";
 import { getConclusionCalculation, saveConclusionSettings } from "./conclusion.service";
 import { conclusionSettingsSchema } from "./conclusion-schemas";
@@ -35,7 +41,8 @@ import { CONCLUSION_PERCENT_FIELDS } from "./conclusion-types";
 import { getConstructionTypes, saveConstructionTypes } from "./construction-types.service";
 import { getCostCalculation, saveCostCalculation } from "./cost.service";
 import { constructionTypesSchema, costInputSchema } from "./cost-schemas";
-import { COST_PERCENT_FIELDS } from "./cost-types";
+import { costDocumentBlocks, costFormulaPlaces } from "./cost-document";
+import { COST_PERCENT_FIELDS, costEngineConfig, toCostEngineInput, type CostCalculationDto } from "./cost-types";
 import { getIncomeCalculation, saveIncomeCalculation } from "./income.service";
 import { incomeInputSchema } from "./income-schemas";
 import { INCOME_PERCENT_FIELDS } from "./income-types";
@@ -86,13 +93,44 @@ async function capturesWithLiveFormulas(versionId: number): Promise<Set<LiveForm
 }
 
 /** A capture with its formulas read again: null when no value changed. */
-function followed<T extends object>(capture: T, formulas: CapturedFormulas | undefined, index: FormulaIndex, owner: LiveFormulaOwner, percent?: PercentFields) {
+function followed<T extends object>(capture: T, formulas: CapturedFormulas | undefined, index: FormulaIndex, owner: LiveFormulaOwner, percent?: PercentFields, place?: (path: string) => FormulaCellPlace | null) {
   if (!formulas || !Object.values(formulas).some(hasLiveReferences)) return null;
-  const update = resolveCaptureFormulas(formulas, index, owner, percent);
+  const update = resolveCaptureFormulas(formulas, index, owner, percent, place);
   const changes = Object.entries(update.values);
   if (!changes.length) return null;
   const next = changes.reduce((current, [path, value]) => withValueAtPath(current, path, value), capture);
   return { ...next, formulas: update.formulas };
+}
+
+/** The blocks of the calculation's pages as its section shows them, with the appraiser's own columns and rows. */
+const liveTablesOf = (section: AppSection | undefined, blocks: Block[]): LiveFormulaTable[] =>
+  captureDisplayBlocks(section?.blocks ?? [], { blocks, placeholderIds: [] }).filter((item) => item.capture).flatMap(({ block }) => [
+    ...block.tables.map((table) => ({ blockId: block.id, blockTitle: block.title, table })),
+    ...block.apartados.flatMap((apartado) => apartado.tables.map((table) => ({ blockId: block.id, blockTitle: apartado.title || block.title, table }))),
+  ]);
+
+/** Most turns a formula that reads another formula of its own calculation takes to settle. */
+const MAX_TURNS = 8;
+
+/**
+ * The cost approach with the formulas of its own cells read against its
+ * pages, as they are with each change: a formula that reads another one
+ * takes its value too. Null when nothing changed.
+ */
+function followedCosts(cost: CostCalculationDto, index: FormulaIndex, section: AppSection | undefined) {
+  let current = cost;
+  let changed = false;
+  for (let turn = 0; turn < MAX_TURNS; turn += 1) {
+    const input = toCostEngineInput(current);
+    const trace = new Trace();
+    const result = input.ok ? computeCostApproach(input.input, costEngineConfig(current), trace) : null;
+    const pages = costDocumentBlocks(current, result, input.ok ? trace : null, { capture: true });
+    const next = followed(current, current.formulas, withLiveTables(index, liveTablesOf(section, pages)), "COSTOS", COST_PERCENT_FIELDS, costFormulaPlaces(current));
+    if (!next) break;
+    current = next;
+    changed = true;
+  }
+  return changed ? current : null;
 }
 
 /**
@@ -120,7 +158,8 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
 
   const valuation = await getValuationByPublicId(publicId, user.organizationId);
   if (!valuation) return [];
-  const index = buildFormulaIndex(initialSectionsFor(valuation));
+  const sections = initialSectionsFor(valuation);
+  const index = buildFormulaIndex(sections);
   const organizationId = user.organizationId;
   const saved: LiveFormulaOwner[] = [];
   /** Saves a capture again through its service; one that fails is left as it was. */
@@ -171,7 +210,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
   if (owners.has("COSTOS")) {
     await attempt("COSTOS", async () => {
       const cost = await getCostCalculation(publicId, organizationId);
-      const next = cost.configured ? followed(cost, cost.formulas, index, "COSTOS", COST_PERCENT_FIELDS) : null;
+      const next = cost.configured ? followedCosts(cost, index, sections.find((section) => getCanonicalSectionKey(section.id) === "COSTOS")) : null;
       if (next) await saveCostCalculation(publicId, user, costInputSchema.parse(next));
       return Boolean(next);
     });
