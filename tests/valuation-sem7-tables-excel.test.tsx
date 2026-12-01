@@ -210,11 +210,11 @@ test("V7.4-01: the precision is chosen only in Carátula › Configuración del 
 
 test("V7.4-21: the conservation criteria of B) and C) are in the costs' configuration, not inside each table", () => {
   const source = readFileSync("src/features/valuations/components/calculation/cost-calculation-panel.tsx", "utf8");
-  const config = source.indexOf('title="Configuración del cálculo de costos"');
+  const config = source.indexOf('data-cost-config=""');
   assert.ok(config > 0);
   const editors = [...source.matchAll(/<ConservationCriterionEditor/g)].map((match) => match.index!);
-  assert.equal(editors.length, 2);
-  assert.ok(editors.every((index) => index > config && index < source.indexOf("</EditorConfigPanel>")), "both inside the configuration panel");
+  assert.equal(editors.length, 1, "one, for each of B) and C)");
+  assert.ok(editors.every((index) => index > config && index < source.indexOf("</CaptureSlot>", config)), "inside the section's configuration");
 });
 
 /* ------------------------------------------------------------------ */

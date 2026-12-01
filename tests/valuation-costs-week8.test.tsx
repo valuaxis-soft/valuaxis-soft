@@ -219,7 +219,7 @@ test("the tables of a calculation's block are dragged as any block's, without «
   const block = { ...written, apartados: [], tables };
   const html = renderToStaticMarkup(createElement(GeneratedBlockTables, {
     block, capture: true, pending: false, readOnly: false,
-    onLayoutChange: () => undefined, onUpdateTable: () => undefined, onAddTableColumn: () => undefined, onAddTableRow: () => undefined, onRemoveTable: () => undefined,
+    onLayoutChange: () => undefined, onUpdateTable: () => undefined, onAddTableColumn: () => undefined, onAddTableRow: () => undefined, onTableOut: () => undefined, onRemoveTable: () => undefined,
   }));
   assert.equal((html.match(/aria-label="Reordenar elemento"/g) ?? []).length, 3, "one handle per table, as in any block");
   assert.ok(!html.includes("Junto a la anterior") && !html.includes("En su renglón"));

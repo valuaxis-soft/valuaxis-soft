@@ -121,7 +121,8 @@ export function withAppraiserLayout(block: Block, previous: Block | undefined): 
     const ownTables = (stored?.tables ?? []).filter((table) => isOwnTable(table) && !ownIds.has(table.id.toLowerCase()));
     const withTables = ownTables.length ? { ...apartado, tables: [...apartado.tables, ...ownTables] } : apartado;
     const kept = stored?.contentLayout;
-    return isContentLayout(kept) ? { ...withTables, contentLayout: keptContentLayout(withTables, kept) } : withTables;
+    const presented = stored ? withApartadoPresentation(withTables, stored) : withTables;
+    return isContentLayout(kept) ? { ...presented, contentLayout: keptContentLayout(presented, kept) } : presented;
   });
   // His own subbloques, whole, among the calculation's (video 8.14, 09:05).
   const merged = withKeptApartados(apartados, previous.apartados, isOwnApartado);
@@ -129,6 +130,18 @@ export function withAppraiserLayout(block: Block, previous: Block | undefined): 
   const next = changed ? { ...withOwn, apartados: merged } : withOwn;
   if (!isContentLayout(previous.contentLayout)) return next;
   return { ...next, contentLayout: keptContentLayout(next, previous.contentLayout) };
+}
+
+/** What the appraiser chose for a subbloque in its toolbar, as for a block: its title not printed, its page break, how its concepts read. */
+function withApartadoPresentation(apartado: Apartado, previous: Apartado): Apartado {
+  return {
+    ...apartado,
+    ...(previous.titleHidden ? { titleHidden: true } : {}),
+    ...(previous.pageBreak ? { pageBreak: previous.pageBreak } : {}),
+    ...(previous.startOnNewPage ? { startOnNewPage: true } : {}),
+    ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
+    ...(previous.presentationMode ? { presentationMode: previous.presentationMode } : {}),
+  };
 }
 
 /** Row ids stay unique: a row split again takes a numbered id. */

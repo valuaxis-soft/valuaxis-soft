@@ -4,10 +4,11 @@ import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
-import { captureDisplayBlocks, templateStripSpaceSection } from "@/features/valuations/calculation/capture-display";
+import { captureDisplayBlocks, templateStripSpaceSection, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { useLiveFormulaTables } from "../editor/formula-editing";
+import { generatedVisibilityPatch, isGeneratedOut, withPendingSettings, type VisibilityKind, type VisibilityState } from "@/features/valuations/calculation/generated-visibility";
 import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages, useCaptureStore } from "../editor/capture-host";
 import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market-types";
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
@@ -39,7 +40,9 @@ import {
   ADD_BLOCK_LABEL,
   ADD_SUBBLOCK_LABEL,
   BLOCK_TERM,
-  GENERATED_BLOCK_TITLE_REASON,
+  GENERATED_APARTADO_CONCEPTS_REASON,
+  GENERATED_BLOCK_REASON,
+  PENDING_BLOCK_REASON,
   SUBBLOCK_TERM,
   blockToolbarLocks,
   blockToolbarState,
@@ -47,7 +50,8 @@ import {
   CARATULA_LONG_TEXT_SELECTION_REASON,
   CARATULA_PAGE_BREAK_REASON,
 } from "../editor/block-toolbar";
-import { deleteConfirmation, useConfirmDelete } from "../editor/delete-confirm";
+import { ConfigHint } from "../editor/editor-config-panel";
+import { calculatedSubblockDeletion, deleteConfirmation, useConfirmDelete } from "../editor/delete-confirm";
 import {
   apartadoCrossBlockReason,
   apartadoDragBlockIds,
@@ -73,15 +77,15 @@ import { ThirdPartyDataNotice } from "../legal-notice";
 import { ValuationSettingsPanel } from "../editor/valuation-settings-panel";
 import { ReportInclusionBadge, SectionDocumentSettings } from "../editor/section-document-settings";
 import { SignaturesEditor } from "../editor/signatures-editor";
-import { GeneratedApartadoFlow, GeneratedApartadoHandle, RemovedApartados } from "../editor/generated-apartado-flow";
+import { GeneratedApartadoFlow, GeneratedApartadoFrame, RemovedApartados, RemovedTables } from "../editor/generated-apartado-flow";
 import { GeneratedBlockTables } from "../editor/generated-block-tables";
 import { GeneratedConcepts } from "../editor/generated-concepts";
 
 import { Check, Eye, EyeOff, GripVertical, PencilLine, Plus, Trash2, X } from "lucide-react";
 
-import { ChangeEvent, useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { ChangeEvent, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ensureTableV2 } from "@/features/valuations/services/table";
-import { sectionDisplayName } from "./model/section-numbering";
+import { resequenceSections, sectionDisplayName } from "./model/section-numbering";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { ContentDndScope, type ApartadoBlockMove } from "../editor/content-dnd-scope";
 import { useStructureTransfer } from "./structure-transfer-context";
@@ -374,17 +378,18 @@ export function ValuationEditorPanel(props: {
   ) : null;
   // A market section shows the pages of the market open in its panel; the appraiser's own blocks always show.
   const shownBlocks = editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket));
-  const otherMarketBlocks = editableBlocks.length - shownBlocks.length;
   // The pages of the section's calculation as its capture holds them: each of their tables shows once and is where it is captured.
   const [captureStore] = useState(() => new CaptureStore());
   const capturePages = useDeferredValue(useCapturePages(captureStore));
-  const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages);
+  const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks);
   // The formulas read those tables as they are on screen: the index of the valuation takes them while the section is open.
   const liveBlocks = useMemo(
-    () => (capturePages ? captureDisplayBlocks(section.blocks, capturePages).filter((item) => item.capture).map((item) => item.block) : NO_BLOCKS),
-    [section.blocks, capturePages],
+    () => (capturePages ? captureDisplayBlocks(section.blocks, capturePages, section.pendingBlocks).filter((item) => item.capture).map((item) => item.block) : NO_BLOCKS),
+    [section.blocks, section.pendingBlocks, capturePages],
   );
   useLiveFormulaTables(liveBlocks);
+  // The numbers the blocks the dictamen does not have yet will take, as if the calculation had written them.
+  const pendingLabels = pendingBlockLabels(section, props.allSections, displayBlocks);
   const sortableBlockIds = displayBlocks.map(({ block }) => block.id);
   // The room of the strip of template blocks stays once the first result takes the strip away (see templateStripSpaceSection).
   const hasPlaceholders = displayBlocks.some((item) => item.placeholder);
@@ -443,11 +448,14 @@ export function ValuationEditorPanel(props: {
       block={block}
       blockCount={blockCount}
       blockIndex={blockIndex}
-      capture={capture}
+      capture={capture ? { ...capture, reason: capturePages?.unprintedReason ?? null, unprinted: capturePages?.unprinted ?? {} } : undefined}
+      pendingLabel={pendingLabels.get(block.id) ?? ""}
       readOnly={props.readOnly}
       section={section}
       onMoveBlock={props.onMoveBlock}
-      onUpdateBlock={(patch) => props.onUpdateBlock(section.id, block.id, patch)}
+      onUpdateBlock={(patch) => (capture?.pending
+        ? props.onUpdateSection(section.id, { pendingBlocks: withPendingSettings(section.pendingBlocks, block.id, patch) })
+        : props.onUpdateBlock(section.id, block.id, patch))}
       onUpdateTable={(tableId, updater, apartadoId) => props.onUpdateTable(section.id, block.id, tableId, updater, apartadoId)}
       onAddTable={(apartadoId, kind) => props.onAddTable(section.id, block.id, apartadoId, kind)}
       onAddTableColumn={(tableId, apartadoId) => props.onAddTableColumn(section.id, block.id, tableId, apartadoId)}
@@ -649,12 +657,6 @@ export function ValuationEditorPanel(props: {
           >
             <SortableContext items={sortableBlockIds} strategy={verticalListSortingStrategy}>
               <div className="space-y-4">
-                {props.activeMarket && otherMarketBlocks ? (
-                  <p className="text-xs text-muted-foreground" data-other-market-blocks={otherMarketBlocks}>
-                    {`Se muestran las páginas de ${COMPARABLE_TYPE_LABELS[props.activeMarket.type].toLowerCase()}; las de los otros mercados están en su pestaña.`}
-                    {" "}El dictamen las imprime todas.
-                  </p>
-                ) : null}
                 {displayBlocks.filter((item) => !item.placeholder).map(({ block, pending, capture }) => renderBlockEditor(
                   block,
                   editableBlocks.findIndex((item) => item.id === block.id),
@@ -1503,21 +1505,46 @@ function valueFormatPatch(valueFormat: ConceptValueFormat, customUnit?: string):
 }
 
 /**
- * A block the calculation writes: its figures are edited in the calculation
- * panel. It has the same toolbar as any other block: it is hidden, moved,
- * aligned or given a page break here; what the calculation owns (its
- * content, copying it, deleting it) is disabled and says why. Its tables
+ * The numbers of the blocks captured here that the dictamen does not have
+ * yet, as they will print: the document numbered with them in their place.
+ */
+function pendingBlockLabels(section: AppSection, sections: AppSection[], display: CaptureDisplayBlock[]): Map<string, string> {
+  const pending = new Set(display.filter((item) => item.pending).map(({ block }) => block.id));
+  if (!pending.size) return new Map();
+  const blocks = display.filter((item) => !item.placeholder).map(({ block }) => block);
+  const numbered = resequenceSections(sections.map((item) => (item.id === section.id ? { ...item, blocks } : item))).find((item) => item.id === section.id);
+  return new Map((numbered?.blocks ?? []).filter((block) => pending.has(block.id)).map((block) => [block.id, block.sectionLabel]));
+}
+
+/** «Aún no se imprime», and why (video 9.3, 15:14: «ahí no lo noto… poner una observación»). */
+function UnprintedNotice({ children }: { children: ReactNode }) {
+  return (
+    <p className="mb-3 flex items-start gap-2 rounded-md border border-highlight/60 bg-highlight/15 px-3 py-1.5 text-xs" role="status" data-unprinted="">
+      <EyeOff className="mt-px size-3.5 shrink-0 text-highlight-strong" aria-hidden />
+      <span><strong className="font-semibold">Aún no se imprime.</strong> {children}</span>
+    </p>
+  );
+}
+
+/**
+ * A block the calculation writes, with the same toolbar as any other: it is
+ * hidden, moved, aligned or given a page break here; what the calculation
+ * owns (its content, copying it, deleting it) is disabled and says why. Its
+ * subbloques are the cards of any subbloque, with the same controls (video
+ * 9.2, 31:22: «esto es un subbloque y no me lo tienen igual»), and its tables
  * show as any table of the editor (video 5.3), its figures locked.
  */
 function GeneratedBlockEditor({
-  block, blockCount, blockIndex, capture, readOnly: sectionReadOnly, section, onMoveBlock, onUpdateBlock, onUpdateTable,
+  block, blockCount, blockIndex, capture, pendingLabel, readOnly, section, onMoveBlock, onUpdateBlock, onUpdateTable,
   onAddTable, onAddTableColumn, onAddTableRow, onRemoveTable, allSections, editor, onAddApartado,
 }: {
   block: Block;
   blockCount: number;
   blockIndex: number;
-  /** Its tables are where its calculation is captured; `pending`, the dictamen does not have the block yet. */
-  capture?: { pending: boolean };
+  /** Its tables are where its calculation is captured; `pending`, the dictamen does not have the block yet; why it and some of its subbloques do not print. */
+  capture?: { pending: boolean; reason: string | null; unprinted: Record<string, string> };
+  /** The number it will print with, while the dictamen does not have it. */
+  pendingLabel: string;
   readOnly: boolean;
   section: AppSection;
   onMoveBlock: (sectionId: string, blockId: string, direction: -1 | 1) => void;
@@ -1545,20 +1572,36 @@ function GeneratedBlockEditor({
   };
   const [conceptSearch, setConceptSearch] = useState("");
   // The block's own tables are laid out as they print (GeneratedBlockTables); a subbloque's, one after another.
-  const tables = block.apartados.filter((apartado) => !isOwnApartado(apartado)).flatMap((apartado) => apartado.tables.map((table) => ({ table, apartadoId: apartado.id })));
+  const withTables = new Set(block.apartados.filter((apartado) => !isOwnApartado(apartado) && apartado.tables.length).map((apartado) => apartado.id));
   // What the editor shows of its subbloques: the calculation's with tables, and every one of the appraiser's.
-  const removedIds = new Set((block.removedApartados ?? []).map((id) => id.toLowerCase()));
-  const shownApartados = block.apartados.filter((apartado) => !removedIds.has(apartado.id.toLowerCase()) && (isOwnApartado(apartado) || tables.some((item) => item.apartadoId === apartado.id)));
-  const apartadoOrder = getBlockFlowApartadoOrder(block);
-  /** One of his subbloques one place up or down among the ones shown, the calculation's and his. */
-  const moveOwnApartado = (apartadoId: string, direction: -1 | 1) => {
+  const shownApartados = block.apartados.filter((apartado) => !isGeneratedOut(block, "apartado", "removed", apartado.id) && (isOwnApartado(apartado) || withTables.has(apartado.id)));
+  // What the dictamen holds of it: a subbloque captured and not printed yet is not written to it from here.
+  const savedBlock = section.blocks.find((item) => item.id === block.id);
+  const savedApartados = savedBlock?.apartados ?? block.apartados;
+  const isPendingApartado = (apartado: Apartado) => !savedApartados.some((item) => item.id.toLowerCase() === apartado.id.toLowerCase());
+  // A block the dictamen does not have yet is captured, named and hidden; moving it and adding to it come with its first result.
+  const pending = Boolean(capture?.pending);
+  const label = pending ? pendingLabel : block.sectionLabel;
+  /** Why a subbloque does not print as it is, in a block that does; null when it prints. */
+  const unprintedReason = (apartado: Apartado): string | null => {
+    if (isOwnApartado(apartado)) return null;
+    const reason = capture?.unprinted[apartado.id];
+    if (reason) return reason;
+    return !pending && isPendingApartado(apartado) ? "El dictamen lo imprime en cuanto el cálculo tenga con qué escribirlo." : null;
+  };
+  // Numbered as the dictamen prints it: what does not print yet takes no number.
+  const apartadoOrder = getBlockFlowApartadoOrder(block).map((apartado) => (unprintedReason(apartado) ? { ...apartado, enabled: false } : apartado));
+  /** Its number as the dictamen prints it; a title with a letter of its own («A) TERRENO EN ESTUDIO») takes none. */
+  const apartadoNumber = (apartado: Apartado) => (/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel({ annex: block.annex, sectionLabel: label }, apartadoOrder, apartado.id));
+  /** A subbloque one place up or down among the ones shown, the calculation's and his. */
+  const moveApartado = (apartadoId: string, direction: -1 | 1) => {
     const order = apartadoRows(block).flat().flatMap((id) => shownApartados.find((item) => item.id === id) ?? []);
     const at = order.findIndex((item) => item.id === apartadoId);
     const neighbour = order[at + direction];
     const moved = savedApartados.find((item) => item.id === apartadoId);
     if (at === -1 || !neighbour || !moved) return;
-    // Arranged by hand, the arrangement says the order; otherwise, the block's list.
-    const arranged = block.blockFlow ? resolveBlockFlowV2(block) : undefined;
+    // Arranged by hand, or the calculation's, the arrangement says the order; for his own, the block's list.
+    const arranged = block.blockFlow || !isOwnApartado(moved) ? resolveBlockFlowV2(block) : undefined;
     if (arranged) {
       onUpdateBlock({ blockFlow: placeApartado(arranged, apartadoId, neighbour.id, direction === 1 ? "after" : "before") });
       return;
@@ -1567,24 +1610,34 @@ function GeneratedBlockEditor({
     const place = rest.findIndex((item) => item.id === neighbour.id) + (direction === 1 ? 1 : 0);
     onUpdateBlock({ apartados: [...rest.slice(0, place), moved, ...rest.slice(place)] });
   };
-  // What the dictamen holds of it: a subbloque captured and not printed yet is not written to it from here.
-  const savedApartados = section.blocks.find((item) => item.id === block.id)?.apartados ?? block.apartados;
-  const isPendingApartado = (apartado: Apartado) => !savedApartados.some((item) => item.id.toLowerCase() === apartado.id.toLowerCase());
   const renameApartado = (apartado: Apartado, title: string) => {
     const named = generatedTitlePatch(block, title, apartado.id);
     const next = named.apartados?.find((item) => item.id === apartado.id)?.title ?? apartado.title;
     onUpdateBlock({ ownTitles: named.ownTitles, apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, title: next } : item)) });
   };
-  /** Its number as the dictamen prints it; a title with a letter of its own («A) TERRENO EN ESTUDIO») takes none. */
-  const apartadoNumber = (apartado: Apartado) => (/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel(block, apartadoOrder, apartado.id));
-  // A block the dictamen does not have yet is only captured in: hiding, moving and formatting it come with its first result.
-  const pending = Boolean(capture?.pending);
-  const readOnly = sectionReadOnly || pending;
-  const toolbar = blockToolbarState({ kind: "generated", readOnly });
+  const updateApartado = (apartado: Apartado, patch: Partial<Apartado>) =>
+    onUpdateBlock({ apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, ...patch } : item)) });
+  // Over the block as it is when the change is made, not as it was when a notice offered it.
+  const latest = useRef({ block: savedBlock ?? block, onUpdateBlock });
+  useEffect(() => {
+    latest.current = { block: savedBlock ?? block, onUpdateBlock };
+  });
+  const setOut = (kind: VisibilityKind, id: string, state: VisibilityState, out: boolean) =>
+    latest.current.onUpdateBlock(generatedVisibilityPatch(latest.current.block, kind, id, state, out));
+  /** Deleted from the dictamen, with «Deshacer»; the calculation keeps it. */
+  const deleteFromDictamen = (kind: VisibilityKind, id: string, title: string) => {
+    setOut(kind, id, "removed", true);
+    toast.success(`«${title || (kind === "table" ? "Tabla" : "Subbloque")}» ya no sale en el dictamen.`, {
+      description: "El cálculo conserva sus datos.",
+      duration: 10_000,
+      action: { label: "Deshacer", onClick: () => setOut(kind, id, "removed", false) },
+    });
+  };
+  const onTableOut = (table: TableContent, state: VisibilityState, out: boolean) =>
+    (state === "removed" && out ? deleteFromDictamen("table", table.id, table.title) : setOut("table", table.id, state, out));
+  const toolbar = blockToolbarState({ kind: "generated", readOnly, pending });
   const locks = blockToolbarLocks(toolbar);
   const market = generatedMarketOf(block);
-  // Its title and its subbloques' are the appraiser's, as any block's, once the dictamen has it (video 8.17, 03:51).
-  const renamable = !pending;
   // Hiding a market's page takes it out of the dictamen though the market is in the report: it says so, with «Deshacer» (V7.4-07).
   const setVisible = (enabled: boolean) => {
     onUpdateBlock({ enabled });
@@ -1592,7 +1645,7 @@ function GeneratedBlockEditor({
     toast.warning(`«${stripLeadingRomanNumeral(block.title)}» no saldrá en el dictamen.`, {
       description: `El mercado de ${COMPARABLE_TYPE_LABELS[market.type].toLowerCase()} sigue agregado al informe y su valor entra en la conclusión, pero sus páginas no se imprimen mientras el bloque esté oculto.`,
       duration: 15000,
-      action: { label: "Deshacer", onClick: () => onUpdateBlock({ enabled: true }) },
+      action: { label: "Deshacer", onClick: () => latest.current.onUpdateBlock({ enabled: true }) },
     });
   };
   const visibility = { visible: block.enabled, onChange: setVisible };
@@ -1602,31 +1655,36 @@ function GeneratedBlockEditor({
     before: resolvePageBreak(block) === "new-page",
     onChange: (before: boolean) => onUpdateBlock(pageBreakPatch(before ? "new-page" : "auto")),
   };
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id, disabled: readOnly });
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id, disabled: readOnly || pending });
+  // A hidden block still takes its capture: it leaves the dictamen, not the calculation.
+  const shown = block.enabled || Boolean(capture);
   return (
     <BlockCard
       blockId={block.id}
       cardRef={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("rounded-xl border border-dashed bg-muted/20", market && cn("border-l-4", MARKET_ACCENT[market.type].border), !block.enabled && "opacity-65")}
-      /* Its chapter number, as any block (video 8.7: «¿cómo sé que este es el bloque 10?»): the dictamen's, or the section's while it does not print yet. */
-      badge={pending ? `${section.label ? `${section.label}. ` : ""}Aún no se imprime` : block.enabled ? (block.sectionLabel ? `${block.sectionLabel.replace(/\.+$/, "")}.` : titlePrints(block) ? "Fijo" : "Sin título") : "Oculto"}
+      className={cn("rounded-xl", market && cn("border-l-4", MARKET_ACCENT[market.type].border), !block.enabled && "opacity-65")}
+      /* Its chapter number, as any block (video 8.7: «¿cómo sé que este es el bloque 10?»): the dictamen's, or the one it will take. */
+      badge={!block.enabled ? "Oculto" : label ? `${label.replace(/\.+$/, "")}.` : pending || titlePrints(block) ? "Fijo" : "Sin título"}
       dragHandle={
-        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Mover ${block.title}`} title="Arrastrar para reordenar" disabled={readOnly} {...attributes} {...listeners}>
+        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Mover ${block.title}`} title={locks.move ?? "Arrastrar para reordenar"} disabled={readOnly || pending} {...attributes} {...listeners}>
           <GripVertical />
         </Button>
       }
       extraActions={
-        <BlockTransferMenu
-          section={section}
-          block={block}
-          label="el bloque"
-          lock={toolbar.transfer.reason}
-          visibility={visibility}
-          pageBreak={pageBreak}
-          printTitle={printTitle}
-          titleStyle={titleStyle}
-        />
+        <>
+          {pending ? <span className="rounded-full border border-highlight/60 bg-highlight/20 px-2 py-0.5 text-xs font-semibold" data-block-unprinted="">Aún no se imprime</span> : null}
+          <BlockTransferMenu
+            section={section}
+            block={block}
+            label="el bloque"
+            lock={toolbar.transfer.reason}
+            visibility={visibility}
+            pageBreak={pageBreak}
+            printTitle={printTitle}
+            titleStyle={titleStyle}
+          />
+        </>
       }
       titleContextMenu={!readOnly ? ({ titleRef }) => (
         // The same right-click menu as any block: what the calculation owns stays disabled, with the reason.
@@ -1636,9 +1694,9 @@ function GeneratedBlockEditor({
           label="el bloque"
           name={stripLeadingRomanNumeral(block.title)}
           titleRef={titleRef}
-          canRename={renamable}
+          canRename
           lock={toolbar.transfer.reason}
-          hints={{ ...(renamable ? {} : { rename: GENERATED_BLOCK_TITLE_REASON }), delete: locks.delete }}
+          hints={{ delete: locks.delete }}
           visibility={visibility}
           pageBreak={pageBreak}
           printTitle={printTitle}
@@ -1647,13 +1705,13 @@ function GeneratedBlockEditor({
       ) : undefined}
       title={stripLeadingRomanNumeral(block.title)}
       /* Its name is the appraiser's, as any block's (videos 8.7 and 8.17), never after intangibles; the calculation keeps it. */
-      titleEdit={renamable ? {
+      titleEdit={{
         disabled: readOnly,
         // His own, as he types it: trimmed on every key, its spaces were lost.
         value: hasOwnTitle(block) ? block.title : stripLeadingRomanNumeral(block.title),
         onChange: (title) => onUpdateBlock(generatedTitlePatch(block, title.toUpperCase())),
         refusal: conclusiveLabelRefusal,
-      } : undefined}
+      }}
       structuralActions={{
         conceptPresentation: block.conceptPresentation,
         disabled: readOnly,
@@ -1676,53 +1734,54 @@ function GeneratedBlockEditor({
         deleteAction: { size: "icon", onDelete: () => undefined },
       }}
     >
-      <ActionStrip
-        capabilities={{ tables: true, apartados: true }}
-        locks={{ add: locks.add, subblock: locks.subblock }}
-        readOnly={readOnly}
-        conceptControl={null}
-        onAddImage={() => undefined}
-        onAddApartado={onAddApartado}
-        onAddTable={(kind) => onAddTable(undefined, kind)}
-        subBlockLabel={ADD_SUBBLOCK_LABEL}
-      />
-      {market ? (
-        <p className={cn("flex w-fit items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium", MARKET_ACCENT[market.type].soft)} data-block-market={market.type}>
-          <span className={cn("size-2 rounded-full", MARKET_ACCENT[market.type].dot)} aria-hidden />
-          {market.kind === "estadistico" ? "Métodos alternativos · " : ""}{COMPARABLE_TYPE_LABELS[market.type]}
-          {!block.enabled ? " · oculto: no sale en el dictamen" : ""}
-        </p>
-      ) : null}
-      <p className="text-xs text-muted-foreground" data-generated-block-notice data-capture-block={capture ? (pending ? "pending" : "") : undefined}>
-        {capture
-          ? `${pending ? "El dictamen imprimirá este bloque en cuanto el cálculo tenga resultado. " : ""}Captura aquí mismo, en cada tabla: las celdas en blanco son tuyas y las grises las calcula el sistema${block.images.length ? ` · ${countLabel(block.images.length, "foto")}` : ""}. Encabezados, columnas y filas propias y formato se editan como en cualquier tabla y se conservan al recalcular.`
-          : `Las cifras de este bloque las escribe el cálculo y se cambian en su panel${block.images.length ? ` · ${countLabel(block.images.length, "foto")}` : ""}. Sus tablas se editan como cualquier tabla: encabezados, columnas y filas propias, y formato; todo se conserva al recalcular.`}
-      </p>
-      {block.enabled ? <GeneratedConcepts block={block} readOnly={readOnly} onChange={onUpdateBlock} /> : null}
-      {/* A hidden block still takes its capture: it leaves the dictamen, not the calculation. */}
-      {block.enabled || capture ? (
+      {pending ? <UnprintedNotice>{capture?.reason ?? "El dictamen imprimirá este bloque en cuanto el cálculo tenga resultado."} Mientras tanto puedes capturar, cambiar sus títulos y ocultar lo que no quieras.</UnprintedNotice> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <ActionStrip
+          capabilities={{ tables: true, apartados: true }}
+          locks={{ add: locks.add, subblock: locks.subblock }}
+          readOnly={readOnly}
+          conceptControl={null}
+          onAddImage={() => undefined}
+          onAddApartado={onAddApartado}
+          onAddTable={(kind) => onAddTable(undefined, kind)}
+          subBlockLabel={ADD_SUBBLOCK_LABEL}
+        />
+        <span data-generated-block-notice data-capture-block={capture ? (pending ? "pending" : "") : undefined}>
+          <ConfigHint label="Cómo se captura este bloque">
+            {capture
+              ? `Captura aquí mismo, en cada tabla: las celdas en blanco son tuyas y las grises las calcula el sistema${block.images.length ? ` · ${countLabel(block.images.length, "foto")}` : ""}. Encabezados, columnas y filas propias y formato se editan como en cualquier tabla y se conservan al recalcular.`
+              : `Las cifras de este bloque las escribe el cálculo y se cambian en su panel${block.images.length ? ` · ${countLabel(block.images.length, "foto")}` : ""}. Sus tablas se editan como cualquier tabla: encabezados, columnas y filas propias, y formato; todo se conserva al recalcular.`}
+            {" "}Lo que ocultas o eliminas de aquí sale del dictamen, no del cálculo.
+          </ConfigHint>
+        </span>
+        {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={(id) => setOut("apartado", id, "removed", false)} /> : null}
+      </div>
+      {block.enabled && !pending ? <GeneratedConcepts block={block} readOnly={readOnly} onChange={onUpdateBlock} /> : null}
+      {shown ? (
         <GeneratedBlockTables
           block={block}
           capture={Boolean(capture)}
           pending={pending}
-          readOnly={sectionReadOnly}
+          readOnly={readOnly}
           onLayoutChange={(contentLayout) => onUpdateBlock({ contentLayout })}
           onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater)}
           onAddTableColumn={onAddTableColumn}
           onAddTableRow={onAddTableRow}
           onRemoveTable={onRemoveTable}
+          onTableOut={onTableOut}
         />
       ) : null}
-      {block.enabled || capture ? (
+      {shown && !readOnly ? <RemovedTables removed={block.removedTables} tables={block.tables} onRestore={(id) => setOut("table", id, "removed", false)} /> : null}
+      {shown ? (
       <GeneratedApartadoFlow
         block={block}
         shown={shownApartados}
-        disabled={readOnly}
+        disabled={readOnly || pending}
         onFlowChange={(blockFlow) => onUpdateBlock({ blockFlow })}
         render={(apartado, index) => isOwnApartado(apartado) ? (
         // A subbloque of his own: concepts, tables and images as in any block; it prints, and the calculation keeps it.
+        <GeneratedApartadoFrame key={apartado.id} title={apartado.title}>
         <ContentApartadoEditor
-          key={apartado.id}
           editor={editor}
           section={section}
           block={block}
@@ -1730,151 +1789,142 @@ function GeneratedBlockEditor({
           siblingIndex={index}
           readOnly={readOnly}
           capabilities={getApartadoEditorCapabilities()}
-          displayLabel={apartadoDisplayLabel(block, apartadoOrder, apartado.id)}
+          displayLabel={apartadoNumber(apartado)}
           conceptReferences={searchedConceptReferences(allSections, block.id, conceptSearch)}
           conceptSearch={conceptSearch}
           onConceptSearchChange={setConceptSearch}
           allWorkspaceConcepts={workspaceConcepts(allSections)}
           move={{
-            onMoveUp: () => moveOwnApartado(apartado.id, -1),
-            onMoveDown: () => moveOwnApartado(apartado.id, 1),
+            onMoveUp: () => moveApartado(apartado.id, -1),
+            onMoveDown: () => moveApartado(apartado.id, 1),
             canMoveUp: index > 0,
             canMoveDown: index < shownApartados.length - 1,
           }}
         />
+        </GeneratedApartadoFrame>
       ) : (
-        <div key={apartado.id} className="grid min-w-0 gap-1.5" data-generated-apartado={apartado.id}>
-          {/* The apartado's title over its tables, with its number as the dictamen prints it (video 8.14, 12:05: «X.1, X.2»). */}
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <GeneratedApartadoHandle title={apartado.title} />
-            {apartado.title || renamable ? (
-              <h4 className="flex min-w-0 flex-1 basis-60 items-center gap-1 text-sm font-semibold text-foreground/80">
-                {apartadoNumber(apartado) ? <span className="shrink-0">{apartadoNumber(apartado)}</span> : null}
-                {renamable ? (
-                  <GeneratedTitleField
-                    title={apartado.title}
-                    original={generatedTitleOf(block, apartado.id)}
-                    disabled={readOnly}
-                    refusal={conclusiveLabelRefusal}
-                    onCommit={(title) => renameApartado(apartado, title)}
-                  />
-                ) : <span className="uppercase">{apartado.title}</span>}
-              </h4>
-            ) : null}
-            {!readOnly ? (
-              <span className="ml-auto flex items-center gap-1">
-                {/* A table of his own in this subbloque (a second table of deductions, notes), kept when the calculation writes it again. */}
-                <Button type="button" size="xs" variant="ghost" onClick={() => onAddTable(apartado.id)} data-generated-apartado-add-table="">
-                  <Plus data-icon="inline-start" /> Tabla
-                </Button>
-                <Button type="button" size="xs" variant="ghost" title="Recuadro de conclusión de valores en este subbloque" onClick={() => onAddTable(apartado.id, "boxes")} data-generated-apartado-add-boxes="">
-                  <Plus data-icon="inline-start" /> Recuadro
-                </Button>
-                {/* Deleted, the calculation does not write it again; «Deshacer» brings it back (video 8.14, 01:47). */}
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={`Eliminar el subbloque ${apartado.title}`.trim()}
-                  title="Eliminar el subbloque"
-                  data-generated-apartado-delete=""
-                  onClick={() => removeContent(apartado) ?? confirmDelete({
-                    ...deleteConfirmation("subblock", apartado.title),
-                    onConfirm: () => {
-                      const before = { apartados: savedApartados, removedApartados: block.removedApartados };
-                      onUpdateBlock({
-                        // Kept out of the dictamen with what he set on it, to put it back whole.
-                        apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, enabled: false } : item)),
-                        removedApartados: [...(block.removedApartados ?? []), apartado.id],
-                      });
-                      toast.success(`«${apartado.title}» ya no sale en el dictamen.`, {
-                        duration: 10_000,
-                        action: { label: "Deshacer", onClick: () => onUpdateBlock(before) },
-                      });
-                    },
-                  })}
-                >
-                  <Trash2 />
-                </Button>
-              </span>
-            ) : null}
+        <GeneratedApartadoFrame key={apartado.id} title={apartado.title}>
+          <div className="min-w-0" data-generated-apartado={apartado.id}>
+            <GeneratedApartadoCard
+              apartado={apartado}
+              block={block}
+              section={section}
+              displayLabel={apartadoNumber(apartado)}
+              siblingIndex={index}
+              readOnly={readOnly}
+              // What the dictamen does not have yet keeps its title and whether it shows; the rest comes with it.
+              lock={pending || isPendingApartado(apartado) ? PENDING_BLOCK_REASON : undefined}
+              unprinted={pending ? capture?.unprinted[apartado.id] ?? null : unprintedReason(apartado)}
+              original={generatedTitleOf(block, apartado.id)}
+              canMoveUp={index > 0}
+              canMoveDown={index < shownApartados.length - 1}
+              onMove={(direction) => moveApartado(apartado.id, direction)}
+              onRename={(title) => renameApartado(apartado, title)}
+              onChange={(patch) => updateApartado(apartado, patch)}
+              onVisibleChange={(visible) => setOut("apartado", apartado.id, "hidden", !visible)}
+              onRemove={() => removeContent(apartado) ?? confirmDelete({ ...calculatedSubblockDeletion(apartado.title), onConfirm: () => deleteFromDictamen("apartado", apartado.id, apartado.title) })}
+              onAddTable={(kind) => onAddTable(apartado.id, kind)}
+            >
+              {/* A plain grid (the offer level) is not a table to edit: only the place of what its calculation sets for it. */}
+              {capture ? apartado.tables.filter((table) => ensureTableV2(table).schema?.plain).map((table) => (
+                <CaptureSlotTarget key={table.id} address={{ table: table.id, part: "before" }} className="grid min-w-0 gap-2 empty:hidden" />
+              )) : null}
+              {/* Its tables arranged as any block's: dragged to another row or beside another (#172), each with what its capture sets above it. */}
+              <GeneratedBlockTables
+                block={{ ...block, tables: apartado.tables, contentLayout: apartado.contentLayout, apartados: [] }}
+                capture={Boolean(capture)}
+                pending={pending || isPendingApartado(apartado)}
+                readOnly={readOnly}
+                onLayoutChange={(contentLayout) => updateApartado(apartado, { contentLayout })}
+                onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater, apartado.id)}
+                onAddTableColumn={(tableId) => onAddTableColumn(tableId, apartado.id)}
+                onAddTableRow={(tableId) => onAddTableRow(tableId, apartado.id)}
+                onRemoveTable={(tableId) => onRemoveTable(tableId, apartado.id)}
+                onTableOut={onTableOut}
+              />
+              {!readOnly ? <RemovedTables removed={block.removedTables} tables={apartado.tables} onRestore={(id) => setOut("table", id, "removed", false)} /> : null}
+            </GeneratedApartadoCard>
           </div>
-          {/* A plain grid (the offer level) is not a table to edit: only the place of what its calculation sets for it. */}
-          {capture ? apartado.tables.filter((table) => ensureTableV2(table).schema?.plain).map((table) => (
-            <CaptureSlotTarget key={table.id} address={{ table: table.id, part: "before" }} className="grid min-w-0 gap-2 empty:hidden" />
-          )) : null}
-          {/* Its tables arranged as any block's: dragged to another row or beside another (#172), each with what its capture sets above it. */}
-          <GeneratedBlockTables
-            block={{ ...block, tables: apartado.tables, contentLayout: apartado.contentLayout, apartados: [] }}
-            capture={Boolean(capture)}
-            pending={pending || isPendingApartado(apartado)}
-            readOnly={sectionReadOnly}
-            onLayoutChange={(contentLayout) => onUpdateBlock({ apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, contentLayout } : item)) })}
-            onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater, apartado.id)}
-            onAddTableColumn={(tableId) => onAddTableColumn(tableId, apartado.id)}
-            onAddTableRow={(tableId) => onAddTableRow(tableId, apartado.id)}
-            onRemoveTable={(tableId) => onRemoveTable(tableId, apartado.id)}
-          />
-        </div>
+        </GeneratedApartadoFrame>
       )}
       />
       ) : null}
-      {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={onUpdateBlock} /> : null}
     </BlockCard>
   );
 }
 
 /**
- * The title of a subbloque the calculation writes, typed in place as any
- * title: sent on leaving it or with Enter; empty, the calculation's comes back.
+ * A subbloque the calculation writes, in the card of any subbloque with the
+ * same controls; what the calculation owns is disabled and says why.
  */
-function GeneratedTitleField({ title, original, disabled, refusal, onCommit }: {
-  title: string;
+function GeneratedApartadoCard({
+  apartado, block, section, displayLabel, siblingIndex, readOnly, lock, unprinted, original, canMoveUp, canMoveDown,
+  onMove, onRename, onChange, onVisibleChange, onRemove, onAddTable, children,
+}: {
+  apartado: Apartado;
+  block: Block;
+  section: AppSection;
+  displayLabel: string;
+  siblingIndex: number;
+  readOnly: boolean;
+  /** Why it is not moved nor added to yet. */
+  lock?: string;
+  /** Why it does not print as it is; null when it does. */
+  unprinted: string | null;
   original: string;
-  disabled: boolean;
-  refusal: (title: string) => string | null | undefined;
-  onCommit: (title: string) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (direction: -1 | 1) => void;
+  onRename: (title: string) => void;
+  onChange: (patch: Partial<Apartado>) => void;
+  onVisibleChange: (visible: boolean) => void;
+  onRemove: () => void;
+  onAddTable: (kind?: NewTableKind) => void;
+  children: ReactNode;
 }) {
-  const [draft, setDraft] = useState(title);
-  const [source, setSource] = useState(title);
-  if (source !== title) {
-    setSource(title);
-    setDraft(title);
-  }
-  const commit = () => {
-    const refused = refusal(draft);
-    if (refused) {
-      toast.warning(refused);
-      setDraft(title);
-      return;
-    }
-    if (draft.trim() === title.trim()) setDraft(title);
-    else {
-      if (!draft.trim()) setDraft(original);
-      onCommit(draft.trim());
-    }
-  };
+  const hidden = isGeneratedOut(block, "apartado", "hidden", apartado.id);
+  const printTitle = { printed: !apartado.titleHidden, onChange: (printed: boolean) => onChange({ titleHidden: printed ? undefined : true }) };
   return (
-    <Input
-      aria-label={`Título del subbloque ${original}`}
-      title="Escribe el título que se imprime. Vacío, vuelve el del cálculo."
-      className="h-8 min-w-0 flex-1 border-transparent bg-transparent px-1.5 font-semibold uppercase hover:border-input focus-visible:border-input"
-      maxLength={200}
-      disabled={disabled}
-      placeholder={original}
-      value={draft}
-      data-generated-apartado-title=""
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          event.currentTarget.blur();
-        } else if (event.key === "Escape") {
-          setDraft(title);
-        }
-      }}
-    />
+    <ApartadoEditor
+      calculatedTitle={{ original, refusal: conclusiveLabelRefusal }}
+      extraActions={
+        <>
+          <ContentCreationControl capabilities={{ tables: true }} lock={lock} readOnly={readOnly} onAddTable={onAddTable} />
+          <ApartadoTransferMenu section={section} block={block} apartado={apartado} label={`el ${SUBBLOCK_TERM}`} printTitle={lock ? undefined : printTitle} lock={GENERATED_BLOCK_REASON} />
+        </>
+      }
+      printTitle={lock ? undefined : printTitle}
+      displayLabel={displayLabel}
+      readOnly={readOnly}
+      // «Mostrar» puts back what was hidden by the subbloque itself; what its tables hide, they show.
+      subBlock={{ ...apartado, enabled: !hidden }}
+      subBlockTerm={SUBBLOCK_TERM}
+      siblingIndex={siblingIndex}
+      capabilities={getApartadoEditorCapabilities()}
+      locks={{ move: lock, pageBreak: lock, alignment: GENERATED_APARTADO_CONCEPTS_REASON, design: GENERATED_APARTADO_CONCEPTS_REASON }}
+      notice={
+        !apartado.enabled ? (
+          <p className="mb-3 text-xs font-medium text-highlight-strong" data-apartado-hidden="">
+            {hidden ? "Oculto: no sale en el dictamen. El cálculo lo sigue usando." : "No sale en el dictamen: todas sus tablas están ocultas o eliminadas."}
+          </p>
+        )
+          : unprinted ? <UnprintedNotice>{unprinted}</UnprintedNotice> : null
+      }
+      conceptPresentation={apartado.conceptPresentation}
+      onConceptPresentationChange={() => undefined}
+      onPresentationModeChange={() => undefined}
+      onRemove={onRemove}
+      onTitleChange={onRename}
+      onVisibleChange={onVisibleChange}
+      onPageBreakChange={(mode) => onChange(pageBreakPatch(mode))}
+      onMoveUp={() => onMove(-1)}
+      onMoveDown={() => onMove(1)}
+      canMoveUp={canMoveUp}
+      canMoveDown={canMoveDown}
+      deletesAtOnce
+    >
+      {children}
+    </ApartadoEditor>
   );
 }
 

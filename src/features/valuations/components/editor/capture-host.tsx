@@ -568,3 +568,11 @@ function CaptureSlotContent({ element, children }: { element: HTMLElement; child
 
 /** The place over the whole section, at its top, where a calculation keeps in sight where the appraiser is. */
 export const SECTION_TOP_SLOT = "seccion";
+
+/**
+ * «Configuración de la sección», where a calculation puts what it configures
+ * and the dictamen does not print: its fields inside ("before") and its
+ * actions (undo, redo, taking it out) on the header ("after"), in sight also
+ * while it is folded (video 9.3, 16:27).
+ */
+export const SECTION_CONFIG_SLOT = "configuracion-seccion";

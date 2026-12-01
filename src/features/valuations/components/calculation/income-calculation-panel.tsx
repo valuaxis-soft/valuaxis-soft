@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
+import { Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -43,13 +43,14 @@ import { collectFormulas, withFormulaTexts } from "@/features/valuations/calcula
 import { FormulaInput } from "./formula-input";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
-import { CaptureRowActions, CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
 import { CaptureHeaderControl, CaptureTableHead, type CaptureHeadColumn } from "./capture-table-head";
 import { withTableHeaders, type CaptureHeaders, type SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import { rowActionsOf } from "./calc-table-rows";
-import { CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME } from "./calculation-table-style";
+import { CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME, calcPart } from "./calculation-table-style";
 import { RoundingMenu } from "./rounding-menu";
 import { useSerializedSave } from "./use-serialized-save";
 import { cn } from "@/lib/utils";
@@ -529,43 +530,43 @@ export function IncomeCalculationPanel(props: {
   const formulas = resultFormulas(result, concludedRent !== null);
 
   return (
-    <section className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby="income-calculation-title" onBlur={save}>
+    <section className="grid gap-3 empty:hidden" aria-label="Cálculo del enfoque de ingresos" onBlur={save}>
       <SaveRefusedNotice message={saveError} />
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h3 id="income-calculation-title" className="flex items-center gap-2 text-sm font-semibold">
-            <Calculator className="size-4" /> Cálculo del enfoque de ingresos
-          </h3>
-          {/* The method, in one line: the rest is captured in the tables of the block (video 8.14, 09:40). */}
-          <label className="flex items-center gap-2 text-xs text-muted-foreground" htmlFor="income-method">
-            Método
-            <NativeSelect
-              id="income-method"
-              className="h-8 w-auto text-sm text-foreground"
-              disabled={readOnly}
-              value={method}
-              title="Capitalización directa con la tasa de Bravo Armejo, anualidad con TIIE o tasa de mercado (venta / renta). La capitalización inversa, el método residual y el flujo de efectivo descontado no están disponibles."
-              data-income-methods=""
-              onChange={(event) => changeMethod(event.target.value as IncomeMethod)}
-            >
-              {(Object.keys(INCOME_METHOD_LABELS) as IncomeMethod[]).map((key) => (
-                <NativeSelectOption key={key} value={key}>{INCOME_METHOD_LABELS[key]}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-        </div>
-        <div className="flex items-center gap-2">
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+        <span className="inline-flex items-center gap-2">
           {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
           {props.approach ? <ApproachRemoval name="ingresos" approach={props.approach} readOnly={readOnly} /> : null}
+        </span>
+      </CaptureSlot>
+      {/* The method, in one line of the section's configuration: the rest is captured in the tables of the block (videos 8.14, 09:40, and 9.3, 16:27). */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="income-method" className="font-medium">Método del cálculo</label>
+          <ConfigHint label="Los métodos del enfoque de ingresos">
+            Capitalización directa con la tasa de Bravo Armejo, anualidad con TIIE o tasa de mercado (venta / renta). La capitalización inversa, el método residual y el
+            flujo de efectivo descontado no están disponibles.
+          </ConfigHint>
+          <NativeSelect
+            id="income-method"
+            size="sm"
+            disabled={readOnly}
+            value={method}
+            data-income-methods=""
+            onChange={(event) => changeMethod(event.target.value as IncomeMethod)}
+          >
+            {(Object.keys(INCOME_METHOD_LABELS) as IncomeMethod[]).map((key) => (
+              <NativeSelectOption key={key} value={key}>{INCOME_METHOD_LABELS[key]}</NativeSelectOption>
+            ))}
+          </NativeSelect>
         </div>
-      </header>
+      </CaptureSlot>
       {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="ingresos" /> : null}
       {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
       {!adopted && method !== "mercado" ? (
         <p className="text-xs text-muted-foreground">La renta unitaria sale del mercado de rentas. Captúralo en su sección, o escribe la renta de cada superficie en su tabla.</p>
       ) : null}
 
-      <fieldset disabled={readOnly} className="grid gap-3">
+      <fieldset disabled={readOnly} className="grid gap-3 empty:hidden">
         {method !== "mercado" ? (
         // Adding a row goes under its table; while the page has no such table on screen, here.
         <div className="flex flex-wrap gap-2 empty:hidden">
@@ -613,7 +614,7 @@ export function IncomeCalculationPanel(props: {
           ) : null}
         </div>
         ) : (
-        <div className="grid gap-2">
+        <div className={calcPart(0)}>
           <h4 className={CALC_SECTION_HEADING}>
             Precio de venta de cada comparable de renta
             <CaptureHeaderControl label="Precio de venta de cada comparable" columns={SALE_PRICE_COLUMNS} {...headOf("ingresos.precios")} />
@@ -689,7 +690,7 @@ export function IncomeCalculationPanel(props: {
         )}
 
         {method === "anualidad" ? (
-        <div className="grid gap-2">
+        <div className={calcPart(0)}>
           <h4 className={CALC_SECTION_HEADING}>Vacíos y capitalización</h4>
           <div className="flex flex-wrap gap-3 text-xs">
             {([

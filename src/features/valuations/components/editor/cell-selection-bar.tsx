@@ -3,12 +3,12 @@
 /**
  * The bar of a selection of cells, over every table of the editor: the same
  * idea as «Seleccionar conceptos» (video 5.7, Álvaro: «seleccionas y eliges
- * el formato»). With nothing selected it says how to select; with cells, it
+ * el formato»). With cells selected it
  * gives them bold, italic, underline, alignment, "Unidades de valor",
  * "Decimales" and "Limpiar formato", and copies or clears them. What a table
  * cannot do stays in the bar, disabled, with the reason.
  */
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ClipboardCopy, Eraser, MousePointerSquareDashed, Trash2, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ClipboardCopy, Eraser, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -29,15 +29,13 @@ const ALIGNS: Array<{ value: TableAlign; title: string; Icon: typeof AlignLeft }
   { value: "right", title: "Alinear a la derecha", Icon: AlignRight },
 ];
 
-/** How to select, said where the bar is while nothing is selected. */
+/** How to select, behind the «?» of each table: repeated over every table it pushed the page down (video 9.3, 18:11). */
 export const CELL_SELECTION_HINT =
   "Selecciona celdas para darles formato: arrastra, Shift+clic o Ctrl+clic (⌘ en Mac); la letra de una columna o el número de una fila la toman completa y Ctrl+A toda la tabla.";
 
 const separator = <span className="mx-1 h-4 border-l" aria-hidden="true" />;
 
 export type CellSelectionBarProps = {
-  /** More of what the table does, said after how to select while nothing is selected. */
-  hint?: string;
   /** Cells selected, the title counted as one. */
   count: number;
   /** What the count is, in words: "3 celdas", "el título y 4 celdas". */
@@ -66,15 +64,7 @@ export type CellSelectionBarProps = {
 export function CellSelectionBar(props: CellSelectionBarProps) {
   const { count, readOnly } = props;
   if (readOnly) return null;
-  // The bar takes the place of the hint, the same height: selecting never moves the table under the mouse.
-  if (!count) {
-    return (
-      <p className="mb-2 flex min-h-8 items-start gap-1.5 text-xs text-muted-foreground" data-cell-selection-hint="">
-        <MousePointerSquareDashed aria-hidden className="mt-px size-3 shrink-0" />
-        <span>{CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones.{props.hint ? ` ${props.hint}` : ""}</span>
-      </p>
-    );
-  }
+  if (!count) return null;
   const styleDisabled = Boolean(props.formatLocked);
   return (
     <div

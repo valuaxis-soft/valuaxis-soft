@@ -182,10 +182,11 @@ test("8.17 05:20: anything that moves what prints makes the preview lay its page
 test("8.17 05:44: the second screen keeps the newest state when another editor tab of the valuation answers with an older one", () => {
   const payload = { letterhead: {} } as ExternalPreviewPayload;
   const state = (changedAt: number) => ({ type: "preview-state", payload, changedAt });
-  assert.deepEqual(externalPreviewWindowAction(state(20), "w", 10), { kind: "show", payload, changedAt: 20 });
-  assert.deepEqual(externalPreviewWindowAction(state(5), "w", 10), { kind: "ignore" });
-  assert.deepEqual(externalPreviewWindowAction(state(10), "w", 10), { kind: "show", payload, changedAt: 10 });
-  assert.deepEqual(externalPreviewWindowAction(state(5), "w", null), { kind: "show", payload, changedAt: 5 }, "the editor shown went away");
+  const at = (changedAt: number | null) => ({ editorId: null, activeAt: null, changedAt });
+  assert.deepEqual(externalPreviewWindowAction(state(20), "w", at(10)), { kind: "show", payload, shown: at(20) });
+  assert.deepEqual(externalPreviewWindowAction(state(5), "w", at(10)), { kind: "ignore" });
+  assert.deepEqual(externalPreviewWindowAction(state(10), "w", at(10)), { kind: "show", payload, shown: at(10) });
+  assert.deepEqual(externalPreviewWindowAction(state(5), "w", null), { kind: "show", payload, shown: at(5) }, "the editor shown went away");
 });
 
 /* ── 8.17 00:56 and 02:50: «Continuación: …» ── */

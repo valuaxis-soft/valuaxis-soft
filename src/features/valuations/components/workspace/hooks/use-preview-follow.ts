@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { AppSection } from "@/features/valuations/model";
 
@@ -59,4 +59,38 @@ export function usePreviewFollow({
 
   // The preview window («2 pantallas») follows the same block.
   return followedBlock;
+}
+
+/** How long after a click or a key in the editor a change of its section is the appraiser's (a calculation answers within it). */
+const EDIT_WINDOW_MS = 5000;
+
+/**
+ * The preview browsed to another section goes back to the one being edited
+ * once it changes by the appraiser's hand: left there, it (and the window of
+ * «2 pantallas») never showed what he wrote (video 9.3, 26:57: «que siempre se
+ * esté reflejando, actualizando»). Looking at another section without editing
+ * stays on it.
+ */
+export function usePreviewReturn({ section, browsedAway, onReturn }: { section: AppSection; browsedAway: boolean; onReturn: () => void }) {
+  const gestureAt = useRef(0);
+  const previous = useRef(section);
+  useEffect(() => {
+    const onGesture = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("#valuation-form")) gestureAt.current = Date.now();
+    };
+    document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("keydown", onGesture, true);
+    return () => {
+      document.removeEventListener("pointerdown", onGesture, true);
+      document.removeEventListener("keydown", onGesture, true);
+    };
+  }, []);
+  const changed = useEffectEvent(() => {
+    const before = previous.current;
+    previous.current = section;
+    if (browsedAway && before !== section && before.id === section.id && Date.now() - gestureAt.current < EDIT_WINDOW_MS) onReturn();
+  });
+  useEffect(() => {
+    changed();
+  }, [section]);
 }

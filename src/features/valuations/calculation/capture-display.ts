@@ -16,6 +16,7 @@
 import type { Apartado, Block, TableContent } from "../model";
 import type { TableCellV2, TableV2 } from "../services/table";
 import { withKeptApartados } from "./generated-block-layout";
+import { isGeneratedOut, pendingBlock, withGeneratedVisibility, type PendingBlocks } from "./generated-visibility";
 import { applyTableLayout, carriedLayout, expressionOnColumns, layoutOf, sourceOf } from "./generated-table-layout";
 
 /** The pages of a calculation as its capture holds them, for the editor. */
@@ -24,6 +25,10 @@ export type CapturePages = {
   blocks: Block[];
   /** Blocks of the template the calculation's pages stand in for. */
   placeholderIds: string[];
+  /** Why the dictamen does not print the calculation yet, as its panel says it; null or absent once it has a result. */
+  unprintedReason?: string | null;
+  /** Subbloques captured here that do not print as they are (the offer level without a mark), by id: why. */
+  unprinted?: Record<string, string>;
 };
 
 /** A block of the section as the editor shows it. */
@@ -114,7 +119,15 @@ function captureBlock(live: Block, saved: Block): Block {
     const own = saved.ownTitles?.[key(apartado.id)];
     return own ? { ...apartado, title: own.title } : apartado;
   });
-  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
+  const block = { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
+  // Hidden or deleted, also where the dictamen does not have it yet.
+  return withGeneratedVisibility(block, saved);
+}
+
+/** The pending block with what the appraiser set on it, without the subbloques he deleted. */
+function capturePendingBlock(live: Block, pending: PendingBlocks | undefined): Block {
+  const block = pendingBlock(live, pending);
+  return { ...block, apartados: block.apartados.filter((apartado) => !isGeneratedOut(block, "apartado", "removed", apartado.id)) };
 }
 
 /**
@@ -135,7 +148,7 @@ export function templateStripSpaceSection(remembered: string | null, sectionId: 
  * dictamen does not have yet go where the template's blocks they stand in
  * for are (those are marked `placeholder`: the editor shows them apart), or first.
  */
-export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | null): CaptureDisplayBlock[] {
+export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | null, pending?: PendingBlocks): CaptureDisplayBlock[] {
   if (!capture) return blocks.map((block) => ({ block, pending: false, capture: false }));
   const liveById = new Map(capture.blocks.map((block) => [key(block.id), block]));
   const savedIds = new Set(blocks.map((block) => key(block.id)));
@@ -147,7 +160,7 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
   const placeMissing = () => {
     if (placed) return;
     placed = true;
-    shown.push(...missing.map((block) => ({ block, pending: true, capture: true })));
+    shown.push(...missing.map((block) => ({ block: capturePendingBlock(block, pending), pending: true, capture: true })));
   };
   for (const block of blocks) {
     const live = liveById.get(key(block.id));
@@ -162,7 +175,7 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
       shown.push({ block, pending: false, capture: false });
     }
   }
-  if (!placed) shown.unshift(...missing.map((block) => ({ block, pending: true, capture: true })));
+  if (!placed) shown.unshift(...missing.map((block) => ({ block: capturePendingBlock(block, pending), pending: true, capture: true })));
   return shown;
 }
 

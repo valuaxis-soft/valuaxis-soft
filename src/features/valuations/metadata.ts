@@ -1,3 +1,4 @@
+import type { GeneratedVisibility, PendingBlocks, PendingBlockSettings } from "./calculation/generated-visibility";
 import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
 import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
 import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
@@ -115,6 +116,8 @@ export type SectionMetadata = {
   excludedFromReport?: ReportApproach[];
   /** The headers of the capture tables of its calculation panel, as the appraiser named and grouped them. */
   captureHeaders?: SectionCaptureHeaders;
+  /** What the appraiser set on the blocks its calculation has not written yet. */
+  pendingBlocks?: PendingBlocks;
   /** A section the appraiser added. */
   custom?: boolean;
   /** The appraiser renamed the section's tab. */
@@ -151,6 +154,10 @@ export type BlockMetadata = {
   valueTitle?: string;
   /** A block the calculation writes only: the ids of the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  /** And of the subbloques and tables he hid and the tables he deleted (generated-visibility.ts). */
+  hiddenApartados?: string[];
+  hiddenTables?: string[];
+  removedTables?: string[];
   /** A block the calculation writes only: the titles the appraiser gave it and its subbloques. */
   ownTitles?: OwnTitles;
 };
@@ -322,6 +329,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     ...(content.pageBreak ? { pageBreak: content.pageBreak } : {}),
     ...(content.excludedFromReport?.length ? { excludedFromReport: content.excludedFromReport } : {}),
     ...(content.captureHeaders && Object.keys(content.captureHeaders).length ? { captureHeaders: content.captureHeaders } : {}),
+    ...(readPendingBlocks(content.pendingBlocks) ? { pendingBlocks: readPendingBlocks(content.pendingBlocks) } : {}),
     custom: content.custom,
     titleEdited: content.titleEdited,
     ...(content.removed ? { removed: true } : {}),
@@ -358,6 +366,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
       return approaches.length ? approaches : undefined;
     }),
     captureHeaders: readConfigMetadata(config, (value) => (isRecord(value) ? readCaptureHeaders(value.captureHeaders) : undefined)),
+    pendingBlocks: readConfigMetadata(config, (value) => (isRecord(value) ? readPendingBlocks(value.pendingBlocks) : undefined)),
     custom: sectionBooleanMetadata(config, "custom"),
     titleEdited: sectionBooleanMetadata(config, "titleEdited"),
     removed: sectionBooleanMetadata(config, "removed"),
@@ -383,7 +392,7 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     ...(readPhotoGrid(content.photoGrid) ? { photoGrid: readPhotoGrid(content.photoGrid) } : {}),
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
-    ...(content.removedApartados?.length ? { removedApartados: readRemovedApartados(content.removedApartados) } : {}),
+    ...readVisibilityLists(content),
     ...(readOwnTitles(content.ownTitles) ? { ownTitles: readOwnTitles(content.ownTitles) } : {}),
   };
 }
@@ -403,8 +412,40 @@ const OWN_TITLE_MAX = 220;
 const readStoredFileId = (value: unknown): string | undefined =>
   (typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
 
-/** The ids of the subbloques deleted from a block the calculation writes: strings, each once, a reasonable number. */
-function readRemovedApartados(value: unknown): string[] | undefined {
+/** What the appraiser hid or deleted of a block the calculation writes. */
+function readVisibilityLists(value: Record<string, unknown> | BlockMetadataContent): GeneratedVisibility {
+  const lists = value as Record<string, unknown>;
+  return Object.fromEntries((["removedApartados", "hiddenApartados", "hiddenTables", "removedTables"] as const).flatMap((list) => {
+    const ids = readIdList(lists[list]);
+    return ids ? [[list, ids]] : [];
+  }));
+}
+
+/** What the appraiser set on the blocks a calculation has not written yet, by block id: known fields only. */
+function readPendingBlocks(value: unknown): PendingBlocks | undefined {
+  if (!isRecord(value)) return undefined;
+  const blocks = Object.entries(value).slice(0, 50).flatMap(([id, entry]): Array<[string, PendingBlockSettings]> => {
+    if (id.length > 200 || !isRecord(entry)) return [];
+    const ownTitles = readOwnTitles(entry.ownTitles);
+    const conceptPresentation = parseConceptPresentation(entry);
+    const settings: PendingBlockSettings = {
+      ...readVisibilityLists(entry),
+      ...(typeof entry.title === "string" ? { title: entry.title.slice(0, OWN_TITLE_MAX) } : {}),
+      ...(ownTitles ? { ownTitles } : {}),
+      ...(entry.enabled === false ? { enabled: false } : {}),
+      ...(entry.titleHidden === true ? { titleHidden: true } : {}),
+      ...(isBlockTitleStyle(entry.titleStyle) ? { titleStyle: entry.titleStyle } : {}),
+      ...(readPageBreak(entry) ? { pageBreak: readPageBreak(entry) } : {}),
+      ...(isPageOrientation(entry.pageOrientation) ? { pageOrientation: entry.pageOrientation } : {}),
+      ...(conceptPresentation ? { conceptPresentation } : {}),
+    };
+    return Object.keys(settings).length ? [[id.toLowerCase(), settings]] : [];
+  });
+  return blocks.length ? Object.fromEntries(blocks) : undefined;
+}
+
+/** The ids of subbloques or tables of a block the calculation writes: strings, each once, a reasonable number. */
+function readIdList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const ids = [...new Set(value.filter((id): id is string => typeof id === "string" && id.trim() !== "" && id.length <= 200))].slice(0, 50);
   return ids.length ? ids : undefined;
@@ -416,7 +457,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const pageBreak = readPageBreak(config);
   const pageOrientation = readConfigMetadata(config, (value) => (isRecord(value) && isPageOrientation(value.pageOrientation) ? value.pageOrientation : undefined));
   const valueTitle = readConfigMetadata(config, (value) => (isRecord(value) && typeof value.valueTitle === "string" && value.valueTitle.trim() ? value.valueTitle.trim().slice(0, VALUE_TITLE_MAX) : undefined));
-  const removedApartados = readConfigMetadata(config, (value) => (isRecord(value) ? readRemovedApartados(value.removedApartados) : undefined));
+  const visibility = readConfigMetadata(config, (value) => (isRecord(value) ? readVisibilityLists(value) : undefined));
   const ownTitles = readConfigMetadata(config, (value) => (isRecord(value) ? readOwnTitles(value.ownTitles) : undefined));
   const photoGrid = readConfigMetadata(config, (value) => (isRecord(value) ? readPhotoGrid(value.photoGrid) : undefined));
   const titleStyle = readConfigMetadata(config, (value) => (isRecord(value) && isBlockTitleStyle(value.titleStyle) ? value.titleStyle : undefined));
@@ -439,7 +480,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     ...(coverImageSize && !isDefaultCoverImageSize(coverImageSize) ? { coverImageSize } : {}),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(valueTitle ? { valueTitle } : {}),
-    ...(removedApartados ? { removedApartados } : {}),
+    ...visibility,
     ...(ownTitles ? { ownTitles } : {}),
     ...(photoGrid ? { photoGrid } : {}),
   };

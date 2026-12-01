@@ -286,8 +286,9 @@ test("the editor shows the style on the cells and offers the selection, its bar 
   const html = renderToStaticMarkup(createElement(TableEditorItem, {
     table: table as unknown as TableContent, onAddColumn: () => {}, onAddRow: () => {}, onRemove: () => {}, onUpdate: () => {}, readOnly: false,
   }));
-  assert.match(html, /data-cell-selection-hint=""/);
-  assert.match(html, /Selecciona celdas para darles formato/);
+  // How to select is behind the «?» of the title, once, not a legend over every table (video 9.3, 18:11).
+  assert.match(html, /aria-label="Cómo se usa la tabla"/);
+  assert.doesNotMatch(html, /Selecciona celdas para darles formato/);
   assert.match(html, /data-grid-title=""/);
   assert.match(html, /data-grid-row="-1" data-grid-col="0"/);
   assert.match(html, /data-grid-row="3" data-grid-col="2"/);

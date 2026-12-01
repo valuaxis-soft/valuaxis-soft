@@ -1,3 +1,4 @@
+import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { Prisma } from "@prisma/client";
 import {
@@ -117,6 +118,7 @@ export type ValuationSectionDto = {
   pageBreak?: SectionMetadata["pageBreak"];
   excludedFromReport?: SectionMetadata["excludedFromReport"];
   captureHeaders?: SectionMetadata["captureHeaders"];
+  pendingBlocks?: SectionMetadata["pendingBlocks"];
   /** A section the appraiser added. */
   custom?: boolean;
   /** The appraiser renamed the tab. */
@@ -159,6 +161,9 @@ export type ValuationBlockDto = {
   valueTitle?: string;
   /** A block the calculation writes: the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  hiddenApartados?: string[];
+  hiddenTables?: string[];
+  removedTables?: string[];
   /** A block the calculation writes: the titles the appraiser gave it and its subbloques. */
   ownTitles?: OwnTitles;
   concepts: ValuationConceptDto[];
@@ -627,6 +632,7 @@ function sectionStructureDto(metadata: SectionMetadata) {
     ...(metadata.pageBreak ? { pageBreak: metadata.pageBreak } : {}),
     ...(metadata.excludedFromReport?.length ? { excludedFromReport: metadata.excludedFromReport } : {}),
     ...(metadata.captureHeaders ? { captureHeaders: metadata.captureHeaders } : {}),
+    ...(metadata.pendingBlocks ? { pendingBlocks: metadata.pendingBlocks } : {}),
   };
 }
 
@@ -868,7 +874,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     ...(blockMetadata.photoGrid ? { photoGrid: blockMetadata.photoGrid } : {}),
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),
-    ...(blockMetadata.removedApartados ? { removedApartados: blockMetadata.removedApartados } : {}),
+    ...visibilityListsOf(blockMetadata),
     ...(blockMetadata.ownTitles ? { ownTitles: blockMetadata.ownTitles } : {}),
     concepts: conceptNodes.map((child) => mapConceptNode(child, read)),
     subBlocks: subBlockNodes.map((child) => {
@@ -975,7 +981,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
       const stored = decodeStoredTable({
         id: tableId,
         title: read(table, table.SNombre),
-        enabled: jsonRecord(table.JConfiguracion)?.enabled !== false,
+        enabled: jsonRecord(table.JConfiguracion)?.hidden !== true,
         schema,
         columns: columns.map((column) => {
           const config = jsonRecord(column.JConfiguracion);
@@ -1015,7 +1021,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
         columnKeys: JSON.stringify(columns.map((column) => column.SClave)),
         rows: JSON.stringify(rows),
         boundaryDistanceFormats: boundaryDistanceFormats.length ? JSON.stringify(boundaryDistanceFormats) : undefined,
-        enabled: true,
+        enabled: stored.enabled !== false,
         ...(schema ? { schema } : {}),
       };
     });

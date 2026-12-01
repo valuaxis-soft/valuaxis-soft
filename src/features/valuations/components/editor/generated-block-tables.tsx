@@ -6,6 +6,7 @@ import { isOwnTable, tableRowsOf, withTableRows } from "@/features/valuations/ca
 import type { Block, ContentLayout, TableContent } from "@/features/valuations/model";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
 import { ensureTableV2 } from "@/features/valuations/services/table";
+import { isGeneratedOut } from "@/features/valuations/calculation/generated-visibility";
 import { EditorTable } from "./construction-capture-table";
 import { EditableContentLayout } from "./editable-content-layout-v2";
 import { GeneratedTableEditor } from "./generated-table-editor";
@@ -35,14 +36,19 @@ export function GeneratedBlockTables(props: {
   onUpdateTable: (tableId: string, updater: (table: TableContent) => TableContent) => void;
   onAddTableColumn: (tableId: string) => void;
   onAddTableRow: (tableId: string) => void;
+  /** Deletes a table of the appraiser's own. */
   onRemoveTable: (tableId: string) => void;
+  /** Hides a table of the calculation in the dictamen, or deletes it from it (generated-visibility.ts). */
+  onTableOut: (table: TableContent, state: "hidden" | "removed", out: boolean) => void;
 }) {
   const { block, pending } = props;
-  const tables = block.tables.filter((table) => !ensureTableV2(table).schema?.plain);
+  const all = block.tables.filter((table) => !ensureTableV2(table).schema?.plain);
+  const tables = all.filter((table) => !isGeneratedOut(block, "table", "removed", table.id));
   if (!tables.length) return null;
-  const ids = new Set(tables.map((table) => table.id));
+  const ids = new Set(all.map((table) => table.id));
   const layout = resolveContentLayout(block);
-  const tableLayout = tableRowsOf(layout, ids);
+  const goneIds = new Set(all.filter((table) => !tables.includes(table)).map((table) => table.id.toLowerCase()));
+  const tableLayout = withoutTables(tableRowsOf(layout, ids), goneIds);
   const arranging = !props.readOnly && !pending && tables.length > 1;
   const renderTable = (table: TableContent) => (isOwnTable(table) ? (
     <EditorTable
@@ -58,6 +64,8 @@ export function GeneratedBlockTables(props: {
       table={table}
       readOnly={props.readOnly}
       capture={props.capture}
+      onHiddenChange={(hidden) => props.onTableOut(table, "hidden", hidden)}
+      onRemove={() => props.onTableOut(table, "removed", true)}
       onUpdate={(updater) => {
         if (pending) {
           toast.info(PENDING_TABLE_NOTICE.title, { id: "capture-pending-table", description: PENDING_TABLE_NOTICE.description });
@@ -86,12 +94,26 @@ export function GeneratedBlockTables(props: {
         containerRef={{ kind: "block", blockId: block.id }}
         renderTable={renderTable}
         onContentLayoutChange={arranging ? (next) => {
-          const merged = withTableRows(layout, next, ids);
+          // The deleted ones keep a place, to come back to.
+          const gone = all.filter((table) => goneIds.has(table.id.toLowerCase()))
+            .map((table) => ({ id: `r-table-${table.id}`, columns: [{ id: `c-table-${table.id}`, items: [{ type: "table" as const, id: table.id }] }] }));
+          const merged = withTableRows(layout, { version: 2, rows: [...next.rows, ...gone] }, ids);
           if (JSON.stringify(merged) !== JSON.stringify(layout)) props.onLayoutChange(merged);
         } : undefined}
       />
     </div>
   );
+}
+
+/** The rows without some tables; a row left empty goes. */
+function withoutTables(layout: ContentLayout, gone: ReadonlySet<string>): ContentLayout {
+  if (!gone.size) return layout;
+  return {
+    version: 2,
+    rows: layout.rows
+      .map((row) => ({ ...row, columns: row.columns.map((column) => ({ ...column, items: column.items.filter((item) => !gone.has(item.id.toLowerCase())) })).filter((column) => column.items.length > 0) }))
+      .filter((row) => row.columns.length > 0),
+  };
 }
 
 const NO_CONCEPTS = { onRemove: () => undefined, onUpdate: () => undefined };

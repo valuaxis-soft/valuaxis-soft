@@ -312,7 +312,7 @@ export function machineryMarketBlocks(
   // The editor always has its place, where it is chosen; the dictamen prints it once one is marked.
   const offerMark = offerMarkOf({ offerMark: market.offerMark ?? undefined, offerLevel: market.offerLevel, offerLabels: market.offerLabels });
   if (offerMark !== null || capture) {
-    apartados.push(generatedApartado(`${MARKET_PREFIX}-oferta`, "BIENES SIMILARES EN VENTA", {
+    apartados.push(generatedApartado(MACHINERY_OFFER_APARTADO_ID, "BIENES SIMILARES EN VENTA", {
       tables: [offerOptionsTable(machineryMarketTableId("oferta"), market.offerIntro?.trim() || MACHINERY_OFFER_INTRO, offerLabelsOf({ offerLabels: market.offerLabels }), offerMark ?? -1)],
     }));
   }
@@ -476,6 +476,8 @@ export function machineryMarketBlocks(
 }
 
 /** The sentence over the offer level, unless the appraiser writes another. */
+/** The subbloque of the offer level. */
+export const MACHINERY_OFFER_APARTADO_ID = `${MARKET_PREFIX}-oferta`;
 export const MACHINERY_OFFER_INTRO = "Nivel de oferta observada durante la investigación de mercado.";
 
 

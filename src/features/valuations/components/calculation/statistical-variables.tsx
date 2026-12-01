@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -158,7 +158,7 @@ function ScaleEditor(props: {
                     <>
                       <Button type="button" size="icon-sm" variant="ghost" aria-label={`Subir ${level.label}`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button>
                       <Button type="button" size="icon-sm" variant="ghost" aria-label={`Bajar ${level.label}`} disabled={index === levels.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button>
-                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${level.label}`} onClick={() => setScale((scale) => scale.filter((_, at) => at !== index))}><X /></Button>
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${level.label}`} onClick={() => setScale((scale) => scale.filter((_, at) => at !== index))}><Trash2 /></Button>
                     </>
                   ) : null}
                 </td>

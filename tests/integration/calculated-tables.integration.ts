@@ -55,3 +55,28 @@ test("a table the calculation writes, edited in the editor, and the capture head
   assert.deepEqual(printableColumns(ensureTableV2(saved)).map((column) => column.name), ["Ref.", "Tipo", "Notas", "F. Resultante"]);
   assert.equal(ensureTableV2(saved).rows.length, 3, "with the appraiser's row");
 });
+
+test("videos 9.2 and 9.3: what the appraiser hides or deletes of a calculation, and sets before its first result, is saved and read back", async () => {
+  const fixture = await createValuationFixture();
+  const sections = await load(fixture);
+  const own: TableContent = { ...generatedTable("mia", "Propia", [textColumn("Dato")], [["Inventado"]]), enabled: false };
+  const shown: TableContent = generatedTable("otra", "Otra", [textColumn("Dato")], [["Inventado"]]);
+  const block: Block = {
+    id: "motor-costos-enfoque", title: "ENFOQUE FÍSICO O DE COSTOS", sectionLabel: "", enabled: true, required: false, concepts: [], images: [], tables: [own, shown],
+    apartados: [{ id: "motor-costos-enfoque-construcciones", title: "B) CONSTRUCCIONES", enabled: false, concepts: [], images: [], tables: [{ ...written(), enabled: false }] }],
+    hiddenApartados: ["motor-costos-enfoque-construcciones"], hiddenTables: [TABLE_ID], removedTables: ["motor-costos-enfoque-tabla-terreno"],
+  };
+  const pendingBlocks = { "motor-mercado-terreno_venta-enfoque": { title: "MI MERCADO", hiddenApartados: ["motor-mercado-terreno_venta-enfoque-oferta"] } };
+  await save(fixture, sections.map((section) => (section.id === "costos" ? { ...section, blocks: [block] } : section.id === "mercadoVenta" ? { ...section, pendingBlocks } : section)));
+
+  const back = await load(fixture);
+  const saved = back.find((section) => section.id === "costos")!.blocks.find((item) => item.id.toLowerCase() === "motor-costos-enfoque")!;
+  assert.deepEqual(saved.tables.map((table) => table.enabled !== false), [false, true], "a table hidden comes back hidden");
+  assert.deepEqual([saved.apartados[0].enabled, saved.apartados[0].tables[0].enabled], [false, false]);
+  assert.deepEqual([saved.hiddenApartados, saved.hiddenTables, saved.removedTables], [block.hiddenApartados, block.hiddenTables, block.removedTables]);
+  assert.deepEqual(back.find((section) => section.id === "mercadoVenta")!.pendingBlocks, pendingBlocks);
+  // Shown again, it comes back shown.
+  await save(fixture, back.map((section) => ({ ...section, blocks: section.blocks.map((item) => ({ ...item, tables: item.tables.map((table) => ({ ...table, enabled: true })) })) })));
+  const again = (await load(fixture)).find((section) => section.id === "costos")!.blocks.find((item) => item.id.toLowerCase() === "motor-costos-enfoque")!;
+  assert.deepEqual(again.tables.map((table) => table.enabled !== false), [true, true]);
+});

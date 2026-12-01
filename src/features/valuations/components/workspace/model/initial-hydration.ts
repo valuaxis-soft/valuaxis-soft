@@ -1,3 +1,4 @@
+import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
 import {
   initialMeta,
   type ValuationMeta,
@@ -231,6 +232,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.pageBreak ? { pageBreak: section.pageBreak } : {}),
     ...(section.excludedFromReport?.length ? { excludedFromReport: section.excludedFromReport } : {}),
     ...(section.captureHeaders ? { captureHeaders: section.captureHeaders } : {}),
+    ...(section.pendingBlocks ? { pendingBlocks: section.pendingBlocks } : {}),
     ...(section.custom ? { custom: true } : {}),
     ...(section.titleEdited ? { titleEdited: true } : {}),
     ...(section.removed ? { removed: true } : {}),
@@ -257,7 +259,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
       ...(block.photoGrid ? { photoGrid: block.photoGrid } : {}),
       ...(block.valueChart ? { valueChart: true } : {}),
       ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}),
-      ...(block.removedApartados?.length ? { removedApartados: block.removedApartados } : {}),
+      ...visibilityListsOf(block),
       ...(block.ownTitles ? { ownTitles: block.ownTitles } : {}),
       apartados: block.subBlocks.map((subBlock) => ({
         id: subBlock.id,
@@ -273,7 +275,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
         conceptPresentation: subBlock.conceptPresentation,
         concepts: subBlock.concepts,
         flowSpacingBeforePx: subBlock.flowSpacingBeforePx,
-        tables: subBlock.tables.map((table) => hydrateTable(table, true)),
+        tables: subBlock.tables.map((table) => hydrateTable(table, table.enabled)),
         images: subBlock.images.map((image) => withLegacyCroquisMarker({
           id: image.id,
           title: image.title,

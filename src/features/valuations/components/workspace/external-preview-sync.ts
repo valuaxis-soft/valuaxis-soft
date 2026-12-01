@@ -81,20 +81,30 @@ export type ExternalPreviewNavigation = {
 export type ExternalPreviewMessage =
   | { type: "preview-ready" }
   | { type: "main-ready" }
-  /** `changedAt`: when that editor last changed what it shows (ms); a main tab on an older version sends none. */
-  | { payload: ExternalPreviewPayload; type: "preview-state"; changedAt?: number }
+  /**
+   * `changedAt`: when that editor last changed what it shows (ms); `editorId`
+   * and `activeAt`: which editor tab it is and when the appraiser was last in
+   * it. A main tab on an older version sends none.
+   */
+  | { payload: ExternalPreviewPayload; type: "preview-state"; changedAt?: number; editorId?: string; activeAt?: number }
   /** The editor tab is going away (closed, or reloading). */
-  | { type: "main-closed" }
+  | { type: "main-closed"; editorId?: string }
   /** A preview window of the valuation just opened; any other one gives way to it. */
   | { type: "preview-opened"; windowId: string }
-  /** The window asks the editor for the section before or after `from` (the one scrolled to), or after the one shown. */
-  | { type: "preview-navigate"; direction: -1 | 1; from?: string };
+  /** The window asks the editor it shows (`to`) for the section before or after `from` (the one scrolled to), or after the one shown. */
+  | { type: "preview-navigate"; direction: -1 | 1; from?: string; to?: string };
 
-/** The previous or next section the window asked for, and from which; null for any other message. */
-export function externalPreviewNavigation(message: unknown): { direction: -1 | 1; from?: string } | null {
+/**
+ * The previous or next section the window asked this editor for, and from
+ * which; null for any other message, or one for another editor tab of the
+ * valuation (video 9.3, 26:57: the two tabs answered, and the window showed
+ * one section and then the other's).
+ */
+export function externalPreviewNavigation(message: unknown, editorId?: string): { direction: -1 | 1; from?: string } | null {
   if (!message || typeof message !== "object") return null;
-  const data = message as { type?: unknown; direction?: unknown; from?: unknown };
+  const data = message as { type?: unknown; direction?: unknown; from?: unknown; to?: unknown };
   if (data.type !== "preview-navigate" || (data.direction !== -1 && data.direction !== 1)) return null;
+  if (typeof data.to === "string" && editorId !== undefined && data.to !== editorId) return null;
   return { direction: data.direction, ...(typeof data.from === "string" ? { from: data.from } : {}) };
 }
 
@@ -105,9 +115,12 @@ export function externalPreviewNavigation(message: unknown): { direction: -1 | 1
  */
 export const MAIN_CLOSED_GRACE_MS = 4000;
 
+/** The editor tab a preview window shows: which one, when it last changed and when the appraiser was last in it. */
+export type ShownEditor = { editorId: string | null; changedAt: number | null; activeAt: number | null };
+
 /** What a preview window does with a message from its channel. */
 export type ExternalPreviewWindowAction =
-  | { kind: "show"; payload: ExternalPreviewPayload; changedAt: number | null }
+  | { kind: "show"; payload: ExternalPreviewPayload; shown: ShownEditor }
   | { kind: "request-state" }
   | { kind: "close-unless-answered" }
   | { kind: "close" }
@@ -118,23 +131,31 @@ export type ExternalPreviewWindowAction =
  * keeps the window open); an editor that went away closes it unless another
  * answers; a newer window of the same valuation takes its place, so clicking
  * "2 pantallas" again never leaves two. With the valuation open in two editor
- * tabs, the one that has not changed answers too: what it shows is older than
- * what the window has (`shownAt`) and does not take its place (video 8.17,
- * 05:44: the second screen kept the order of columns of before).
+ * tabs the window shows the one the appraiser was last in: what another sends
+ * (a save of its own, a calculation that settles, an answer to the window)
+ * does not take its place (videos 8.17, 05:44, and 9.3, 26:57: «ya se muestra
+ * y se quita»), nor does an older state of the same one.
  */
-export function externalPreviewWindowAction(message: unknown, windowId: string, shownAt: number | null = null): ExternalPreviewWindowAction {
+export function externalPreviewWindowAction(message: unknown, windowId: string, shown: ShownEditor | null = null): ExternalPreviewWindowAction {
   if (!message || typeof message !== "object") return { kind: "ignore" };
-  const data = message as Partial<ExternalPreviewMessage> & { payload?: ExternalPreviewPayload; windowId?: unknown; changedAt?: unknown };
+  const data = message as Partial<ExternalPreviewMessage> & { payload?: ExternalPreviewPayload; windowId?: unknown; changedAt?: unknown; editorId?: unknown; activeAt?: unknown };
+  const editorId = typeof data.editorId === "string" ? data.editorId : null;
   switch (data.type) {
     // A main tab still on an older version (during a deploy) sends no letterhead: wait for a current one.
     case "preview-state": {
       if (!data.payload?.letterhead) return { kind: "ignore" };
       const changedAt = typeof data.changedAt === "number" ? data.changedAt : null;
-      if (changedAt !== null && shownAt !== null && changedAt < shownAt) return { kind: "ignore" };
-      return { kind: "show", payload: data.payload, changedAt };
+      const activeAt = typeof data.activeAt === "number" ? data.activeAt : null;
+      const incoming: ShownEditor = { editorId, changedAt, activeAt };
+      if (shown && editorId !== null && shown.editorId !== null && editorId !== shown.editorId) {
+        return activeAt !== null && shown.activeAt !== null && activeAt <= shown.activeAt ? { kind: "ignore" } : { kind: "show", payload: data.payload, shown: incoming };
+      }
+      if (shown && changedAt !== null && shown.changedAt !== null && changedAt < shown.changedAt) return { kind: "ignore" };
+      return { kind: "show", payload: data.payload, shown: incoming };
     }
     case "main-ready": return { kind: "request-state" };
-    case "main-closed": return { kind: "close-unless-answered" };
+    // Another tab of the valuation closed: the one shown is still there.
+    case "main-closed": return editorId !== null && shown?.editorId != null && editorId !== shown.editorId ? { kind: "ignore" } : { kind: "close-unless-answered" };
     case "preview-opened": return typeof data.windowId === "string" && data.windowId !== windowId ? { kind: "close" } : { kind: "ignore" };
     default: return { kind: "ignore" };
   }
