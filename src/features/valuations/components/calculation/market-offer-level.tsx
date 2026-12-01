@@ -41,6 +41,7 @@ export function MarketOfferLevel(props: {
 
   return (
     <fieldset className="grid gap-2" disabled={readOnly} aria-label="Nivel de oferta observada" data-offer-level="">
+      <span className="flex items-center gap-2">
       <CommitCell
         ariaLabel="Texto del nivel de oferta"
         value={props.intro ?? ""}
@@ -48,6 +49,8 @@ export function MarketOfferLevel(props: {
         onCommit={(text) => save({ offerIntro: text.trim() || null })}
         className="border-input bg-background"
       />
+      <ConfigHint label="Cómo se marca el nivel de oferta">Haz clic en el paréntesis para marcar la X; sin marca, el dictamen no imprime el nivel de oferta.</ConfigHint>
+      </span>
       <div className="grid grid-flow-col grid-cols-3 grid-rows-2 gap-1.5" role="radiogroup" aria-label="Nivel de oferta observado">
         {places.map((index) => {
           const label = labels[index];
@@ -82,14 +85,11 @@ export function MarketOfferLevel(props: {
           );
         })}
       </div>
-      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground empty:hidden">
-        <ConfigHint label="Cómo se marca el nivel de oferta">Haz clic en el paréntesis para marcar la X; sin marca, el dictamen no imprime el nivel de oferta.</ConfigHint>
-        {!isDefault && !readOnly ? (
-          <Button type="button" size="sm" variant="link" className="h-auto px-0" onClick={() => save({ offerLabels: null, offerMark: null })}>
-            <RotateCcw data-icon="inline-start" /> Volver a las seis del formato
-          </Button>
-        ) : null}
-      </p>
+      {!isDefault && !readOnly ? (
+        <Button type="button" size="sm" variant="link" className="h-auto w-fit px-0 text-xs" onClick={() => save({ offerLabels: null, offerMark: null })}>
+          <RotateCcw data-icon="inline-start" /> Volver a las seis del formato
+        </Button>
+      ) : null}
     </fieldset>
   );
 }

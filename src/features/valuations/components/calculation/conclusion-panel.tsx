@@ -315,7 +315,7 @@ export function ConclusionPanel(props: {
         }}
       />
 
-      <fieldset disabled={readOnly} className="grid gap-2 text-sm" data-conclusion-print-options>
+      <fieldset disabled={readOnly} className="grid gap-2 text-sm empty:hidden" data-conclusion-print-options>
         {summaryRows.length === 1 ? (
           <label className="flex items-start gap-2">
             <Checkbox
@@ -335,6 +335,7 @@ export function ConclusionPanel(props: {
         ) : null}
       </fieldset>
 
+      <div className={calcPart(1)}>
       <h4 className={CALC_SECTION_HEADING}>Cómo se concluye</h4>
       <fieldset disabled={readOnly || summaryRows.length === 1} className="grid gap-3 sm:grid-cols-2">
         <Field>
@@ -407,6 +408,7 @@ export function ConclusionPanel(props: {
             : calculation.method.kind === "weighted" ? "Los pesos de los enfoques con valor deben sumar 100 %." : "El enfoque elegido todavía no tiene valor."}
         </p>
       )}
+      </div>
     </section>
   );
 }

@@ -44,7 +44,7 @@ import {
   type StatisticalDependent,
   type StatisticalMethodSettings,
 } from "@/features/valuations/calculation/statistical-types";
-import { ConfigSwitch } from "@/features/valuations/components/editor/editor-config-panel";
+import { ConfigHint, ConfigSwitch } from "@/features/valuations/components/editor/editor-config-panel";
 import type { ComparableSearchHit } from "@/features/valuations/comparable-search/types";
 import { goalProgrammingWarnings } from "@/features/valuations/engine/goal-programming";
 import { RECOMMENDED_REGRESSION_COMPARABLES, minimumRegressionComparables, sampleSizeRecommendation } from "@/features/valuations/engine/regression";
@@ -122,15 +122,15 @@ export function StatisticalMethodsPanel(props: {
       className="grid gap-3 rounded-lg border-2 border-dashed border-chart-4/40 bg-muted/20 p-3 sm:p-4"
       aria-labelledby="statistical-methods-title"
     >
-      <header className="grid gap-1">
+      <header className="flex items-center gap-2">
         <h3 id="statistical-methods-title" className="flex items-center gap-2 font-display text-lg font-semibold">
           <BarChart3 className="size-5" /> Métodos alternativos para estimación de valor
         </h3>
-        <p className="text-xs text-muted-foreground">
+        <ConfigHint label="Qué son los métodos alternativos">
           Regresión lineal múltiple y programación por metas, con comparables propios, una pestaña por mercado. Son una referencia: no cambian el valor
           del enfoque de mercado ni la conclusión, salvo que los elijas en el resumen de valores. Se imprimen en esta sección del dictamen con «Agregar al
           informe valuatorio» y «Mostrar en el dictamen» de cada método, aunque el mercado se quite del informe.
-        </p>
+        </ConfigHint>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         {visible.length ? (
@@ -436,10 +436,12 @@ function StatisticalTypePanel(props: {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border bg-background p-3">
-        <h4 className="font-display text-base font-semibold">{COMPARABLE_TYPE_LABELS[type]}</h4>
-        <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {/* Which one it is, its tab says: not again here (video 9.3, 19:51). */}
+        <h4 className="sr-only">{COMPARABLE_TYPE_LABELS[type]}</h4>
+        <div className="flex flex-wrap items-center gap-3">
           <ConfigSwitch
+            compact
             checked={!settings.excludedFromReport}
             disabled={readOnly}
             label="Agregar al informe valuatorio"

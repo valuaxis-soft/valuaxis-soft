@@ -1491,7 +1491,7 @@ export function CostCalculationPanel(props: {
             ["constructions", "cost-constructions", "B) Construcciones: criterio de conservación"],
             ["installations", "cost-installations", "C) Instalaciones: criterio de conservación"],
           ] as const).map(([list, id, title]) => (
-            <div key={list} className="grid min-w-64 content-start gap-2">
+            <div key={list} className="grid min-w-56 flex-1 content-start gap-2">
               <ConservationCriterionEditor
                 id={id}
                 title={title}

@@ -1229,8 +1229,11 @@ function MarketTypePanel(props: {
         <details className="group grid gap-2 rounded-md border bg-background p-2" open={comparables.length > 0} data-characteristics-sheet="">
           <summary className="cursor-pointer text-sm font-semibold" data-characteristics-title="">
             Características del sujeto y los comparables
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              No se imprime como tabla: el dictamen imprime la línea de cada comparable en «Características» de la tabla de comparables. Es la lista de datos de sus fichas.
+            <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+              No se imprime como tabla.
+              <ConfigHint label="Para qué es esta tabla">
+                El dictamen imprime la línea de cada comparable en «Características» de la tabla de comparables. Es la lista de datos de sus fichas.
+              </ConfigHint>
             </span>
           </summary>
           {comparables.length && notShared && !readOnly ? (
@@ -1260,7 +1263,7 @@ function MarketTypePanel(props: {
         <div className="grid gap-2" data-market-homologation-bar="">
           {type === "TERRENO_RENTA" ? <p className="text-sm font-medium" data-same-factors="">{SAME_FACTORS_AS_LAND_SALE}</p> : null}
           {/* The subject's data in one line, over the homologation they enter and whose boxes print them (video 9.3, 15:44: «la potencia… me la pueden poner acá»). */}
-          <fieldset disabled={readOnly} className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-md border bg-background p-2 [&>[data-slot=field]]:w-36" onBlur={() => saveSettings()} data-market-specs="">
+          <fieldset disabled={readOnly} className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-md border bg-background p-2 [&>[data-slot=field]]:w-44" onBlur={() => saveSettings()} data-market-specs="">
           {homologatesAgainstLotOrSubject(type) ? (
             <Field data-homologation-basis="">
               <FieldLabel htmlFor="market-basis" className="h-6">Homologar contra</FieldLabel>
@@ -1309,12 +1312,16 @@ function MarketTypePanel(props: {
               <SurfacePowerSelect id="market-power" value={liveSettings.surfacePower} onChange={(surfacePower) => patchSettings({ surfacePower })} />
             </Field>
             <span className="pb-2">
-              <ConfigHint label="Cómo entran los datos del sujeto">
+              <ConfigHint label="Cómo entran los datos del sujeto y los factores">
                 <span className="grid gap-1.5">
                   <span data-surface-formula="">{marketSurfaceFormula(liveSettings)}. La potencia n es la del cálculo del factor de superficie; en cada comparable puedes escribir otro factor en su celda.</span>
                   {homologatesAgainstLotOrSubject(type) ? <span>Homologación de acuerdo a: sujeto, directa; lote tipo, indirecta. Aplica a todos los factores.</span> : null}
                   <span>El dictamen imprime la superficie, el {againstBase ? "lote tipo" : "sujeto"}, el frente y el fondo en los recuadros de la homologación, con los nombres que les des aquí. La potencia n no se imprime.</span>
                   <span>Los campos numéricos aceptan cálculos: =5*10000.</span>
+                  <span data-homologation-in-table="">
+                    Los factores son las columnas bajo «Factores de homologación»: escribe sobre un encabezado para renombrarlo, inserta una columna entre ellos para agregar
+                    un factor o elimínala para quitarlo. El FRe es el producto de los factores y el anexo y la memoria toman los mismos nombres.
+                  </span>
                 </span>
               </ConfigHint>
             </span>
@@ -1325,12 +1332,6 @@ function MarketTypePanel(props: {
             ) : null}
             {againstBase && !draft.baseArea ? <p className="basis-full text-xs text-highlight-strong">Sin lote tipo, el factor de superficie usa el sujeto.</p> : null}
           </fieldset>
-          <span data-homologation-in-table="">
-            <ConfigHint label="Cómo se usan los factores">
-              Los factores son las columnas bajo «Factores de homologación»: escribe sobre un encabezado para renombrarlo, inserta una columna entre ellos para agregar un
-              factor o elimínala para quitarlo. El FRe es el producto de los factores y el anexo y la memoria toman los mismos nombres.
-            </ConfigHint>
-          </span>
           {ratedSlots.length ? (
             <div className="grid gap-2 rounded-md border bg-background p-2">
               <p className="text-xs text-muted-foreground">Calificación del sujeto: se elige una vez y cada comparable elige la suya en la tabla; el factor se calcula solo.</p>

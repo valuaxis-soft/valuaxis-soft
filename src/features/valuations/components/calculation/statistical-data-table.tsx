@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
@@ -315,7 +315,7 @@ export function StatisticalDataTable(props: {
                         aria-label={`Quitar ${field.label}`}
                         onClick={() => props.onFields(settings.fields.filter((item) => item.key !== field.key))}
                       >
-                        <X />
+                        <Trash2 />
                       </Button>
                     ) : null}
                   </div>

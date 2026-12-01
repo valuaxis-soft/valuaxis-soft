@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Eye, EyeOff, Link2, Plus, RotateCcw, Ruler, Hash, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Link2, Plus, RotateCcw, Ruler, Hash, Trash2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { toast } from "sonner";
 
@@ -366,7 +366,7 @@ function CharacteristicRow(props: {
               title={isBuiltinCharacteristic(field.key) ? "Deja de imprimirse; lo capturado se conserva" : "Quitar la característica"}
               onClick={props.onRemove}
             >
-              <X />
+              <Trash2 />
             </Button>
           </>
         ) : null}
