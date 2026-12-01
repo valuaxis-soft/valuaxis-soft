@@ -22,7 +22,8 @@
  */
 
 import { isGeneratedBlock } from "../calculation/market-document";
-import type { Apartado, AppSection, Block } from "../model";
+import { resolveEffectiveConcept } from "../concept-links";
+import type { Apartado, AppSection, Block, Concept } from "../model";
 import { autoLinkConcepts } from "./concept-link-suggestions";
 import { importableBlocks } from "./document-template";
 import { insertSectionByRole } from "./document-structure";
@@ -54,12 +55,39 @@ function caratulaBlocks(sections: AppSection[]) {
     .map((block) => ({ sectionId: caratula.id, block }));
 }
 
+const containersOf = (block: Block): Array<Block | Apartado> => [block, ...block.apartados];
+
+/**
+ * The source's concepts with the value they show there: one linked to another
+ * reads the first of them, and what is kept under its own link can be blank
+ * (video 9.1, 9:27). A copy leaves that link behind, so it takes what is seen.
+ */
+function withShownValues(sections: AppSection[]): AppSection[] {
+  const all = sections.flatMap((section) => section.blocks.flatMap((block) => containersOf(block).flatMap((container) => container.concepts)));
+  const uses = new Map<string, number>();
+  for (const { valueKey } of all) if (valueKey) uses.set(valueKey, (uses.get(valueKey) ?? 0) + 1);
+  const shown = (concept: Concept): Concept => {
+    if (!concept.valueKey || uses.get(concept.valueKey) === 1) return concept;
+    const { value, type, valueFormat, sourceUnit, customUnit } = resolveEffectiveConcept(concept, all);
+    return { ...concept, value, type, valueFormat, sourceUnit, customUnit };
+  };
+  return sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block) => ({
+      ...block,
+      concepts: block.concepts.map(shown),
+      apartados: block.apartados.map((apartado) => ({ ...apartado, concepts: apartado.concepts.map(shown) })),
+    })),
+  }));
+}
+
 /**
  * The sections of the source with the Blocks that can be imported, in order.
  * `into`: the section of this valuation the import is opened from; into the
  * carátula only what it takes (concepts and subbloques, no tables or images).
  */
-export function importTree(sections: AppSection[], into?: Pick<AppSection, "id">): ImportTreeSection[] {
+export function importTree(source: AppSection[], into?: Pick<AppSection, "id">): ImportTreeSection[] {
+  const sections = withShownValues(source);
   const fits = (block: Block) => into?.id !== "caratula" || ![block, ...block.apartados].some((container) => container.tables.length > 0 || container.images.length > 0);
   const importable = [...caratulaBlocks(sections), ...importableBlocks(sections)].filter((item) => fits(item.block));
   return sections.flatMap((section) => {
@@ -290,7 +318,7 @@ function newSectionFrom(source: AppSection): AppSection {
  */
 export function importStructure(sections: AppSection[], currentSectionId: string, plan: ImportPlan, options: ImportOptions = {}): ImportResult {
   if (plannedBlockCount(plan) === 0) return { changed: false, sections, reason: "Elige al menos un bloque, subbloque o sección." };
-  const copyOptions: CopyOptions = { includeData: options.includeData, includeImages: options.includeImages, withoutPersonalData: options.withoutPersonalData, personalNames: options.personalNames };
+  const copyOptions: CopyOptions = { includeData: options.includeData, includeImages: options.includeImages, withoutPersonalData: options.withoutPersonalData, personalNames: options.personalNames, ownValues: options.includeData ? (options.autoLink ? "over-blank" : "always") : undefined };
   const before = allConceptIds(sections);
   let next = sections;
   let focusSectionId: string | undefined;
