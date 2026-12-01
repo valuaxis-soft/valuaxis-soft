@@ -107,7 +107,8 @@ import { TableFormatControl } from "./table-format-control";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
 import { useCellLists } from "./cell-list-context";
-import { CellSelectionBar, selectionLabel } from "./cell-selection-bar";
+import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-selection-bar";
+import { ConfigHint } from "./editor-config-panel";
 import { ROW_ACTIONS_COLUMN, useCaptureColumnWidths } from "./use-capture-column-widths";
 import { useCellSelection, type CellSelectionApi } from "./use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint } from "../../services/cell-selection";
@@ -208,6 +209,8 @@ import {
   Columns3,
   GripVertical,
   Rows3,
+  Eye,
+  EyeOff,
   Trash2,
   X,
   Check,
@@ -1981,6 +1984,10 @@ export function TableEditorItem({
     },
   };
   const removal = calculated?.tableRemoval?.() ?? null;
+  const tableHint = `Para calcular, escribe = en una celda, por ejemplo =B2*C2 o =SUMA(A1:A5); «10%» vale 0.10.${calculated?.capture ? " Las cifras en gris las calcula el sistema; lo demás que escribas en las columnas del tipo entra al enfoque de costos." : calculated?.inPlace ? " Las celdas en blanco son la captura del cálculo: escribe en ellas. Las cifras en gris las calcula el sistema; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : calculated ? " Las cifras en gris las escribe el cálculo y se cambian en su panel; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : ""}`;
+  // Out of the dictamen, still here (video 9.3, 20:34): its figures stay in the calculation and in the formulas that read them.
+  const hidden = table.enabled === false;
+  const toggleHidden = () => (calculated?.onHiddenChange ? calculated.onHiddenChange(!hidden) : onUpdate(table.id, (current) => ({ ...current, enabled: hidden })));
   const lockedTable = Boolean(calculated) && !removal;
   const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat };
   const titleStyle = tableCellStyle(tableV2, TITLE_STYLE_KEY);
@@ -1989,7 +1996,7 @@ export function TableEditorItem({
     <TableSelectionContext.Provider value={selectionContext}>
     <section
       ref={sectionRef}
-      className={cn("rounded-lg border bg-muted/20 p-4 outline-none", selection.dragging && "select-none")}
+      className={cn("rounded-lg border bg-muted/20 p-4 outline-none", hidden && "border-dashed border-muted-foreground/40 opacity-70", selection.dragging && "select-none")}
       style={{ marginTop: print.spacingBefore, marginBottom: print.spacingAfter }}
       onKeyDown={(event) => {
         handleKeyDown(event);
@@ -2000,6 +2007,31 @@ export function TableEditorItem({
       tabIndex={-1}
       data-table-editor={table.id}
     >
+      {/* What to do with the cells selected floats over the table's top edge: selecting never moves the table under the mouse. How to select is in the «?» of its title. */}
+      {!formulaMode && selection.count ? (
+        <div className="relative z-30 h-0">
+          <div className="absolute inset-x-0 bottom-0">
+            <CellSelectionBar
+              count={selection.count}
+              label={selectionLabel(selection.points.length, selection.titleSelected)}
+              readOnly={readOnly}
+              marks={selectionActions.marks}
+              align={selectionActions.align}
+              current={firstSelectedCell?.format ?? firstSelectedColumn?.format}
+              unitsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
+              decimalsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
+              onMark={selectionActions.mark}
+              onAlign={selectionActions.alignTo}
+              onUnit={selectionActions.unit}
+              onDecimals={selectionActions.decimals}
+              onClearFormat={selectionActions.clearFormat}
+              onCopy={selectionActions.copy}
+              onClearContents={selection.points.some((point) => point.row >= 0 && hasContent(point)) ? selectionActions.clearContents : undefined}
+              onDone={selection.clear}
+            />
+          </div>
+        </div>
+      ) : null}
       {/* Table title + toolbar */}
       <div className="mb-3 flex items-center justify-between gap-3">
         {/* The title is selected with the cells too (Ctrl/⌘+clic or Shift+clic, or Ctrl/⌘+A): bold, italic, alignment. */}
@@ -2026,6 +2058,11 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
+          {!readOnly ? (
+            <ConfigHint label="Cómo se usa la tabla">
+              {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}
+            </ConfigHint>
+          ) : null}
           <Button type="button" size="icon" variant="outline" aria-label="Agregar columna" disabled={readOnly} title="Agregar columna" onClick={() => onAddColumn(table.id)}>
             <Columns3 />
           </Button>
@@ -2033,13 +2070,26 @@ export function TableEditorItem({
             <Rows3 />
           </Button>
           <TableFormatControl table={tableV2} readOnly={readOnly} generated={Boolean(calculated) && !calculated?.capture} onChange={(updater) => onUpdate(table.id, v2Updater(updater))} open={formatOpen} onOpenChange={setFormatOpen} />
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label={`${hidden ? "Mostrar" : "Ocultar"} ${tableV2.title} en el dictamen`}
+            aria-pressed={hidden}
+            title={hidden ? "Mostrar la tabla en el dictamen" : "Ocultar la tabla en el dictamen"}
+            disabled={readOnly}
+            data-hide-table={table.id}
+            onClick={toggleHidden}
+          >
+            {hidden ? <Eye /> : <EyeOff />}
+          </Button>
           {/* A disabled button takes no pointer events: the reason hangs from what wraps it. */}
-          <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Quitar tabla"} className="inline-flex">
+          <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Eliminar tabla"} className="inline-flex">
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              aria-label={`Quitar ${tableV2.title}`}
+              aria-label={`Eliminar ${tableV2.title}`}
               disabled={readOnly || lockedTable}
               aria-description={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : undefined}
               data-remove-table={table.id}
@@ -2054,6 +2104,8 @@ export function TableEditorItem({
           </span>
         </div>
       </div>
+
+      {hidden ? <p className="mb-2 text-xs font-medium text-highlight-strong" data-table-hidden="">Oculta: no sale en el dictamen.</p> : null}
 
       {/* Too wide for the page even at the smallest letter: it suggests the page on its side. */}
       <TablePageFitNotice table={tableV2} formulaResults={formulaResults} readOnly={readOnly} />
@@ -2085,29 +2137,6 @@ export function TableEditorItem({
             <X className="h-3 w-3" /> Cancelar
           </Button>
         </div>
-      )}
-
-      {/* How to select and what to do with the cells selected, in one place (video 5.7). */}
-      {!formulaMode && (
-        <CellSelectionBar
-          count={selection.count}
-          label={selectionLabel(selection.points.length, selection.titleSelected)}
-          readOnly={readOnly}
-          hint={`Para calcular, escribe = en una celda, por ejemplo =B2*C2 o =SUMA(A1:A5); «10%» vale 0.10.${calculated?.capture ? " Las cifras en gris las calcula el sistema; lo demás que escribas en las columnas del tipo entra al enfoque de costos." : calculated?.inPlace ? " Las celdas en blanco son la captura del cálculo: escribe en ellas. Las cifras en gris las calcula el sistema; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : calculated ? " Las cifras en gris las escribe el cálculo y se cambian en su panel; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : ""}`}
-          marks={selectionActions.marks}
-          align={selectionActions.align}
-          current={firstSelectedCell?.format ?? firstSelectedColumn?.format}
-          unitsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
-          decimalsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
-          onMark={selectionActions.mark}
-          onAlign={selectionActions.alignTo}
-          onUnit={selectionActions.unit}
-          onDecimals={selectionActions.decimals}
-          onClearFormat={selectionActions.clearFormat}
-          onCopy={selectionActions.copy}
-          onClearContents={selection.points.some((point) => point.row >= 0 && hasContent(point)) ? selectionActions.clearContents : undefined}
-          onDone={selection.clear}
-        />
       )}
 
       {/* Table grid */}

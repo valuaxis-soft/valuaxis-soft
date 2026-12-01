@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, Link2, Link2Off, Loader2, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Link2, Link2Off, Loader2, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -78,11 +78,11 @@ import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
-import { CaptureRowActions, CaptureSlot, captureSlotKey, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { FormulaInput } from "./formula-input";
-import { EditorConfigPanel } from "../editor/editor-config-panel";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
 import { useSerializedSave } from "./use-serialized-save";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
@@ -555,7 +555,10 @@ function ConservationCriterionEditor(props: {
   const { criterion } = props;
   const [scope, setScope] = useState<CriterionScope>("despacho");
   const [arrangement, setArrangement] = useState(0);
+  // Open once it is chosen here, to fill it; folded when it was already chosen.
+  const [picked, setPicked] = useState(false);
   const pickKind = (value: string) => {
+    setPicked(true);
     const saved = value.startsWith("guardado:") ? props.saved[Number(value.slice("guardado:".length))] : null;
     if (saved) {
       setArrangement((current) => current + 1);
@@ -584,12 +587,19 @@ function ConservationCriterionEditor(props: {
     } : option)),
   }, false);
   return (
-    <div className="grid gap-2 rounded-md border bg-background/60 p-2 text-xs" data-testid={`${props.id}-conservation-criterion`}>
-      <label className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{props.title}</span>
+    <div className="grid gap-1 text-xs" data-testid={`${props.id}-conservation-criterion`}>
+      <span className="flex h-5 items-center gap-1">
+        <label htmlFor={`${props.id}-criterion`} className="font-medium">{props.title}</label>
+        <ConfigHint label={`Cómo se usa el criterio: ${props.title}`}>
+          {criterion.kind === "ROSS_HEIDECKE"
+            ? "Elige el estado y la calificación de la hoja Ross-Heidecke en cada renglón."
+            : "Elige el estado en cada renglón: su factor llena Cons., que puedes cambiar a mano."}
+        </ConfigHint>
+      </span>
         <select
+          id={`${props.id}-criterion`}
           aria-label={props.title}
-          className="h-7 rounded-md border border-input bg-background px-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="h-7 w-fit rounded-md border border-input bg-background px-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           value={criterion.kind}
           disabled={props.readOnly}
           onChange={(event) => pickKind(event.target.value)}
@@ -605,12 +615,6 @@ function ConservationCriterionEditor(props: {
             </optgroup>
           ) : null}
         </select>
-        <span className="text-muted-foreground">
-          {criterion.kind === "ROSS_HEIDECKE"
-            ? "Elige el estado y la calificación de la hoja Ross-Heidecke en cada renglón."
-            : "Elige el estado en cada renglón: su factor llena Cons., que puedes cambiar a mano."}
-        </span>
-      </label>
       {criterion.kind === "TABLA_ESTADO" ? (
         <p className="rounded-sm border border-highlight/50 bg-highlight/10 px-2 py-1 text-foreground" data-suggested-values>
           Valores sugeridos, ajústalos: la tabla aún debe confirmarse con el despacho.
@@ -630,7 +634,10 @@ function ConservationCriterionEditor(props: {
         </label>
       ) : null}
       {criterion.kind !== "ROSS_HEIDECKE" ? (
-        <div className="grid gap-1">
+        // Its list folds: only its name takes room once it is as the appraiser wants it.
+        <details className="grid gap-1" open={picked} data-criterion-options="">
+          <summary className="cursor-pointer font-medium">Calificaciones ({criterion.options.length})</summary>
+        <div className="mt-1 grid gap-1">
           <div className="grid max-w-md grid-cols-[auto_minmax(0,1fr)_6rem_auto] gap-1 font-medium text-muted-foreground">
             <span className="w-7" /><span>Calificación</span><span>Factor</span><span className="sr-only">Acciones</span>
           </div>
@@ -708,6 +715,7 @@ function ConservationCriterionEditor(props: {
             </div>
           ) : null}
         </div>
+        </details>
       ) : null}
     </div>
   );
@@ -1410,117 +1418,102 @@ export function CostCalculationPanel(props: {
 
   return (
     <section
-      className="grid gap-3"
-      aria-labelledby="cost-calculation-title"
+      className="grid gap-2 empty:hidden"
+      aria-label="Cálculo del enfoque de costos"
       onBlur={() => save()}
       onKeyDown={(event) => history.onKeyDown(event, draft)}
       data-calculation-strip="costos"
     >
-      {/* What configures the calculation and is not a table of the dictamen (video 7.4, 18:49): everything else is captured in the tables of its block. */}
-      <EditorConfigPanel
-        title="Configuración del cálculo de costos"
-        description="Los datos del enfoque se capturan abajo, en las tablas de su bloque: las celdas en blanco son tuyas y las grises las calcula el sistema. Aquí queda solo lo que no es una tabla del dictamen."
-      >
-        <SaveRefusedNotice message={saveError} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="cost-calculation-title" className="flex items-center gap-2 text-sm font-semibold">
-            <Calculator className="size-4" /> Cálculo del enfoque de costos
-          </h3>
-          <div className="flex items-center gap-2">
-            {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
-            {!readOnly ? (
-              <span className="inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
-                <Button type="button" size="sm" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => history.undo(draft)}>
-                  <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" disabled={!history.canRedo} title="Rehacer (Ctrl+Y)" onClick={() => history.redo(draft)}>
-                  <Redo2 data-icon="inline-start" /> {CALCULATION_REDO_LABEL}
-                </Button>
+      {/* On «Configuración de la sección»: what is done with the calculation and what it configures that is not a table of the dictamen
+          (videos 7.4, 18:49, and 9.3, 10:53), in few lines; everything else is captured in the tables of its block. */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
+          <ConfigHint label="Cómo se llenan las tablas">
+            <span className="grid max-h-80 gap-1.5 overflow-y-auto">
+              <span>Los datos del enfoque se capturan abajo, en las tablas de su bloque: las celdas en blanco son tuyas y las grises las calcula el sistema.</span>
+              <span>
+                Los factores con fórmula en el Excel (Sup. y FRe del terreno; Edad y FRe de construcciones e instalaciones) se calculan solos mientras su celda está vacía; el número gris es el resultado de la fórmula. Escribe un valor para sustituirla y bórralo para volver a la fórmula. El factor de conservación (Cons.) sale del estado de conservación y su calificación mientras no escribas otro.
               </span>
-            ) : null}
-            {props.approach ? <ApproachRemoval name="costos" approach={props.approach} readOnly={readOnly} /> : null}
-          </div>
-        </div>
-        {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="costos" /> : null}
-        {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
-        <fieldset disabled={readOnly} className="grid gap-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            <Field>
-              {/* Without a lote tipo the homologation is against the subject, and the field says so with its measure. */}
-              <FieldLabel htmlFor="cost-land-reference" className="text-xs">A) Terreno: {reference.source === "subject" ? "Lote Sujeto (m²)" : "Lote Tipo (m²)"}</FieldLabel>
-              <FormulaInput
-                id="cost-land-reference" autoComplete="off"
-                grouping
-                value={draft.land.referenceArea}
-                placeholder={landReferencePlaceholder({ land: input.land, market: calculation.market })}
-                onChange={setLand("referenceArea")}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="cost-land-power" className="text-xs">A) Terreno: potencia n</FieldLabel>
-              <SurfacePowerSelect id="cost-land-power" value={input.land.surfacePower} onChange={(surfacePower) => change({ surfacePower })} />
-            </Field>
-          </div>
-          <p className="text-xs text-muted-foreground" data-testid="cost-land-reference-source">
-            {reference.source === "subject" ? LAND_REFERENCE_SOURCE.subject : `${LAND_REFERENCE_SOURCE[reference.source]} Lote tipo: ${figure(reference.area)} m².`}
-            {" "}Sup. = {surfaceFormula && surfaceFormula !== "capturado por el valuador" ? surfaceFormula : "(lote tipo / superficie del sujeto)^(1/n)"}; FRe = Neg. × Ubic. × Sup. × Serv. × Clas. × Top.
-            {!draft.land.unitValue && !marketValue ? " El valor unitario sale del enfoque de mercado de terrenos; captúralo ahí o escríbelo en su celda." : ""}
-          </p>
-          <div className="grid gap-2 lg:grid-cols-2">
-            <div className="grid content-start gap-2">
+              <span>
+                B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción».
+              </span>
+              <span data-testid="cost-installations-legend">
+                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con su tabla de la sección INF. CONSTRUCCIÓN: lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
+              </span>
+              <span>D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</span>
+              <span>Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Valor» agregas otro renglón al resumen con su importe, y el valor físico lo suma.</span>
+            </span>
+          </ConfigHint>
+          {!readOnly ? (
+            <span className="inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+              <Button type="button" size="xs" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => history.undo(draft)}>
+                <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
+              </Button>
+              <Button type="button" size="xs" variant="ghost" disabled={!history.canRedo} title="Rehacer (Ctrl+Y)" onClick={() => history.redo(draft)}>
+                <Redo2 data-icon="inline-start" /> {CALCULATION_REDO_LABEL}
+              </Button>
+            </span>
+          ) : null}
+          {props.approach ? <ApproachRemoval name="costos" approach={props.approach} readOnly={readOnly} /> : null}
+        </span>
+      </CaptureSlot>
+      <SaveRefusedNotice message={saveError} />
+      {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="costos" /> : null}
+      {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <fieldset disabled={readOnly} className="flex flex-wrap items-start gap-x-4 gap-y-2 text-xs" data-cost-config="">
+          <Field className="w-40 gap-1">
+            {/* Without a lote tipo the homologation is against the subject, and the field says so with its measure. */}
+            <span className="flex h-5 items-center gap-1">
+              <FieldLabel htmlFor="cost-land-reference" className="text-xs">A) {reference.source === "subject" ? "Lote Sujeto (m²)" : "Lote Tipo (m²)"}</FieldLabel>
+              <ConfigHint label="De dónde sale el lote tipo">
+                <span data-testid="cost-land-reference-source">
+                  {reference.source === "subject" ? LAND_REFERENCE_SOURCE.subject : `${LAND_REFERENCE_SOURCE[reference.source]} Lote tipo: ${figure(reference.area)} m².`}
+                  {" "}Sup. = {surfaceFormula && surfaceFormula !== "capturado por el valuador" ? surfaceFormula : "(lote tipo / superficie del sujeto)^(1/n)"}; FRe = Neg. × Ubic. × Sup. × Serv. × Clas. × Top.
+                </span>
+              </ConfigHint>
+            </span>
+            <FormulaInput
+              id="cost-land-reference" autoComplete="off"
+              className="h-7 text-xs"
+              grouping
+              value={draft.land.referenceArea}
+              placeholder={landReferencePlaceholder({ land: input.land, market: calculation.market })}
+              onChange={setLand("referenceArea")}
+            />
+          </Field>
+          <Field className="w-24 gap-1">
+            <FieldLabel htmlFor="cost-land-power" className="h-5 text-xs">A) Potencia n</FieldLabel>
+            <SurfacePowerSelect id="cost-land-power" size="sm" value={input.land.surfacePower} onChange={(surfacePower) => change({ surfacePower })} />
+          </Field>
+          {([
+            ["constructions", "cost-constructions", "B) Construcciones: criterio de conservación"],
+            ["installations", "cost-installations", "C) Instalaciones: criterio de conservación"],
+          ] as const).map(([list, id, title]) => (
+            <div key={list} className="grid min-w-64 content-start gap-2">
               <ConservationCriterionEditor
-                id="cost-constructions"
-                title="B) Construcciones: criterio de conservación"
-                criterion={conservationCriterionOfColumns(draft.columns.constructions)}
+                id={id}
+                title={title}
+                criterion={conservationCriterionOfColumns(draft.columns[list])}
                 readOnly={readOnly}
                 saved={savedCriteria}
                 onSave={saveCriterion}
-                onChange={(criterion, commit) => changeCriterion("constructions", criterion, commit)}
+                onChange={(criterion, commit) => changeCriterion(list, criterion, commit)}
               />
               <DemeritColumnsEditor
-                id="cost-constructions"
-                factors={draft.columns.constructions}
+                id={id}
+                factors={draft.columns[list]}
                 readOnly={readOnly}
-                onRename={(factors) => renameDemerit("constructions", factors)}
-                onAdd={() => addDemerit("constructions")}
-                onRemove={(position) => removeDemerit("constructions", position)}
+                onRename={(factors) => renameDemerit(list, factors)}
+                onAdd={() => addDemerit(list)}
+                onRemove={(position) => removeDemerit(list, position)}
               />
             </div>
-            <div className="grid content-start gap-2">
-              <ConservationCriterionEditor
-                id="cost-installations"
-                title="C) Instalaciones: criterio de conservación"
-                criterion={conservationCriterionOfColumns(draft.columns.installations)}
-                readOnly={readOnly}
-                saved={savedCriteria}
-                onSave={saveCriterion}
-                onChange={(criterion, commit) => changeCriterion("installations", criterion, commit)}
-              />
-              <DemeritColumnsEditor
-                id="cost-installations"
-                factors={draft.columns.installations}
-                readOnly={readOnly}
-                onRename={(factors) => renameDemerit("installations", factors)}
-                onAdd={() => addDemerit("installations")}
-                onRemove={(position) => removeDemerit("installations", position)}
-              />
-            </div>
-          </div>
+          ))}
+          <div className="flex h-12 items-end pb-1"><CalculationPrecisionSummary precision={calculation.precision} /></div>
         </fieldset>
-        <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer font-medium">Cómo se llenan las tablas</summary>
-          <p className="mt-1">
-            Los factores con fórmula en el Excel (Sup. y FRe del terreno; Edad y FRe de construcciones e instalaciones) se calculan solos mientras su celda está vacía; el número gris es el resultado de la fórmula. Escribe un valor para sustituirla y bórralo para volver a la fórmula. El factor de conservación (Cons.) sale del estado de conservación y su calificación mientras no escribas otro.
-          </p>
-          <p className="mt-1">
-            B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción».
-          </p>
-          <p className="mt-1" data-testid="cost-installations-legend">
-            C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con su tabla de la sección INF. CONSTRUCCIÓN: lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
-          </p>
-          <p className="mt-1">D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</p>
-          <p className="mt-1">Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Valor» agregas otro renglón al resumen con su importe, y el valor físico lo suma.</p>
-        </details>
+      </CaptureSlot>
         {unpickedTypes.length ? (
           <p className="text-xs text-muted-foreground" data-testid="cost-unpicked-types">
             Fuera del cálculo (solo descritos en la sección de construcciones): {unpickedTypes.map((type) => type.ref).join(", ")}.
@@ -1551,12 +1544,11 @@ export function CostCalculationPanel(props: {
             </CaptureSlot>
           ) : null}
         </div>
+        {!draft.land.unitValue && !marketValue && !live.result ? <p className="text-xs text-muted-foreground">El valor unitario del terreno sale del enfoque de mercado de terrenos; captúralo ahí o escríbelo en su celda.</p> : null}
         {!live.result && live.reason ? <p className="text-sm text-muted-foreground">{live.reason}</p> : null}
         {live.result && landUnitValue({ land: input.land, market: calculation.market }) === null ? (
           <p className="text-xs text-muted-foreground">Sin valor unitario del terreno: el valor físico no incluye el terreno.</p>
         ) : null}
-        <CalculationPrecisionSummary precision={calculation.precision} />
-      </EditorConfigPanel>
 
       {/* Each value's rounding, as an option of its figure in its box under the table (video 8.14, 05:20): «⋯» or right click. */}
       {roundingSlots.map(({ field, address, amount }) => (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { resolvePageBreak, type PageBreakMode } from "@/features/valuations/services/document-structure";
 
 import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 import type { Apartado, ApartadoPresentationMode } from "@/features/valuations/model";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 
-import { StructuralActions } from "./structural-actions";
+import { StructuralActions, type StructuralActionLocks } from "./structural-actions";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { upperCaseTyped } from "./upper-case-field";
 import type { PrintTitleChoice } from "./structure-transfer-actions";
@@ -21,6 +22,12 @@ import type { EditorCapabilities } from "./editor-capabilities";
 
 /** The room the title asks for, in letters (its capitals are wider than a «0»): beyond this, it is cut as any field. */
 const TITLE_ROOM_MAX = 64;
+/**
+ * A title the calculation gives (`original`): sent on leaving it or with
+ * Enter, and empty the calculation's comes back.
+ */
+export type CalculatedTitle = { original: string; refusal: (title: string) => string | null | undefined };
+
 const titleRoom = (label: string, title: string) => Math.ceil(label.length * 1.2) + Math.ceil(Math.max(title.length, 12) * 1.3) + 3;
 
 export function ApartadoEditor({
@@ -29,8 +36,12 @@ export function ApartadoEditor({
   capabilities,
   children,
   conceptPresentation,
+  calculatedTitle,
+  deletesAtOnce,
   displayLabel,
   extraActions,
+  locks,
+  notice,
   onConceptPresentationChange,
   onPresentationModeChange,
   onResetConceptPresentations,
@@ -51,7 +62,15 @@ export function ApartadoEditor({
   capabilities: EditorCapabilities;
   children: ReactNode;
   conceptPresentation?: ConceptPresentation;
+  /** The subbloque is a calculation's: how its title is written. */
+  calculatedTitle?: CalculatedTitle;
   displayLabel: string;
+  /** Its deletion asks on its own (a calculation's says what it takes out). */
+  deletesAtOnce?: boolean;
+  /** The controls that do not apply here, each with its reason. */
+  locks?: StructuralActionLocks;
+  /** Under the title: why it does not print yet, that it is hidden. */
+  notice?: ReactNode;
   /** Actions of the editor's own shown before the structural ones (copy, move). */
   extraActions?: ReactNode;
   onConceptPresentationChange?: (next: ConceptPresentation | undefined) => void;
@@ -74,7 +93,8 @@ export function ApartadoEditor({
   const useBlueTone = siblingIndex % 2 === 0;
   const confirmDelete = useConfirmDelete();
   const titleRef = useRef<HTMLInputElement | null>(null);
-  const askDelete = () => confirmDelete({ ...deleteConfirmation("subblock", subBlock.title), onConfirm: onRemove });
+  const askDelete = () => (deletesAtOnce ? onRemove() : confirmDelete({ ...deleteConfirmation("subblock", subBlock.title), onConfirm: onRemove }));
+  const draft = useCalculatedTitle(calculatedTitle, subBlock.title, onTitleChange);
   const titleField = (
     <Input
       ref={titleRef}
@@ -84,10 +104,21 @@ export function ApartadoEditor({
         printTitle && !printTitle.printed && "line-through decoration-1 opacity-60",
       )}
       disabled={readOnly}
-      placeholder="Sin título"
-      title={printTitle && !printTitle.printed ? "Este título no se imprime en el dictamen («Imprimir título» está apagado)." : undefined}
-      value={subBlock.title}
-      onChange={(event) => onTitleChange(upperCaseTyped(event))}
+      placeholder={calculatedTitle?.original || "Sin título"}
+      title={printTitle && !printTitle.printed ? "Este título no se imprime en el dictamen («Imprimir título» está apagado)." : calculatedTitle ? "Escribe el título que se imprime. Vacío, vuelve el del cálculo." : undefined}
+      maxLength={calculatedTitle ? 200 : undefined}
+      value={draft?.value ?? subBlock.title}
+      data-generated-apartado-title={calculatedTitle ? "" : undefined}
+      onChange={(event) => (draft ? draft.change(upperCaseTyped(event)) : onTitleChange(upperCaseTyped(event)))}
+      onBlur={draft?.commit}
+      onKeyDown={draft ? (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          draft.reset();
+        }
+      } : undefined}
     />
   );
 
@@ -96,7 +127,7 @@ export function ApartadoEditor({
       className={cn(
         // A subbloque hangs from its block: a navy rule on its left, and every other one tinted so neighbours read apart.
         "rounded-lg border border-l-[3px] border-l-brand/50 p-4 group-data-[paired]/pair:p-2.5",
-        useBlueTone ? "border-brand/20 bg-brand/[0.05] dark:bg-brand/10" : "bg-background",
+        useBlueTone ? "border-brand/25 bg-brand/[0.07] dark:bg-brand/10" : "bg-background",
         !subBlock.enabled && "border-dashed border-muted-foreground/40 opacity-80",
       )}
     >
@@ -148,6 +179,7 @@ export function ApartadoEditor({
             conceptPresentation={conceptPresentation}
             disabled={readOnly}
             itemLabel={itemLabel}
+            locks={locks}
             onConceptPresentationChange={onConceptPresentationChange}
             onPresentationModeChange={onPresentationModeChange}
             onResetConceptPresentations={onResetConceptPresentations}
@@ -174,9 +206,37 @@ export function ApartadoEditor({
         </div>
       </div>
 
+      {notice}
+
       <FieldGroup>
         {children}
       </FieldGroup>
     </section>
   );
+}
+
+/** The title of a subbloque of a calculation while it is typed; null for one of the appraiser's, written on every key. */
+function useCalculatedTitle(calculated: CalculatedTitle | undefined, title: string, onCommit: (title: string) => void) {
+  const [draft, setDraft] = useState(title);
+  const [source, setSource] = useState(title);
+  if (source !== title) {
+    setSource(title);
+    setDraft(title);
+  }
+  if (!calculated) return null;
+  const commit = () => {
+    const refused = calculated.refusal(draft);
+    if (refused) {
+      toast.warning(refused);
+      setDraft(title);
+      return;
+    }
+    if (draft.trim() === title.trim()) {
+      setDraft(title);
+      return;
+    }
+    if (!draft.trim()) setDraft(calculated.original);
+    onCommit(draft.trim());
+  };
+  return { value: draft, change: setDraft, commit, reset: () => setDraft(title) };
 }

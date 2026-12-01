@@ -43,6 +43,7 @@ import {
 } from "@/features/valuations/calculation/machinery-types";
 import {
   MACHINERY_HOMOLOGATION_COLUMNS,
+  MACHINERY_OFFER_APARTADO_ID,
   MACHINERY_OFFER_INTRO,
   machineryCaptureRows,
   machineryCharacteristicColumn,
@@ -68,11 +69,12 @@ import { MARKET_TEMPLATE_BLOCK_IDS } from "@/features/valuations/calculation/mar
 import { offerLabelsOf, offerMarkOf, type OfferLevel, type PrintedStatistics } from "@/features/valuations/calculation/market-types";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { formatComparableId } from "@/features/valuations/calculation/comparable-card";
-import { CaptureSlot, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
 import { useConfirmDelete } from "../editor/delete-confirm";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { CommitCell } from "./commit-cell";
 import { FactorJustificationCapture } from "./factor-justification-capture";
-import { MarketOfferLevel } from "./market-offer-level";
+import { MarketOfferLevel, OFFER_UNMARKED_REASON } from "./market-offer-level";
 import { StatisticsTable, statisticValueText } from "./market-statistics-table";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
@@ -82,7 +84,7 @@ import { effectiveUsefulLife } from "@/features/valuations/engine/factors";
 import { MACHINERY_CONSERVATION, computeMachineryCost, computeMachineryMarket } from "@/features/valuations/engine/machinery";
 import { RoundingSelect } from "./calculation-controls";
 import { RoundingMenu } from "./rounding-menu";
-import { CALC_SECTION_HEADING } from "./calculation-table-style";
+import { CALC_SECTION_HEADING, calcPart } from "./calculation-table-style";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { FormulaInput } from "./formula-input";
 import { useSerializedSave } from "./use-serialized-save";
@@ -162,17 +164,32 @@ function PanelFrame(props: {
   onKeyDown?: (event: KeyboardEvent) => void;
   /** Buttons at the end of the header (the panel's undo and redo). */
   actions?: ReactNode;
+  /** Its tables are captured in the block: the panel is only its actions, on «Configuración de la sección». */
+  inBlock?: boolean;
   children: ReactNode;
 }) {
+  const busy = props.saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null;
   return (
-    <section className="grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby={props.titleId} onBlur={props.onBlur} onKeyDown={props.onKeyDown}>
+    <section
+      className={props.inBlock ? "grid gap-3 empty:hidden" : "grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4"}
+      aria-labelledby={props.inBlock ? undefined : props.titleId}
+      aria-label={props.inBlock ? props.title : undefined}
+      onBlur={props.onBlur}
+      onKeyDown={props.onKeyDown}
+    >
+      {props.inBlock ? (
+        <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+          <span className="inline-flex items-center gap-1">{busy}{props.actions}</span>
+        </CaptureSlot>
+      ) : (
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={props.titleId} className="flex items-center gap-2 text-sm font-semibold">
           <Calculator className="size-4" /> {props.title}
-          {props.saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
+          {busy}
         </h3>
         {props.actions}
       </header>
+      )}
       {props.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
       <SaveRefusedNotice message={props.saveError ?? null} />
       {props.children}
@@ -438,14 +455,14 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   return (
     <PanelFrame titleId="machinery-cost-title" title="Cálculo del enfoque de costos de maquinaria y equipo" saving={saving} saveError={saveError} locked={calculation.locked} onBlur={() => save()}>
       <fieldset disabled={readOnly} className="grid gap-4">
-        <div className="grid gap-3">
+        <div className={calcPart(0)}>
           <h4 className={heading}>Identificación del bien</h4>
           <div className="grid gap-3 sm:grid-cols-3">
             {IDENTIFICATION.map((field) => itemField(field.key, field.key === "hours" ? useLabel : field.label, { className: field.wide ? "sm:col-span-3" : undefined }))}
           </div>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(1)}>
           <h4 className={heading}>V.R.N. unitario del bien</h4>
           <div className="grid gap-3 sm:grid-cols-4">
             <Field>
@@ -474,7 +491,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           </dl>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(2)}>
           <h4 className={heading}>V.R.N. instalado del bien</h4>
           <p className="text-xs text-muted-foreground">Gastos como fracción de la cotización (0.02 = 2 %).</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
@@ -487,7 +504,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           </dl>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(3)}>
           <h4 className={heading}>V.N.R. unitario instalado del bien</h4>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {itemField("maintenanceKind", "Tipo de mantenimiento")}
@@ -521,7 +538,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           </dl>
         </div>
 
-        <div className="grid gap-2">
+        <div className={calcPart(4)}>
           <h4 className={heading}>V.N.R. de piezas especiales / aditamentos</h4>
           <CaptureTable
             caption="Piezas especiales y aditamentos"
@@ -569,6 +586,8 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
 }
 
 type OfferTexts = Texts<MachineryOfferDto>;
+
+const OFFER_UNPRINTED: Record<string, string> = { [MACHINERY_OFFER_APARTADO_ID]: OFFER_UNMARKED_REASON };
 
 type MarketDraft = {
   offerLevel: OfferLevel | null;
@@ -718,12 +737,14 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   // The pages of the market as the capture holds them now: their tables are where it is captured (one table, 20 nov 2026).
   const pagesDraft = useDeferredValue(draft);
-  const capturePages = useMemo<CapturePages>(() => {
+  const capturePages = useMemo((): CapturePages => {
     const live = marketOf(pagesDraft);
     const liveInput = toMachineryMarketEngineInput(live);
     return {
       blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true }),
       placeholderIds: MARKET_TEMPLATE_BLOCK_IDS,
+      unprintedReason: live.offers.length ? "El dictamen lo imprime en cuanto se guarde una oferta." : "Este mercado no tiene ofertas: agrega la primera en «Datos de comparables» y el bloque entra al dictamen.",
+      unprinted: pagesDraft.offerMark === null ? OFFER_UNPRINTED : undefined,
     };
   }, [pagesDraft, calculation.cost.item, vehicle]);
   usePublishCapturePages(capturePages);
@@ -900,6 +921,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   return (
     <PanelFrame
       titleId="machinery-market-title"
+      inBlock
       title="Cálculo del enfoque de mercado de maquinaria y equipo"
       saving={saving}
       saveError={saveError}
@@ -908,6 +930,12 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       onKeyDown={(event) => history.onKeyDown(event, latest.current)}
       actions={!readOnly ? (
         <span className="ml-auto inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+          <ConfigHint label="Cómo se captura este enfoque">
+            <span data-machinery-strip-note="">
+              Todo se captura abajo, en el bloque del enfoque de mercado y en el orden de tu formato: nivel de oferta, resumen de comparables, información de contacto,
+              características técnicas, cálculo del V.N.R. homologado y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
+            </span>
+          </ConfigHint>
           <Button type="button" size="sm" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => history.undo(latest.current)}>
             <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
           </Button>
@@ -917,11 +945,6 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         </span>
       ) : null}
     >
-      <p className="text-xs text-muted-foreground" data-machinery-strip-note="">
-        Todo se captura abajo, en el bloque del enfoque de mercado y en el orden de tu formato: nivel de oferta, resumen de comparables, información de contacto,
-        características técnicas, cálculo del V.N.R. homologado y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
-      </p>
-
       {/* Over the offer level of the page: the options and the one observed (the grid of the dictamen is not edited). */}
       <CaptureSlot at={{ table: tableId("oferta"), part: "before" }} fallback>
         <MarketOfferLevel

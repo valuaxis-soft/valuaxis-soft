@@ -48,7 +48,7 @@ import { ConfigSwitch } from "@/features/valuations/components/editor/editor-con
 import type { ComparableSearchHit } from "@/features/valuations/comparable-search/types";
 import { goalProgrammingWarnings } from "@/features/valuations/engine/goal-programming";
 import { RECOMMENDED_REGRESSION_COMPARABLES, minimumRegressionComparables, sampleSizeRecommendation } from "@/features/valuations/engine/regression";
-import { CALC_HEAD, CALC_HEAD_CELL, CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME } from "./calculation-table-style";
+import { CALC_HEAD, CALC_HEAD_CELL, CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME, calcPart } from "./calculation-table-style";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
 import { SearchComparablesDialog } from "./search-comparables-dialog";
 import { StatisticalDataTable, type SubjectSource } from "./statistical-data-table";
@@ -177,7 +177,7 @@ export function StatisticalMethodsPanel(props: {
 
 function Part(props: { number: number; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="grid gap-2" aria-label={props.title}>
+    <section className={calcPart(props.number - 1)} aria-label={props.title}>
       <h4 className={CALC_SECTION_HEADING}>
         <span>{props.number}. {props.title}</span>
         {props.aside}

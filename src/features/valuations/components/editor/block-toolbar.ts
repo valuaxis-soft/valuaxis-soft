@@ -57,6 +57,8 @@ export const CARATULA_CONCLUSION_DELETE_REASON =
  */
 export const CARATULA_LONG_TEXT_SELECTION_REASON =
   "El texto de este bloque se escribe en su recuadro. Los conceptos de cada subbloque se eligen con «Seleccionar conceptos» del subbloque.";
+/** Why a block the dictamen does not have yet is not moved nor added to: it is captured, named and hidden meanwhile. */
+export const PENDING_BLOCK_REASON = "Se activa cuando el cálculo tenga resultado y el dictamen imprima este bloque.";
 export const READ_ONLY_REASON = "El avalúo es de solo lectura.";
 
 const enabled = (): BlockToolbarControlState => ({ enabled: true });
@@ -73,8 +75,10 @@ export function blockToolbarState(input: {
   readOnly?: boolean;
   transferLock?: string | null;
   deleteLock?: string | null;
+  /** A block of a calculation the dictamen does not have yet. */
+  pending?: boolean;
 }): BlockToolbarState {
-  const { kind, readOnly = false, transferLock = null, deleteLock = null } = input;
+  const { kind, readOnly = false, transferLock = null, deleteLock = null, pending = false } = input;
   const transfer = transferLock ? locked(transferLock) : enabled();
   const state: BlockToolbarState = (() => {
     switch (kind) {
@@ -103,14 +107,14 @@ export function blockToolbarState(input: {
       case "generated":
         return {
           transfer: locked(transferLock ?? GENERATED_BLOCK_REASON),
-          move: enabled(),
+          move: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
           visibility: enabled(),
           pageBreak: enabled(),
           alignment: enabled(),
           // A table of the appraiser's own beside the calculation's (24 nov 2026: «no me deja agregar otra tabla»); it prints and is kept when the calculation writes the block again.
-          add: enabled(),
+          add: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
           // And subbloques of his own, with their concepts and tables (video 8.14, 09:05: «no puedo agregar subbloque»), kept the same way.
-          subblock: enabled(),
+          subblock: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
           delete: locked(GENERATED_BLOCK_DELETE_REASON),
         };
     }
@@ -120,6 +124,9 @@ export function blockToolbarState(input: {
     BLOCK_TOOLBAR_CONTROLS.map((control) => [control, state[control].enabled ? locked(READ_ONLY_REASON) : state[control]]),
   ) as BlockToolbarState;
 }
+
+/** Why the concepts' controls of a subbloque the calculation writes are disabled. */
+export const GENERATED_APARTADO_CONCEPTS_REASON = "Este subbloque lleva tablas del cálculo: no tiene conceptos que acomodar.";
 
 /** The reasons of the controls that are disabled, by control; an enabled control has none. */
 export function blockToolbarLocks(state: BlockToolbarState): Partial<Record<BlockToolbarControl, string>> {

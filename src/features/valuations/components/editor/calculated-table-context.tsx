@@ -38,6 +38,8 @@ export type CalculatedTableLock = {
   rowRemovable?: (rowId: string) => boolean;
   /** A text of the calculation the appraiser may rewrite or clear; its figures are not. */
   editableText?: (columnId: string) => boolean;
+  /** Hiding the table in the dictamen: kept with its block, as the calculation writes the table again. */
+  onHiddenChange?: (hidden: boolean) => void;
   /** What the trash of the table does, when its calculation lets it be taken out. */
   tableRemoval?: () => { title: string; description: string; confirmLabel: string; run: () => void } | null;
   /**

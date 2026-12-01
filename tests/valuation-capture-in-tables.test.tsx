@@ -311,7 +311,7 @@ test("a cell the calculation captures is one field: the table leaves its place t
   const withCapture = render(declared);
   assert.equal((withCapture.match(new RegExp(`data-capture-slot="${captureSlotKey(address).replace(/[|]/g, "\\|")}"`, "g")) ?? []).length, 1, "one place for the field");
   assert.equal(cells(withCapture), cells(without) - 1, "and no figure of the table's own in that cell");
-  assert.match(withCapture, /Las celdas en blanco son la captura del cálculo/);
+  assert.match(withCapture, /aria-label="Cómo se usa la tabla"/);
   // Its headers take the palette of the dictamen (as the preview prints them) and its capture cells are white.
   assert.match(withCapture, /var\(--doc-pastel/);
   assert.match(withCapture, /data-capture-slot\]_input\]:bg-background/);

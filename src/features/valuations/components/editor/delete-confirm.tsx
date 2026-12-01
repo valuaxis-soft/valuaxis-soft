@@ -68,6 +68,24 @@ export function deleteConfirmation(subject: DeleteSubject, name?: string, count?
   };
 }
 
+/** What the dialog says of a table the calculation writes: it leaves the dictamen, never the calculation. */
+export function calculatedTableDeletion(title: string): DeleteConfirmation {
+  return {
+    title: title.trim() ? `¿Eliminar la tabla «${title.trim()}»?` : "¿Eliminar la tabla?",
+    description: "Deja de salir en el dictamen; el cálculo conserva sus datos y sus cifras. Puedes regresarla con «Deshacer» o en «Eliminados», en el mismo subbloque.",
+    confirmLabel: "Eliminar tabla",
+  };
+}
+
+/** The same of a subbloque the calculation writes. */
+export function calculatedSubblockDeletion(title: string): DeleteConfirmation {
+  return {
+    title: title.trim() ? `¿Eliminar el subbloque «${title.trim()}»?` : "¿Eliminar el subbloque?",
+    description: "Deja de salir en el dictamen; el cálculo conserva sus datos y sus cifras. Puedes regresarlo con «Deshacer» o en «Eliminados», al final del bloque.",
+    confirmLabel: "Eliminar subbloque",
+  };
+}
+
 type DeleteRequest = DeleteConfirmation & { onConfirm: () => void };
 
 type ConfirmDelete = (request: DeleteRequest) => void;

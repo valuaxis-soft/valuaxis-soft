@@ -34,6 +34,7 @@ import {
 } from "./generated-content";
 import { layoutOf, sourceOf, withTableLayouts } from "./generated-table-layout";
 import { withAppraiserTitles } from "./generated-titles";
+import { pendingAsPrevious, withoutPending, visibilityListsOf, withGeneratedVisibility } from "./generated-visibility";
 import {
   COMPARABLE_TYPE_LABELS,
   marketScope,
@@ -338,6 +339,9 @@ export function withComparableRowIds(blocks: Block[], comparables: ReadonlyArray
     return same ? block : { ...block, tables, apartados };
   });
 }
+
+/** The id of a subbloque of a market's page. */
+export const marketApartadoId = (type: ComparableType, name: "oferta" | "datos" | "homologacion") => `${prefixFor(type)}-enfoque-${name}`;
 
 /** The block of the market section. None while there is nothing to show. */
 export function marketDocumentBlocks(
@@ -804,22 +808,10 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
     ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
     // How he arranged its subbloques, two in a row or in another order (video 8.16, 25:56).
     ...withKeptFlow(block, previous),
-    ...(previous.removedApartados?.length ? { removedApartados: previous.removedApartados } : {}),
+    ...visibilityListsOf(previous),
     // Video 8.14: the fichas' photos a row and size.
     ...(previous.photoGrid ? { photoGrid: previous.photoGrid } : {}),
   };
-}
-
-/**
- * A block the calculation writes with the subbloques the appraiser deleted
- * from it out of the dictamen (video 8.14, 01:47): neither printed nor shown,
- * but kept, so one put back comes with what he had set on it (his formats and
- * his own tables).
- */
-function withRemovedApartadosOut(block: Block, removed: ReadonlyArray<string> | undefined): Block {
-  if (!removed?.length) return block;
-  const gone = new Set(removed.map((id) => id.toLowerCase()));
-  return { ...block, apartados: block.apartados.map((apartado) => (gone.has(apartado.id.toLowerCase()) ? { ...apartado, enabled: false } : apartado)) };
 }
 
 /**
@@ -843,11 +835,16 @@ export function replaceGeneratedBlocks(
   const isPlaceholder = (item: Block) => placeholders.has(item.id.toLowerCase());
   const current = section.blocks.filter(owns);
   const previous = new Map(current.map((item) => [item.id.toLowerCase(), item]));
+  // What the appraiser set on a block before its first result goes to it (its titles, what he hid).
+  for (const item of blocks) {
+    const pending = previous.has(item.id.toLowerCase()) ? undefined : pendingAsPrevious(item, section.pendingBlocks);
+    if (pending) previous.set(item.id.toLowerCase(), pending);
+  }
   // The columns the appraiser hid, renamed or added stay on the tables the calculation writes again,
   // and so do his own tables in the block and how its tables are laid out (side by side, their order).
   const laidOut = withTableLayouts(blocks, current).map((item) => {
     const before = previous.get(item.id.toLowerCase());
-    return withAppraiserTitles(withAppraiserLayout(withRemovedApartadosOut(item, before?.removedApartados), withFichaIds(item, before)), before);
+    return withAppraiserTitles(withGeneratedVisibility(withAppraiserLayout(item, withFichaIds(item, before)), before), before);
   });
   if (sameContent(current, laidOut) && !section.blocks.some(isPlaceholder)) return section;
   // What the appraiser chose for a block stays when the calculation writes it again: hidden, its page break and orientation.
@@ -857,7 +854,8 @@ export function replaceGeneratedBlocks(
   const insertAt = firstIndex !== -1
     ? section.blocks.slice(0, firstIndex).filter((item) => kept.includes(item)).length
     : options.placeAmong?.(kept) ?? (options.position === "end" ? kept.length : 0);
-  return { ...section, blocks: [...kept.slice(0, insertAt), ...written, ...kept.slice(insertAt)] };
+  const pendingBlocks = withoutPending(section.pendingBlocks, written);
+  return { ...section, blocks: [...kept.slice(0, insertAt), ...written, ...kept.slice(insertAt)], ...(section.pendingBlocks ? { pendingBlocks } : {}) };
 }
 
 /** The order the markets print in, as the appraiser's books: land before buildings for sale, buildings before land for rent. */

@@ -395,6 +395,10 @@ export type Block = {
    * The calculation does not write them again; «Deshacer» brings them back.
    */
   removedApartados?: string[];
+  /** Only a block the calculation writes: the ids of its subbloques and tables hidden in the dictamen, and of its tables deleted (generated-visibility.ts). */
+  hiddenApartados?: string[];
+  hiddenTables?: string[];
+  removedTables?: string[];
   /** Only a block the calculation writes: its title and its subbloques' written by the appraiser, with the calculation's (generated-titles.ts). */
   ownTitles?: OwnTitles;
   /** Video 8.14: a block of photographs (the comparables' fichas): how many a row and the size of each, in % of its cell. */
@@ -484,6 +488,8 @@ export type AppSection = {
   excludedFromReport?: ReportApproach[];
   /** The headers of the capture tables of its calculation panel (Costos, Ingresos) as the appraiser named and grouped them. */
   captureHeaders?: SectionCaptureHeaders;
+  /** What the appraiser set on the blocks its calculation has not written yet (titles, what he hid), by id; taken when it does. */
+  pendingBlocks?: import("./calculation/generated-visibility").PendingBlocks;
   /** Added by the appraiser; not in the section registry. */
   custom?: boolean;
   /** The appraiser renamed the tab: the stored title wins over the registry label. */

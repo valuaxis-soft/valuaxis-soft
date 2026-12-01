@@ -41,6 +41,7 @@ import { CommitCell } from "../calculation/commit-cell";
 import { SortableRows, useSortableRow } from "../calculation/sortable-rows";
 import { CALCULATED_CELL_HINT, CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
 import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, useCaptureStore, type CaptureInsertedRow } from "./capture-host";
+import { calculatedTableDeletion } from "./delete-confirm";
 import { TableEditorItem } from "./table-editor";
 import { TableNotesEditor } from "./table-notes-editor";
 
@@ -102,6 +103,10 @@ export function GeneratedTableEditor(props: {
   readOnly: boolean;
   /** Its blank cells are the capture of its calculation. */
   capture?: boolean;
+  /** Hides the table in the dictamen, or shows it. */
+  onHiddenChange?: (hidden: boolean) => void;
+  /** Deletes the table from the dictamen, the calculation keeping it. */
+  onRemove?: () => void;
   onUpdate: (updater: (table: TableContent) => TableContent) => void;
 }) {
   const source = useMemo(() => sourceOf(props.table), [props.table]);
@@ -117,10 +122,11 @@ export function GeneratedTableEditor(props: {
       ...(props.capture ? { inPlace: true, columnPlace: (id: string) => places.get(id) ?? -1 } : {}),
       ...(managed?.removable ? { removable: managed.removable } : {}),
       ...(managed?.rowRemovable ? { rowRemovable: managed.rowRemovable } : {}),
-      ...(managed?.tableRemoval ? { tableRemoval: managed.tableRemoval } : {}),
+      onHiddenChange: props.onHiddenChange,
+      tableRemoval: () => managed?.tableRemoval?.() ?? (props.onRemove ? { ...calculatedTableDeletion(props.table.title), run: props.onRemove } : null),
       ...(source.schema?.editableText?.length ? { editableText: (id: string) => source.schema!.editableText!.includes(id) } : {}),
     };
-  }, [source, props.capture, managed]);
+  }, [source, props.capture, props.onHiddenChange, props.onRemove, props.table.title, managed]);
   const captureStore = useCaptureStore();
   const edit = (change: (table: TableContent) => TableContent) => props.onUpdate((current) => {
     const next = editGeneratedTable(current, change);

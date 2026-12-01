@@ -7,12 +7,15 @@
  */
 
 /**
- * The heading of an apartado of a calculation panel («A) Terreno en estudio»,
- * «1. Especificaciones»…), the same in every panel (video 5.3, 16:51: «me
- * pierdo»): a band of the brand's navy with a bar on its left, so each part
- * reads apart from the fields under it. Tokens of the theme, light and dark.
+ * The heading of an apartado of a calculation panel («1. Comparables»,
+ * «Cómo se concluye»…): the title line of a subbloque of the editor (videos
+ * 5.3, 16:51, and 9.2, 31:11: «me ponen los títulos como del mismo tamaño»).
  */
-export const CALC_SECTION_HEADING = "flex flex-wrap items-center justify-between gap-2 rounded-md border-l-4 border-primary bg-primary/8 px-3 py-1.5 text-sm font-semibold text-primary dark:bg-primary/15";
+export const CALC_SECTION_HEADING = "flex flex-wrap items-center justify-between gap-2 border-b border-brand/15 pb-2 text-sm leading-tight font-bold tracking-wide text-primary uppercase";
+
+/** The card of an apartado of a calculation panel, as a subbloque's: framed, with every other one tinted (video 9.2, 31:35). */
+export const calcPart = (index: number) =>
+  `grid gap-3 rounded-lg border border-l-[3px] border-l-brand/50 p-4 ${index % 2 === 0 ? "border-brand/25 bg-brand/[0.07] dark:bg-brand/10" : "bg-background"}`;
 
 /** Frame of a capture table, scrolling sideways when it does not fit. */
 // In light they keep the dictamen's own colours on purpose (the appraiser compares them with the printed

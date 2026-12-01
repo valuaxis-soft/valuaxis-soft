@@ -135,7 +135,7 @@ export function ReportPreview({
   };
 
   // A section that prints nothing yet has no page: it says so instead of a blank viewer that reads as still loading (video 9.3, 27:00).
-  const printsNothing = !isCaratula && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
+  const printsNothing = !isCaratula && !isDatosSection(props.section) && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
 
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">

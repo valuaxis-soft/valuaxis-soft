@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, Loader2, X } from "lucide-react";
+import { Calculator, Loader2, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,7 +29,7 @@ import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { formulaOr, formulasOfFields, type CapturedFormulas } from "@/features/valuations/calculation/captured-formulas";
 import { FormulaInput } from "./formula-input";
 import { RoundingMenu } from "./rounding-menu";
-import { CALC_SECTION_HEADING } from "./calculation-table-style";
+import { CALC_SECTION_HEADING, calcPart } from "./calculation-table-style";
 import { useSerializedSave } from "./use-serialized-save";
 import { marketLeftOut } from "@/features/valuations/services/report-approaches";
 import { formatMoneyForDocument } from "@/features/valuations/services/concept-value-format";
@@ -93,9 +93,9 @@ function ConclusionSummaryEditor({
     return value === null ? "sin calcular" : money(value);
   };
   return (
-    <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-3" data-conclusion-summary>
+    <fieldset disabled={readOnly} className={calcPart(0)} data-conclusion-summary>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className={`${CALC_SECTION_HEADING} min-w-48 flex-1`}>Resumen de valores</h4>
+        <h4 className={`${CALC_SECTION_HEADING} min-w-48 flex-1 border-b-0 pb-0`}>Resumen de valores</h4>
         {unused.length ? (
           <NativeSelect
             aria-label="Agregar un valor al resumen"
@@ -139,8 +139,8 @@ function ConclusionSummaryEditor({
                 }}
               />
               <span className="text-sm tabular-nums text-muted-foreground">{valueText(row.source)}</span>
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.label} del resumen`} onClick={() => onChange(rows.filter((_, position) => position !== index))}>
-                <X />
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar ${row.label} del resumen`} title="Eliminar del resumen" onClick={() => onChange(rows.filter((_, position) => position !== index))}>
+                <Trash2 />
               </Button>
             </li>
           ))}
@@ -300,7 +300,7 @@ export function ConclusionPanel(props: {
         {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
       </header>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="sr-only">
         La conclusión se imprime con los subbloques de su bloque, en el orden que les des: resumen de valores, gráfica de valores, cómo se concluye,
         el valor concluido con su cifra en letra y la firma. Aquí eliges qué valores lleva el resumen y con cuál se concluye.
       </p>
