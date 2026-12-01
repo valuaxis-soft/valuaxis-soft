@@ -101,7 +101,7 @@ export function BlockEditorHeader({
     // green and white when the appraiser chose green. Without a palette, the blue of always.
     <CardHeader className="flex flex-wrap items-center gap-x-2 border-b border-[color:var(--doc-rule,#C9D6E6)] bg-[var(--doc-pastel-soft,#E7EEF7)] py-2 [.border-b]:pb-2" data-block-title-band="">
       {/* In a narrow editor or a phone the title keeps its line and the controls go under it: it disappeared, its handle under the ⋯. */}
-      <CardTitle className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+      <CardTitle className="flex min-w-0 flex-1 basis-28 items-center gap-2">
         {dragHandle}
         {badge ? <Badge>{badge}</Badge> : null}
         {titleContextMenu ? (

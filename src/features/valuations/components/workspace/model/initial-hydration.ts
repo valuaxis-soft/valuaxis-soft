@@ -24,7 +24,7 @@ import { isBoundaryDistanceValueFormat } from "@/features/valuations/services/co
 import { COVER_IMAGE_FOCUS_CENTER } from "@/features/valuations/services/cover-image-focus";
 import { imageMetadataFromContent } from "@/features/valuations/metadata";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
-import { clientFactsOf } from "@/features/valuations/services/client-facts";
+import { clientFactsOf } from "@/features/valuations/services/template-texts";
 import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
 import { initializeCaratulaState } from "@/features/valuations/components/workspace/valuation-caratula-state";
 import type { ValuationDetail } from "@/features/valuations/repositories/valuation.repository";

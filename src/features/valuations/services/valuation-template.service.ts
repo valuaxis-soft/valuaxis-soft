@@ -13,7 +13,6 @@ import { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
 import { getFirmDocumentPalette, withFirmDocumentPalette } from "@/features/firm/document-palette.service";
 import { prisma } from "@/infrastructure/database/prisma-client";
-import { clientFactsOf } from "@/features/valuations/services/client-facts";
 import { removedCoverImage } from "@/features/valuations/services/cover-lines";
 import { principalCoverFileId } from "@/features/files/services/valuation-cover-image";
 import { initialSectionsFor, personalNamesOf } from "@/features/valuations/components/workspace/model/initial-hydration";
@@ -224,7 +223,6 @@ export async function createValuationTemplate(input: {
       includeImages: input.includeImages,
       personalNames: personalNamesOf(detail, sections),
       chosenTexts: input.texts ?? [],
-      clientFacts: clientFactsOf({ locations: [detail.location], folios: [detail.folio, detail.caratula?.folio, detail.caratula?.numeroAvaluo] }, sections),
     }),
     ...(coverFileId && coverFileId !== removedCoverImage(sections) ? { coverImage: { fileId: coverFileId } } : {}),
   };

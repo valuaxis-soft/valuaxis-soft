@@ -1,4 +1,5 @@
 import type { AppSection, Block, CaratulaFormData, Concept, HeaderExtraField } from "@/features/valuations/model";
+import { stripTextMarks, withMarkedText } from "./text-marks";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "./cover-image-focus";
 
 export const COMPANY_HEADER_BLOCK_ID = "caratula-company-header";
@@ -83,7 +84,8 @@ export function readCompanyHeaderFields(sections: AppSection[]): CompanyHeaderDa
   return companyHeaderFields.reduce<CompanyHeaderData>(
     (data, field) => ({
       ...data,
-      [field.key]: findFieldConcept(block.concepts, field.id, field.label)?.value ?? "",
+      // A field of the carátula is plain text; the concept may be linked to one with bold.
+      [field.key]: stripTextMarks(findFieldConcept(block.concepts, field.id, field.label)?.value ?? ""),
     }),
     {
       ...emptyCompanyHeader,
@@ -135,24 +137,38 @@ function headerConcepts(sections: AppSection[]) {
   });
 }
 
-/** What was written in a field of the carátula, on every concept linked to its datum (a concept linked with «Título del inmueble»). */
+/**
+ * What was written in a field of the carátula, on every concept linked to its
+ * datum (a concept linked with «Título del inmueble»), keeping the bold of
+ * what is left of it. Writing over a formula takes it away, as in any concept.
+ */
 export function withHeaderFieldsLinked(previous: HeaderState, next: HeaderState): AppSection[] {
   if (previous.caratula === next.caratula) return next.sections;
+  const before = new Map(headerConcepts(previous.sections).map(({ key, concept }) => [key, concept.value]));
   const written = new Map(headerConcepts(next.sections).flatMap(({ key, concept }) =>
-    concept.valueKey && previous.caratula[key] !== next.caratula[key] ? [[concept.valueKey, concept.value] as const] : []));
+    concept.valueKey && previous.caratula[key] !== next.caratula[key] ? [[concept.valueKey, withMarkedText(before.get(key) ?? "", next.caratula[key])] as const] : []));
   if (!written.size) return next.sections;
-  const linked = <T extends { concepts: Concept[] }>(container: T): T => (container.concepts.some((concept) => written.has(concept.valueKey ?? "") && written.get(concept.valueKey ?? "") !== concept.value)
-    ? { ...container, concepts: container.concepts.map((concept) => (written.has(concept.valueKey ?? "") ? { ...concept, value: written.get(concept.valueKey ?? "") ?? concept.value } : concept)) }
-    : container);
+  const linked = <T extends { concepts: Concept[] }>(container: T): T => {
+    if (!container.concepts.some((concept) => written.has(concept.valueKey ?? ""))) return container;
+    return {
+      ...container,
+      concepts: container.concepts.map((concept) => {
+        const value = written.get(concept.valueKey ?? "");
+        return value === undefined ? concept : { ...concept, value, formula: undefined };
+      }),
+    };
+  };
   return next.sections.map((section) => ({ ...section, blocks: section.blocks.map((block) => ({ ...linked(block), apartados: block.apartados.map(linked) })) }));
 }
 
-/** The carátula with what was written in a concept linked to one of its fields: the field and the concept are one datum. */
+/** The carátula with what was written in a concept linked to one of its fields, as plain text: the field and the concept are one datum. */
 export function withLinkedHeaderFields(previous: HeaderState, next: HeaderState): CaratulaFormData {
   if (previous.sections === next.sections) return next.caratula;
   const before = new Map(headerConcepts(previous.sections).map(({ key, concept }) => [key, concept.value]));
-  const patch = Object.fromEntries(headerConcepts(next.sections).flatMap(({ key, concept }) =>
-    concept.valueKey && concept.value !== next.caratula[key] && (concept.formula || (before.has(key) && before.get(key) !== concept.value)) ? [[key, concept.value]] : []));
+  const patch = Object.fromEntries(headerConcepts(next.sections).flatMap(({ key, concept }) => {
+    const value = stripTextMarks(concept.value);
+    return concept.valueKey && value !== next.caratula[key] && before.has(key) && before.get(key) !== concept.value ? [[key, value]] : [];
+  }));
   return Object.keys(patch).length ? { ...next.caratula, ...patch } : next.caratula;
 }
 

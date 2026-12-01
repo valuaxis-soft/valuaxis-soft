@@ -35,8 +35,6 @@ import { getCanonicalSectionKey } from "../sections/section-registry";
 import { createBlock } from "../components/workspace/model/content-factories";
 import { storedImageUrl } from "@/features/files/services/stored-image-url";
 import { extractStorageKey, isRelationManagedImageSection, isS3Source } from "./image-source";
-import { readCompanyHeaderFields } from "./caratula-company-header";
-import { clientFactsOf, tellsProperty, travellingDocumentTitle, type ClientFacts } from "./client-facts";
 import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
 import { blockWithoutData, structureLockReason, type CopyOptions } from "./structure-transfer";
 
@@ -85,8 +83,6 @@ export type TemplateOptions = Required<Pick<CopyOptions, "includeImages">> & Pic
   ownTexts?: boolean;
   /** Of a valuation's long texts and paragraphs, the ones that become the template's («section/concept»). */
   chosenTexts?: readonly string[];
-  /** What else identifies the client (its folio, its address), beyond what the document says: for the name of the document. */
-  clientFacts?: ClientFacts;
 };
 
 /** The section whose captured texts are the template's wording: the appraiser's considerations. */
@@ -187,13 +183,8 @@ function stripClientData(section: Pick<AppSection, "id">, block: Block, options:
 export function stripClientDataFromSections(sections: AppSection[], options: Pick<CopyOptions, "includeImages"> & { valuationTexts?: readonly string[] }): AppSection[] {
   const fromValuation = options.valuationTexts ? new Set(options.valuationTexts) : null;
   const isOwn: OwnText = (section, concept) => !fromValuation?.has(textKey(section, concept));
-  // Of a template «con datos» its own document says whose it is; the name written in the editor of a template of its own stays.
-  const facts = clientFactsOf({}, sections);
-  const propertyTitle = propertyTitleOf(sections);
-  const title = (name: string) => (facts.names.length + facts.places.length > 0 && travellingDocumentTitle(name, facts) === undefined || tellsProperty(name, propertyTitle) ? undefined : name);
   return sections.map((section) => ({
     ...section,
-    ...(section.documentTitle !== undefined ? { documentTitle: title(section.documentTitle) } : {}),
     blocks: withoutCoverData(section).blocks.filter((block) => !isGeneratedBlock(block)).map((block) => stripClientData(section, block, options, isOwn)),
   }));
 }
@@ -252,8 +243,6 @@ function templateBlock(section: AppSection, block: Block, options: TemplateOptio
   return { ...durable(kept), apartados: kept.apartados.map(durable) };
 }
 
-const propertyTitleOf = (sections: readonly AppSection[]) => readCompanyHeaderFields([...sections]).tituloInmueble;
-
 /** The carátula without what it says of its principal image: that it was taken out, and its captions. They are of that valuation. */
 function withoutCoverData<T extends Pick<AppSection, "id" | "blocks">>(section: T): T {
   if (section.id !== "caratula" || !section.blocks.some((block) => block.coverImageRemoved || block.coverImageCaptions)) return section;
@@ -263,12 +252,10 @@ function withoutCoverData<T extends Pick<AppSection, "id" | "blocks">>(section: 
 /** The template of a valuation's document: without the client's data, or with the property's but no personal data. */
 export function buildDocumentTemplate(sections: AppSection[], options: TemplateOptions): DocumentTemplateContent {
   // What a valuation made with another template still has to review is not of this one.
-  const own = clientFactsOf({ names: options.personalNames }, sections);
-  const facts = { names: [...own.names, ...(options.clientFacts?.names ?? [])], places: [...own.places, ...(options.clientFacts?.places ?? [])], folios: options.clientFacts?.folios ?? [] };
   const kept = sections.map(({ inheritedTexts: _toReview, ...section }) => ({
     ...section,
-    // The name of the document is the template's own when it is written in its editor; a valuation's goes when it is generic.
-    ...(section.documentTitle !== undefined && !options.ownTexts ? { documentTitle: tellsProperty(section.documentTitle, propertyTitleOf(sections)) ? undefined : travellingDocumentTitle(section.documentTitle, facts) } : {}),
+    // A valuation's name of its document may tell its client: only the one written in the template's editor is the template's.
+    ...(options.ownTexts ? {} : { documentTitle: undefined }),
     blocks: withoutCoverData(section).blocks
       .filter((block) => !isGeneratedBlock(block))
       .map((block) => templateBlock(section, block, options)),

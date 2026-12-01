@@ -1231,7 +1231,7 @@ function CoverBlockEditor({ editor, section, block }: {
               image={shownCoverImage(editor.principalCoverImage ?? null, block.coverImageRemoved)}
               captions={block.coverImageCaptions ?? []}
               template={editor.editingTemplate ?? false}
-              onRemove={() => editor.onUpdateBlock(section.id, block.id, { coverImageRemoved: editor.principalCoverImage?.id })}
+              onRemove={() => editor.onUpdateBlock(section.id, block.id, { coverImageRemoved: editor.principalCoverImage?.id, coverImageCaptions: undefined })}
               onCaptionsChange={(coverImageCaptions) => editor.onUpdateBlock(section.id, block.id, { coverImageCaptions })}
               readOnly={readOnly}
               uploadAvailable={editor.principalCoverImageAvailable ?? false}

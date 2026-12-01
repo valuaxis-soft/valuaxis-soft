@@ -2,8 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { ValuationMeta } from "@/features/valuations/services/valuation-constants";
 import type { AppSection, Block, CaratulaFormData } from "@/features/valuations/model";
-import { updateCompanyHeaderFields, withHeaderFieldsLinked, withLinkedHeaderFields } from "@/features/valuations/services/caratula-company-header";
-import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
+import { updateCompanyHeaderFields } from "@/features/valuations/services/caratula-company-header";
 import type { ValuationDetail } from "@/features/valuations/repositories/valuation.repository";
 import type { SaveStatus } from "@/features/valuations/components/feedback/save-status-indicator";
 import { applyMetaPatchToCaratula } from "@/features/valuations/components/workspace/valuation-caratula-state";
@@ -26,6 +25,7 @@ import {
   initialSectionsFor,
   initialSectionsFromDocument,
 } from "../model/initial-hydration";
+import { settledSnapshot } from "../model/settled-snapshot";
 import { withOpeningSigners } from "@/features/valuations/calculation/conclusion-document";
 import { withCaratulaFreeBlockOrder } from "@/features/valuations/services/caratula-blocks";
 import { normalizeEditorSections } from "../model/section-numbering";
@@ -127,11 +127,8 @@ export function useEditorState({
     options?: EditorHistoryOptions,
   ) => {
     const current = snapshotRef.current ?? { caratula, meta, sections };
-    const updated = updater(current);
-    // Formulas follow their sources: every change of the document recomputes them.
-    const computed = updated.sections === current.sections ? updated : { ...updated, sections: applyValuationFormulas(withHeaderFieldsLinked(current, updated)) };
-    // A field of the carátula and the concepts linked to it are one datum, wherever it is written.
-    const next = { ...computed, caratula: withLinkedHeaderFields(current, computed) };
+    // The formulas and what is linked follow every change of the document.
+    const next = settledSnapshot(current, updater(current));
     if (!editorSnapshotChanged(current, next)) return;
     if (!options?.follows) pushEditorHistory(current, options);
     applyEditorSnapshot(next);
