@@ -17,11 +17,11 @@ test("landing JSON-LD offers the price per valuation in MXN with IVA included", 
   const software = graph(landingStructuredData(site)).find((node) => node["@type"] === "SoftwareApplication");
   assert.ok(software);
   const offer = software.offers as Record<string, unknown>;
-  assert.equal(offer.price, "170.00");
+  assert.equal(offer.price, "199.00");
   assert.equal(offer.priceCurrency, "MXN");
   assert.equal((offer.priceSpecification as Record<string, unknown>).valueAddedTaxIncluded, true);
-  // The price agreed with the client (docs/COBRO.md): $170.00 MXN, IVA included.
-  assert.equal(PRICE_PER_VALUATION_MXN, 170);
+  // The price agreed with the client (docs/COBRO.md): $199.00 MXN, IVA included.
+  assert.equal(PRICE_PER_VALUATION_MXN, 199);
 });
 
 test("landing JSON-LD carries the organization and every question of the page", () => {

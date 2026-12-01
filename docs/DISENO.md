@@ -211,7 +211,7 @@ No hay transiciones entre páginas: la View Transitions API de React (`<ViewTran
 - Concreto: "Homologación, factores y estadísticos se recalculan solos", no "Potencia tu productividad".
 - **Nunca prometer lo que el sistema no hace** ni cifras inventadas de ahorro. Cada afirmación de la página pública sale de `docs/` (`src/features/marketing/content.ts`).
 - El criterio es del valuador: "el sistema calcula y avisa", "tú eliges", nunca "Valuaxis Soft recomienda".
-- Precios con IVA dicho explícitamente: "$170 MXN por avalúo, IVA incluido".
+- Precios con IVA dicho explícitamente: "$199 MXN por avalúo, IVA incluido".
 
 ## Sí y no
 
