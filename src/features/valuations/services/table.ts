@@ -69,6 +69,8 @@ export type TableV2 = {
    * concepts. Derived on every change of the document and never saved.
    */
   formulaResults?: Record<string, FormulaResult>;
+  /** The results of the formulas in the rows of its boxes, by row key; derived the same way and never saved. */
+  boxResults?: Record<string, FormulaResult>;
 };
 
 /* ================================================================== */
@@ -181,6 +183,16 @@ export type TableNote = {
   fromApproach?: boolean;
 };
 
+/** A row of the appraiser's own in a box: what it reads and its figure, written or computed. */
+export type BoxOwnRow = {
+  id: string;
+  label: string;
+  /** As written; empty when `cell` holds a formula. */
+  value: string;
+  /** A formula, as a cell's: it may read cells of any table, concepts and other rows of the boxes. */
+  cell?: TableCellV2;
+};
+
 /** How the appraiser arranged the rows of a box under a table the calculation writes. */
 export type GeneratedBoxRows = {
   /** Row keys (`summaryRowKey`) in the order shown; a row not named keeps its place after the one before it. */
@@ -188,8 +200,50 @@ export type GeneratedBoxRows = {
   /** Row keys left out of the dictamen; the editor shows them faded. */
   hidden?: string[];
   /** Rows of the appraiser's own, by id; their key is `boxId.id`. */
-  extra?: Array<{ id: string; label: string; value: string }>;
+  extra?: BoxOwnRow[];
+  /** Rows of the calculation taken out of the box: neither printed nor shown, and put back from the list under the boxes. */
+  removed?: string[];
+  /** Keys of rows of other boxes dragged to this one. */
+  taken?: string[];
 };
+
+/** The background of a row of a box, in the colours of the document's palette. */
+export type BoxShade = "none" | "pastel" | "solid";
+
+/** What was chosen for a row of a box, over how the calculation prints it; only what was chosen is kept. */
+export type BoxRowStyle = { bold?: boolean; italic?: boolean; underline?: boolean; shade?: BoxShade };
+
+/** A line of boxes, over or under the table: one to three, from left to right. */
+export type BoxLine = {
+  id: string;
+  position: "top" | "bottom";
+  /** Where a box alone in its line sits. */
+  align?: "start" | "center" | "end";
+  boxes: string[];
+};
+
+/**
+ * How the appraiser arranged the boxes of a table («recuadros de conclusión
+ * de valor», videos 9.2 and 9.3); absent, the arrangement of the calculation
+ * (`defaultBoxLines`). See docs/VALUATION_SECTIONS.md, «Recuadros de
+ * conclusión de valores».
+ */
+export type BoxArrangement = {
+  lines?: BoxLine[];
+  /** Boxes of the appraiser's own: their rows are `boxRows[id].extra`. */
+  own?: Array<{ id: string; position?: "top" | "bottom" }>;
+  /** Boxes left out of the dictamen; the editor shows them faded. */
+  hidden?: string[];
+  /** Boxes taken out: put back from the list under the boxes. */
+  removed?: string[];
+  /** Boxes whose title (the calculation's caption) was cleared. */
+  untitled?: string[];
+  /** By row key. */
+  styles?: Record<string, BoxRowStyle>;
+};
+
+/** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
+export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes">;
 
 /**
  * A column the appraiser adds to a table the calculation writes: text or
@@ -288,6 +342,8 @@ export type GeneratedTableLayout = {
    * own (a label and a value as written, never calculated).
    */
   boxRows?: Record<string, GeneratedBoxRows>;
+  /** Where each box goes, the appraiser's own boxes and how their rows print. */
+  boxes?: BoxArrangement;
   /** "Formato de la tabla": how wide it prints, over what the calculation set. */
   widthMode?: TableWidthMode;
   /** "Formato de la tabla": decimals its figures print with (0–4); the calculation's values are kept whole. */
@@ -341,6 +397,10 @@ export type TableSchema = {
   resultGroups?: TableResultGroup[];
   columnPresentation?: Record<string, ColumnPresentation>;
   summaryBoxes?: TableSummaryBox[];
+  /** The boxes the appraiser added to a table of his own. */
+  ownBoxes?: TableBoxes;
+  /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
+  boxesOnly?: boolean;
   /** The title names the table in the editor and is not printed above it. */
   hideCaption?: boolean;
   /**

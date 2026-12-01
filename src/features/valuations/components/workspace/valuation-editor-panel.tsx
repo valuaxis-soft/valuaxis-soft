@@ -90,6 +90,7 @@ import {
   type ContentDropTarget,
 } from "@/features/valuations/services/content-drop";
 import { contentMoveRulesForSection } from "@/features/valuations/services/content-move-rules";
+import type { NewTableKind } from "./model/content-factories";
 import { flattenSectionConcepts } from "./model/section-content";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
 import { setColumnPresentation, clearColumnPresentation, clearConceptCellPresentations, setConceptCellsPresentation } from "@/features/valuations/services/concept-presentation";
@@ -273,7 +274,7 @@ export function ValuationEditorPanel(props: {
   onAddImage: (sectionId: string, blockId: string, event: ChangeEvent<HTMLInputElement>, apartadoId?: string, replaceImageId?: string) => void;
   onAddApartado: (sectionId: string, blockId: string) => void;
   onAddSubConcept: (sectionId: string, blockId: string, apartadoId: string, type?: ConceptCreationKind) => void;
-  onAddTable: (sectionId: string, blockId: string, apartadoId?: string) => void;
+  onAddTable: (sectionId: string, blockId: string, apartadoId?: string, kind?: NewTableKind) => void;
   onAddTableColumn: (sectionId: string, blockId: string, tableId: string, apartadoId?: string) => void;
   onAddTableRow: (sectionId: string, blockId: string, tableId: string, apartadoId?: string) => void;
   onBlockDragEnd: (sectionId: string, event: DragEndEvent) => void;
@@ -441,7 +442,7 @@ export function ValuationEditorPanel(props: {
       onMoveBlock={props.onMoveBlock}
       onUpdateBlock={(patch) => props.onUpdateBlock(section.id, block.id, patch)}
       onUpdateTable={(tableId, updater, apartadoId) => props.onUpdateTable(section.id, block.id, tableId, updater, apartadoId)}
-      onAddTable={(apartadoId) => props.onAddTable(section.id, block.id, apartadoId)}
+      onAddTable={(apartadoId, kind) => props.onAddTable(section.id, block.id, apartadoId, kind)}
       onAddTableColumn={(tableId, apartadoId) => props.onAddTableColumn(section.id, block.id, tableId, apartadoId)}
       onAddTableRow={(tableId, apartadoId) => props.onAddTableRow(section.id, block.id, tableId, apartadoId)}
       onRemoveTable={(tableId, apartadoId) => props.onRemoveTable(section.id, block.id, tableId, apartadoId)}
@@ -695,7 +696,7 @@ function SortableBlockEditor(props: {
   onAddImage: (sectionId: string, blockId: string, event: ChangeEvent<HTMLInputElement>, apartadoId?: string, replaceImageId?: string) => void;
   onAddApartado: (sectionId: string, blockId: string) => void;
   onAddSubConcept: (sectionId: string, blockId: string, apartadoId: string, type?: ConceptCreationKind) => void;
-  onAddTable: (sectionId: string, blockId: string, apartadoId?: string) => void;
+  onAddTable: (sectionId: string, blockId: string, apartadoId?: string, kind?: NewTableKind) => void;
   onAddTableColumn: (sectionId: string, blockId: string, tableId: string, apartadoId?: string) => void;
   onAddTableRow: (sectionId: string, blockId: string, tableId: string, apartadoId?: string) => void;
   onDuplicateConcepts: (sectionId: string, blockId: string, conceptIds: string[], apartadoId?: string) => void;
@@ -836,8 +837,8 @@ function SortableBlockEditor(props: {
         onAddApartado={() =>
           props.onAddApartado(section.id, block.id)
         }
-        onAddTable={() =>
-          props.onAddTable(section.id, block.id)
+        onAddTable={(kind) =>
+          props.onAddTable(section.id, block.id, undefined, kind)
         }
         subBlockLabel={subBlockButtonLabel}
       />
@@ -1359,8 +1360,8 @@ function ContentApartadoEditor({
               }
               onAddCroquis={croquisGenerator ? () => croquisGenerator.openInsert({ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }) : undefined}
               croquisLock={croquisInsertLock(section.id)}
-              onAddTable={() =>
-                editor.onAddTable(section.id, block.id, subBlock.id)
+              onAddTable={(kind) =>
+                editor.onAddTable(section.id, block.id, subBlock.id, kind)
               }
             />
         }
@@ -1514,7 +1515,7 @@ function GeneratedBlockEditor({
   onUpdateBlock: (patch: Partial<Block>) => void;
   onUpdateTable: (tableId: string, updater: (table: TableContent) => TableContent, apartadoId?: string) => void;
   /** «Agregar → Tabla»: a table of the appraiser's own in the block, or in one of its subbloques; kept when the calculation writes it again. */
-  onAddTable: (apartadoId?: string) => void;
+  onAddTable: (apartadoId?: string, kind?: NewTableKind) => void;
   onAddTableColumn: (tableId: string, apartadoId?: string) => void;
   onAddTableRow: (tableId: string, apartadoId?: string) => void;
   onRemoveTable: (tableId: string, apartadoId?: string) => void;
@@ -1673,7 +1674,7 @@ function GeneratedBlockEditor({
         conceptControl={null}
         onAddImage={() => undefined}
         onAddApartado={onAddApartado}
-        onAddTable={() => onAddTable()}
+        onAddTable={(kind) => onAddTable(undefined, kind)}
         subBlockLabel={ADD_SUBBLOCK_LABEL}
       />
       {market ? (
@@ -1756,6 +1757,9 @@ function GeneratedBlockEditor({
                 {/* A table of his own in this subbloque (a second table of deductions, notes), kept when the calculation writes it again. */}
                 <Button type="button" size="xs" variant="ghost" onClick={() => onAddTable(apartado.id)} data-generated-apartado-add-table="">
                   <Plus data-icon="inline-start" /> Tabla
+                </Button>
+                <Button type="button" size="xs" variant="ghost" title="Recuadro de conclusión de valores en este subbloque" onClick={() => onAddTable(apartado.id, "boxes")} data-generated-apartado-add-boxes="">
+                  <Plus data-icon="inline-start" /> Recuadro
                 </Button>
                 {/* Deleted, the calculation does not write it again; «Deshacer» brings it back (video 8.14, 01:47). */}
                 <Button

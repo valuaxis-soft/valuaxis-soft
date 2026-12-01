@@ -287,7 +287,8 @@ export function machineryMarketBlocks(
   market: MachineryMarketDto,
   subject: MachineryCostDto["item"],
   result: MachineryMarketResult | null,
-  options: MachineryDocumentOptions & { capture?: boolean } = {},
+  /** `additionalAmount`: its line is being added, at zero until it is written; never saved. */
+  options: MachineryDocumentOptions & { capture?: boolean; additionalAmount?: boolean } = {},
 ): Block[] {
   const capture = options.capture === true;
   const use = machineryUseLabels(options);
@@ -441,7 +442,7 @@ export function machineryMarketBlocks(
               position: "bottom",
               align: "end",
               rows: [
-                ...(market.additionalAmount ? [{ id: "adicional", label: "Monto adicional a considerar:", value: money(market.additionalAmount) }] : []),
+                ...(market.additionalAmount || options.additionalAmount ? [{ id: "adicional", label: "Monto adicional a considerar:", value: money(market.additionalAmount ?? 0) }] : []),
                 { id: "valor", label: "VALOR COMPARATIVO DE MERCADO:", value: money(result.value), emphasis: "total" as const },
                 { id: "letras", label: "Cifra en letras:", value: amountInWords(result.value) },
               ],

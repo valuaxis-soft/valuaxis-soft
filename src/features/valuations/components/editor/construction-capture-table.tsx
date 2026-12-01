@@ -29,6 +29,7 @@ import { openValuationPlace } from "../calculation/calculation-precision-control
 import { CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
 import { CellListProvider, type CellLists } from "./cell-list-context";
 import { deleteConfirmation } from "./delete-confirm";
+import { OwnTableEditor } from "./own-table-editor";
 import { TableEditorItem } from "./table-editor";
 
 /**
@@ -130,11 +131,11 @@ export function EditorTable(props: {
   if (context && !kind && context.linkable.has(props.table.id)) {
     return (
       <CellListProvider value={lists}>
-        <TableEditorItem {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
+        <OwnTableEditor {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
       </CellListProvider>
     );
   }
-  if (!context || !kind) return <TableEditorItem {...props} />;
+  if (!context || !kind) return <OwnTableEditor {...props} />;
   return (
     <CellListProvider value={lists}>
       <CaptureTableEditor {...props} kind={kind} context={context} />

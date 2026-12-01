@@ -47,7 +47,8 @@ export type SourceValue =
 export type FormulaConceptSource =
   | { kind: "value"; value: SourceValue }
   /** Concepts that share a value share the formula: `key` names the one computation. */
-  | { kind: "formula"; key: string; formula: TableFormula };
+  /** `homeTableId`: the table whose cells it reads without naming it (a row of its boxes). */
+  | { kind: "formula"; key: string; formula: TableFormula; homeTableId?: string };
 
 export type FormulaWorld = {
   /** Tables by id. */
@@ -590,7 +591,7 @@ export function evaluateFormulaWorld(world: FormulaWorld): FormulaWorldResults {
   const conceptKeys = new Set<string>();
   for (const source of world.concepts.values()) {
     if (source.kind !== "formula" || nodes.has(source.key)) continue;
-    nodes.set(source.key, { key: source.key, homeTableId: undefined, formula: source.formula });
+    nodes.set(source.key, { key: source.key, homeTableId: source.homeTableId, formula: source.formula });
     conceptKeys.add(source.key);
   }
 

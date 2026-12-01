@@ -73,7 +73,9 @@ import { useConfirmDelete } from "../editor/delete-confirm";
 import { CommitCell } from "./commit-cell";
 import { FactorJustificationCapture } from "./factor-justification-capture";
 import { MarketOfferLevel } from "./market-offer-level";
-import { StatisticsTable, statisticValueText } from "./market-statistics-table";
+import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
+import { extraStatisticText } from "@/features/valuations/calculation/market-statistics";
+import { ADDITIONAL_AMOUNT_ROW } from "@/features/valuations/calculation/market-types";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
@@ -718,16 +720,25 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   // The pages of the market as the capture holds them now: their tables are where it is captured (one table, 20 nov 2026).
   const pagesDraft = useDeferredValue(draft);
+  // The line of the additional amount just added to a box, until it has its amount.
+  const [addingAmount, setAddingAmount] = useState(false);
   const capturePages = useMemo<CapturePages>(() => {
     const live = marketOf(pagesDraft);
     const liveInput = toMachineryMarketEngineInput(live);
     return {
-      blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true }),
+      blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true, additionalAmount: addingAmount }),
       placeholderIds: MARKET_TEMPLATE_BLOCK_IDS,
     };
-  }, [pagesDraft, calculation.cost.item, vehicle]);
+  }, [pagesDraft, calculation.cost.item, vehicle, addingAmount]);
   usePublishCapturePages(capturePages);
 
+  const additionalAmountShown = addingAmount || (parseDecimal(draft.additionalAmount) ?? 0) !== 0;
+  const statisticRows = () => statisticBoxRows({
+    choice: machineryStatisticsOf(marketOf(draft)),
+    rowKey: machineryStatisticRowKey,
+    onChange: (printedStatistics) => change((current) => ({ ...current, printedStatistics })),
+    current: () => machineryStatisticsOf(marketOf(latest.current)),
+  });
   /*
    * The columns of the market's tables are the calculation's (videos 8.9 and 8.10): a factor of the homologation is
    * a column of its table (renamed, added among the factors or taken out there; the FRe multiplies them), and a
@@ -829,8 +840,32 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     },
     takesInsert: (after) => after !== null && (after.toLowerCase() === columns.age || factorAt(after) >= 0),
     insert: (after, name, columnId) => addFactor(after, name, columnId),
-    // The statistics are edited in their own table under the homologation, not among the box labels.
-    boxRowManaged: (rowKey) => rowKey.startsWith("valores."),
+    // The statistics and the additional amount are rows of its boxes (video 9.2, 33:05).
+    boxRowOptions: () => [
+      ...(additionalAmountShown ? [] : [{
+        key: "adicional",
+        label: "Monto adicional a considerar",
+        group: "Del cálculo",
+        run: () => {
+          setAddingAmount(true);
+          return ADDITIONAL_AMOUNT_ROW;
+        },
+      }]),
+      ...statisticRows().boxRowOptions(),
+    ],
+    boxRowRemove: (rowKey) => {
+      if (rowKey !== ADDITIONAL_AMOUNT_ROW) return statisticRows().boxRowRemove(rowKey);
+      const { additionalAmount } = latest.current;
+      setAddingAmount(false);
+      change((current) => ({ ...current, additionalAmount: "" }));
+      return {
+        message: "El monto adicional ya no entra al cálculo.",
+        undo: () => {
+          setAddingAmount(true);
+          change((current) => ({ ...current, additionalAmount }));
+        },
+      };
+    },
     linkable: () => machineryLinkableFields(latest.current, "homologacion", fieldOptions),
     link: (key) => toggleLinked("homologacion", key),
   });
@@ -1118,53 +1153,45 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         </p>
       </CaptureSlot>
 
-      {/* Under the homologation and its boxes: the values and statistics, then the additional amount (video 8.10, 04:18). */}
-      <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
-        <div className="grid gap-3" data-machinery-values="">
-          <div className="grid gap-2 rounded-md border bg-background p-2" data-market-statistics="">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold">Valores y estadísticas</h4>
-              {/* The rounding is an option of the value itself, in its bar under the homologation (video 8.14, 06:50); here only while that bar is not on screen. */}
-              <CaptureSlot at={{ table: homologationTable, box: "valor.valor" }} fallback>
-                {result ? (
-                  <RoundingMenu label="valor de mercado" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
-                    <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{money(result.value)}</span>
-                  </RoundingMenu>
-                ) : null}
-              </CaptureSlot>
-            </div>
-            <StatisticsTable
-              choice={choice}
-              values={(key) => statisticValueText(key, choice, stats, homologatedValues)}
-              readOnly={readOnly}
-              hint="Las marcadas se imprimen en este orden en «Valores homologados resultantes»; el valor de mercado es la mediana redondeada."
-              onChange={(printedStatistics) => change((current) => ({ ...current, printedStatistics }))}
-            />
-            {result ? (
-              <p className="text-sm">
-                <span className="text-muted-foreground">Valor comparativo de mercado: </span>
-                <span className="font-semibold tabular-nums">{money(result.value)}</span>
-              </p>
-            ) : !input.ok ? <p className="text-sm text-muted-foreground">{input.reason}</p> : null}
-          </div>
-          <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-2 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end" data-additional-amount="">
-            <Field>
-              <FieldLabel>Monto adicional a considerar ($)</FieldLabel>
-              <CommitCell
-                ariaLabel="Monto adicional a considerar ($)"
-                className="border-input"
-                numeric
-                disabled={readOnly}
-                value={draft.additionalAmount}
-                display={shownNumber(draft.additionalAmount, money)}
-                placeholder="0"
-                onCommit={(additionalAmount) => change((current) => ({ ...current, additionalAmount }))}
-              />
-            </Field>
-            <p className="pb-1 text-xs text-muted-foreground">Se suma a la mediana redondeada y se imprime sobre el valor comparativo de mercado cuando no es cero.</p>
-          </fieldset>
-        </div>
+      {/* In the boxes of the homologation: the value with its rounding, the statistics and the additional amount (video 9.2, 33:05). */}
+      <CaptureSlot at={{ table: homologationTable, box: "valor.valor" }}>
+        {result ? (
+          <RoundingMenu label="valor de mercado" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
+            <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{money(result.value)}</span>
+          </RoundingMenu>
+        ) : null}
       </CaptureSlot>
+      <StatisticFormulas
+        choice={choice}
+        table={homologationTable}
+        rowKey={machineryStatisticRowKey}
+        text={(key) => {
+          const extra = choice.extra?.find((item) => item.id === key);
+          return (extra && stats ? extraStatisticText(extra, stats, homologatedValues) : null) ?? "—";
+        }}
+        readOnly={readOnly}
+        onChange={(printedStatistics) => change((current) => ({ ...current, printedStatistics }))}
+      />
+      <CaptureSlot at={{ table: homologationTable, box: ADDITIONAL_AMOUNT_ROW }}>
+        <span data-additional-amount="">
+          <CommitCell
+            ariaLabel="Monto adicional a considerar ($)"
+            className="w-32 border-input bg-background"
+            numeric
+            disabled={readOnly}
+            value={draft.additionalAmount}
+            display={shownNumber(draft.additionalAmount, money)}
+            placeholder="0"
+            title="Se suma a la mediana redondeada y se imprime sobre el valor comparativo de mercado cuando no es cero."
+            onCommit={(additionalAmount) => change((current) => ({ ...current, additionalAmount }))}
+          />
+        </span>
+      </CaptureSlot>
+      {!result && !input.ok ? (
+        <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
+          <p className="text-sm text-muted-foreground" data-machinery-values="">{input.reason}</p>
+        </CaptureSlot>
+      ) : null}
 
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: homologationTable, part: "notes" }} fallback>
@@ -1195,6 +1222,9 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     </PanelFrame>
   );
 }
+
+/** The row of the boxes of the homologation that prints a statistic. */
+const machineryStatisticRowKey = (key: string) => `valores.${key}`;
 
 const isExtraFactor = (key: string) => EXTRA_FACTOR_KEY.test(key);
 

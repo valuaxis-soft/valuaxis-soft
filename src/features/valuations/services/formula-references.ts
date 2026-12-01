@@ -18,12 +18,14 @@ import { blockDisplayName } from "./cover-lines";
 import {
   FORMULA_FUNCTION_NAMES,
   formulaReferenceSpans,
+  parseDecimal,
   parseFormula,
   type CellPosition,
   type FormulaComparison,
   type FormulaFunctionName,
   type FormulaSyntax,
 } from "../calculation/free-formula";
+import { namedBoxRows } from "../calculation/conclusion-boxes";
 import { isGeneratedBlock } from "../calculation/market-document";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { resolveBlockFlowV2 } from "./block-flow";
@@ -40,7 +42,7 @@ import {
   type TableFormula,
   type TableV2,
 } from "./table";
-import { referenceKey } from "./table-formula-engine";
+import { readSourceNumber, referenceKey } from "./table-formula-engine";
 
 /* ================================================================== */
 /*  INDEX — the named values of a valuation                            */
@@ -179,6 +181,12 @@ function containersInLayoutOrder(section: AppSection, block: Block): IndexedCont
   return containers;
 }
 
+/** «236.00 m²» as the number it is, so it is offered among the numbers; any other text as it is. */
+function numericText(text: string) {
+  const read = parseDecimal(text) === null ? readSourceNumber(text) : null;
+  return read?.kind === "number" ? String(read.value) : text;
+}
+
 /** Every table and concept of the valuation, in document order, with the name formulas use for each. */
 export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   const index: FormulaIndex = {
@@ -191,6 +199,8 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   };
   const tableNames = new Set<string>();
   const conceptNames = new Set<string>();
+  /** The figures of the boxes, named after every concept: a name a formula already uses stays the concept's. */
+  const boxRows: Array<() => void> = [];
   let order = 0;
 
   for (const section of sections) {
@@ -234,10 +244,30 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
           index.tables.push(entry);
           index.tableById.set(table.id, entry);
           index.tableByName.set(nameKey(entry.name), entry);
+          boxRows.push(() => {
+            for (const row of namedBoxRows(entry.table)) {
+              if (index.conceptById.has(referenceKey(row.id))) continue;
+              const named: FormulaConceptEntry = {
+                ...place,
+                id: row.id,
+                name: uniqueName(writableName(row.label, "Renglón de recuadro"), conceptNames),
+                concept: {
+                  id: row.id,
+                  label: row.label,
+                  value: numericText(row.value),
+                  ...(row.formula ? { formula: row.formula.formula } : {}),
+                } as Concept,
+              };
+              index.concepts.push(named);
+              index.conceptById.set(referenceKey(row.id), named);
+              index.conceptByName.set(nameKey(named.name), named);
+            }
+          });
         }
       }
     }
   }
+  boxRows.forEach((add) => add());
   return index;
 }
 

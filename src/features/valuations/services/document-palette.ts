@@ -171,6 +171,7 @@ export function documentPaletteVars(palette?: DocumentPalette | null): Record<st
     // too, one tint for all of them: grey-blue rows under green or terracotta titles read as another document.
     "--doc-zebra": tint(pastel, 0.35),
     "--doc-zebra-strong": tint(pastel, 0.6),
+    "--doc-on-zebra-strong": readableTextOn(tint(pastel, 0.6)),
   };
 }
 

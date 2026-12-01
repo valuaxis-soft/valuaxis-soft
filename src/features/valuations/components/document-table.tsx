@@ -7,6 +7,8 @@ import {
 } from "@/components/ui/table";
 import type { TableContent } from "@/features/valuations/model";
 import { cn } from "@/lib/utils";
+import { arrangeBoxes, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
+import { boxRowPrintedText } from "../services/box-row-text";
 import {
   DEFAULT_TABLE_TITLE,
   ensureTableV2,
@@ -198,8 +200,84 @@ function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["posit
   return lines;
 }
 
+/** A value longer than this takes the lines it needs («Sin renta unitaria: captura…»); an amount stays on one. */
+const LONG_VALUE = 28;
+
+/** The background of a row in the colours of the palette, with the letter that reads over it; printed as chosen (print rules, entry 3). */
+const ROW_SHADE = {
+  none: "",
+  pastel: "bg-[var(--doc-zebra-strong,#E2E8F0)] text-[color:var(--doc-on-zebra-strong,inherit)]",
+  solid: "bg-[var(--caratula-dark-blue)] text-[color:var(--doc-on-strong,#fff)]",
+} as const;
+
 /**
- * The boxes a table carries above or below it. They belong to the table's own
+ * The boxes over or under a table as the editor arranges them («recuadros de
+ * conclusión», print rules, entry 3): one to three in a line, as wide as each
+ * other, each closed by its frame, its rows with the format chosen. They
+ * belong to the table's own item of the page flow, as the boxes of before.
+ */
+function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: TableV2; position: TableSummaryBox["position"]; formulaResults: Map<string, FormulaResult> }) {
+  const presentation = useNumberPresentation();
+  const lines = printedBoxLines(arrangeBoxes(tableV2), position);
+  if (!lines.length) return null;
+  const compact = tableV2.schema?.compact === true;
+  const only = printsOnlyBoxes(tableV2);
+  return (
+    <div
+      className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, only ? "" : position === "top" ? "mb-1.5" : compact ? "mt-1" : "mt-1.5")}
+      data-table-summary={position}
+    >
+      {lines.map((line) => (line.boxes.length === 1 ? (
+        <div className="flex" data-box-line="1" key={line.id}>
+          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} alone />
+        </div>
+      ) : (
+        <div className="grid items-start gap-x-2.5" style={{ gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }} data-box-line={line.boxes.length} key={line.id}>
+          {line.boxes.map((box) => (
+            <ConclusionBox box={box} className="min-w-0" textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} key={box.id} />
+          ))}
+        </div>
+      )))}
+    </div>
+  );
+}
+
+function ConclusionBox({ box, className, textOf, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; alone?: boolean }) {
+  const marked = box.rows.some((row) => row.mark !== undefined);
+  return (
+    <div className={cn("border-[1.5px]", BOX_RULE, className)} data-conclusion-box={box.id}>
+      {box.title ? <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p> : null}
+      <table className="w-full border-collapse">
+        <tbody>
+          {box.rows.map((row) => {
+            const value = textOf(row);
+            const weight = row.style.bold ? "font-bold" : row.defaultStyle.bold ? "font-normal" : "";
+            return (
+              <tr
+                className={cn("[-webkit-print-color-adjust:exact] [print-color-adjust:exact]", ROW_SHADE[row.style.shade], row.style.italic && "italic", row.style.underline && "underline", marked && cn("border-b last:border-b-0", BOX_RULE))}
+                data-box-shade={row.style.shade === "none" ? undefined : row.style.shade}
+                key={row.key}
+              >
+                {marked ? <td className={cn("w-6 border-r px-1 py-px text-center font-bold", BOX_RULE, row.mark && MARKED)}>{row.mark ? "x" : ""}</td> : null}
+                <th
+                  className={cn("px-2 py-px text-right", weight || "font-semibold", alone && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
+                  scope="row"
+                >
+                  {row.label}
+                </th>
+                <td className={cn("px-2 py-px text-right tabular-nums", weight, value.length > LONG_VALUE ? "w-1/2 text-wrap break-words" : "w-px min-w-[72px] whitespace-nowrap")}>{value}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * The boxes a table carries above or below it, as a dictamen concluded before
+ * print rule 3 prints them. They belong to the table's own
  * item of the page flow, so the subtotals and the final value never part from it.
  */
 function SummaryBoxes({ tableV2, position }: { tableV2: TableV2; position: TableSummaryBox["position"] }) {
@@ -416,6 +494,7 @@ function renderResultValue(
 
 function DefaultDocumentTable({ table }: { table: TableContent }) {
   const tableV2 = ensureTableV2(table);
+  const boxed = printsWith(usePrintVersion(), 3);
   const formulaResults = useMemo(() => evaluateTableFormulas(tableV2), [tableV2]);
   const presentation = useNumberPresentation();
   const displayColumns = printableColumns(tableV2);
@@ -426,7 +505,7 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
       <figcaption className="mb-1 text-[11px] font-bold uppercase text-[var(--caratula-blue)]" style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>
         {tableV2.title.trim() || EMPTY_VALUE}
       </figcaption>
-      <SummaryBoxes tableV2={tableV2} position="top" />
+      {boxed ? <ConclusionBoxes tableV2={tableV2} position="top" formulaResults={formulaResults} /> : <SummaryBoxes tableV2={tableV2} position="top" />}
       <div className="overflow-hidden border border-[var(--caratula-blue)]">
         <table className="w-full border-collapse table-fixed text-left text-[11px] leading-tight">
           <colgroup>
@@ -458,7 +537,7 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
       {tableV2.schema?.resultGroups && (
         <ResultGroups groups={tableV2.schema.resultGroups} tableV2={tableV2} formulaResults={formulaResults} />
       )}
-      <SummaryBoxes tableV2={tableV2} position="bottom" />
+      {boxed ? <ConclusionBoxes tableV2={tableV2} position="bottom" formulaResults={formulaResults} /> : <SummaryBoxes tableV2={tableV2} position="bottom" />}
     </figure>
   );
 }
@@ -495,7 +574,11 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const tableRef = useRef<HTMLTableElement>(null);
   // Two halves only for a table with one row of headers that the appraiser did not make as wide as the page.
   // A dictamen concluded before them prints as it did (print rules, entry 2).
-  const halved = printsWith(usePrintVersion(), 2);
+  const printVersion = usePrintVersion();
+  const halved = printsWith(printVersion, 2);
+  // Print rules, entry 3: the boxes as the editor arranges them, and every table closed by a frame around its rows.
+  const boxed = printsWith(printVersion, 3);
+  const framed = boxed && !plain;
   const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
   const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
   // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
@@ -503,11 +586,11 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const fitted = fit.kind === "fit" ? fit : undefined;
   const cellPadding: CSSProperties | undefined = fitted ? { paddingLeft: fitted.paddingPx, paddingRight: fitted.paddingPx } : undefined;
   const fittedWidths = !columnWidths && fitted ? fitted.widths : null;
-  const cellsOf = (row: TableV2["rows"][number]) => columns.map((column) => {
+  const cellsOf = (row: TableV2["rows"][number], first = false, last = false) => columns.map((column, index) => {
     const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
     return (
       <TableCell
-        className={cn(many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
+        className={cn(framed && halves && halfFrame(index, columns.length, first, last), many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
         // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
         style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
         key={`${row.id}:${column.id}`}
@@ -521,6 +604,26 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
     return <col key={`${side}${column.id}`} style={width ? { width: `${width}px` } : undefined} />;
   });
 
+  const summary = (position: TableSummaryBox["position"]) => (boxed
+    ? <ConclusionBoxes tableV2={tableV2} position={position} formulaResults={formulaResults} />
+    : <SummaryBoxes tableV2={tableV2} position={position} />);
+  if (boxed && printsOnlyBoxes(tableV2)) {
+    return (
+      <div
+        className="w-full"
+        style={{ paddingTop: print.spacingBefore || undefined, paddingBottom: print.spacingAfter || undefined, paddingLeft: print.indent || undefined }}
+        data-boxes-only=""
+      >
+        <TableNotes tableV2={tableV2} position="top" />
+        {summary("top")}
+        {printedBoxLines(arrangeBoxes(tableV2), "top").length ? <div className="h-1.5" aria-hidden="true" /> : null}
+        <TableNotes tableV2={tableV2} position="table" />
+        {summary("bottom")}
+        <TableNotes tableV2={tableV2} position="bottom" />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={wrapperRef}
@@ -533,7 +636,7 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
       data-table-align={print.align}
     >
       {opens ? <TableNotes tableV2={tableV2} position="top" /> : null}
-      {opens ? <SummaryBoxes tableV2={tableV2} position="top" /> : null}
+      {opens ? summary("top") : null}
       {/* One format for every table, the ones the appraiser configures and the
           ones the calculation writes: the size of the concepts around them,
           whatever the number of columns (video 5.4: one size in every table),
@@ -552,7 +655,9 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           (plain || (contentWidth && !fitted)) && print.align === "right" && "ml-auto",
           (columnWidths || fitted) && "table-fixed",
           tableV2.schema?.keepTogether && "break-inside-avoid",
+          framed && !halves && TABLE_FRAME,
         )}
+        data-table-frame={framed ? "" : undefined}
         // Only this table takes the smaller letter it needs to fit the page.
         style={fitted ? { fontSize: `${fitted.fontPx}px` } : undefined}
         data-split-table=""
@@ -576,9 +681,9 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
             <TableRow className={cn(plain ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
-              {cellsOf(row)}
-              {halves ? <td aria-hidden="true" className={HALVES_GAP} /> : null}
-              {right ? cellsOf(right) : halves ? <td aria-hidden="true" className={HALVES_GAP} colSpan={columns.length} /> : null}
+              {cellsOf(row, index === 0, index === lines.length - 1)}
+              {halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} /> : null}
+              {right ? cellsOf(right, index === 0, !lines[index + 1]?.right) : halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} colSpan={columns.length} /> : null}
             </TableRow>
           ))}
         </TableBody>
@@ -587,11 +692,24 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
         <ResultGroups groups={tableV2.schema.resultGroups} tableV2={tableV2} formulaResults={formulaResults} />
       )}
       {closes ? <TableNotes tableV2={tableV2} position="table" /> : null}
-      {closes ? <SummaryBoxes tableV2={tableV2} position="bottom" /> : null}
+      {closes ? summary("bottom") : null}
       {closes ? <TableNotes tableV2={tableV2} position="bottom" /> : null}
     </div>
   );
 }
+
+/** The frame that closes the rows of a table, not its title nor its headers (video 9.2, 19:44; print rules, entry 3). */
+const TABLE_FRAME = "[&>tbody]:border-[1.5px] [&>tbody]:border-[var(--doc-rule,#A9BCD6)]";
+/** Between two framed halves: white through the rules of the rows, leaving the frame of each half. */
+const FRAMED_GAP = "border-y-2 border-x-0 border-white bg-white p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
+/** The frame of one half, on its outer cells. */
+const halfFrame = (column: number, columns: number, first: boolean, last: boolean) => cn(
+  "border-[var(--doc-rule,#A9BCD6)]",
+  column === 0 && "border-l-[1.5px]",
+  column === columns - 1 && "border-r-[1.5px]",
+  first && "border-t-[1.5px]",
+  last && "border-b-[1.5px]",
+);
 
 /** The lines of a table in two halves that a page prints: the row of the left half and, beside it, the one of the right. */
 function halvedLines<T>(rows: T[], fragment?: DocumentTableFragment): Array<{ row: T; right: T | undefined }> {

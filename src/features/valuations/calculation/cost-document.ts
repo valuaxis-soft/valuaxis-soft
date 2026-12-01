@@ -17,6 +17,7 @@ import {
   costColumnsOf,
   costEngineConfig,
   conservationText,
+  DEFAULT_EXTRA_VALUE_LABEL,
   costAdditionsOf,
   costHasCapture,
   effectiveConservation,
@@ -312,7 +313,10 @@ export function costDocumentBlocks(
   // A, B and C are always listed, with what each one adds (zero when there is none), and D when there are
   // indirects: the sum reads as the appraiser's book, and a part missing shows (video 8.14, 43:08: «valor del terreno, valor de las
   // construcciones y valor de las instalaciones»; the sum said A+C and nobody saw that B was not there).
-  const additions = costAdditionsOf(calculation.columns);
+  // Being captured, one just added is a row of the box too, at zero: its amount is written there (video 9.2, 14:20: «otro valor, aquí yo lo estoy viendo, pero acá no»).
+  const additions = capture
+    ? (calculation.columns?.extraValues ?? []).map((item) => ({ ...item, label: item.label.trim() || DEFAULT_EXTRA_VALUE_LABEL, amount: item.amount ?? 0 }))
+    : costAdditionsOf(calculation.columns);
   const parts = [
     { letter: "A", label: "A) Valor del Terreno:", amount: totals.land },
     { letter: "B", label: "B) Valor de las Construcciones:", amount: totals.constructions },
