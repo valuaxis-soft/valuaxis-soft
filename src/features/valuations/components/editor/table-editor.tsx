@@ -104,6 +104,7 @@ import {
 import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
+import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
 import { useCellLists } from "./cell-list-context";
@@ -1856,6 +1857,9 @@ export function TableEditorItem({
 
   // "Espacio antes/después" of "Formato de la tabla" shows here too, as the dictamen prints it.
   const print = tablePrintLayout(tableV2);
+  // The heights of "Formato de la tabla" in the editor too, in their proportions and always easy to click.
+  const rowPx = editorRowPx(print.rowHeight);
+  const headerPx = editorRowPx(print.headerHeight);
 
   /* ---- Selection of cells, headers and the title (video 5.7) ---- */
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -2124,8 +2128,8 @@ export function TableEditorItem({
         >
             {/* «Ajustar al contenido»: as narrow as its columns in the editor too, not only in the dictamen (video 8.10, 24:52). */}
             <Table
-              className="table-fixed text-xs"
-              style={{ minWidth: tableMinWidth, ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) }}
+              className={cn("table-fixed text-xs", rowPx !== undefined && "[&_tbody_.h-7]:h-(--table-row-px) [&_tbody_.min-h-7]:min-h-(--table-row-px) [&_tbody_td]:py-0", headerPx !== undefined && "[&_thead_textarea]:min-h-(--table-header-px)")}
+              style={{ minWidth: tableMinWidth, ...(rowPx !== undefined ? { "--table-row-px": `${rowPx}px` } : {}), ...(headerPx !== undefined ? { "--table-header-px": `${headerPx}px` } : {}), ...(print.frame ? { border: frameBorder(print.frame) } : {}), ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) } as CSSProperties}
               data-width-mode={tableV2.schema?.widthMode ?? "page"}
             >
               <colgroup>

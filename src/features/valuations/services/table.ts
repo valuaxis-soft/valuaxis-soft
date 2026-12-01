@@ -324,7 +324,20 @@ export type TablePrintLayout = {
   spacingAfter?: number;
   indent?: number;
   align?: TableAlign;
+  /** Height of the header row and of the rows (video 9.3, 26:08); absent, as the format prints them. */
+  headerHeight?: TableRowHeight;
+  rowHeight?: TableRowHeight;
+  /** The frame around the table and the lines between its rows; absent, as the format prints them. */
+  frame?: TableFrame;
+  rules?: TableRules;
 };
+
+/** "compact": as tight as the rate table of the income approach; "normal" and "wide"; a number, the least height of the row in px. */
+export type TableRowHeight = "compact" | "normal" | "wide" | number;
+/** How thick the frame around a table is; "none", no frame. */
+export type TableFrame = "none" | "thin" | "medium" | "thick";
+/** How thick the lines between the rows of a table are; "none", no lines. */
+export type TableRules = TableFrame;
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -1911,6 +1924,19 @@ export function setTableWidthMode(table: TableV2, widthMode: TableWidthMode): Ta
 export const TABLE_SPACING_MAX = 96;
 export const TABLE_INDENT_MAX = 240;
 
+/** The least and the most height (px) a row can be asked to have. */
+export const TABLE_ROW_HEIGHT_PX = { min: 12, max: 80 } as const;
+
+const rowHeightOf = (value: unknown): TableRowHeight | undefined => {
+  if (value === "compact" || value === "normal" || value === "wide") return value;
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.max(TABLE_ROW_HEIGHT_PX.min, Math.min(TABLE_ROW_HEIGHT_PX.max, Math.round(value)))
+    : undefined;
+};
+
+const frameOf = (value: unknown): TableFrame | undefined =>
+  value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : undefined;
+
 const clampPx = (value: unknown, max: number) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(max, Math.round(value)) : undefined;
 
@@ -1921,12 +1947,48 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
   const spacingAfter = clampPx(schema?.spacingAfter, TABLE_SPACING_MAX);
   const indent = clampPx(schema?.indent, TABLE_INDENT_MAX);
   const align = schema?.align === "center" || schema?.align === "right" ? schema.align : undefined;
+  const headerHeight = rowHeightOf(schema?.headerHeight);
+  const rowHeight = rowHeightOf(schema?.rowHeight);
+  const frame = frameOf(schema?.frame);
+  const rules = frameOf(schema?.rules);
   return {
     ...(spacingBefore ? { spacingBefore } : {}),
     ...(spacingAfter ? { spacingAfter } : {}),
     ...(indent ? { indent } : {}),
     ...(align ? { align } : {}),
+    ...(headerHeight !== undefined ? { headerHeight } : {}),
+    ...(rowHeight !== undefined ? { rowHeight } : {}),
+    ...(frame ? { frame } : {}),
+    ...(rules ? { rules } : {}),
   };
+}
+
+/** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
+export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules"] as const;
+export type TableLineFormat = Pick<TablePrintLayout, (typeof TABLE_LINE_FORMAT_KEYS)[number]>;
+
+export function tableLineFormat(table: Pick<TableV2, "schema">): TableLineFormat {
+  const { headerHeight, rowHeight, frame, rules } = tablePrintLayout(table);
+  return {
+    ...(headerHeight !== undefined ? { headerHeight } : {}),
+    ...(rowHeight !== undefined ? { rowHeight } : {}),
+    ...(frame ? { frame } : {}),
+    ...(rules ? { rules } : {}),
+  };
+}
+
+/** The heights, frame and lines of `format`, and no other, as a patch: what it does not choose goes back to the format's own. */
+export const lineFormatPatch = (format: TableLineFormat): TablePrintLayoutPatch => ({
+  headerHeight: format.headerHeight ?? null,
+  rowHeight: format.rowHeight ?? null,
+  frame: format.frame ?? null,
+  rules: format.rules ?? null,
+});
+
+/** Printed tight: its rows were asked to be compact, or the calculation prints them so and nothing else was asked. */
+export function printsTightRows(table: Pick<TableV2, "schema">): boolean {
+  const { rowHeight } = tablePrintLayout(table);
+  return rowHeight === undefined ? table.schema?.compact === true : rowHeight === "compact";
 }
 
 /** What "Formato de la tabla" changes of the layout; `null`, 0 or "left" gives back the default, which is not stored. */
@@ -1940,7 +2002,10 @@ export function mergeTablePrintLayout(layout: TablePrintLayout, patch: TablePrin
 
 /** The table with "Formato de la tabla" changed: room before and after, indent and alignment. */
 export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch): TableV2 {
-  const { spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align, ...schema } = table.schema ?? { zones: [] };
+  const {
+    spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, ...schema
+  } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
 }
 

@@ -857,7 +857,10 @@ export function withTableFormat(
   layout: GeneratedTableLayout,
   format: { widthMode?: TableWidthMode | null; decimals?: number | null; hideCaption?: boolean | null; print?: TablePrintLayoutPatch },
 ): GeneratedTableLayout {
-  const { spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align, ...rest } = layout;
+  const {
+    spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, ...rest
+  } = layout;
   const next: GeneratedTableLayout = { ...rest, ...mergeTablePrintLayout(layoutPrint(layout), format.print ?? {}) };
   if (format.hideCaption !== undefined) {
     if (format.hideCaption === null) delete next.hideCaption;

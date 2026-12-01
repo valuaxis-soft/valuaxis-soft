@@ -14,6 +14,7 @@ import {
   getTableHeaderLayout,
   headerLineChars,
   printableColumns,
+  printsTightRows,
   printableRows,
   tablePrintLayout,
   type TableColumn,
@@ -23,6 +24,7 @@ import {
   type FormulaResult,
   type TableV2,
 } from "../services/table";
+import { bodyCellHeight, frameBorder, headerCellHeight, ruleWidth } from "../services/table-line-format";
 import { evaluateTableFormulas, getCellPrintedValue } from "../services/table-formula-engine";
 import { TITLE_STYLE_KEY, cellStyleCss, cellStyleKey, headerStyleKey, tableCellStyle } from "../services/table-cell-style";
 import type { DocumentTableFragment } from "../services/table-pagination";
@@ -97,9 +99,12 @@ function renderSchemaHeader(
   const columnMap = new Map(columns.map((c) => [c.id, c]));
   // White rules between the headers, as thick as the rule under the apartado titles (video 5.4).
   // A table narrowed to the page breaks a word only when it cannot fit whole.
-  const cell = cn(TABLE_HEADER_RULE, compact ? "px-1.5 py-px leading-[1.15]" : "px-1.5 py-1", "text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
+  const height = headerCellHeight(tablePrintLayout(tableV2).headerHeight, compact);
+  const cell = cn(TABLE_HEADER_RULE, "px-1.5", height.className, "text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
   const lastOfRow = "last:border-r-0";
-  const padding = fit ? { paddingLeft: fit.paddingPx, paddingRight: fit.paddingPx } : undefined;
+  const padding = { ...(fit ? { paddingLeft: fit.paddingPx, paddingRight: fit.paddingPx } : {}), ...(height.minHeight ? { height: height.minHeight } : {}) };
+  // The gap between two halves carries the sides of their frames.
+  const gapStyle = halvesGapStyle(tableV2);
   // Bold, italic, underline and alignment chosen on a selection of the headers.
   const headerCss = (columnId: string) => ({ ...cellStyleCss(tableCellStyle(tableV2, headerStyleKey(columnId))), ...padding });
 
@@ -113,7 +118,7 @@ function renderSchemaHeader(
       <thead className={TABLE_HEADER_BAND}>
         <tr>
           {headers("")}
-          {halves ? <th aria-hidden="true" className={HALVES_GAP} /> : null}
+          {halves ? <th aria-hidden="true" className={HALVES_GAP} style={gapStyle} /> : null}
           {halves ? headers("right-") : null}
         </tr>
       </thead>
@@ -168,6 +173,12 @@ function renderSchemaHeader(
   );
 }
 
+/** The sides of the frames of two halves, on the gap between them; undefined without a frame of "Formato de la tabla". */
+function halvesGapStyle(tableV2: TableV2): CSSProperties | undefined {
+  const border = frameBorder(tablePrintLayout(tableV2).frame);
+  return border && border !== "none" ? { borderLeft: border, borderRight: border } : undefined;
+}
+
 /* ================================================================== */
 /*  Summary boxes                                                      */
 /* ================================================================== */
@@ -206,7 +217,7 @@ function SummaryBoxes({ tableV2, position }: { tableV2: TableV2; position: Table
   const lines = summaryLines(tableV2.schema?.summaryBoxes ?? [], position);
   if (!lines.length) return null;
   // The boxes of a table printed tight are tight too.
-  const compact = tableV2.schema?.compact === true;
+  const compact = printsTightRows(tableV2);
 
   return (
     <div className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? (compact ? "mb-1" : "mb-1.5") : compact ? "mt-1" : "mt-1.5")} data-table-summary={position}>
@@ -269,7 +280,7 @@ function TableNotes({ tableV2, position }: { tableV2: TableV2; position: TableNo
     else runs.push({ justification, notes: [note] });
   }
   return (
-    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : tableV2.schema?.compact ? "mt-0.5" : "mt-1.5")} data-table-notes={position}>
+    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : printsTightRows(tableV2) ? "mt-0.5" : "mt-1.5")} data-table-notes={position}>
       {runs.map((run, runIndex) => (run.justification ? (
         <FactorJustificationNotes notes={run.notes} key={runIndex} />
       ) : run.notes.map((note, index) => (note.heading ? (
@@ -420,6 +431,9 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
   const presentation = useNumberPresentation();
   const displayColumns = printableColumns(tableV2);
   const columns = displayColumns.length ? displayColumns : [{ id: "__empty", name: "" }];
+  const print = tablePrintLayout(tableV2);
+  const body = bodyCellHeight(print.rowHeight, false, false);
+  const rules = ruleWidth(print.rules);
 
   return (
     <figure>
@@ -427,7 +441,7 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
         {tableV2.title.trim() || EMPTY_VALUE}
       </figcaption>
       <SummaryBoxes tableV2={tableV2} position="top" />
-      <div className="overflow-hidden border border-[var(--caratula-blue)]">
+      <div className="overflow-hidden border border-[var(--caratula-blue)]" style={print.frame ? { border: frameBorder(print.frame) } : undefined}>
         <table className="w-full border-collapse table-fixed text-left text-[11px] leading-tight">
           <colgroup>
             {columns.map((column) => (
@@ -437,11 +451,11 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
           {renderSchemaHeader(tableV2, columns, { fixed: true })}
           <tbody>
             {printableRows(tableV2).length ? printableRows(tableV2).map((row) => (
-              <tr className="border-t border-slate-300 odd:bg-[var(--doc-zebra,#F8FAFC)]" key={row.id}>
+              <tr className="border-t border-slate-300 odd:bg-[var(--doc-zebra,#F8FAFC)]" style={rules === undefined ? undefined : { borderTopWidth: rules }} key={row.id}>
                 {columns.map((column) => {
                   const displayValue = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
                   return (
-                    <td className="border-r border-slate-300 px-1.5 py-1 align-top text-wrap break-words last:border-r-0" style={cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id)))} key={column.id}>
+                    <td className={cn("border-r border-slate-300 px-1.5 align-top text-wrap break-words last:border-r-0", body.className)} style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...(body.minHeight ? { height: body.minHeight } : {}) }} key={column.id}>
                       {displayValue || EMPTY_VALUE}
                     </td>
                   );
@@ -472,8 +486,8 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const caption = tableV2.schema?.hideCaption || title === DEFAULT_TABLE_TITLE ? "" : title;
   // A grid of labels and marks: printed as written, to the left, without header, rules or shading.
   const plain = tableV2.schema?.plain === true;
-  // A long table printed with tight rows, its shaded ones thinner still, to fit its page.
-  const compact = tableV2.schema?.compact === true;
+  // A long table printed with tight rows, its shaded ones thinner still, to fit its page; or one the appraiser asked to be so.
+  const compact = printsTightRows(tableV2);
   const shaded = tableV2.schema?.shadedRows ? new Set(tableV2.schema.shadedRows) : null;
   // A table that breaks across pages prints some of its rows on each: what
   // opens it goes with the first ones, what closes it with the last, and the
@@ -488,6 +502,11 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const columnWidths = !fragment?.halves && fragment?.columnWidths.length === columns.length ? fragment.columnWidths : null;
   // "Formato de la tabla": room before (with what opens it) and after (with what closes it), indent and alignment.
   const print = tablePrintLayout(tableV2);
+  // Its heights, frame and lines (video 9.3): only what was chosen; the header follows its own choice.
+  const tightHeader = print.headerHeight === undefined && tableV2.schema?.compact === true;
+  const rules = ruleWidth(print.rules);
+  const tightLines = compact || typeof print.rowHeight === "number";
+  const gapStyle = halvesGapStyle(tableV2);
   const contentWidth = tableV2.schema?.widthMode === "content";
   const many = columns.length > 7;
   // Never wider than the page: a table that does not fit takes its columns by content, then a smaller letter.
@@ -504,12 +523,13 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const cellPadding: CSSProperties | undefined = fitted ? { paddingLeft: fitted.paddingPx, paddingRight: fitted.paddingPx } : undefined;
   const fittedWidths = !columnWidths && fitted ? fitted.widths : null;
   const cellsOf = (row: TableV2["rows"][number]) => columns.map((column) => {
+    const height = bodyCellHeight(print.rowHeight, compact, Boolean(shaded?.has(row.id)));
     const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
     return (
       <TableCell
-        className={cn(many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
+        className={cn(many ? "px-1.5" : "px-2", height.className, cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
         // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
-        style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
+        style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding, ...(height.minHeight ? { height: height.minHeight } : {}) }}
         key={`${row.id}:${column.id}`}
       >
         {value}
@@ -554,8 +574,9 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           tableV2.schema?.keepTogether && "break-inside-avoid",
         )}
         // Only this table takes the smaller letter it needs to fit the page.
-        style={fitted ? { fontSize: `${fitted.fontPx}px` } : undefined}
+        style={{ ...(fitted ? { fontSize: `${fitted.fontPx}px` } : {}), ...(print.frame ? { border: frameBorder(print.frame) } : {}) }}
         data-split-table=""
+        data-table-frame={print.frame}
         // Kept whole on one page when it fits: the pagination moves it, and the print engine does not break it either.
         data-keep-together={tableV2.schema?.keepTogether ? "" : undefined}
         data-table-width={tableV2.schema?.widthMode === "content" ? "content" : undefined}
@@ -569,15 +590,15 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           {halves ? columnTags("right-") : null}
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
-        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact, halves: Boolean(halves) })}
+        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact: tightHeader, halves: Boolean(halves) })}
         <TableBody>
           {lines.map(({ row, right }, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
-            <TableRow className={cn(plain ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
+            <TableRow className={cn(plain ? "border-0" : "border-slate-300", tightLines && "leading-[1.15]", tightLines && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} style={rules !== undefined && index < lines.length - 1 ? { borderBottomWidth: rules } : undefined} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
               {cellsOf(row)}
-              {halves ? <td aria-hidden="true" className={HALVES_GAP} /> : null}
+              {halves ? <td aria-hidden="true" className={HALVES_GAP} style={gapStyle} /> : null}
               {right ? cellsOf(right) : halves ? <td aria-hidden="true" className={HALVES_GAP} colSpan={columns.length} /> : null}
             </TableRow>
           ))}

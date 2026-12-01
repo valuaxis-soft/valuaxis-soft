@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
@@ -95,6 +95,8 @@ import { useBlockMutations } from "./hooks/use-block-mutations";
 import { useCalculationDocumentSync } from "./hooks/use-calculation-document-sync";
 import { ConclusionSourcesScope } from "../editor/concept-editor";
 import { DocumentSignersProvider } from "../editor/document-signers-context";
+import { TableFormatScopeProvider } from "../editor/table-format-scope-context";
+import { withTableLineFormat } from "@/features/valuations/services/table-format-scope";
 import { openValuationPlace } from "../calculation/calculation-precision-control";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
 import { conclusionExpectedValues, conclusionMismatches, type ConclusionMismatch } from "@/features/valuations/services/conclusion-mismatches";
@@ -594,6 +596,12 @@ export function ValuationWorkspace({
     openSignatures: () => openValuationPlace({ sectionKey: "CARATULA", selector: "[data-signatures-editor]" }),
   };
 
+  // «Aplicar a la sección / a todo el documento» of «Formato de la tabla».
+  const tableFormatScope: ComponentProps<typeof TableFormatScopeProvider>["value"] = {
+    sections,
+    apply: (tableId, scope, format) => updateSections((current) => withTableLineFormat(current, tableId, scope, format)),
+  };
+
   // A template is made from what is saved, so pending changes are saved first.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [templateTextsOpen, setTemplateTextsOpen] = useState(false);
@@ -815,6 +823,7 @@ export function ValuationWorkspace({
     <AiAssistProvider enabled={aiEnabled && canEdit} valuationId={valuationId}>
     <UnaccreditedNoticeProvider show={unaccreditedNotice !== null}>
     <DocumentSignersProvider value={documentSigners}>
+    <TableFormatScopeProvider value={tableFormatScope}>
     <FormulaEditingProvider sections={sections}>
     <NumberPresentationProvider presentation={numberPresentation}>
     <PagePresentationProvider presentation={pagePresentation}>
@@ -1069,6 +1078,7 @@ export function ValuationWorkspace({
     </PagePresentationProvider>
     </NumberPresentationProvider>
     </FormulaEditingProvider>
+    </TableFormatScopeProvider>
     </DocumentSignersProvider>
     </UnaccreditedNoticeProvider>
     </AiAssistProvider>

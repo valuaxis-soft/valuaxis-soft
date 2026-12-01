@@ -13,7 +13,7 @@ import { formatConceptTitleWithColon } from "@/features/valuations/services/conc
 import { labelGuideColumns, resolveCellConceptGuide } from "@/features/valuations/services/concept-presentation";
 import { apartadoPrintsNothing, blockPrintsNothing, conceptPrints, tablePrints } from "@/features/valuations/services/hidden-content";
 import { MIN_ROWS_BEFORE_BREAK, MIN_ROWS_WITH_TAIL, type DocumentTableFragment } from "@/features/valuations/services/table-pagination";
-import { ensureTableV2, tablePrintLayout } from "@/features/valuations/services/table";
+import { ensureTableV2, printsTightRows, tablePrintLayout } from "@/features/valuations/services/table";
 import { cn } from "@/lib/utils";
 import { DocumentConceptValue } from "./document-concept-value";
 import { DocumentParagraph, conceptSpacingStyle } from "./document-paragraph";
@@ -562,7 +562,7 @@ function DocumentContentRow({
   });
   const compactTables = holdsTable && visibleItems.every((itemRef) => {
     const table = itemRef.type === "table" ? tablesById.get(itemRef.id) : undefined;
-    return table !== undefined && ensureTableV2(table).schema?.compact === true;
+    return table !== undefined && printsTightRows(ensureTableV2(table));
   });
   const rowSpacing = tableFragment?.continuation || tableSetsRoom || afterTableRoom
     ? "grid"
