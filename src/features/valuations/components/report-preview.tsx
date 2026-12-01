@@ -257,6 +257,8 @@ function useSectionInView(rootRef: { current: HTMLElement | null }, starts: Sect
     const sectionId = sectionInView(starts.map((start) => ({ sectionId: start.sectionId, top: startElement(rootRef.current, start.itemId)?.getBoundingClientRect().top ?? null })), line);
     if (sectionId) setScrolledTo((current) => (current?.shownId === shownId && current.sectionId === sectionId ? current : { shownId, sectionId }));
   });
+  // Another section shown starts over, also when it comes back (adjusted during render).
+  if (scrolledTo && scrolledTo.shownId !== shownId) setScrolledTo(null);
   const shares = starts.length > 1;
   useEffect(() => {
     const scroller = rootRef.current?.closest<HTMLElement>("[data-preview-scroller]");
