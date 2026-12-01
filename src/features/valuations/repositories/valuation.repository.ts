@@ -139,6 +139,8 @@ export type ValuationBlockDto = {
   pageOrientation?: BlockMetadata["pageOrientation"];
   titleHidden?: boolean;
   titleStyle?: BlockMetadata["titleStyle"];
+  coverImageRemoved?: string;
+  coverImageCaptions?: BlockMetadata["coverImageCaptions"];
   flowSpacingBeforePx?: number;
   contentLayout?: ContentLayout;
   blockFlow?: BlockFlowV2;
@@ -861,6 +863,8 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     flowSpacingBeforePx: blockMetadata.flowSpacingBeforePx,
     ...(blockMetadata.headerFields ? { headerFields: blockMetadata.headerFields } : {}),
     ...(blockMetadata.coverImageSize ? { coverImageSize: blockMetadata.coverImageSize } : {}),
+    ...(blockMetadata.coverImageRemoved ? { coverImageRemoved: blockMetadata.coverImageRemoved } : {}),
+    ...(blockMetadata.coverImageCaptions ? { coverImageCaptions: blockMetadata.coverImageCaptions } : {}),
     ...(blockMetadata.photoGrid ? { photoGrid: blockMetadata.photoGrid } : {}),
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),

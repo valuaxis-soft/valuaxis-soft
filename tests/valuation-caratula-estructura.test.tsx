@@ -16,20 +16,26 @@ import { DocumentPreviewHeader } from "../src/features/valuations/components/doc
 import { computeDocumentLayoutKey } from "../src/features/valuations/components/document-preview-page";
 import { DocumentThemeProvider, type DocumentThemeVariant } from "../src/features/valuations/components/document-theme";
 import { CaratulaHeaderSettings } from "../src/features/valuations/components/editor/caratula-editor";
-import { documentTitleOf } from "../src/features/valuations/components/editor/cover-block-editor";
+import { CoverImageRow, documentTitleOf } from "../src/features/valuations/components/editor/cover-block-editor";
 import { blockTitleStyleChoice } from "../src/features/valuations/components/editor/structure-transfer-actions";
 import { PagePresentationProvider } from "../src/features/valuations/components/page-presentation-context";
 import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { buildSectionsPayload } from "../src/features/valuations/components/workspace/model/save-payload";
 import { ValuationEditorPanel } from "../src/features/valuations/components/workspace/valuation-editor-panel";
 import { blockMetadataFromContent, conceptMetadataFromContent, hydrateBlockMetadata, hydrateConceptMetadata, hydrateSectionMetadata } from "../src/features/valuations/metadata";
-import type { AppSection, Block, CaratulaFormData, Concept, Letterhead, ValuationMeta } from "../src/features/valuations/model";
+import type { AppSection, Block, CaratulaFormData, Concept, Letterhead, PrincipalCoverImage, ValuationMeta } from "../src/features/valuations/model";
 import { createInitialSections } from "../src/features/valuations/sections";
-import { COMPANY_HEADER_BLOCK_ID, createCompanyHeaderBlock, ensureCompanyHeaderFields } from "../src/features/valuations/services/caratula-company-header";
-import { asCoverLine, coverLinesBlock, printedCoverLines } from "../src/features/valuations/services/cover-lines";
-import { buildDocumentTemplate } from "../src/features/valuations/services/document-template";
+import { hasUntitledConcepts } from "../src/features/valuations/services/caratula-blocks";
+import { COMPANY_HEADER_BLOCK_ID, createCompanyHeaderBlock, ensureCompanyHeaderFields, updateCompanyHeaderFields, withHeaderFieldsLinked, withLinkedHeaderFields } from "../src/features/valuations/services/caratula-company-header";
+import { clientFactsOf } from "../src/features/valuations/services/client-facts";
+import { linkableConcepts } from "../src/features/valuations/services/concept-link-suggestions";
+import { asCoverLine, coverLinesBlock, printedCoverLines, removedCoverImage, shownCoverImage } from "../src/features/valuations/services/cover-lines";
+import { buildDocumentTemplate, stripClientDataFromSections } from "../src/features/valuations/services/document-template";
+import { buildFormulaIndex } from "../src/features/valuations/services/formula-references";
 import { DEFAULT_PAGE_PRESENTATION, DOCUMENT_TITLE_MAX, documentPagePresentation, type PagePresentation } from "../src/features/valuations/services/page-presentation";
 import { duplicateBlock } from "../src/features/valuations/services/structure-transfer";
+import { templateTexts } from "../src/features/valuations/services/template-texts";
+import { upperCaseTyped } from "../src/features/valuations/components/editor/upper-case-field";
 import { saveFullValuationSchema } from "../src/features/valuations/validations/valuation-api.schemas";
 // Must load after the components so client-only libraries still see no DOM at import time.
 import "./support/ssr-portal-shim";
@@ -62,7 +68,7 @@ const printed = (node: React.ReactNode, presentation: PagePresentation = DEFAULT
 /* ------------------------------------------------------------------ */
 
 const band = (presentation: PagePresentation, propertyKind: string) =>
-  /data-title-band="[a-z]+">([^<]*)</.exec(printed(<DocumentPreviewHeader caratula={caratula} letterhead={letterhead} propertyKind={propertyKind} />, presentation))![1];
+  /data-title-band="[a-z]+"[^>]*>([^<]*)</.exec(printed(<DocumentPreviewHeader caratula={caratula} letterhead={letterhead} propertyKind={propertyKind} />, presentation))![1];
 
 test("the band prints the name the appraiser gave the document; without one, the one of the kind of property", () => {
   assert.equal(band(DEFAULT_PAGE_PRESENTATION, "casa"), "DICTAMEN VALUATORIO");
@@ -269,4 +275,133 @@ test("the errors of the folded header are told on it", () => {
   assert.doesNotMatch(settings({}), /data-config-problems/);
   assert.match(settings({}), /Folio INV-0001 · [^<]*2026 · Vigencia 6 meses/);
   assert.match(settings({ telefonoEmpresa: "123", correoEmpresa: "x" }), /role="alert" data-config-problems="encabezado"[\s\S]*Teléfono: Ingresa 10 dígitos[\s\S]*Correo: Ingresa un correo válido/);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Independent review of the block (1 Dec 2026)                       */
+/* ------------------------------------------------------------------ */
+
+const caratulaOf = (extra: Partial<AppSection>, headerConcepts: Concept[] = []): AppSection[] => ensureCompanyHeaderFields(createInitialSections()).map((item) => item.id !== "caratula" ? item : {
+  ...item,
+  ...extra,
+  blocks: item.blocks.map((entry) => entry.id !== COMPANY_HEADER_BLOCK_ID ? entry : {
+    ...entry,
+    concepts: [...entry.concepts.map((own) => headerConcepts.find((given) => given.id === own.id) ?? own), ...headerConcepts.filter((given) => !entry.concepts.some((own) => own.id === given.id))],
+  }),
+});
+
+test("N2: a name that tells the client, the address, the folio or an amount does not travel with a template; a generic one does", () => {
+  const facts = clientFactsOf({ names: ["Juana Ruiz Pérez"], locations: ["Calle Ficticia 123, Col. Los Pinos"], folios: ["INV-0001"] }, []);
+  const travels = (documentTitle: string, includeData = false, ownTexts = false) => buildDocumentTemplate(
+    caratulaOf({ documentTitle }, [concept("caratula-titulo-inmueble", "Título del inmueble", "Casa Bugambilias")]),
+    { includeData, includeImages: false, ownTexts, personalNames: ["Juana Ruiz Pérez"], clientFacts: facts },
+  ).sections.find((item) => item.id === "caratula")!.documentTitle;
+  for (const generic of ["AVALÚO COMERCIAL", "DICTAMEN DE VALOR", "AVALÚO DE CASA HABITACIÓN"]) assert.equal(travels(generic), generic);
+  for (const client of ["AVALÚO DE JUANA RUIZ PEREZ", "AVALÚO FAMILIA RUIZ", "AVALÚO CALLE FICTICIA 123", "AVALÚO INV-0001", "AVALÚO POR $2,200,000", "AVALÚO 33 1234 5678", "AVALÚO BUGAMBILIAS"]) {
+    assert.equal(travels(client), undefined, client);
+    assert.equal(travels(client, true), undefined, `${client}, con datos`);
+  }
+  // In the template's own editor the name is the template's.
+  assert.equal(travels("AVALÚO FAMILIA RUIZ", false, true), "AVALÚO FAMILIA RUIZ");
+  // A template that kept one is cleaned when a valuation starts from it.
+  const stored = caratulaOf({ documentTitle: "AVALÚO BUGAMBILIAS" }, [concept("caratula-titulo-inmueble", "Título del inmueble", "Casa Bugambilias")]);
+  const started = (sections: AppSection[]) => stripClientDataFromSections(sections, { includeImages: true }).find((item) => item.id === "caratula")!.documentTitle;
+  assert.equal(started(stored), undefined);
+  assert.equal(started(caratulaOf({ documentTitle: "AVALÚO COMERCIAL" })), "AVALÚO COMERCIAL");
+});
+
+test("N3: a long word of the appraiser's breaks inside the band; the automatic name prints as before", () => {
+  const html = (presentation: PagePresentation) => printed(<DocumentPreviewHeader caratula={caratula} letterhead={letterhead} propertyKind="casa" />, presentation);
+  for (const titleBand of ["filled", "outline"] as const) {
+    assert.match(html({ ...DEFAULT_PAGE_PRESENTATION, titleBand, documentTitle: "X".repeat(100) }), /data-title-band="[a-z]+" style="overflow-wrap:anywhere"/);
+    assert.doesNotMatch(html({ ...DEFAULT_PAGE_PRESENTATION, titleBand }), /overflow-wrap/);
+  }
+});
+
+test("N4: the concepts of the block are named by it wherever they are searched, not «DATOS DE EMPRESA VALUADORA»", () => {
+  const line = concept("linea", "Municipio", "Ciudad Ejemplo", { coverLine: true });
+  const long = concept("parrafo", "", "Texto propio del valuador", { coverLine: true, type: "paragraph" });
+  for (const [documentTitle, name] of [[undefined, "Dictamen valuatorio"], ["AVALÚO COMERCIAL", "AVALÚO COMERCIAL"]] as const) {
+    const sections = caratulaOf({ documentTitle }, [line, long]);
+    assert.ok(linkableConcepts(sections).find((item) => item.concept.id === "linea")!.location.endsWith(`› ${name}`));
+    assert.equal(buildFormulaIndex(sections).conceptById.get("linea")!.place.block, name);
+    assert.ok(templateTexts(sections, { names: [], places: [], folios: [] }).find((text) => text.conceptId === "parrafo")!.place.endsWith(`› ${name}`));
+    assert.ok(!linkableConcepts(sections).some((item) => item.location.includes("DATOS DE EMPRESA")));
+    assert.ok(!buildFormulaIndex(sections).concepts.some((item) => item.place.block.includes("DATOS DE EMPRESA")));
+  }
+});
+
+test("E2: a paragraph, which has no title, does not stop the save of the carátula; a concept without one does", () => {
+  const paragraph = concept("p", "", "Texto", { type: "paragraph" });
+  assert.equal(hasUntitledConcepts([{ concepts: [paragraph], apartados: [] }]), false);
+  assert.equal(hasUntitledConcepts([{ concepts: [], apartados: [{ id: "s", title: "S", enabled: true, concepts: [paragraph], tables: [], images: [] }] }]), false);
+  assert.equal(hasUntitledConcepts([{ concepts: [concept("t", " ", "x")], apartados: [] }]), true);
+});
+
+test("E3: the title of the property and a concept linked to it are one datum, wherever it is written", () => {
+  const own = concept("caratula-titulo-inmueble", "Título del inmueble", "Casa", { valueKey: "v", labelKey: "l" });
+  const base = caratulaOf({}, [own]).map((item) => item.id !== "datos" ? item : { ...item, blocks: [{ ...item.blocks[0], concepts: [concept("enlazado", "Bien", "Casa", { valueKey: "v", labelKey: "m" })] }] });
+  const previous = { caratula: { ...caratula, tituloInmueble: "Casa" }, sections: base };
+  const typed = { caratula: { ...previous.caratula, tituloInmueble: "Casa Los Pinos" }, sections: updateCompanyHeaderFields(base, { tituloInmueble: "Casa Los Pinos" }) };
+  const linked = withHeaderFieldsLinked(previous, typed).find((item) => item.id === "datos")!.blocks[0].concepts[0];
+  assert.equal(linked.value, "Casa Los Pinos", "from the block to the concept");
+
+  const write = (value: string) => base.map((item) => ({ ...item, blocks: item.blocks.map((entry) => ({ ...entry, concepts: entry.concepts.map((one) => (one.valueKey === "v" ? { ...one, value } : one)) })) }));
+  assert.equal(withLinkedHeaderFields(previous, { caratula: previous.caratula, sections: write("Casa Nueva") }).tituloInmueble, "Casa Nueva", "from the concept to the block");
+  assert.equal(withLinkedHeaderFields(previous, previous), previous.caratula);
+  // Nothing linked, nothing follows.
+  assert.equal(withHeaderFieldsLinked(previous, { ...previous, sections: base }), base);
+});
+
+test("E4: a letter typed in the middle of a title keeps the caret there", () => {
+  const state = { value: "", start: 0, end: 0 };
+  const field = {
+    get value() { return state.value; },
+    set value(next: string) { state.value = next; state.start = next.length; state.end = next.length; },
+    get selectionStart() { return state.start; },
+    get selectionEnd() { return state.end; },
+    selectionDirection: "none",
+    setSelectionRange(start: number, end: number) { state.start = start; state.end = end; },
+    ownerDocument: { activeElement: null as unknown },
+  };
+  field.ownerDocument.activeElement = field;
+  field.value = "DATxOS";
+  field.setSelectionRange(4, 4);
+  assert.equal(upperCaseTyped({ currentTarget: field, nativeEvent: {} } as never), "DATXOS");
+  assert.deepEqual([state.value, state.start, state.end], ["DATXOS", 4, 4]);
+});
+
+test("the principal image is taken out without losing its file, and its captions print", () => {
+  const image = { id: "0d7c7a11-9e57-4f3d-8a57-3c6c1b7f0a02", filename: "fachada.png", mimeType: "image/png", size: 1, url: "/fachada.png" } as PrincipalCoverImage;
+  const printedCover = (extra: Partial<Block>, shown: PrincipalCoverImage | null = image) => printed(
+    <CaratulaCoverModule caratula={caratula} meta={meta} principalImage={shown} headerBlock={{ ...header(), ...extra }} />, DEFAULT_PAGE_PRESENTATION, "caratula");
+  assert.match(printedCover({}), /src="\/fachada\.png"/);
+  assert.doesNotMatch(printedCover({ coverImageRemoved: image.id }), /<figure|fachada|pendiente/);
+  assert.match(printedCover({ coverImageRemoved: "0d7c7a11-9e57-4f3d-8a57-3c6c1b7f0a99" }), /fachada/, "another file shows by itself");
+  assert.match(printedCover({}, null), /Imagen principal pendiente/, "one not given yet is still pending");
+  const captions = [{ id: "c", text: "Fachada de prueba", position: "bottom" as const, align: "center" as const }];
+  assert.ok(printedCover({ coverImageCaptions: captions }).indexOf("Fachada de prueba") > printedCover({ coverImageCaptions: captions }).indexOf("fachada.png"));
+  assert.doesNotMatch(printedCover({ coverImageCaptions: captions, coverImageRemoved: image.id }), /Fachada de prueba/);
+
+  const read = hydrateBlockMetadata(JSON.parse(JSON.stringify(blockMetadataFromContent({ coverImageRemoved: image.id, coverImageCaptions: captions }))));
+  assert.equal(read.coverImageRemoved, image.id);
+  assert.deepEqual(read.coverImageCaptions, captions);
+  assert.equal(hydrateBlockMetadata({ coverImageRemoved: "../x" }).coverImageRemoved, undefined);
+
+  const sections = caratulaOf({}).map((item) => item.id !== "caratula" ? item : { ...item, blocks: item.blocks.map((entry) => entry.id === COMPANY_HEADER_BLOCK_ID ? { ...entry, coverImageRemoved: image.id, coverImageCaptions: captions } : entry) });
+  assert.equal(removedCoverImage(sections), image.id);
+  assert.equal(shownCoverImage(image, image.id), null);
+  // What was said of that valuation's image is not the template's.
+  const kept = buildDocumentTemplate(sections, { includeData: true, includeImages: true }).sections;
+  assert.equal(removedCoverImage(kept), undefined);
+  assert.equal(JSON.stringify(kept).includes("Fachada de prueba"), false);
+});
+
+test("in a template's editor the image does not ask to save a valuation", () => {
+  const html = (template: boolean) => renderToStaticMarkup(
+    <CoverImageRow caratula={caratula} image={null} captions={[]} template={template} readOnly={false} uploadAvailable={false} uploading={false} onUpdate={noop} onRemove={noop} onCaptionsChange={noop} />,
+  );
+  assert.match(html(false), /Guarda primero el avalúo/);
+  assert.doesNotMatch(html(true), /Guarda primero el avalúo/);
+  assert.match(html(true), /Se pone en cada avalúo/);
 });

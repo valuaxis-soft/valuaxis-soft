@@ -350,12 +350,13 @@ export function ImageFramingPopover({
   );
 }
 
-function CaptionControls({
+/** The caption lines of an image; the carátula's principal image has them too. */
+export function CaptionControls({
   image,
   readOnly,
   onUpdate,
 }: {
-  image: ImageContent;
+  image: Pick<ImageContent, "id" | "captions" | "captionEnabled" | "captionText" | "captionPosition" | "captionAlign">;
   readOnly: boolean;
   onUpdate: (imageId: string, patch: Partial<ImageContent>) => void;
 }) {

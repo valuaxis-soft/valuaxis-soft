@@ -47,6 +47,8 @@ export function DocumentPreviewHeader({
   const rfcLine = letterhead.rfc ? `RFC ${letterhead.rfc}` : "";
   const { titleBand, documentTitle } = usePagePresentation();
   // The name the appraiser gave the document; without one, what is appraised names it.
+  // A word of his longer than the band breaks inside it; the automatic names never need to.
+  const bandStyle = documentTitle ? { overflowWrap: "anywhere" as const } : undefined;
   const bandTitle = documentTitle ?? appraisedGoodWording(propertyKind).documentTitle;
 
   return (
@@ -107,6 +109,7 @@ export function DocumentPreviewHeader({
         <div
           className="mt-1 border-2 border-[var(--caratula-dark-blue)] bg-white px-5 py-0.5 text-center text-base font-black leading-tight text-[var(--caratula-dark-blue)]"
           data-title-band={titleBand}
+          style={bandStyle}
         >
           {bandTitle}
         </div>
@@ -114,6 +117,7 @@ export function DocumentPreviewHeader({
         <div
           className="mt-1 bg-[var(--caratula-dark-blue)] px-5 py-0.5 text-center text-base font-black leading-tight text-[color:var(--doc-on-strong,#fff)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
           data-title-band={titleBand}
+          style={bandStyle}
         >
           {bandTitle}
         </div>

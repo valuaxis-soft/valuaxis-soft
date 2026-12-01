@@ -8,9 +8,11 @@ import { cn } from "@/lib/utils";
 import type { Block, CaratulaFormData, PrincipalCoverImage } from "../model";
 import type { ValuationMeta } from "../model";
 import { DocumentConceptValue } from "./document-concept-value";
+import { ImageCaptionLine } from "./document-image";
+import { printedImageCaptions } from "@/features/valuations/services/image-captions";
 import { conceptSpacingStyle } from "./document-paragraph";
 import { formatConceptTitleWithColon } from "@/features/valuations/services/concept-title";
-import { printedCoverLines } from "@/features/valuations/services/cover-lines";
+import { printedCoverLines, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { isConclusionNarrativeConcept } from "@/features/valuations/services/caratula-blocks";
 import type { ValuationSignature } from "@/features/valuations/services/valuation-signatures";
 import { UNAVAILABLE_IMAGE_TEXT } from "@/features/valuations/services/missing-images";
@@ -28,7 +30,7 @@ import { usePrintVersion } from "./print-version-context";
 export function CaratulaCoverModule({
   caratula,
   meta,
-  principalImage,
+  principalImage: storedImage,
   headerBlock,
 }: {
   caratula: CaratulaFormData;
@@ -38,6 +40,10 @@ export function CaratulaCoverModule({
   headerBlock?: Block;
 }) {
   const lines = printedCoverLines(headerBlock);
+  const principalImage = shownCoverImage(storedImage, headerBlock?.coverImageRemoved);
+  // Taken out by the appraiser it leaves no frame; one he has not given yet prints as pending.
+  const takenOut = !principalImage && Boolean(headerBlock?.coverImageRemoved);
+  const captions = { captions: takenOut ? [] : headerBlock?.coverImageCaptions ?? [] };
   const wording = appraisedGoodWording(meta.propertyKind);
   const size = normalizeCoverImageSize(caratula.tamanoImagenPrincipal);
   const coverLayout = coverImageLayout(caratula.enfoqueImagenPrincipal, size);
@@ -60,7 +66,8 @@ export function CaratulaCoverModule({
         ))}
       </section>
 
-      {principalImage?.url ? (
+      {printedImageCaptions(captions, "top").map((caption) => <ImageCaptionLine as="p" caption={caption} key={caption.id} />)}
+      {takenOut ? null : principalImage?.url ? (
         // The box follows the image: white, with nothing showing around it, and
         // as tall as the image, so a smaller image lets the page below move up.
         <figure
@@ -85,6 +92,7 @@ export function CaratulaCoverModule({
           </div>
         </figure>
       )}
+      {printedImageCaptions(captions, "bottom").map((caption) => <ImageCaptionLine as="p" caption={caption} key={caption.id} below />)}
     </>
   );
 }

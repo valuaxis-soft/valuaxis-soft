@@ -1,5 +1,6 @@
 "use client";
 
+import { upperCaseTyped } from "./upper-case-field";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -118,7 +119,7 @@ export function SectionDocumentSettings({
               placeholder={section.annexTitle ? "ANEXO" : section.label || "ANEXO"}
               value={section.annexTitle ?? ""}
               disabled={readOnly}
-              onChange={(event) => onUpdateSection(section.id, { annexTitle: event.target.value.toUpperCase() || undefined })}
+              onChange={(event) => onUpdateSection(section.id, { annexTitle: upperCaseTyped(event) || undefined })}
             />
             <FieldDescription>Se imprime en lugar del número romano. Vacío, se numera solo.</FieldDescription>
           </Field>

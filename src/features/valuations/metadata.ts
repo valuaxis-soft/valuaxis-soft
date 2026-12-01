@@ -143,6 +143,8 @@ export type BlockMetadata = {
   photoGrid?: PhotoGridSettings;
   /** The carátula's company header block only: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
+  coverImageRemoved?: string;
+  coverImageCaptions?: ImageCaption[];
   /** The block of the concluded value only: it prints the chart of the values (V7.1-26). */
   valueChart?: boolean;
   /** The carátula's conclusion only: the title of the value's box written by hand. */
@@ -376,6 +378,8 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     flowSpacingBeforePx: content.flowSpacingBeforePx,
     headerFields: content.headerFields,
     coverImageSize: content.coverImageSize,
+    ...(readStoredFileId(content.coverImageRemoved) ? { coverImageRemoved: content.coverImageRemoved } : {}),
+    ...(content.coverImageCaptions?.length ? { coverImageCaptions: content.coverImageCaptions } : {}),
     ...(readPhotoGrid(content.photoGrid) ? { photoGrid: readPhotoGrid(content.photoGrid) } : {}),
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
@@ -395,6 +399,10 @@ function readOwnTitles(value: unknown): OwnTitles | undefined {
 }
 const OWN_TITLE_MAX = 220;
 
+/** The public id of a stored file. */
+const readStoredFileId = (value: unknown): string | undefined =>
+  (typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
+
 /** The ids of the subbloques deleted from a block the calculation writes: strings, each once, a reasonable number. */
 function readRemovedApartados(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -412,8 +420,12 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const ownTitles = readConfigMetadata(config, (value) => (isRecord(value) ? readOwnTitles(value.ownTitles) : undefined));
   const photoGrid = readConfigMetadata(config, (value) => (isRecord(value) ? readPhotoGrid(value.photoGrid) : undefined));
   const titleStyle = readConfigMetadata(config, (value) => (isRecord(value) && isBlockTitleStyle(value.titleStyle) ? value.titleStyle : undefined));
+  const coverImageRemoved = readConfigMetadata(config, (value) => (isRecord(value) ? readStoredFileId(value.coverImageRemoved) : undefined));
+  const coverImageCaptions = readConfigMetadata(config, (value) => (isRecord(value) ? readStoredCaptions(value.coverImageCaptions) : undefined));
   return {
     enabled: true,
+    ...(coverImageRemoved ? { coverImageRemoved } : {}),
+    ...(coverImageCaptions?.length ? { coverImageCaptions } : {}),
     ...(sectionBooleanMetadata(config, "titleHidden") ? { titleHidden: true } : {}),
     ...(titleStyle ? { titleStyle } : {}),
     startOnNewPage: sectionBooleanMetadata(config, "startOnNewPage"),

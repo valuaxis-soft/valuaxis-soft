@@ -7,8 +7,8 @@
  *
  * Pure: no React, no side effects.
  */
-import type { Block, Concept } from "../model";
-import { COMPANY_HEADER_BLOCK_ID } from "./caratula-company-header";
+import type { AppSection, Block, Concept } from "../model";
+import { COMPANY_HEADER_BLOCK_ID, PROPERTY_TITLE_CONCEPT_ID } from "./caratula-company-header";
 import { resolveContentLayout } from "./content-layout";
 import { conceptPrints } from "./hidden-content";
 
@@ -39,4 +39,33 @@ export function printedCoverLines(header: Block | undefined): Concept[][] {
       return concept && conceptPrints(concept) ? [concept] : [];
     })))
     .filter((row) => row.length > 0);
+}
+
+/** The block of the document's name while the appraiser has not written one. */
+const COVER_BLOCK_NAME = "Dictamen valuatorio";
+
+/**
+ * The name of a block as the appraiser sees it, where concepts are chosen or
+ * searched. The company header block has no card of its own: its lines and
+ * the title of the property are in the one with the document's name, the rest
+ * in «Encabezado del documento».
+ */
+export function blockDisplayName(section: Pick<AppSection, "documentTitle">, block: Pick<Block, "id" | "title">, concept?: Pick<Concept, "id" | "coverLine">): string {
+  if (block.id !== COMPANY_HEADER_BLOCK_ID) return block.title;
+  return concept?.coverLine || concept?.id === PROPERTY_TITLE_CONCEPT_ID ? section.documentTitle?.trim() || COVER_BLOCK_NAME : "Encabezado del documento";
+}
+
+/** The stored file of the principal image the appraiser took out of the carátula, if any. */
+export function removedCoverImage(sections: ReadonlyArray<Pick<AppSection, "id" | "blocks">>): string | undefined {
+  return sections.find((section) => section.id === "caratula")?.blocks.find((block) => block.id === COMPANY_HEADER_BLOCK_ID)?.coverImageRemoved;
+}
+
+/**
+ * The principal image the carátula shows: the stored one, unless the
+ * appraiser took it out. Its file stays with the valuation, so «Deshacer»
+ * brings it back, and versions, copies and templates keep it; another file
+ * shows by itself.
+ */
+export function shownCoverImage<T extends { id: string }>(image: T | null, removed: string | undefined): T | null {
+  return image && image.id === removed ? null : image;
 }

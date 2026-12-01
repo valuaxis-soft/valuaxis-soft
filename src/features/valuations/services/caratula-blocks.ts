@@ -41,12 +41,11 @@ export function primaryCaratulaConclusionId(blocks: ReadonlyArray<Pick<Block, "i
   return blocks.find((block) => block.id !== COMPANY_HEADER_BLOCK_ID && getCaratulaBlockKind(block) === "conclusion")?.id ?? null;
 }
 
+/** A concept without its title; a paragraph has none: its text runs alone, edge to edge. */
+const untitled = (concept: Pick<Concept, "label" | "type">) => concept.type !== "paragraph" && !concept.label.trim();
+
 export function hasUntitledConcepts(blocks: Pick<Block, "concepts" | "apartados">[]) {
-  return blocks.some(
-    (block) =>
-      block.concepts.some((concept) => !concept.label.trim()) ||
-      block.apartados.some((subBlock) => subBlock.concepts.some((concept) => !concept.label.trim())),
-  );
+  return blocks.some((block) => block.concepts.some(untitled) || block.apartados.some((subBlock) => subBlock.concepts.some(untitled)));
 }
 
 export function isConclusionNarrativeConcept(concept: Pick<Concept, "label">) {

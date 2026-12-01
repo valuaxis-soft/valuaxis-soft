@@ -147,7 +147,7 @@ import { isNumericConcept, supportsValueFormat } from "@/features/valuations/ser
 import { setConceptRowsTagStyle } from "@/features/valuations/services/content-layout";
 import { applyTextMark, type TextMark } from "@/features/valuations/services/text-marks";
 import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
-import { coverLinesBlock } from "@/features/valuations/services/cover-lines";
+import { blockDisplayName, coverLinesBlock, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { DOCUMENT_TITLE_MAX, documentPagePresentation } from "@/features/valuations/services/page-presentation";
 
 const PRE_MARKET_EDITOR_SECTION_KEYS = new Set([
@@ -228,7 +228,7 @@ function collectConceptReferences(sections: AppSection[], currentBlockId: string
       const source = `${section.title} · ${block.title || section.title}`;
       const blockConcepts = block.concepts
         .filter((concept) => block.id !== currentBlockId || concept.label.trim() || concept.value.trim())
-        .map((concept) => ({ concept, source }));
+        .map((concept) => ({ concept, source: `${section.title} · ${blockDisplayName(section, block, concept) || section.title}` }));
       const subBlockConcepts = block.apartados.flatMap((subBlock) => {
         const subSource = `${source} › ${subBlock.title}`;
         return subBlock.concepts
@@ -327,6 +327,8 @@ export function ValuationEditorPanel(props: {
   onDocumentHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
   principalCoverImage?: PrincipalCoverImage | null;
   principalCoverImageAvailable?: boolean;
+  /** The editor is on a template of the firm, not on a valuation. */
+  editingTemplate?: boolean;
   principalCoverImageUploading?: boolean;
   onPrincipalCoverImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
   /** The valuation, for the precision of the calculation in the carátula's settings. */
@@ -1226,7 +1228,11 @@ function CoverBlockEditor({ editor, section, block }: {
           {caratula && onUpdateCaratula ? (
             <CoverImageRow
               caratula={caratula}
-              image={editor.principalCoverImage ?? null}
+              image={shownCoverImage(editor.principalCoverImage ?? null, block.coverImageRemoved)}
+              captions={block.coverImageCaptions ?? []}
+              template={editor.editingTemplate ?? false}
+              onRemove={() => editor.onUpdateBlock(section.id, block.id, { coverImageRemoved: editor.principalCoverImage?.id })}
+              onCaptionsChange={(coverImageCaptions) => editor.onUpdateBlock(section.id, block.id, { coverImageCaptions })}
               readOnly={readOnly}
               uploadAvailable={editor.principalCoverImageAvailable ?? false}
               uploading={editor.principalCoverImageUploading ?? false}

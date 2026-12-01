@@ -13,6 +13,8 @@
  *
  * Pure TypeScript — no React, no side effects.
  */
+import { COMPANY_HEADER_BLOCK_ID } from "./caratula-company-header";
+import { blockDisplayName } from "./cover-lines";
 import {
   FORMULA_FUNCTION_NAMES,
   formulaReferenceSpans,
@@ -140,8 +142,12 @@ function conceptsInLayoutOrder(container: Block | Apartado): Concept[] {
  * 5:38: «Buscar valor» listed a concept added again at the end, not where
  * it is): the block's rows and its subbloques as its flow lays them out.
  */
-function containersInLayoutOrder(block: Block): IndexedContainer[] {
-  const own = (concepts: Concept[], tables: TableContent[]): IndexedContainer => ({ title: block.title, place: { block: block.title }, concepts, tables });
+function containersInLayoutOrder(section: AppSection, block: Block): IndexedContainer[] {
+  // The company header block has no card of its own: its concepts are named by the one that shows them.
+  const own = (concepts: Concept[], tables: TableContent[]): IndexedContainer => {
+    const title = blockDisplayName(section, block, concepts[0]);
+    return { title, place: { block: title }, concepts, tables };
+  };
   const ofApartado = (apartado: Apartado): IndexedContainer => ({
     title: apartado.title || block.title,
     place: { block: block.title, ...(apartado.title.trim() ? { apartado: apartado.title } : {}) },
@@ -166,7 +172,9 @@ function containersInLayoutOrder(block: Block): IndexedContainer[] {
       apartados.delete(item.apartadoId);
     }
   }
-  containers.push(own(block.concepts.filter((concept) => !placed.has(concept.id)), []));
+  const left = block.concepts.filter((concept) => !placed.has(concept.id));
+  if (block.id === COMPANY_HEADER_BLOCK_ID) containers.push(...left.map((concept) => own([concept], [])));
+  else containers.push(own(left, []));
   for (const apartado of apartados.values()) containers.push(ofApartado(apartado));
   return containers;
 }
@@ -188,7 +196,7 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   for (const section of sections) {
     for (const block of section.blocks) {
       const generated = isGeneratedBlock(block);
-      for (const container of containersInLayoutOrder(block)) {
+      for (const container of containersInLayoutOrder(section, block)) {
         const { title } = container;
         const place: FormulaEntryPlace = {
           sectionId: section.id,
@@ -247,7 +255,7 @@ export function formulaPlaceGroups(concepts: readonly FormulaConceptEntry[], tab
   const groupOf = (entry: FormulaEntryPlace) => {
     let section = sections.get(entry.sectionId);
     if (!section) sections.set(entry.sectionId, (section = { id: entry.sectionId, title: entry.sectionTitle, places: [], byKey: new Map() }));
-    const key = `${entry.blockId}›${entry.place.apartado ?? ""}`;
+    const key = `${entry.blockId}›${entry.blockId === COMPANY_HEADER_BLOCK_ID ? entry.place.block : ""}›${entry.place.apartado ?? ""}`;
     let group = section.byKey.get(key);
     if (!group) {
       section.byKey.set(key, (group = { key, block: entry.place.block, apartado: entry.place.apartado, concepts: [], tables: [] }));

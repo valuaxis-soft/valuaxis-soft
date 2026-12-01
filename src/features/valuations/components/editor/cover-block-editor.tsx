@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { filesAsChangeEvent } from "@/features/files/clipboard-image";
 import { PasteImageButton } from "@/features/files/components/paste-image-button";
-import type { CaratulaFormData, PrincipalCoverImage, ValuationMeta } from "@/features/valuations/model";
+import type { CaratulaFormData, ImageCaption, PrincipalCoverImage, ValuationMeta } from "@/features/valuations/model";
 import { sanitizePostalCode, validateCaratula } from "@/features/valuations/services/caratula-validation";
 import {
   COVER_BOX_RATIO,
@@ -31,6 +31,8 @@ import {
 } from "@/features/valuations/services/cover-image-focus";
 import { cn } from "@/lib/utils";
 import { ConfigHint } from "./editor-config-panel";
+import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
+import { CaptionControls } from "./image-editor";
 import { ImageFramingControl } from "./image-framing-control";
 import { ImageThumbnail } from "./image-lightbox";
 
@@ -53,9 +55,8 @@ export function useDocumentTitleEdit({ stored, automatic, onChange }: {
     onFocus: () => setDraft(stored ?? automatic),
     onBlur: () => setDraft(null),
     onChange: (typed: string) => {
-      const next = typed.toLocaleUpperCase("es-MX");
-      setDraft(next);
-      onChange(documentTitleOf(next, automatic));
+      setDraft(typed);
+      onChange(documentTitleOf(typed, automatic));
     },
   };
 }
@@ -142,18 +143,28 @@ export function CoverFields({ caratula, meta, readOnly, onUpdate, onUpdateMeta }
   );
 }
 
-const COVER_IMAGE_DELETE_REASON = "La carátula lleva siempre su imagen principal: reemplázala o pega otra.";
+/** What the row says while there is no image. A template has none of its own in the editor: its valuations take the one it was saved with. */
+const noImageText = (template: boolean, uploadAvailable: boolean) =>
+  template ? "Se pone en cada avalúo; la plantilla solo lleva la del avalúo con que se guardó «con imágenes»."
+    : uploadAvailable ? "Sin imagen." : "Guarda primero el avalúo para subirla.";
 
 /** The principal image in one compact row, as any image of the dictamen. */
-export function CoverImageRow({ caratula, image, readOnly, uploadAvailable, uploading, onUpdate, onUpload }: {
+export function CoverImageRow({ caratula, image, captions, template, readOnly, uploadAvailable, uploading, onUpdate, onUpload, onRemove, onCaptionsChange }: {
   caratula: CaratulaFormData;
   image: PrincipalCoverImage | null;
+  captions: ImageCaption[];
+  /** The editor is on a template. */
+  template: boolean;
   readOnly: boolean;
   uploadAvailable: boolean;
   uploading: boolean;
   onUpdate: (patch: Partial<CaratulaFormData>) => void;
   onUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
+  /** Takes the image out of the carátula: its file stays with the valuation, and «Deshacer» brings it back. */
+  onRemove: () => void;
+  onCaptionsChange: (captions: ImageCaption[]) => void;
 }) {
+  const confirmDelete = useConfirmDelete();
   const focus = normalizeCoverImageFocus(caratula.enfoqueImagenPrincipal);
   const size = normalizeCoverImageSize(caratula.tamanoImagenPrincipal);
   const uploadLock = readOnly || !uploadAvailable || uploading || !onUpload;
@@ -161,7 +172,8 @@ export function CoverImageRow({ caratula, image, readOnly, uploadAvailable, uplo
   const framed = !centered || !isDefaultCoverImageSize(size);
   const uploadLabel = uploading ? "Subiendo…" : image ? "Reemplazar imagen" : "Subir imagen principal";
   return (
-    <section className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3" data-cover-image="" aria-label="Imagen principal">
+    <section className="rounded-lg border bg-muted/20 p-3" data-cover-image="" aria-label="Imagen principal">
+      <div className="flex flex-wrap items-center gap-3">
       <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background text-muted-foreground/50">
         {image?.url ? (
           <ImageThumbnail buttonClassName="size-full" className="size-full object-cover" style={coverImageStyle(focus, size)} src={image.url} title="Imagen principal del bien" />
@@ -169,10 +181,10 @@ export function CoverImageRow({ caratula, image, readOnly, uploadAvailable, uplo
           <ImageIcon className="size-6" aria-hidden="true" />
         )}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-28">
         <p className="text-sm font-medium">Imagen principal</p>
         <p className="truncate text-xs text-muted-foreground" title={image?.filename}>
-          {image ? image.filename : uploadAvailable ? "Todavía sin imagen." : "Guarda primero el avalúo para subirla."}
+          {image ? image.filename : noImageText(template, uploadAvailable)}
         </p>
       </div>
       <div className="flex items-center gap-1">
@@ -270,12 +282,26 @@ export function CoverImageRow({ caratula, image, readOnly, uploadAvailable, uplo
             </Button>
           </PopoverContent>
         </Popover>
-        <span title={COVER_IMAGE_DELETE_REASON}>
-          <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la imagen principal. ${COVER_IMAGE_DELETE_REASON}`} disabled>
-            <Trash2 />
-          </Button>
-        </span>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Quitar la imagen principal"
+          title="Quitar la imagen de la carátula"
+          disabled={readOnly || !image}
+          onClick={() => confirmDelete({ ...deleteConfirmation("image", "Imagen principal"), onConfirm: onRemove })}
+        >
+          <Trash2 />
+        </Button>
       </div>
+      </div>
+      {image ? (
+        <CaptionControls
+          image={{ id: image.id, captions }}
+          readOnly={readOnly}
+          onUpdate={(_imageId, patch) => onCaptionsChange(patch.captions ?? [])}
+        />
+      ) : null}
     </section>
   );
 }

@@ -385,6 +385,10 @@ export type Block = {
   valueTitle?: string;
   /** Only the carátula's company header block: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
+  /** Only the carátula's company header block: the stored file of the principal image the appraiser took out of it (cover-lines.ts). */
+  coverImageRemoved?: string;
+  /** Only the carátula's company header block: the captions of the principal image. */
+  coverImageCaptions?: ImageCaption[];
   /**
    * Only a block the calculation writes: the ids of its subbloques the
    * appraiser deleted (video 8.14, 01:47: «ocultar sí, pero eliminar no»).

@@ -27,7 +27,8 @@ import {
 } from "../src/features/valuations/services/document-template";
 import { NAME_LEFT_OUT, withoutNames } from "../src/features/valuations/services/personal-data";
 import { hydrateSectionMetadata, sectionMetadataFromContent } from "../src/features/valuations/metadata";
-import { clientFactsOf, clientReason, inheritedTextsOf, proposedTexts, templateTexts, textsToReview, withTextsReviewed } from "../src/features/valuations/services/template-texts";
+import { clientFactsOf, clientReason } from "../src/features/valuations/services/client-facts";
+import { inheritedTextsOf, proposedTexts, templateTexts, textsToReview, withTextsReviewed } from "../src/features/valuations/services/template-texts";
 import { EMPTY_SELECTION, importStructure, importTree, planImport, sectionLeaves, toggleLeaves } from "../src/features/valuations/services/structure-import";
 
 const SECRET = "SECRETO";

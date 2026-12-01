@@ -37,7 +37,8 @@ import {
   type ImportSelection,
   type ImportTreeSection,
 } from "@/features/valuations/services/structure-import";
-import { clientFactsOf, proposedTexts, templateTexts } from "@/features/valuations/services/template-texts";
+import { clientFactsOf } from "@/features/valuations/services/client-facts";
+import { proposedTexts, templateTexts } from "@/features/valuations/services/template-texts";
 import { SUBBLOCK_TERM } from "../editor/block-toolbar";
 import { importableTemplateSections } from "@/features/valuations/services/document-template";
 import { initialSectionsFor, personalNamesOf } from "./model/initial-hydration";
