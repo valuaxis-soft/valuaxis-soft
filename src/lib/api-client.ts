@@ -5,6 +5,9 @@ import type {
   MarketCalculationDto,
   MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import type { BlogPostDraft } from "@/features/blog/blog-admin.service";
+import type { BlogCategoryKey } from "@/features/blog/blog-categories";
+import type { BlogPostAction, BlogPostInput } from "@/features/blog/blog-rules";
 import { keepsAlive } from "./page-leaving";
 import { trackMutation } from "./pending-mutations";
 import { TAB_ID, askSaveConflict, inSaveOrder, saveMark, setSaveMark } from "./save-marks-client";
@@ -701,6 +704,15 @@ export const api = {
   /** The operator's closures and suspensions (/operador/cuentas). */
   operatorAccounts: {
     act: (input: JsonRecord) => request<JsonRecord>(`/operador/cuentas`, { method: "POST", body: JSON.stringify(input) }),
+  },
+  /** The operator's blog of the site (/operador/blog, docs/BLOG.md). */
+  operatorBlog: {
+    create: (input: { title: string; category: BlogCategoryKey }) => request<{ id: string }>(`/operador/blog`, { method: "POST", body: JSON.stringify(input) }),
+    save: (id: string, input: BlogPostInput) => request<BlogPostDraft>(`/operador/blog/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    setState: (id: string, input: BlogPostAction) => request<BlogPostDraft>(`/operador/blog/${id}/estado`, { method: "POST", body: JSON.stringify(input) }),
+    remove: (id: string) => request<void>(`/operador/blog/${id}`, { method: "DELETE" }),
+    uploadCover: (id: string, file: File) => uploadForm<BlogPostDraft>(`/operador/blog/${id}/portada`, { file }),
+    removeCover: (id: string) => request<BlogPostDraft>(`/operador/blog/${id}/portada`, { method: "DELETE" }),
   },
   /** The signed-in user's own preferences, such as the editor's autosave interval. */
   preferences: {

@@ -3,15 +3,24 @@ import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { buttonVariants } from "@/components/ui/button";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 import { cn } from "@/lib/utils";
-import { NAV_LINKS } from "../content";
+import { NAV_LINKS, SITE_LINKS } from "../content";
+
+const navLinkClass =
+  "vx-nav-link relative rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-[current]:text-foreground";
 
 /**
  * Sticky header of the public page: anchors and links. `LandingMotion` adds
  * `data-scrolled` (the bar compacts with transforms, so nothing below moves)
  * and marks the link of the section in view with `aria-current`. Pages other
- * than the landing (the legal documents) leave out its section anchors.
+ * than the landing (the legal documents, the blog) show «Inicio» and «Blog»
+ * instead of its section anchors; `current` marks the one it is on. Whoever
+ * is signed in gets the way back to «Inicio» of the app instead of signing in.
  */
-export function SiteHeader({ sectionLinks = true }: { sectionLinks?: boolean } = {}) {
+export function SiteHeader({
+  sectionLinks = true,
+  current,
+  signedIn = false,
+}: { sectionLinks?: boolean; current?: (typeof SITE_LINKS)[number]["href"]; signedIn?: boolean } = {}) {
   return (
     <header data-vx-header="" className="pointer-events-none sticky top-0 z-40 isolate">
       <div aria-hidden="true" className="vx-header-shadow absolute inset-0 -z-20 origin-top shadow-lift" />
@@ -23,25 +32,36 @@ export function SiteHeader({ sectionLinks = true }: { sectionLinks?: boolean } =
         <Link href="/" aria-label="Valuaxis Soft, inicio" className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <ValuaxisLogo className="vx-header-logo h-10 origin-left" />
         </Link>
-        <nav data-vx-nav="" aria-label="Principal" className={cn("hidden items-center gap-1 text-sm", sectionLinks && "lg:flex")}>
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="vx-nav-link relative rounded-md px-3 py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-[current]:text-foreground"
-            >
+        <nav data-vx-nav="" aria-label="Principal" className={cn("hidden items-center gap-1 text-sm", sectionLinks ? "lg:flex" : "sm:flex")}>
+          {sectionLinks
+            ? NAV_LINKS.map((link) => (
+                <a key={link.href} href={link.href} className={navLinkClass}>
+                  {link.label}
+                </a>
+              ))
+            : null}
+          {SITE_LINKS.filter((link) => !sectionLinks || link.href !== "/").map((link) => (
+            <Link key={link.href} href={link.href} aria-current={current === link.href ? "page" : undefined} className={navLinkClass}>
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <Link href="/iniciar-sesion" className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "h-11 px-3")}>
-            <span className="sm:hidden">Entrar</span>
-            <span className="hidden sm:inline">Iniciar sesión</span>
-          </Link>
-          <Link href="/registro" className={cn(buttonVariants({ size: "lg" }), "h-11 bg-brand px-4 text-brand-foreground hover:bg-brand/90")}>
-            Crear cuenta
-          </Link>
+          {signedIn ? (
+            <Link href="/dashboard" className={cn(buttonVariants({ size: "lg" }), "h-11 px-4")}>
+              Ir a mis avalúos
+            </Link>
+          ) : (
+            <>
+              <Link href="/iniciar-sesion" className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "h-11 px-3")}>
+                <span className="sm:hidden">Entrar</span>
+                <span className="hidden sm:inline">Iniciar sesión</span>
+              </Link>
+              <Link href="/registro" className={cn(buttonVariants({ size: "lg" }), "h-11 bg-brand px-4 text-brand-foreground hover:bg-brand/90")}>
+                Crear cuenta
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>
@@ -61,10 +81,14 @@ export function SiteFooter() {
         <nav aria-label="Producto" className="grid content-start gap-1 text-sm">
           <p className="mb-1 font-semibold">Producto</p>
           {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="w-fit py-1.5 text-muted-foreground hover:text-foreground">
+            // The footer is also under the legal documents and the blog: the anchors go to the landing.
+            <a key={link.href} href={`/${link.href}`} className="w-fit py-1.5 text-muted-foreground hover:text-foreground">
               {link.label}
             </a>
           ))}
+          <Link href="/blog" className="w-fit py-1.5 text-muted-foreground hover:text-foreground">
+            Blog
+          </Link>
         </nav>
         <nav aria-label="Cuenta" className="grid content-start gap-1 text-sm">
           <p className="mb-1 font-semibold">Cuenta</p>

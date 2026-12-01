@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { Bug, LifeBuoy, LogOut, Menu, Plus, UsersRound, X } from "lucide-react";
+import { Bug, LifeBuoy, LogOut, Menu, Newspaper, Plus, UsersRound, X } from "lucide-react";
 import { useState } from "react";
 
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
@@ -11,6 +11,7 @@ import { forgetLocalDrafts } from "@/features/valuations/components/workspace/mo
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { NAV_ICONS } from "@/features/dashboard/components/nav-icons";
 import { Avatar, roleLabel } from "@/features/dashboard/components/user-menu";
+import { OPERATOR_BLOG_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
 import { NEW_VALUATION_HREF, type AppNavigation, type NavItem, type NavKey } from "@/features/dashboard/navigation";
@@ -128,6 +129,19 @@ export function MobileNav({
                   <span className="min-w-0 flex-1">
                     <span className="block">Reportes de fallas</span>
                     <span className="block truncate text-xs font-normal text-muted-foreground">Lo que reportan los usuarios y su respuesta</span>
+                  </span>
+                </Link>
+              ) : null}
+              {operator ? (
+                <Link
+                  href={OPERATOR_BLOG_HREF}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <Newspaper className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block">Blog del sitio</span>
+                    <span className="block truncate text-xs font-normal text-muted-foreground">Noticias y congresos del sitio público</span>
                   </span>
                 </Link>
               ) : null}
