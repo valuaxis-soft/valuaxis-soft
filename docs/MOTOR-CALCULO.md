@@ -21,6 +21,14 @@ La metodología viene de los Excel del despacho, levantada en [fase0/](fase0/REA
 | `trace.ts` | Registro de cada cifra con su fórmula y entradas |
 | `config.ts` | Configuración, perfiles de cada libro y decisiones pendientes |
 
+## Cifras calculadas con su fórmula
+
+Las páginas que el editor captura (`CapturePages`) llevan en cada cifra su valor con todos los decimales y la fórmula con que se calcula, con referencias a las celdas (`CalculatedFigure` en `services/table.ts`; se escriben junto a cada columna en `cost-document.ts`, `market-document.ts`, `machinery-document.ts` e `income-document.ts`). El documento guardado nunca las lleva: lo que se imprime no cambia.
+
+- Al entrar a la celda la barra muestra la fórmula y se puede cambiar. Lo que el valuador escribe sobre una cifra (`figures` en costos, mercado y maquinaria; `monthlyRent` en ingresos) entra al motor como el valor de ese paso (`Trace.typeOver`, `HomologationInput.typed`) y lo que sigue se calcula con él; la memoria dice «capturado por el valuador» y conserva el valor de la fórmula. Vacía, vuelve la del sistema.
+- Una fórmula lee las demás celdas de su cálculo con sus decimales, y solo es circular lo que se calcula con esa misma celda (`comesFromCell`, celda por celda). Su propio renglón se guarda como `@`, para que siga a la fila si se renumera.
+- Con una celda vacía la fórmula queda **pendiente** (`isPendingFormula`): se guarda y no cuenta hasta que la celda tenga su número; mientras tanto vale la fórmula del sistema.
+
 ## Configuración y perfiles
 
 Los libros difieren en redondeos y en la dirección del factor de superficie. `EXCEL_PROFILES` tiene un perfil por libro (`ARANDAS`, `TCH`, `TU`, `TU_OFICIAL`, `TR`, `TRC`) que lo reproduce exacto. `DEFAULT_ENGINE_CONFIG` es lo que usa el sistema, según las [respuestas del perito](fase0/RESPUESTAS-PERITO.md):

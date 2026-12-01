@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formulaOfText } from "@/features/valuations/calculation/captured-formulas";
 import { numericFieldProblem, parseDecimal, percentAsNumberText, percentUnitsText } from "@/features/valuations/calculation/free-formula";
+import { focusCaptureCell } from "./calc-table-context-menu";
 import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
 import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
@@ -211,6 +212,8 @@ export function FormulaInput({
       onKeyDown={(event) => {
         if (writing) {
           field.onKeyDown(event);
+          // The formula applied, Enter goes down (Shift+Enter, up), as with a value and as in every table.
+          if (event.key === "Enter" && home && !event.altKey && !event.ctrlKey && !event.metaKey) focusCaptureCell(event.currentTarget, event.shiftKey ? -1 : 1);
           return;
         }
         onKeyDown?.(event);

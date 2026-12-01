@@ -72,6 +72,8 @@ export function CellNotice(props: {
       data-cell-notice={text ?? undefined}
       aria-describedby={text ? id : undefined}
       onMouseEnter={open}
+      // What it says may come while the pointer is already there.
+      onMouseMove={() => { if (text && !place) open(); }}
       onMouseLeave={leave}
       onFocus={open}
       onBlur={leave}

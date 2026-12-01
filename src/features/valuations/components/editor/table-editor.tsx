@@ -695,8 +695,8 @@ function SortableColumnHeader({
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,
-    zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.5 : undefined,
+    // Carried whole over the headers it passes: see-through, its name and theirs read as one (video 9.3, 02:50: «salieron dos títulos»).
+    ...(isDragging ? { zIndex: 50, position: "relative" as const, opacity: 0.96, boxShadow: "0 8px 20px rgb(0 0 0 / 0.18)" } : {}),
   };
 
   // Its double header: «Sacar de…» when it is under one, «Meter en…» the nearest one otherwise (video 8.13, 22:00).
@@ -2058,7 +2058,8 @@ export function TableEditorItem({
   const selection = useCellSelection({
     containerRef: sectionRef,
     shape,
-    paused: readOnly || Boolean(formulaMode) || formulaSession !== null,
+    // A formula only being looked at leaves the selection as in a spreadsheet; one being written takes the clicks.
+    paused: readOnly || Boolean(formulaMode) || (formulaSession !== null && !formulaSession.viewing && !formulaSession.readOnly),
     withTitle: true,
     readCell: (point) => {
       if (!point) return tableV2.title;
