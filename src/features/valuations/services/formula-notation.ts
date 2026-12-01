@@ -98,9 +98,32 @@ const row = (items: FormulaNode[]): FormulaNode => (items.length === 1 ? items[0
 const isNumber = (text: string) => /^[$]?\d[\d.,]*%?$/.test(text);
 const wordNode = (text: string): FormulaNode => (isNumber(text) ? { kind: "number", text } : { kind: "name", text });
 
+/** The openings that have their closing: found once, so a formula of any length reads in one pass. */
+function paired(list: readonly Token[]): ReadonlySet<Token> {
+  const found = new Set<Token>();
+  const open: Token[] = [];
+  for (const token of list) {
+    if (token.kind !== "sign") continue;
+    if (token.text in CLOSE_OF) open.push(token);
+    else if (CLOSERS.has(token.text)) {
+      const at = open.findLastIndex((opening) => CLOSE_OF[opening.text] === token.text);
+      if (at === -1) continue;
+      if (at < MAX_DEPTH) {
+        found.add(open[at]);
+        found.add(token);
+      }
+      open.length = at;
+    }
+  }
+  return found;
+}
+
 class Reader {
   private at = 0;
-  constructor(private readonly list: Token[]) {}
+  private readonly paired: ReadonlySet<Token>;
+  constructor(private readonly list: Token[]) {
+    this.paired = paired(list);
+  }
 
   private get next(): Token | undefined {
     return this.list[this.at];
@@ -110,12 +133,17 @@ class Reader {
     return this.next?.kind === "sign" && this.next.text === text;
   }
 
-  /** Items up to `close`, or to the end; `null` close, the whole line. */
-  items(close: string | null, depth: number): FormulaNode[] {
+  /** The next token closes a group: a closing without its opening is a sign like any other. */
+  private get closes() {
+    return this.next?.kind === "sign" && CLOSERS.has(this.next.text) && this.paired.has(this.next);
+  }
+
+  /** Items up to the closing of the group, or to the end of the line. */
+  items(): FormulaNode[] {
     const items: FormulaNode[] = [];
     while (this.next) {
       const token = this.next;
-      if (close !== null && token.kind === "sign" && token.text === close) break;
+      if (this.closes) break;
       if (token.kind === "sign" && OPERATORS.has(token.text)) {
         this.at += 1;
         items.push({ kind: "operator", text: token.text });
@@ -123,24 +151,29 @@ class Reader {
       }
       const before = items.at(-1);
       if (token.spaced && before && before.kind !== "operator" && before.kind !== "space") items.push({ kind: "space" });
-      items.push(this.fraction(depth));
+      items.push(this.fraction());
     }
     return items;
   }
 
-  private fraction(depth: number): FormulaNode {
-    let node = this.scripted(depth, false);
+  /** Something to go under a fraction, above another or inside a root comes next. */
+  private get holds() {
+    return this.next !== undefined && !(this.next.kind === "sign" && (OPERATORS.has(this.next.text) || CLOSERS.has(this.next.text)));
+  }
+
+  private fraction(): FormulaNode {
+    let node = this.scripted(false);
     while (this.sign("/")) {
       this.at += 1;
-      const under = this.next && !(this.next.kind === "sign" && (OPERATORS.has(this.next.text) || CLOSERS.has(this.next.text))) ? this.scripted(depth, false) : place;
+      const under = this.holds ? this.scripted(false) : place;
       node = { kind: "fraction", over: bare(node), under: bare(under) };
     }
     return node;
   }
 
   /** `single`: one word at most, what goes above or below another. */
-  private scripted(depth: number, single: boolean): FormulaNode {
-    const base = this.primary(depth, single);
+  private scripted(single: boolean): FormulaNode {
+    const base = this.primary(single);
     if (single) return base;
     let sub: FormulaNode | undefined;
     let sup: FormulaNode | undefined;
@@ -150,7 +183,7 @@ class Reader {
       this.at += 1;
       const negative = this.sign("−") || this.sign("+") ? (this.next as Token).text : null;
       if (negative) this.at += 1;
-      const value = this.next && !(this.next.kind === "sign" && (OPERATORS.has(this.next.text) || CLOSERS.has(this.next.text))) ? bare(this.primary(depth, true)) : place;
+      const value = this.holds ? bare(this.primary(true)) : place;
       const node: FormulaNode = negative ? { kind: "row", items: [{ kind: "operator", text: negative }, value] } : value;
       if (up) sup = node;
       else sub = node;
@@ -160,7 +193,7 @@ class Reader {
     return { kind: "script", base, ...(sub ? { sub } : {}), ...(sup ? { sup } : {}) };
   }
 
-  private primary(depth: number, single: boolean): FormulaNode {
+  private primary(single: boolean): FormulaNode {
     const token = this.next!;
     this.at += 1;
     if (token.kind === "quoted") return { kind: "text", text: token.text };
@@ -176,33 +209,28 @@ class Reader {
     if (token.text === FORMULA_PLACE) return place;
     if (BIG_OPERATORS.has(token.text)) return { kind: "limits", operator: token.text };
     if (token.text === "√" || token.text === "∛" || token.text === "‾") {
-      const index = token.text === "√" && this.sign("[") ? this.group(depth) : null;
-      const of = this.next && !(this.next.kind === "sign" && (OPERATORS.has(this.next.text) || CLOSERS.has(this.next.text))) ? bare(this.primary(depth, true)) : place;
+      const index = token.text === "√" && this.sign("[") ? this.group() : null;
+      const of = this.holds ? bare(this.primary(true)) : place;
       if (token.text === "‾") return { kind: "overline", of };
       return { kind: "root", of, ...(token.text === "∛" ? { index: { kind: "number", text: "3" } as const } : index ? { index: index.kind === "fence" ? index.of : index } : {}) };
     }
     if (token.text in CLOSE_OF) {
       this.at -= 1;
-      return this.group(depth);
+      return this.group();
     }
     // A sign with nothing to hold on to (a «)» or a «^» alone) shows as written.
     return { kind: "operator", text: token.text };
   }
 
-  /** A parenthesis, a bracket or a brace and what it holds; left open, its sign and what follows. */
-  private group(depth: number): FormulaNode {
-    const open = this.next!.text;
-    const close = CLOSE_OF[open];
+  /** A parenthesis, a bracket or a brace and what it holds; without its closing, its sign and what follows. */
+  private group(): FormulaNode {
+    const opening = this.next!;
     this.at += 1;
-    if (depth >= MAX_DEPTH) return { kind: "operator", text: open };
-    const start = this.at;
-    const items = this.items(close, depth + 1);
-    if (!this.sign(close)) {
-      this.at = start;
-      return { kind: "operator", text: open };
-    }
+    if (!this.paired.has(opening)) return { kind: "operator", text: opening.text };
+    const items = this.items();
+    const closing = this.next;
     this.at += 1;
-    return { kind: "fence", open, close, of: row(items) };
+    return { kind: "fence", open: opening.text, close: closing?.text ?? CLOSE_OF[opening.text], of: row(items) };
   }
 }
 
@@ -213,7 +241,7 @@ const bare = (node: FormulaNode): FormulaNode => (node.kind === "fence" && node.
 
 /** The formula read: a line each, as many as were written. */
 export function readFormula(source: string): FormulaNode[] {
-  return source.slice(0, FORMULA_MAX).split(/\r?\n/).filter((line) => line.trim()).map((line) => row(new Reader(tokens(line)).items(null, 0)));
+  return source.slice(0, FORMULA_MAX).split(/\r?\n/).filter((line) => line.trim()).map((line) => row(new Reader(tokens(line)).items()));
 }
 
 /** What keeps the formula from being shown as meant, said to the appraiser; it never stops him. */

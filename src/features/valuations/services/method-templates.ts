@@ -11,7 +11,8 @@
  * Pure: no React, no side effects.
  */
 import { createIndependentConcept } from "../concept-links";
-import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
+import { MAX_OFFSET_PX } from "./concept-presentation";
+import type { Apartado, AppSection, Block, Concept, ContentLayoutItemRef, TableContent } from "../model";
 import { buildFormulaIndex, compileFormula, type FormulaScope } from "./formula-references";
 import { DEFAULT_FORMULA_DISPLAY } from "./formula-notation";
 import { FORMULA_TEMPLATES } from "./formula-templates";
@@ -20,8 +21,9 @@ import { ensureTableV2, type TableCellFormat, type TableCellV2, type TableFormul
 export type MethodTemplate = { key: string; name: string; build: (newId: () => string) => Block };
 
 type Column = { name: string; format?: TableCellFormat; align?: "left" | "center" | "right"; width?: number };
-type TableInput = { title: string; printsTitle?: boolean; columns: Column[]; rows: string[][] };
-type PartInput = { title: string; formula?: string; text?: string; tables?: TableInput[]; result?: { label: string; formula: string } };
+type TableInput = { title: string; printsTitle?: boolean; narrow?: boolean; columns: Column[]; rows: string[][] };
+/** `tablesPerRow`: its tables side by side, as the workbook sets the factors. */
+type PartInput = { title: string; formula?: string; text?: string; tables?: TableInput[]; tablesPerRow?: 1 | 2; result?: { label: string; formula: string } };
 
 const MONEY: TableCellFormat = { type: "currency", unit: "mxn", precision: 2 };
 const PERCENT: TableCellFormat = { type: "percent", precision: 0 };
@@ -42,7 +44,11 @@ function tableOf(input: TableInput, newId: () => string): TableContent {
     enabled: true,
     schema: {
       zones: [],
+      // As thin as the workbook's; «Formato de la tabla» changes it.
+      headerHeight: "compact",
+      rowHeight: "compact",
       ...(input.printsTitle ? {} : { hideCaption: true }),
+      ...(input.narrow ? { widthMode: "content" as const } : {}),
       columnPresentation: Object.fromEntries(columns.map((column, at) => [column.id, { align: input.columns[at].align ?? "center", ...(input.columns[at].width ? { width: input.columns[at].width } : {}) }])),
     },
   };
@@ -64,7 +70,26 @@ function partOf(input: PartInput, newId: () => string): Apartado {
     add({ id: newId(), label: input.result.label, value: input.result.formula, type: "currency", valueFormat: "mxn-mn" });
     add({ id: newId(), label: "Cifra en letras", value: input.result.formula, type: "currency", valueFormat: "words" });
   }
-  return { id: newId(), title: input.title, enabled: true, startOnNewPage: false, concepts, tables, images: [] };
+  // The formula or the description first, then the tables, then the value and its words, each on a line.
+  const results = input.result ? concepts.slice(-2) : [];
+  const own = concepts.filter((concept) => !results.includes(concept));
+  const perRow = input.tablesPerRow ?? 1;
+  const items: ContentLayoutItemRef[][] = [
+    ...own.map((concept): ContentLayoutItemRef[] => [{ type: "concept", id: concept.id }]),
+    ...Array.from({ length: Math.ceil(tables.length / perRow) }, (_, index) => tables.slice(index * perRow, (index + 1) * perRow).map((table): ContentLayoutItemRef => ({ type: "table", id: table.id }))),
+    ...results.map((concept): ContentLayoutItemRef[] => [{ type: "concept", id: concept.id }]),
+  ];
+  return {
+    id: newId(),
+    title: input.title,
+    enabled: true,
+    startOnNewPage: false,
+    concepts,
+    tables,
+    images: [],
+    contentLayout: { version: 2, rows: items.map((row, index) => ({ id: `r-${index}`, columns: row.map((item, column) => ({ id: `c-${index * 3 + column}`, items: [item] })) })) },
+    ...(results.length ? { conceptPresentation: { mode: "custom" as const, labelGuideOffsetPx: MAX_OFFSET_PX } } : {}),
+  };
 }
 
 /** The block with what starts with «=» as the live formula it is; one that could not be read would be a mistake of the template. */
@@ -77,13 +102,17 @@ function withLiveFormulas(block: Block): Block {
   };
   const table = (content: TableContent): TableContent => {
     const v2 = ensureTableV2(content);
+    // A result prints as its column says.
+    const formats = new Map(v2.columns.map((column) => [column.id, column.format]));
     return {
       ...v2,
       rows: v2.rows.map((row) => ({
         ...row,
         cells: Object.fromEntries(Object.entries(row.cells).map(([columnId, cell]): [string, TableCellV2] => [
           columnId,
-          cell.kind === "value" && cell.value.startsWith("=") ? { kind: "formula", formula: live(cell.value, { index, table: v2 }) } : cell,
+          cell.kind === "value" && cell.value.startsWith("=")
+            ? { kind: "formula", formula: live(cell.value, { index, table: v2 }), ...(formats.get(columnId) ? { format: formats.get(columnId) } : {}) }
+            : cell,
         ])),
       })),
     } as unknown as TableContent;
@@ -163,6 +192,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
       { title: "Fórmula a utilizar", formula: "mexicano" },
       {
         title: "Factores de depreciación",
+        tablesPerRow: 2,
         tables: [
           {
             title: "Fc = Factor de conservación (apariencia física)",
@@ -202,6 +232,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
       { title: "Fórmula a utilizar", formula: "ross-modificado" },
       {
         title: "Factores de depreciación",
+        tablesPerRow: 2,
         tables: [
           {
             title: "Dman = Depreciación por mantenimiento",
@@ -218,6 +249,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
           {
             title: "Dmerc = Depreciación por mercado",
             printsTitle: true,
+            narrow: true,
             columns: [{ name: "Mercado" }, { name: "Factor", format: number(2) }],
             rows: [["Excelente", "1.00"], ["Bueno", "0.95"], ["Más que regular", "0.90"], ["Regular", "0.85"], ["Menos que regular", "0.80"], ["Malo", "0.75"], ["Muy malo", "0.70"], ["Pésimo", "0.65"]],
           },

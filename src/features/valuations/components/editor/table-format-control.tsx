@@ -91,7 +91,7 @@ export function TableFormatControl({
       {/* A gear with its name, where the appraiser looks for it (video 7.3, 00:00: the ⅄ alone was not found). */}
       <PopoverTrigger
         render={
-          <Button type="button" size="sm" variant="outline" aria-label="Formato de la tabla" title="Formato de la tabla: título, ancho, alto de filas, marco, espacio, sangría, decimales y encabezado doble" disabled={readOnly} data-table-format="">
+          <Button type="button" size="sm" variant="outline" aria-label="Formato de la tabla" title="Formato de la tabla: título, ancho, espacio, sangría, alto de títulos y filas, marco, líneas, decimales y encabezado doble" disabled={readOnly} data-table-format="">
             <Settings2 data-icon="inline-start" />
             Formato de la tabla
           </Button>

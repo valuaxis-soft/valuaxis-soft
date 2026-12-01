@@ -12,7 +12,7 @@ const jost = Jost({ subsets: ["latin"], style: ["normal", "italic"], variable: "
 const openSans = Open_Sans({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-open-sans", preload: false });
 const tinos = Tinos({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-tinos", preload: false });
 // The letter of the formulas («Agregar → Fórmula»): STIX Two Math (SIL OFL, fonts/stix-two-math-OFL.txt), a subset of
-// 100 KB with its MATH table, which fractions, roots and the brackets that grow need on any machine, the server too.
+// 57 KB with its MATH table (without U+21D4, which breaks that table in a subset), which fractions, roots and the brackets that grow need on any machine, the server too.
 const formulas = localFont({
   src: "./fonts/stix-two-math.woff2",
   variable: "--font-formulas",

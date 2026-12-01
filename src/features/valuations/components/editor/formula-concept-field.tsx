@@ -48,9 +48,11 @@ export function FormulaConceptField({ concept, readOnly, onChange }: { concept: 
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!openTheNextOne) return;
-    openTheNextOne = false;
     // Once the menu that added it has closed and given back the focus.
-    const timer = window.setTimeout(() => setOpen(true), 60);
+    const timer = window.setTimeout(() => {
+      openTheNextOne = false;
+      setOpen(true);
+    }, 60);
     return () => window.clearTimeout(timer);
   }, []);
   return (
@@ -114,7 +116,7 @@ function FormulaDialog({ value, display, onClose, onSave }: { value: string; dis
     event.preventDefault();
     field.setSelectionRange(next.start, next.end);
   };
-  const useTemplate = (key: string) => {
+  const startFrom = (key: string) => {
     const template = FORMULA_TEMPLATES.find((item) => item.key === key);
     if (!template) return;
     setSource(template.source);
@@ -176,7 +178,7 @@ function FormulaDialog({ value, display, onClose, onSave }: { value: string; dis
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <Field className="gap-1">
             <FieldLabel htmlFor={`${fieldId}-template`}>Fórmulas listas</FieldLabel>
-            <NativeSelect id={`${fieldId}-template`} className="w-full" value="" onChange={(event) => useTemplate(event.target.value)} data-formula-templates="">
+            <NativeSelect id={`${fieldId}-template`} className="w-full" value="" onChange={(event) => startFrom(event.target.value)} data-formula-templates="">
               <NativeSelectOption value="">Elige una para empezar de ella…</NativeSelectOption>
               {[...new Set(FORMULA_TEMPLATES.map((template) => template.group))].map((group) => (
                 <NativeSelectOptGroup key={group} label={group}>
