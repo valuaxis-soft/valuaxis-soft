@@ -21,6 +21,13 @@ import { FAKE_FACTURAPI_KEY, startFakeFacturapiServer } from "./support/fake-fac
 // SAT test RFCs and made-up names: no real taxpayer.
 const MORAL: FiscalData = { rfc: "EKU9003173C9", legalName: "Escuela Kemper Urgate S.A. de C.V.", taxSystem: "601", zip: "42501", cfdiUse: "G03", email: "facturas@example.test" };
 
+test("$199.00, IVA included, is stored as $171.55 + 16 % and invoiced to the cent (video 9.2)", () => {
+  const charged = priceBreakdown("171.55", "16").unitAmount;
+  assert.equal(charged, 19900);
+  assert.deepEqual(cfdiAmounts(charged, 16), { subtotal: 171.55, tax: 27.45, total: 199, exact: true });
+  for (const quantity of [2, 3, 10]) assert.equal(cfdiAmounts(charged * quantity, 16).total, 199 * quantity);
+});
+
 test("the price agreed with the client, $146.55 + 16 % charged as $170.00, is invoiced as 146.55 + 23.45", () => {
   const charged = priceBreakdown("146.55", "16").unitAmount;
   assert.equal(charged, 17000);
