@@ -1263,10 +1263,10 @@ function MarketTypePanel(props: {
         <div className="grid gap-2" data-market-homologation-bar="">
           {type === "TERRENO_RENTA" ? <p className="text-sm font-medium" data-same-factors="">{SAME_FACTORS_AS_LAND_SALE}</p> : null}
           {/* The subject's data in one line, over the homologation they enter and whose boxes print them (video 9.3, 15:44: «la potencia… me la pueden poner acá»). */}
-          <fieldset disabled={readOnly} className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-md border bg-background p-2 [&>[data-slot=field]]:w-44" onBlur={() => saveSettings()} data-market-specs="">
+          <fieldset disabled={readOnly} className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-md border bg-background p-2 [&>[data-slot=field]]:w-48" onBlur={() => saveSettings()} data-market-specs="">
           {homologatesAgainstLotOrSubject(type) ? (
             <Field data-homologation-basis="">
-              <FieldLabel htmlFor="market-basis" className="h-6">Homologar contra</FieldLabel>
+              <FieldLabel htmlFor="market-basis" className="h-6">Homologación de acuerdo a</FieldLabel>
               <NativeSelect
                 id="market-basis"
                 aria-label="Homologación de acuerdo a"
