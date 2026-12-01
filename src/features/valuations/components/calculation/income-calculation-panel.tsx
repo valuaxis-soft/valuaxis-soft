@@ -1,7 +1,7 @@
 "use client";
 
 import { Calculator, Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
-import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api } from "@/lib/api-client";
+import { useFormulaEditing } from "../editor/formula-editing";
 import {
   DEDUCTIONS_BY_METHOD,
   DEFAULT_DEDUCTIONS,
@@ -74,7 +75,7 @@ type Draft = {
   method: IncomeMethod;
   annuity: { vacancyDays: string; contractYears: string; otherMonthlyIncome: string; tiie: string; inflation: string; remainingLifeYears: string; option: 1 | 2 };
   marketRate: { negotiation: string; vacancy: string; salePrices: Record<string, string> };
-  units: { description: string; area: string; unitRent: string }[];
+  units: { description: string; area: string; unitRent: string; monthlyRent: string }[];
   /** Deduction rates are edited as percentages ("10" for 10 %). */
   deductions: { concept: string; rate: string }[];
   /** Where the second table of deductions starts; null, one table. */
@@ -113,7 +114,7 @@ const plainDraftOf = (input: IncomeInputDto): Draft => ({
     vacancy: asPercent(input.marketRate.vacancy),
     salePrices: Object.fromEntries(Object.entries(input.marketRate.salePrices).map(([key, value]) => [key, text(value)])),
   },
-  units: input.rentableUnits.map((unit) => ({ description: unit.description, area: text(unit.area), unitRent: text(unit.unitRent) })),
+  units: input.rentableUnits.map((unit) => ({ description: unit.description, area: text(unit.area), unitRent: text(unit.unitRent), monthlyRent: text(unit.monthlyRent ?? null) })),
   deductions: input.deductions.map((deduction) => ({
     concept: deduction.concept,
     rate: deduction.rate === null ? "" : String(Number((deduction.rate * 100).toFixed(6))),
@@ -174,7 +175,10 @@ const valuesOf = (draft: Draft): IncomeInputDto => {
       vacancy: fromPercent(draft.marketRate.vacancy),
       salePrices: Object.fromEntries(Object.entries(draft.marketRate.salePrices).map(([key, value]) => [key, parseDecimal(value)])),
     },
-    rentableUnits: draft.units.map((unit) => ({ description: unit.description, area: parseDecimal(unit.area), unitRent: parseDecimal(unit.unitRent) })),
+    rentableUnits: draft.units.map((unit) => {
+      const monthlyRent = parseDecimal(unit.monthlyRent);
+      return { description: unit.description, area: parseDecimal(unit.area), unitRent: parseDecimal(unit.unitRent), ...(monthlyRent === null ? {} : { monthlyRent }) };
+    }),
     deductions,
     // The split only while the second table has deductions.
     deductionsSplit: draft.deductionsSplit !== null && draft.deductionsSplit < deductions.length ? draft.deductionsSplit : null,
@@ -211,8 +215,25 @@ const DEDUCTION_COLUMNS: CaptureHeadColumn[] = [{ key: "numero", label: "#", fix
 
 /** A figure the system calculates, as the gray cells of the tables, with its formula on hover (video 8.14, 17:40: «si tú pones el cursor que te diga la fórmula»). */
 function ComputedFigure({ formula, children }: { formula: string; children: ReactNode }) {
+  const { begin, end } = useFormulaEditing();
+  const id = useId();
   return (
-    <span className="block w-full rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" title={formula} data-computed-formula={formula}>
+    // Entered (a click, Tab), its formula is read in the bar, as a cell of a spreadsheet's.
+    <span
+      className="block w-full rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      title={formula}
+      data-computed-formula={formula}
+      tabIndex={0}
+      onFocus={(event) => {
+        const field = event.currentTarget;
+        begin({ fieldKey: id, label: "Cifra calculada", readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
+          insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
+        });
+      }}
+      onBlur={(event) => {
+        if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(id);
+      }}
+    >
       {children}
     </span>
   );
@@ -550,7 +571,7 @@ export function IncomeCalculationPanel(props: {
         <div className="flex flex-wrap gap-2 empty:hidden">
           <CaptureSlot at={{ table: INCOME_CAPTURE.units.table, part: "footer" }} fallback>
             {!readOnly ? (
-              <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => commit({ units: [...draft.units, { description: "", area: "", unitRent: "" }] })}>
+              <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => commit({ units: [...draft.units, { description: "", area: "", unitRent: "", monthlyRent: "" }] })}>
                 <Plus data-icon="inline-start" /> Superficie rentable
               </Button>
             ) : null}
@@ -736,13 +757,19 @@ export function IncomeCalculationPanel(props: {
             </CaptureSlot>
             {monthly !== null ? (
               <CaptureSlot at={cellAt(INCOME_CAPTURE.units.monthly)}>
-                <ComputedFigure
-                  formula={concludedRent !== null
+                <FormulaInput
+                  grouping
+                  aria-label="Renta mensual"
+                  className={cn(cellInput, "text-right placeholder:text-foreground")}
+                  disabled={readOnly}
+                  data-no-fill="computed"
+                  value={unit.monthlyRent}
+                  placeholder={money(monthly)}
+                  title={`${concludedRent !== null
                     ? `= Renta mensual concluida en el mercado de rentas, con su redondeo (${unitArea ?? 0} m² × ${money(unitRent ?? 0)} = ${money((unitArea ?? 0) * (unitRent ?? 0))} sin redondear)`
-                    : `= Superficie rentable × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}
-                >
-                  {money(monthly)}
-                </ComputedFigure>
+                    : `= Superficie rentable × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}. Escribe un valor o una fórmula para sustituirla; bórralo para volver a la del sistema.`}
+                  onChange={(event) => update({ units: draft.units.map((item, i) => i === index ? { ...item, monthlyRent: event.target.value } : item) })}
+                />
               </CaptureSlot>
             ) : null}
             {!readOnly && draft.units.length > 1 ? (

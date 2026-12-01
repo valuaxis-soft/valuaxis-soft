@@ -19,6 +19,8 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { initialSectionsFor } from "../components/workspace/model/initial-hydration";
 import { getValuationByPublicId } from "../repositories/valuation.repository";
 import { computeCostApproach } from "../engine/costs";
+import { computeIncomeApproach } from "../engine/income";
+import { computeMachineryMarket } from "../engine/machinery";
 import { computeMarketApproach } from "../engine/market";
 import { Trace } from "../engine/trace";
 import type { AppSection, Block } from "../model";
@@ -46,7 +48,10 @@ import { costDocumentBlocks, costFormulaPlaces } from "./cost-document";
 import { COST_PERCENT_FIELDS, costEngineConfig, toCostEngineInput, type CostCalculationDto } from "./cost-types";
 import { getIncomeCalculation, saveIncomeCalculation } from "./income.service";
 import { incomeInputSchema } from "./income-schemas";
-import { INCOME_PERCENT_FIELDS } from "./income-types";
+import { incomeCaptureBlocks, incomeFormulaPlaces } from "./income-document";
+import { INCOME_PERCENT_FIELDS, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "./income-types";
+import { machineryFormulaPlaces, machineryMarketBlocks } from "./machinery-document";
+import { toMachineryMarketEngineInput, type MachineryCalculationDto } from "./machinery-types";
 import { getMachineryCalculation, saveMachineryCalculation } from "./machinery.service";
 import { machineryInputSchema } from "./machinery-schemas";
 import { getMarketCalculation, saveMarketSettings, updateComparable } from "./market.service";
@@ -135,6 +140,22 @@ function followedCosts(cost: CostCalculationDto, index: FormulaIndex, section: A
   return changed ? current : null;
 }
 
+const sectionOf = (sections: AppSection[], key: string) => sections.find((section) => getCanonicalSectionKey(section.id) === key);
+
+/** The index with the pages of the machinery market as they are captured. */
+function machineryIndex(machinery: MachineryCalculationDto, index: FormulaIndex, sections: AppSection[]) {
+  const input = toMachineryMarketEngineInput(machinery.market);
+  const blocks = machineryMarketBlocks(machinery.market, machinery.cost.item, input.ok ? computeMachineryMarket(input.input) : null, { capture: true });
+  return withLiveTables(index, liveTablesOf(sectionOf(sections, "MERCADO_VENTA"), blocks));
+}
+
+/** The index with the pages of the income approach as they are captured. */
+function incomeIndex(income: IncomeCalculationDto, index: FormulaIndex, sections: AppSection[]) {
+  const input = toIncomeEngineInput(income);
+  const blocks = incomeCaptureBlocks(income, input.ok ? computeIncomeApproach(input.input, incomeEngineConfig(income)) : null);
+  return withLiveTables(index, liveTablesOf(sectionOf(sections, "INGRESOS"), blocks));
+}
+
 /**
  * Reads the live formulas of the valuation's working version again against
  * its document and saves the captures whose values changed. Returns the
@@ -184,7 +205,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
       const result = input.ok ? computeMarketApproach(input.input, marketEngineConfig(market.settings, market.precision)) : null;
       // Its own pages, for the formulas of its cells that read the others of their row.
       const pages = marketDocumentBlocks(market, result, { capture: true });
-      const section = sections.find((item) => getCanonicalSectionKey(item.id) === (isRentComparableType(type) ? "MERCADO_RENTAS" : "MERCADO_VENTA"));
+      const section = sectionOf(sections, isRentComparableType(type) ? "MERCADO_RENTAS" : "MERCADO_VENTA");
       const marketIndex = withLiveTables(index, liveTablesOf(section, pages));
       const places = marketFormulaPlaces(market);
       for (const comparable of market.comparables) {
@@ -219,7 +240,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
   if (owners.has("COSTOS")) {
     await attempt("COSTOS", async () => {
       const cost = await getCostCalculation(publicId, organizationId);
-      const next = cost.configured ? followedCosts(cost, index, sections.find((section) => getCanonicalSectionKey(section.id) === "COSTOS")) : null;
+      const next = cost.configured ? followedCosts(cost, index, sectionOf(sections, "COSTOS")) : null;
       if (next) await saveCostCalculation(publicId, user, costInputSchema.parse(next));
       return Boolean(next);
     });
@@ -227,7 +248,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
   if (owners.has("INGRESOS")) {
     await attempt("INGRESOS", async () => {
       const income = await getIncomeCalculation(publicId, organizationId);
-      const next = income.configured ? followed(income, income.formulas, index, "INGRESOS", INCOME_PERCENT_FIELDS) : null;
+      const next = income.configured ? followed(income, income.formulas, incomeIndex(income, index, sections), "INGRESOS", INCOME_PERCENT_FIELDS, incomeFormulaPlaces) : null;
       if (next) await saveIncomeCalculation(publicId, user, incomeInputSchema.parse(next));
       return Boolean(next);
     });
@@ -236,7 +257,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
     await attempt("MAQUINARIA", async () => {
       const machinery = await getMachineryCalculation(publicId, organizationId);
       const cost = machinery.configured.cost ? followed(machinery.cost, machinery.cost.formulas, index, "MAQUINARIA") : null;
-      const market = machinery.configured.market ? followed(machinery.market, machinery.market.formulas, index, "MAQUINARIA") : null;
+      const market = machinery.configured.market ? followed(machinery.market, machinery.market.formulas, machineryIndex(machinery, index, sections), "MAQUINARIA", undefined, machineryFormulaPlaces(machinery.market)) : null;
       if (cost || market) await saveMachineryCalculation(publicId, user, machineryInputSchema.parse({ ...(cost ? { cost } : {}), ...(market ? { market } : {}) }));
       return Boolean(cost || market);
     });

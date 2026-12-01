@@ -25,6 +25,7 @@ export const incomeInputSchema = z.object({
     description: z.string().trim().max(180),
     area: z.number().finite().min(0).max(1e9).nullable(),
     unitRent: z.number().finite().min(0).max(1e9).nullable(),
+    monthlyRent: z.number().finite().min(0).max(1e12).nullable().optional(),
   })).min(1).max(20),
   deductions: z.array(z.object({
     concept: z.string().trim().min(1, "Cada deducción necesita su concepto.").max(180),

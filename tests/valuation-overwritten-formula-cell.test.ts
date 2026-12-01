@@ -27,9 +27,10 @@ test("V7.4-20: a number typed without «=» over a formula is what leaving the c
   assert.equal(appliedFormulaDraft(typedFormulaDraft(null, "1.06", "=1/1.1")), "1.06");
   // With "=" it is still a formula.
   assert.equal(appliedFormulaDraft(typedFormulaDraft(focused("=1/1.1"), "=1/1.2", null)), "=1/1.2");
-  // Left as it was, nothing is sent; a lone "=" neither.
+  // Left as it was, nothing is sent; what is left of an erased formula takes it off (video 9.3, 13:35), and a lone "=" never written is nothing.
   assert.equal(appliedFormulaDraft(focused("=1/1.1")), null);
-  assert.equal(appliedFormulaDraft(typedFormulaDraft(focused("=1/1.1"), "=", null)), null);
+  assert.equal(appliedFormulaDraft(typedFormulaDraft(focused("=1/1.1"), "=", null)), "");
+  assert.equal(appliedFormulaDraft({ text: "=", initial: "" }), null);
   // A cell that never held a formula types as a plain value: the field does not take it.
   assert.equal(typedFormulaDraft(null, "1.16", null), null);
 });

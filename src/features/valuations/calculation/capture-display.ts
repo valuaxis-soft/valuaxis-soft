@@ -14,9 +14,9 @@
  * Pure: no React, no side effects.
  */
 import type { Apartado, Block, TableContent } from "../model";
-import type { TableV2 } from "../services/table";
+import type { TableCellV2, TableV2 } from "../services/table";
 import { withKeptApartados } from "./generated-block-layout";
-import { applyTableLayout, carriedLayout, layoutOf, sourceOf } from "./generated-table-layout";
+import { applyTableLayout, carriedLayout, expressionOnColumns, layoutOf, sourceOf } from "./generated-table-layout";
 
 /** The pages of a calculation as its capture holds them, for the editor. */
 export type CapturePages = {
@@ -58,11 +58,15 @@ function withColumnIdsOf(live: TableV2, saved: TableV2): TableV2 {
   if (live.columns.length !== saved.columns.length || live.columns.every((column, index) => column.id === saved.columns[index].id)) return live;
   const ids = new Map(live.columns.map((column, index) => [column.id, saved.columns[index].id]));
   const renamed = (id: string) => ids.get(id) ?? id;
+  // The formula of a figure reads its own table's columns by their ids too.
+  const onColumns = (cell: TableCellV2): TableCellV2 => (cell.kind === "value" && cell.calc?.formula
+    ? { ...cell, calc: { ...cell.calc, formula: { ...cell.calc.formula, expression: expressionOnColumns(cell.calc.formula.expression, renamed) } } }
+    : cell);
   const schema = live.schema;
   return {
     ...live,
     columns: live.columns.map((column) => ({ ...column, id: renamed(column.id) })),
-    rows: live.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).map(([id, cell]) => [renamed(id), cell])) })),
+    rows: live.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).map(([id, cell]) => [renamed(id), onColumns(cell)])) })),
     ...(schema ? {
       schema: {
         ...schema,

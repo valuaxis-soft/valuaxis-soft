@@ -7,7 +7,7 @@
 import { effectiveUsefulLife } from "./factors";
 import type { RoundingDigits } from "./config";
 import { roundIfSet } from "./rounding";
-import { Trace } from "./trace";
+import { Trace, type TypedFigures } from "./trace";
 
 /** Rating 1–10 → factor and legend, as in the MEH book (`B41`, `'ll. DATOS'!H195`). */
 export const MACHINERY_CONSERVATION = [
@@ -215,6 +215,8 @@ export type MachineryMarketInput = {
   rounding?: RoundingDigits;
   /** «Monto adicional a considerar», added to the rounded median (as a real estate market adds it); none in the book. */
   additionalAmount?: number;
+  /** Figures the appraiser typed over the calculation's, by the key of their step. */
+  typed?: TypedFigures;
 };
 
 export type MachineryMarketResult = {
@@ -231,6 +233,7 @@ export type MachineryMarketResult = {
  * cost approach; the subject's age does not enter (hallazgo in §3.5).
  */
 export function computeMachineryMarket(input: MachineryMarketInput, trace = new Trace()): MachineryMarketResult {
+  trace.typeOver(input.typed);
   assertPositive(input.usefulLife, "La vida útil");
   if (!input.offers.length) throw new Error("Capture al menos una oferta de mercado.");
   const offers = input.offers.map((offer) => {

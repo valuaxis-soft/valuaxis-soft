@@ -8,7 +8,8 @@
  */
 import { printableMachineryContact } from "../services/advertiser-data";
 import { amountInWords } from "../engine/amount-in-words";
-import type { MachineryCostResult, MachineryMarketResult } from "../engine/machinery";
+import { effectiveUsefulLife } from "../engine/factors";
+import { conservationFactor, type MachineryCostResult, type MachineryMarketResult } from "../engine/machinery";
 import { describe, type HomologationStats } from "../engine/market";
 import type { Apartado, Block } from "../model";
 import type { TableNote, TableSummaryBox, TableSummaryRow } from "../services/table";
@@ -30,6 +31,9 @@ import {
   percent,
   textColumn,
   whole,
+  gridColumn,
+  type GeneratedCell,
+  type GeneratedFigure,
 } from "./generated-content";
 import {
   MACHINERY_EXPENSES,
@@ -45,9 +49,11 @@ import {
   type MachineryLinkTable,
   type MachineryMarketDto,
   type MachineryOfferDto,
+  type MachineryFigure,
 } from "./machinery-types";
 import { machineryFieldLabel, machineryLinkedFields, machineryOwnFieldLabel } from "./machinery-market-columns";
 import { FACTOR_JUSTIFICATION_TITLE, GENERATED_BLOCK_PREFIX } from "./market-document";
+import type { FormulaCellPlace } from "../services/live-formulas";
 import { extraStatisticText, statisticLabel } from "./market-statistics";
 import { linkedColumnId } from "./market-table-columns";
 import { offerLabelsOf, offerMarkOf, type PrintedStatistics, type StatisticKey } from "./market-types";
@@ -395,6 +401,8 @@ export function machineryMarketBlocks(
       [...description.map(fixed), ...free, ...figures.map(fixed)])],
   }));
 
+  // Being captured, each figure goes with its decimals and the formula it is calculated with (video 9.3, 25:08).
+  const fig = (text: string, value: number | null | undefined, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell => (capture ? { text, value, ...more } : text);
   const homologated = capture ? offers : offers.filter((row) => isOfferComplete(row, market.usefulLife));
   const computed = new Map(result?.offers.map((row) => [row.id, row]) ?? []);
   if ((result && homologated.length) || capture) {
@@ -423,13 +431,24 @@ export function machineryMarketBlocks(
         ],
         homologated.map((row) => {
           const values = computed.get(row.ref);
+          const at = market.offers.indexOf(row);
+          const captured = (text: string, value: number | null, field: string) => fig(text, value, { typed: market.formulas?.[`offers.${at}.${field}`] ?? null });
+          const typed = (name: MachineryFigure) => market.formulas?.[`offers.${at}.figures.${name}`] ?? (row.figures?.[name] === undefined ? undefined : null);
+          const usefulLife = life(row);
+          const applied = row.age === null || usefulLife === null ? null : effectiveUsefulLife(row.age, usefulLife, true);
           return [
-            row.ref, row.price === null ? EMPTY : money(row.price), rate(row.fees), rate(row.installation), rate(row.fees + row.installation),
-            values ? money(values.adjustedPrice) : EMPTY,
-            values ? figure(values.ageFactor) : EMPTY,
-            ...factors.map((factor) => figure(machineryOfferFactor(row, factor.key))),
-            values ? figure(values.resultantFactor) : EMPTY,
-            values ? money(values.value) : EMPTY,
+            row.ref, captured(row.price === null ? EMPTY : money(row.price), row.price, "price"),
+            captured(rate(row.fees), row.fees, "fees"), captured(rate(row.installation), row.installation, "installation"),
+            fig(rate(row.fees + row.installation), row.fees + row.installation, { formula: "=C#+D#" }),
+            fig(values ? money(values.adjustedPrice) : EMPTY, values?.adjustedPrice, { formula: "=B#*(1+E#)", typed: typed("onSite") }),
+            fig(values ? figure(values.ageFactor) : EMPTY, values?.ageFactor, {
+              formula: applied === null || row.rating === null ? null : `=(1-(${row.age}/${applied})^1.4)*${conservationFactor(row.rating)}`,
+            }),
+            ...factors.map((factor): GeneratedCell => fig(figure(machineryOfferFactor(row, factor.key)), machineryOfferFactor(row, factor.key), { typed: null })),
+            fig(values ? figure(values.resultantFactor) : EMPTY, values?.resultantFactor, {
+              formula: `=${["G#", ...factors.map((_, index) => `${gridColumn(7 + index)}#`)].join("*")}`, typed: typed("resultant"),
+            }),
+            fig(values ? money(values.value) : EMPTY, values?.value, { formula: `=${gridColumn(7 + factors.length)}#*F#`, typed: typed("value") }),
             ...linkedCells("homologacion", row),
           ];
         }),
@@ -458,3 +477,14 @@ export function machineryMarketBlocks(
 /** The sentence over the offer level, unless the appraiser writes another. */
 export const MACHINERY_OFFER_INTRO = "Nivel de oferta observada durante la investigación de mercado.";
 
+
+/** The cell of the homologation each captured figure of an offer sits in, by its path ("offers.0.figures.resultant"). */
+export function machineryFormulaPlaces(market: Pick<MachineryMarketDto, "offers" | "characteristics">): (path: string) => FormulaCellPlace | null {
+  const rows = machineryCaptureRows(market).homologacion;
+  return (path) => {
+    const [list, index, name, figure] = path.split(".");
+    const rowId = list === "offers" && name === "figures" ? rows[Number(index)] : undefined;
+    const columnId = MACHINERY_HOMOLOGATION_COLUMNS[figure as MachineryFigure];
+    return rowId && columnId ? { tableId: machineryMarketTableId("homologacion"), rowId, columnId } : null;
+  };
+}

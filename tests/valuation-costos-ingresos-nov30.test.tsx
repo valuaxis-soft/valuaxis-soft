@@ -386,7 +386,7 @@ test("QA 4: the indirects taken out are kept as written, do not count, and come 
   assert.equal(printed(costs({ columns: stored })).result!.indirects, 0, "they do not count");
   assert.ok(!printed(costs({ columns: stored })).blocks[0].apartados.some((apartado) => apartado.title.startsWith("D)")), "nor print");
   const back = withIndirectsBack({ indirects: [], columns: stored } as never) as unknown as typeof out;
-  assert.deepEqual(back.indirects, rows.slice(0, 2));
+  assert.deepEqual(back.indirects, rows.slice(0, 2).map((row) => ({ ...row, figures: {} })));
   assert.equal(back.columns!.removedIndirects, undefined);
 });
 

@@ -39,6 +39,7 @@ import {
   type MachineryItemDto,
   type MachineryLinkTable,
   type MachineryMarketDto,
+  type MachineryFigure,
   type MachineryOfferDto,
 } from "@/features/valuations/calculation/machinery-types";
 import {
@@ -568,7 +569,23 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   );
 }
 
-type OfferTexts = Texts<MachineryOfferDto>;
+/** The offer as it is written: every number and every figure typed over the homologation's as text. */
+type OfferTexts = Omit<Texts<MachineryOfferDto>, "figures"> & { figures: Record<string, string> };
+const offerTexts = ({ figures, ...row }: MachineryOfferDto): OfferTexts => ({
+  ...textsOf(row), figures: Object.fromEntries(Object.entries(figures ?? {}).map(([name, value]) => [name, String(value)])),
+});
+function offerOf({ figures, ...row }: OfferTexts, index: number): MachineryOfferDto {
+  const typed = Object.entries(figures).flatMap(([name, text]) => {
+    const value = parseDecimal(text);
+    return value === null ? [] : [[name, value] as const];
+  });
+  return { ...numbersOf(row as Texts<MachineryOfferDto>, emptyOffer(index)), ...(typed.length ? { figures: Object.fromEntries(typed) } : {}) };
+}
+const FIGURES: Array<{ name: MachineryFigure; of: "adjustedPrice" | "resultantFactor" | "value"; label: string }> = [
+  { name: "onSite", of: "adjustedPrice", label: "Valor de oferta puesto en sitio" },
+  { name: "resultant", of: "resultantFactor", label: "Factor resultante (FRe)" },
+  { name: "value", of: "value", label: "V.N.R. unitario instalado" },
+];
 
 type MarketDraft = {
   offerLevel: OfferLevel | null;
@@ -594,7 +611,7 @@ const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTe
   offerMark: offerMarkOf({ offerMark: market.offerMark ?? undefined, offerLevel: market.offerLevel, offerLabels: market.offerLabels }),
   offerIntro: market.offerIntro ?? null,
   usefulLife: market.usefulLife === null ? "" : String(market.usefulLife),
-  offers: market.offers.map(textsOf),
+  offers: market.offers.map(offerTexts),
   characteristics: alignedCharacteristics(market.characteristics, market.offers.length),
   rounding: market.rounding,
   factorColumns: market.factorColumns ?? null,
@@ -612,7 +629,7 @@ function marketOf(draft: MarketDraft): MachineryMarketDto {
     offerMark: draft.offerMark,
     offerIntro: draft.offerIntro,
     usefulLife: numbers.usefulLife,
-    offers: draft.offers.map((row, index) => numbersOf(row, emptyOffer(index))),
+    offers: draft.offers.map(offerOf),
     characteristics: draft.characteristics,
     rounding: draft.rounding,
     factorColumns: draft.factorColumns,
@@ -845,7 +862,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   const addOffer = () => change((current) => ({
     ...current,
-    offers: [...current.offers, textsOf(emptyOffer(current.offers.length))],
+    offers: [...current.offers, offerTexts(emptyOffer(current.offers.length))],
     characteristics: current.characteristics.map((row) => ({ ...row, values: [...row.values, ""] })),
   }));
   const moveOffer = (index: number, by: -1 | 1) => change((current) => ({
@@ -948,7 +965,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
                 readOnly={readOnly}
                 onOffers={(chosen) => {
                   change((current) => {
-                    const offers = [...current.offers, ...chosen.map((choice, index) => textsOf(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)))];
+                    const offers = [...current.offers, ...chosen.map((choice, index) => offerTexts(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)))];
                     return { ...current, offers, characteristics: current.characteristics.map((row) => ({ ...row, values: offers.map((_, at) => row.values[at] ?? "") })) };
                   });
                   toast.success(`${chosen.length} oferta${chosen.length === 1 ? "" : "s"} agregada${chosen.length === 1 ? "" : "s"}; sus fichas quedan en la base del despacho. Captura edad, V.U.T. y calificación.`);
@@ -1016,6 +1033,30 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               <RatingSelect compact label={`Calificación de conservación, oferta ${row.ref || index + 1}`} value={row.rating} onChange={(rating) => setOffer(index, { rating })} />
             </span>
           </CaptureSlot>
+          {/* What the homologation gives, with its formula, open to be written over (video 9.3, 25:08). */}
+          {computed.get(row.ref) ? FIGURES.map((item) => {
+            const given = computed.get(row.ref)![item.of];
+            return (
+              <CaptureSlot key={item.name} at={{ table: homologationTable, row: rows.homologacion[index], column: columns[item.name] }}>
+                <CommitCell
+                  ariaLabel={`${item.label}, oferta ${row.ref || index + 1}`}
+                  className={cn(CAPTURE_TEXT_CELL, "text-right", row.figures[item.name] && "text-blue-700 dark:text-blue-300")}
+                  numeric
+                  pending
+                  formulaKey={`maquinaria:${index}:${item.name}`}
+                  disabled={readOnly}
+                  noFill="computed"
+                  value={row.figures[item.name] ?? ""}
+                  display={item.name === "resultant" ? shownFactor(given) : money(given)}
+                  title={row.figures[item.name] ? "Escrita por ti; vacíala para volver a la de la homologación." : "La calcula la homologación. Escribe un valor o una fórmula para sustituirla."}
+                  onCommit={(typed) => {
+                    const { [item.name]: _before, ...others } = row.figures;
+                    setOffer(index, { figures: typed.trim() ? { ...others, [item.name]: typed } : others });
+                  }}
+                />
+              </CaptureSlot>
+            );
+          }) : null}
           {factors.map((factor) => (
             <CaptureSlot key={factor.key} at={{ table: homologationTable, row: rows.homologacion[index], column: machineryFactorColumnId(factor.key) }}>
               <CommitCell
@@ -1024,7 +1065,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
                 numeric
                 disabled={readOnly}
                 value={isExtraFactor(factor.key) ? (row.extraFactors[factor.key] === undefined ? "" : String(row.extraFactors[factor.key])) : String(row[factor.key as keyof OfferTexts] ?? "")}
-                display={shownFactor(machineryOfferFactor(numbersOf(row, emptyOffer(index)), factor.key))}
+                display={shownFactor(machineryOfferFactor(offerOf(row, index), factor.key))}
                 onCommit={(typed) => {
                   if (!isExtraFactor(factor.key)) {
                     setOffer(index, { [factor.key]: typed } as Partial<OfferTexts>);

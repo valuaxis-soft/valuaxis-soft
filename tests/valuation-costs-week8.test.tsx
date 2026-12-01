@@ -236,5 +236,6 @@ test("«—» of a table captured in place is marked as a missing datum from the
   })));
   const marked = html.match(/<input[^>]*data-missing-data=""[^>]*>/g) ?? [];
   assert.equal(marked.length, 1);
-  assert.match(marked[0], /Falta un dato de este renglón/);
+  // Said whole in the notice of the cell (video 9.3, 06:00), not in a tooltip.
+  assert.match(html, /data-cell-notice="Falta un dato de este renglón/);
 });

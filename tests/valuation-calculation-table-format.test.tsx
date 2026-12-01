@@ -104,15 +104,15 @@ test("a FRe typed by the appraiser still wins over the added factors", () => {
   assert.equal(compute(typed).trace.find("costos.construcciones.T-1.factorResultante")?.value, 0.7);
 });
 
-test("the cost columns are read with their defaults: «Otro» blank or missing is «Otro», at most two added factors", () => {
+test("the cost columns are read with their defaults: «Otro» blank or missing is «Otro», up to six added factors", () => {
   assert.deepEqual(costColumnsOf(undefined), {
     constructions: { other: "Otro", extra: [] }, installations: { other: "Otro", extra: [] }, showMaintenance: null,
   });
-  assert.deepEqual(costColumnsOf({ constructions: { other: "  ", extra: ["A", "B", "C", 4] }, showMaintenance: false }).constructions, { other: "Otro", extra: ["A", "B"] });
+  assert.deepEqual(costColumnsOf({ constructions: { other: "  ", extra: ["A", "B", "C", 4, "D", "E", "F", "G"] }, showMaintenance: false }).constructions, { other: "Otro", extra: ["A", "B", "C", "D", "E", "F"] });
   assert.equal(costColumnsOf({ showMaintenance: false }).showMaintenance, false);
 });
 
-test("the save takes two added factors per row at most, and the names of the columns; an older client sends neither", () => {
+test("the save takes six added factors per row at most, and the names of the columns; an older client sends neither", () => {
   const construction = {
     ref: "T-1", conservation: 0.9, conservationRating: null, ageFactor: null, otherFactor: 1, resultantFactor: null,
     completion: 1, undivided: 1, unitReplacementCost: 10000,
@@ -128,8 +128,8 @@ test("the save takes two added factors per row at most, and the names of the col
   const current = costInputSchema.parse({ ...payload, columns, constructions: [{ ...construction, extraFactors: [0.95] }] });
   assert.deepEqual(current.constructions[0].extraFactors, [0.95]);
   assert.deepEqual(current.columns, columns);
-  assert.equal(costInputSchema.safeParse({ ...payload, constructions: [{ ...construction, extraFactors: [1, 1, 1] }] }).success, false);
-  assert.equal(costInputSchema.safeParse({ ...payload, columns: { ...columns, constructions: { other: "Otro", extra: ["A", "B", "C"] } } }).success, false);
+  assert.equal(costInputSchema.safeParse({ ...payload, constructions: [{ ...construction, extraFactors: [1, 1, 1, 1, 1, 1, 1] }] }).success, false);
+  assert.equal(costInputSchema.safeParse({ ...payload, columns: { ...columns, constructions: { other: "Otro", extra: ["A", "B", "C", "D", "E", "F", "G"] } } }).success, false);
   assert.equal(costInputSchema.safeParse({ ...payload, constructions: [{ ...construction, extraFactors: [11] }] }).success, false, "a factor is at most 10");
 });
 

@@ -619,7 +619,7 @@ export function movedColumns(before: Pick<TableV2, "columns">, after: Pick<Table
 }
 
 /** A formula of the appraiser's with its references to the calculation's columns where they went. */
-function expressionOnColumns(expression: FormulaExpression, to: (columnId: string) => string): FormulaExpression {
+export function expressionOnColumns(expression: FormulaExpression, to: (columnId: string) => string): FormulaExpression {
   const corner = <T extends { columnId: string }>(cell: T): T => ({ ...cell, columnId: to(cell.columnId) });
   switch (expression.type) {
     case "operand": {

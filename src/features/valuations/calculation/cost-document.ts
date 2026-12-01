@@ -151,7 +151,8 @@ export function costDocumentBlocks(
   const ageFormula = (row: { age: number | null; usefulLife: number | null }, age: string, usefulLife: string) => {
     const extended = row.age !== null && row.usefulLife !== null && effectiveUsefulLife(row.age, row.usefulLife, config.ageFactor.extendUsefulLife) !== row.usefulLife;
     const formula = `1-(${age}#/${extended ? `(${age}#+1)` : `${usefulLife}#`})^${config.ageFactor.exponent}`;
-    return config.ageFactor.floor === null ? `=${formula}` : `=MAX(${formula};${config.ageFactor.floor})`;
+    // With the useful life extended to age + 1 it never falls under its floor.
+    return config.ageFactor.floor === null || config.ageFactor.extendUsefulLife ? `=${formula}` : `=MAX(${formula};${config.ageFactor.floor})`;
   };
   /** The demerit columns of a row, from the first of them (Cons.) at `start`. */
   const demeritFigures = (
