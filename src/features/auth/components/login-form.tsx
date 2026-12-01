@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { invitationTokenOfPath } from "../rules/registration.rules";
 import { loginAction, type LoginActionState } from "../actions/login.action";
 import { AuthFeedback } from "./auth-feedback";
+import { submitKeepingValues } from "./submit-keeping-values";
 import { AuthDivider } from "./auth-divider";
 import { GoogleAuthButton } from "./google-auth-button";
 import { PasswordField } from "./password-field";
@@ -16,16 +18,23 @@ import { PasswordField } from "./password-field";
 const initialState: LoginActionState = { ok: true, data: undefined };
 
 export function LoginForm({ redirectTo }: { redirectTo?: string }) {
+  // Coming from an invitation, «Crear cuenta» keeps it.
+  const invitationToken = invitationTokenOfPath(redirectTo);
   const [state, formAction, pending] = useActionState(loginAction, initialState);
 
   return (
-    <form action={formAction} className="grid gap-5">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="grid gap-5">
       <input type="hidden" name="redirectTo" value={redirectTo ?? ""} />
       {!state.ok ? (
         <AuthFeedback message={state.message} severity={state.severity}>
           {state.code === "INVALID_CREDENTIALS" ? (
             <Link className="font-medium text-foreground underline underline-offset-4" href="/recuperar-contrasena">
               Recuperar contraseña
+            </Link>
+          ) : null}
+          {state.code === "EMAIL_NOT_VERIFIED" ? (
+            <Link className="font-medium text-foreground underline underline-offset-4" href="/verificar-correo?reenviar=1">
+              Reenviar el enlace o cambiar mi correo
             </Link>
           ) : null}
           {state.code === "ACCOUNT_USES_GOOGLE" ? (
@@ -77,13 +86,13 @@ export function LoginForm({ redirectTo }: { redirectTo?: string }) {
         <Link className="text-muted-foreground hover:text-foreground" href="/recuperar-contrasena">
           Olvidé mi contraseña
         </Link>
-        <Link className="text-muted-foreground hover:text-foreground" href="/registro">
+        <Link className="text-muted-foreground hover:text-foreground" href={invitationToken ? `/registro?invitacion=${encodeURIComponent(invitationToken)}` : "/registro"}>
           Crear cuenta
         </Link>
       </div>
 
       <AuthDivider />
-      <GoogleAuthButton />
+      <GoogleAuthButton returnTo={redirectTo} />
     </form>
   );
 }

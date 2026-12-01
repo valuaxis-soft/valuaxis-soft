@@ -47,6 +47,7 @@ import { checklistFor, labelsForReview, reviewStatusKeySchema } from "./comparab
 import { FIRM_BASE_FROM, firmBaseCondition } from "../comparable-search/own-base-sql";
 import { approximateQueryOf, forgetApproximate, pinOf, shareComparablePin } from "../comparable-base/comparable-location.service";
 import { getComparableReviewSettings } from "@/features/firm/comparable-review-settings.service";
+import { claimListings, externalIdOf, sourceNameOf } from "./listing-source";
 import type { ComparableBulkReviewPayload, ComparableInputPayload, ComparableReviewPayload, MarketSettingsPayload } from "./market-schemas";
 import {
   COMPARABLE_TYPES,
@@ -920,7 +921,7 @@ export function propertyColumns(type: ComparableType, payload: ComparableInputPa
   };
 }
 
-/** A publication is kept only when there is a link: the table requires one. */
+/** A publication is kept only when there is a link: the table requires one. The caller claimed its listing first (claimListings). */
 export async function syncPublication(tx: Tx, input: {
   propertyId: number;
   current: bigint | null;
@@ -929,11 +930,13 @@ export async function syncPublication(tx: Tx, input: {
 }) {
   const { payload } = input;
   if (!payload.url) return null;
-  const sourceName = (payload.sourceName ?? "Captura manual").slice(0, 180);
-  const source = await tx.fuenteInmobiliaria.upsert({ where: { SNombre: sourceName }, create: { SNombre: sourceName }, update: {} });
+  const source = await tx.fuenteInmobiliaria.findUniqueOrThrow({ where: { SNombre: sourceNameOf(payload) }, select: { IdFuenteInmobiliaria: true } });
   // A portal's id is unique per source across every firm: the same listing captured again (another valuation,
   // another firm) keeps its id in the comparable's snapshot, and the column stays with the publication that has it.
-  const externalId = payload.listingDetails?.publicationId?.slice(0, 220) || null;
+  const stored = input.current
+    ? await tx.publicacionPropiedad.findUniqueOrThrow({ where: { IdPublicacionPropiedad: input.current }, select: { SIdentificadorExterno: true } })
+    : null;
+  const externalId = externalIdOf(payload) ?? stored?.SIdentificadorExterno ?? null;
   const idTaken = externalId
     ? await tx.publicacionPropiedad.findFirst({
       where: {
@@ -952,7 +955,8 @@ export async function syncPublication(tx: Tx, input: {
     STelefonoContacto: payload.contactPhone,
     DFechaPublicacion: payload.offerDate ? new Date(`${payload.offerDate}T12:00:00Z`) : null,
     // The listing's id in the portal and its currency, when the master workbook brings them.
-    ...(externalId && !idTaken ? { SIdentificadorExterno: externalId } : {}),
+    // Moved to a source where another publication has its id, it leaves the column too, or the update would repeat it.
+    ...(externalId ? { SIdentificadorExterno: idTaken ? null : externalId } : {}),
     ...(payload.listingDetails?.currency ? { SMoneda: payload.listingDetails.currency } : {}),
     // The pasted listing is the publication's text as the appraiser saw it.
     ...(payload.listingText === undefined ? {} : { SDescripcion: payload.listingText }),
@@ -1066,6 +1070,8 @@ export async function insertComparable(
       _max: { IReferencia: true, IOrden: true },
     })
     : null;
+  // Before the firm's counter of numbers, as an import does: every transaction takes the shared rows in the same order.
+  await claimListings(tx, [payload]);
   const property = await tx.propiedad.create({
     data: {
       IdOrganizacion: user.organizationId,
@@ -1225,6 +1231,7 @@ export async function importComparableIds(publicId: string, user: AuthUser, type
   return prisma.$transaction(async (tx) => {
     const { avaluo, versionId } = await writableVersion(tx, publicId, user);
     const typeId = await comparableTypeId(tx, type);
+    await claimListings(tx, payloads.flatMap((entry) => ("reuseFrom" in entry ? [] : "mergeInto" in entry ? [entry.payload] : [entry])));
     const ids: string[] = [];
     for (const entry of payloads) {
       // A row of an import the appraiser answered with "Usar el existente" or "Es el mismo".
@@ -1263,6 +1270,7 @@ export type BaseImportResult = { outcome: BaseImportOutcome; id: string };
  */
 export async function importToFirmBase(user: AuthUser, entries: BaseImportEntry[]): Promise<BaseImportResult[]> {
   return prisma.$transaction(async (tx) => {
+    await claimListings(tx, entries.map((entry) => entry.payload));
     const results: BaseImportResult[] = [];
     const typeIds = new Map<ComparableType, number>();
     const typeIdOf = async (type: ComparableType) => {
@@ -1358,6 +1366,7 @@ export async function updateBaseCapture(
 ) {
   const { type, typeId, review } = input;
   const payload = savedPayload(input.payload);
+  await claimListings(tx, [payload]);
   const previous = await toComparableDto(source, false);
   const formulas = comparableFormulas(payload, previous);
   await tx.propiedad.update({ where: { IdPropiedad: source.IdPropiedad }, data: propertyColumns(type, payload) });
@@ -1414,6 +1423,7 @@ export async function updateComparable(publicId: string, user: AuthUser, compara
   const payload = savedPayload(sent);
   assertRealEstate(payload);
   return prisma.$transaction(async (tx) => {
+    await claimListings(tx, [payload]);
     const { versionId } = await writableVersion(tx, publicId, user);
     const current = await findComparable(tx, versionId, comparableId);
     const type = current.tipoComparable.SClave as ComparableType;

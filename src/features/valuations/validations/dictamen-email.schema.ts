@@ -7,4 +7,6 @@ export const dictamenEmailSchema = z.object({
     .transform((list) => [...new Set(list)]),
   subject: z.string().trim().min(1, "Escribe el asunto.").max(200),
   message: z.string().trim().min(1, "Escribe el mensaje.").max(5000),
+  // «Generar sin esas imágenes», after being told which are gone.
+  sinImagenes: z.boolean().optional(),
 });

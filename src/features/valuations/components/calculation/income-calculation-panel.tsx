@@ -23,6 +23,7 @@ import {
   concludedMonthlyRentFor,
   editRateRows,
   isRatingRow,
+  withInsertedRateRows,
   withRateRows,
   rateCriteriaOf,
   rateTableOf,
@@ -41,7 +42,7 @@ import { collectFormulas, withFormulaTexts } from "@/features/valuations/calcula
 import { FormulaInput } from "./formula-input";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
-import { CaptureSlot, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
 import { CaptureHeaderControl, CaptureTableHead, type CaptureHeadColumn } from "./capture-table-head";
@@ -86,6 +87,8 @@ type Draft = {
   rateFromMarket: string;
   weightedRate: string;
   rounding: RoundingDigits;
+  /** Chosen on the value; otherwise it follows the conclusion's. */
+  roundingChosen: boolean;
 };
 
 /** The draft of what the server holds; a field typed as a formula reads back as typed. */
@@ -122,6 +125,7 @@ const plainDraftOf = (input: IncomeInputDto): Draft => ({
   rateFromMarket: asPercent(input.rateFromMarket),
   weightedRate: asPercent(input.weightedRate),
   rounding: input.rounding,
+  roundingChosen: input.roundingChosen === true,
 });
 
 /** What the panel saves, with the formulas typed in its numeric fields (deductions without a concept are not saved). */
@@ -137,6 +141,14 @@ function inputOf(draft: Draft): IncomeInputDto {
     weightedRate: draft.weightedRate,
   };
   return { ...input, formulas: collectFormulas(typed, input) };
+}
+
+/** The deductions without some of them; the second table keeps the ones it had. */
+function withoutDeductions(draft: Draft, gone: (index: number) => boolean): Pick<Draft, "deductions" | "deductionsSplit"> {
+  const deductions = draft.deductions.filter((_, index) => !gone(index));
+  if (draft.deductionsSplit === null) return { deductions, deductionsSplit: null };
+  const deductionsSplit = draft.deductions.filter((_, index) => index < draft.deductionsSplit! && !gone(index)).length;
+  return { deductions, deductionsSplit: deductionsSplit > 0 && deductionsSplit < deductions.length ? deductionsSplit : null };
 }
 
 /** The books' table is not saved again: only the appraiser's own. */
@@ -172,6 +184,7 @@ const valuesOf = (draft: Draft): IncomeInputDto => {
     rateFromMarket: fromPercent(draft.rateFromMarket),
     weightedRate: fromPercent(draft.weightedRate),
     rounding: draft.rounding,
+    roundingChosen: draft.roundingChosen,
   };
 };
 
@@ -188,6 +201,7 @@ const savedInputOf = (calculation: IncomeCalculationDto): IncomeInputDto => ({
   rateFromMarket: calculation.rateFromMarket,
   weightedRate: calculation.weightedRate,
   rounding: calculation.rounding,
+  roundingChosen: calculation.roundingChosen === true,
   formulas: calculation.formulas ?? {},
 });
 
@@ -213,6 +227,68 @@ function resultFormulas(result: IncomeApproachResult | null, concluded: boolean)
     "neta-mensual": `= Ingreso bruto mensual − Ingreso bruto mensual × Total de deducciones${result ? ` = ${money(result.grossMonthlyRent)} − ${money(result.grossMonthlyRent)} × ${percent(result.deductionsRate)}` : ""}`,
     "neta-anual": `= Renta neta mensual × 12${shown(result?.netMonthlyRent, (value) => `${money(value)} × 12`)}`,
     tasa: "= IV) Tasa aplicada de «Tasa a utilizar»; vacía, la tasa resultante con todos sus decimales",
+  };
+}
+
+/** The rows of the tables of the income approach the appraiser takes out or adds. */
+type IncomeTableRows = {
+  units: string[];
+  deductions: string[];
+  rating: string[];
+  removeUnits: (rowIds: string[]) => void;
+  removeDeductions: (rowIds: string[]) => void;
+  removeRating: (rowIds: string[]) => void;
+  insertRating: (rows: CaptureInsertedRow[], adopting?: CaptureAdoption) => void;
+  /** The rows counted, out of the calculation again. */
+  takeOutRating: (keys: string[]) => void;
+};
+
+const EMPTY_RENTS: IncomeCalculationDto["rentMarket"] = { adoptedUnitRent: null, concludedMonthlyRent: null, subjectArea: null, comparables: [], homologation: null };
+
+/** «La tasa resultante pasó de 8.4286 % a 9.0000 %.» */
+export function rateChangeText(before: number | null, after: number | null): string {
+  const shown = (rate: number | null) => (rate === null ? "sin tasa" : percent(rate, 4));
+  return shown(before) === shown(after)
+    ? `Los renglones cuentan en el cálculo; la tasa resultante sigue en ${shown(after)}.`
+    : `Los renglones cuentan en el cálculo: la tasa resultante pasó de ${shown(before)} a ${shown(after)}.`;
+}
+
+const COLUMNS_STAY: Pick<CaptureHeaderRename, "handles" | "rename"> = { handles: () => false, rename: () => undefined };
+
+/** What each table of the approach says of its rows: the calculation's own go through it, the closing tables' only leave the table. */
+function incomeTableManagers(current: () => IncomeTableRows | null) {
+  const taking = (rowsOf: (rows: IncomeTableRows) => string[], remove: (rows: IncomeTableRows, ids: string[]) => void): CaptureHeaderRename => ({
+    ...COLUMNS_STAY,
+    // One row always stays: the table is where the next one is written.
+    rowRemovable: (rowId) => {
+      const rows = current();
+      return Boolean(rows && rowsOf(rows).length > 1 && rowsOf(rows).includes(rowId));
+    },
+    takesRowRemoval: () => true,
+    removeRows: (rowIds) => {
+      const rows = current();
+      if (rows) remove(rows, rowIds);
+    },
+  });
+  let lastInserted = "";
+  return {
+    units: taking((rows) => rows.units, (rows, ids) => rows.removeUnits(ids)),
+    deductions: taking((rows) => rows.deductions, (rows, ids) => rows.removeDeductions(ids)),
+    rating: {
+      ...taking((rows) => rows.rating, (rows, ids) => rows.removeRating(ids)),
+      takesRowInsert: () => Boolean(current()),
+      insertRows: (inserted: CaptureInsertedRow[], adopting?: CaptureAdoption) => {
+        // React may run the edit of the table twice; the rows are added once.
+        const key = JSON.stringify(inserted.map(({ after, cells }) => [after, cells]));
+        if (key === lastInserted) return;
+        lastInserted = key;
+        window.setTimeout(() => {
+          lastInserted = "";
+        }, 0);
+        current()?.insertRating(inserted, adopting);
+      },
+    } satisfies CaptureHeaderRename,
+    printed: { ...COLUMNS_STAY, rowRemovable: () => true } satisfies CaptureHeaderRename,
   };
 }
 
@@ -279,7 +355,7 @@ export function IncomeCalculationPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.income.get(valuationId)
+    api.income.get(valuationId, "panel")
       .then((next) => { if (active) applyServerState(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar el enfoque de ingresos."); });
     return () => { active = false; };
@@ -305,6 +381,71 @@ export function IncomeCalculationPanel(props: {
     };
   }, [calculation, pagesDraft]);
   usePublishCapturePages(capturePages);
+  // The rows of its tables are taken out and added as in any table (video 8.16, 24:36, 26:25): what the panel does with them, as it renders now.
+  const [rows] = useState(() => new CaptureRowActions<IncomeTableRows>());
+  const managers = useMemo(() => incomeTableManagers(rows.get), [rows]);
+  useCaptureColumns(INCOME_CAPTURE.units.table, managers.units);
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], managers.deductions);
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], managers.deductions);
+  useCaptureColumns(INCOME_CAPTURE.rating.table, managers.rating);
+  useCaptureColumns(INCOME_CAPTURE.rateResult.table, managers.printed);
+  useCaptureColumns(INCOME_CAPTURE.rateToUse.table, managers.printed);
+  useCaptureColumns(INCOME_CAPTURE.result.table, managers.printed);
+  useEffect(() => {
+    if (!draft || readOnly) {
+      rows.set(null);
+      return;
+    }
+    const commitRows = (patch: Partial<Draft>) => {
+      const next = { ...draft, ...patch };
+      setDraft(next);
+      void enqueueSave(inputOf(next));
+    };
+    // Taken out with «Deshacer», as every deletion.
+    const remove = (patch: Partial<Draft>, message: string) => {
+      commitRows(patch);
+      toast.success(message, { action: { label: "Deshacer", onClick: () => commitRows({}) } });
+    };
+    const unitIds = INCOME_CAPTURE.rows(INCOME_CAPTURE.units.table, draft.units.length);
+    const deductionIds = INCOME_CAPTURE.deductions.places(draft.deductions.length, draft.deductionsSplit).map((place) => place.row);
+    const ratingIds = INCOME_CAPTURE.rating.rowIds(draft.rateTable);
+    const rateOf = (next: Draft) => {
+      const engine = toIncomeEngineInput({ ...inputOf(next), rentMarket: calculation?.rentMarket ?? EMPTY_RENTS });
+      return engine.ok ? computeIncomeApproach(engine.input, incomeEngineConfig(calculation ?? {})).tableRate : null;
+    };
+    rows.set({
+      units: unitIds,
+      deductions: deductionIds,
+      rating: ratingIds,
+      removeUnits: (ids) => remove({ units: draft.units.filter((_, index) => !ids.includes(unitIds[index])) }, "Superficie quitada."),
+      removeDeductions: (ids) => remove(withoutDeductions(draft, (index) => ids.includes(deductionIds[index])), "Deducción quitada."),
+      removeRating: (ids) => remove(withRateRows(draft, draft.rateTable.filter((_, index) => !ids.includes(ratingIds[index]))), "Renglón quitado de la tabla de tasa."),
+      insertRating: (inserted, adopting) => {
+        const counted = withInsertedRateRows(draft, inserted.map((row) => ({
+          id: row.id,
+          index: row.last ? draft.rateTable.length : row.after === null ? 0 : ratingIds.indexOf(row.after) + 1,
+          cells: row.cells,
+        })));
+        commitRows(counted);
+        if (!adopting) return;
+        // «Contarlos en el cálculo» changes the rate: it says from which to which, and is undone (QA of 30 Nov 2026).
+        const added = counted.rateTable.filter((row) => !draft.rateTable.some((before) => before.key === row.key)).map((row) => row.key);
+        const takeOut = () => rows.get()?.takeOutRating(added);
+        adopting.onTaken(takeOut);
+        toast.success(rateChangeText(rateOf(draft), rateOf({ ...draft, ...counted })), {
+          duration: 15_000,
+          action: {
+            label: "Deshacer",
+            onClick: () => {
+              takeOut();
+              adopting.giveBack();
+            },
+          },
+        });
+      },
+      takeOutRating: (keys) => commitRows(withRateRows(draft, draft.rateTable.filter((row) => !keys.includes(row.key)))),
+    });
+  });
 
   if (loadError) return <p className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{loadError}</p>;
   if (!calculation || !draft) {
@@ -358,7 +499,7 @@ export function IncomeCalculationPanel(props: {
     setRateRows(rateRows.map((row, index) => (index === rowIndex ? { ...row, cells: row.cells.map((item, at) => (at === cell ? value : item)) } : row)), false);
   const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : engineInput.reason;
   const rounding = (
-    <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} onChange={(digits) => commit({ rounding: digits })}>
+    <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} followed={!draft.roundingChosen} onChange={(digits) => commit({ rounding: digits, roundingChosen: true })}>
       <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" title={result ? `= Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : undefined} data-income-value="">
         {valueText}
       </span>
@@ -642,7 +783,7 @@ export function IncomeCalculationPanel(props: {
             ) : null}
             {!readOnly ? (
               <CaptureSlot at={{ table: place.table, row: place.row }}>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la deducción ${deduction.concept}`.trim()} onClick={() => commit({ deductions: draft.deductions.filter((_, i) => i !== index) })}><Trash2 /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la deducción ${deduction.concept}`.trim()} onClick={() => commit(withoutDeductions(draft, (at) => at === index))}><Trash2 /></Button>
               </CaptureSlot>
             ) : null}
           </Fragment>

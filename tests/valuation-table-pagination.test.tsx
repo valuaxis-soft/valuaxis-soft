@@ -157,6 +157,23 @@ test("a table that fits, or whose item cannot break, is placed as before", () =>
   assert.deepEqual(moved.map((entries) => entries.map((entry) => [entry.id, entry.fragment])), [[["antes", undefined]], [["tabla", undefined]]]);
 });
 
+test("what the calculation prints tight ends in the page's bottom margin rather than jump for a few points", () => {
+  const tight = (id: string): DocumentFlowItem => ({ ...flowItem(id), usesPageFoot: true });
+  const ids = (pages: ReturnType<typeof splitMeasuredDocumentFlowItems>) => pages.map((entries) => entries.map((entry) => entry.id));
+  const place = (item: DocumentFlowItem, height: number, foot?: number) => ids(splitMeasuredDocumentFlowItems([
+    { item: flowItem("antes"), height: 447.6 },
+    { item, height },
+    { item: flowItem("despues"), height: 10 },
+  ], 600, foot));
+
+  assert.deepEqual(place(tight("par"), 153.7, 28), [["antes", "par"], ["despues"]], "up to 28 px over, it stays; what follows does not");
+  assert.deepEqual(place(tight("par"), 181, 28), [["antes"], ["par", "despues"]], "past the margin it goes to the next page");
+  assert.deepEqual(place(flowItem("par"), 153.7, 28), [["antes"], ["par", "despues"]], "any other item, as before");
+  assert.deepEqual(place(tight("par"), 153.7), [["antes"], ["par", "despues"]], "concluded with earlier print rules, as it was issued");
+  const table = { item: { ...flowItem("tabla", true), usesPageFoot: true }, height: 306, table: measuredTable(10) };
+  assert.deepEqual(ids(splitMeasuredDocumentFlowItems([{ item: flowItem("antes"), height: 310 }, table], 600, 28)), [["antes", "tabla"]], "a table that fits that way is not broken by rows");
+});
+
 test("a table taller than a page no longer loses rows", () => {
   const pages = splitMeasuredDocumentFlowItems([{ item: flowItem("tabla", true), height: 40 + 60 * 20 + 50, table: measuredTable(60) }], 600);
   const fragments = pages.flat().map((entry) => entry.fragment!);

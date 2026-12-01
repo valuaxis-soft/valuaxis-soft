@@ -3,9 +3,9 @@ import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { generateCalculationMemoryPdf } from "@/features/valuations/memory/calculation-memory-pdf.service";
 import { dictamenPdfFilename, generateDictamenPdf } from "@/features/valuations/services/dictamen-pdf.service";
 import { storedZip } from "@/features/valuations/services/stored-zip";
+import { asksWithoutImages, missingImagesAudit, pdfErrorResponse } from "@/features/valuations/services/pdf-response";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -33,8 +33,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
 
     const { id } = await params;
     // One after the other: each starts a browser.
-    const dictamen = await generateDictamenPdf(auth.user, id, token);
-    const memory = await generateCalculationMemoryPdf(auth.user, id, token);
+    const choice = { withoutMissingImages: await asksWithoutImages(request) };
+    const dictamen = await generateDictamenPdf(auth.user, id, token, choice);
+    const memory = await generateCalculationMemoryPdf(auth.user, id, token, choice);
     const archive = storedZip([
       { name: dictamen.filename, data: dictamen.buffer },
       { name: memory.filename, data: memory.buffer },
@@ -45,7 +46,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
       user: auth.user,
       valuationPublicId: id,
       request,
-      metadata: { format: "entregables-zip", final: dictamen.final, bytes: archive.length },
+      metadata: { format: "entregables-zip", final: dictamen.final, bytes: archive.length, ...missingImagesAudit([...dictamen.missingImages, ...memory.missingImages]) },
     });
     return new NextResponse(new Uint8Array(archive), {
       headers: {
@@ -55,10 +56,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
       },
     });
   } catch (error) {
-    if (error instanceof PdfRenderError) {
-      console.error("[ENTREGABLES]", error, error.cause);
-      return NextResponse.json({ error: "No se pudieron generar los PDF. Intenta de nuevo o descárgalos por separado." }, { status: 503 });
-    }
+    const refused = pdfErrorResponse(error, "[ENTREGABLES]", "No se pudieron generar los PDF. Intenta de nuevo o descárgalos por separado.");
+    if (refused) return refused;
     return valuationErrorResponse("ENTREGABLES", error, "No se pudieron generar los entregables.");
   }
 }

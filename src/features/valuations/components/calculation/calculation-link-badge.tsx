@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, Loader2 } from "lucide-react";
+import { Link, Link2, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ export function CalculationLinkBadge({
   onUnlink,
   onRelink,
   places,
+  compact = false,
 }: {
   linked: boolean;
   labels: { linked: string; unlinked: string; title: { linked: string; unlinked: string }; relink: string };
@@ -35,11 +36,30 @@ export function CalculationLinkBadge({
   disabled?: boolean;
   onUnlink: () => void;
   onRelink: () => void;
+  /** Linked, only the icon of every linked concept (video 8.16, 11:49): what it is linked to, on hover and click. */
+  compact?: boolean;
   /** Where what is linked appears, each with the way to go there (video 8.5, 13:20). */
   places?: Array<{ label: string; detail?: string; onOpen: () => void }>;
 }) {
   return (
     <Popover>
+      {compact && linked ? (
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="text-green-600 dark:text-green-400"
+            title={labels.linked}
+            aria-label={labels.linked}
+            data-calculation-link="linked"
+          >
+            <Link />
+          </Button>
+        }
+      />
+      ) : (
       <PopoverTrigger
         // The badge is a <span>: it opens the popover without a native button's semantics.
         nativeButton={false}
@@ -47,6 +67,7 @@ export function CalculationLinkBadge({
       >
         <Link2 /> {linked ? labels.linked : labels.unlinked}
       </PopoverTrigger>
+      )}
       <PopoverContent align="end" className="grid w-80 gap-2 p-3 text-xs">
         <p className="text-sm font-medium">{linked ? labels.title.linked : labels.title.unlinked}</p>
         <p className="text-muted-foreground">{description}</p>

@@ -2,6 +2,8 @@ import type { AppSection, Block } from "@/features/valuations/model";
 import { NOTICE_SECTION_KEYS } from "@/features/accreditation/accreditation-notice";
 import { findSectionDefinition, getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { groupSectionsForPrint } from "./document-structure";
+import { sectionPrintsNothing } from "./hidden-content";
+import { CURRENT_PRINT_VERSION, printsWith } from "./print-version";
 import { excludedReportApproaches, sectionForReport } from "./report-approaches";
 
 /**
@@ -13,7 +15,7 @@ import { excludedReportApproaches, sectionForReport } from "./report-approaches"
  * they carry the "DOCUMENTO SIN VALIDEZ OFICIAL" notice: one the appraiser hid
  * or deleted prints only its heading and the notice, none of its content.
  */
-export function printableSectionGroups(sections: AppSection[], options: { unaccreditedNotice?: boolean } = {}): AppSection[][] {
+export function printableSectionGroups(sections: AppSection[], options: { unaccreditedNotice?: boolean; printVersion?: number } = {}): AppSection[][] {
   const excluded = excludedReportApproaches(sections);
   const source = options.unaccreditedNotice ? withNoticeSections(sections) : sections;
   const printed = source
@@ -21,7 +23,11 @@ export function printableSectionGroups(sections: AppSection[], options: { unaccr
     .filter((section) => section.enabled !== false && !section.removed)
     .map((section) => sectionForReport(section, excluded))
     .filter((section): section is AppSection => section !== null);
-  return groupSectionsForPrint(printed);
+  // Print rule 2: one that prints nothing is not between the sections that continue each other.
+  const notice = (section: AppSection) => options.unaccreditedNotice === true && (NOTICE_SECTION_KEYS as readonly string[]).includes(getCanonicalSectionKey(section.id));
+  return groupSectionsForPrint(printsWith(options.printVersion ?? CURRENT_PRINT_VERSION, 2)
+    ? printed.filter((section) => notice(section) || !sectionPrintsNothing(section))
+    : printed);
 }
 
 const NOTICE_SECTION_HEADINGS: Record<(typeof NOTICE_SECTION_KEYS)[number], { id: string; title: string; heading: string }> = {

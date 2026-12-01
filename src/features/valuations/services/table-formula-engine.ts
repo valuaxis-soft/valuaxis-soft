@@ -666,9 +666,17 @@ export function isFormulaErrorLabel(value: string) {
 }
 
 /**
+ * A formula typed that could not be read («=BUSCARV(A1;B:C;2)», «=A1+»): it
+ * stays in its cell as written, to be corrected, and never prints as written
+ * (FAL-09). A line of signs («=====») is not one.
+ */
+export const isUnreadFormulaText = (value: string) => /^\s*=/.test(value) && /[\p{L}\d]/u.test(value);
+
+/**
  * A cell as the dictamen and the memoria print it: as the editor shows it,
  * except that a formula without a number (it divides by zero, reads an
- * empty or deleted cell) prints «—», never «#DIV/0!». The editor marks it.
+ * empty or deleted cell) or that cannot be read prints «—», never «#DIV/0!»
+ * nor its text. The editor marks it and says why.
  */
 export function getCellPrintedValue(
   table: TableV2,
@@ -678,6 +686,8 @@ export function getCellPrintedValue(
   presentation: NumberPresentation = DEFAULT_NUMBER_PRESENTATION,
 ): string {
   const shown = getCellDisplayValue(table, rowId, columnId, formulaResults, presentation);
+  const cell = table.rows.find((row) => row.id === rowId)?.cells[columnId];
+  if (cell?.kind === "value" && isUnreadFormulaText(cell.value)) return PRINTED_FORMULA_ERROR;
   return isFormulaErrorLabel(shown) ? PRINTED_FORMULA_ERROR : shown;
 }
 

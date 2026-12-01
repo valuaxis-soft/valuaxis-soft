@@ -20,6 +20,7 @@ import { getStatisticalCalculation } from "../calculation/statistical.service";
 import { caratulaFromValuation, initialMetaFor, initialSectionsFor, mergeDocumentHeaderImage } from "../components/workspace/model/initial-hydration";
 import { getValuationByPublicId } from "../repositories/valuation.repository";
 import { printsAdvertiserData } from "../services/advertiser-data";
+import { printsWith } from "../services/print-version";
 import { excludedReportApproaches } from "../services/report-approaches";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
 import { buildCalculationMemory, memoryComparableCards, type StoredRun } from "./calculation-memory";
@@ -69,7 +70,10 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   const sections = mergeDocumentHeaderImage(initialSectionsFor(valuation), headerImage);
   const meta = initialMetaFor(valuation);
   const caratula = caratulaFromValuation(valuation, meta, sections);
+  // Concluded before print rules 2: the memory stays as it was issued, in its text and in its layout.
+  const issued = !printsWith(valuation.printVersion, 2);
   const memory = buildCalculationMemory({
+    issued,
     sections,
     calculations: { markets, cost, income, machinery, conclusion, statistical },
     stored,
@@ -84,5 +88,5 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
     marketsInReport(markets, excludedReportApproaches(sections)), { id: publicId, folio: memory.folio, title: null }, todayInMexico(generatedAt),
     { advertiserData: printsAdvertiserData(sections) },
   );
-  return { memory, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables };
+  return { memory, issued, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables };
 }

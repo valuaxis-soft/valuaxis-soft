@@ -43,19 +43,22 @@ export const roundingLabel = (digits: RoundingDigits) => ROUNDING_OPTIONS.find((
  * takes the digits chosen (Excel ROUND, null for none) and says when they change.
  */
 export function RoundingMenu(props: {
-  /** What is rounded, for the menu and the screen reader: «valor por ingresos». */
+  /** What is rounded, for the menu and the screen reader: «valor por ingresos»; with its article when it is feminine: «de la suma privativa». */
   label: string;
   value: RoundingDigits;
   onChange: (digits: RoundingDigits) => void;
+  /** Not chosen on this value: the conclusion's, which it follows until one is chosen, also the same one. */
+  followed?: boolean;
   readOnly?: boolean;
   /** The figure as it shows; the menu goes beside it. */
   children: ReactNode;
   className?: string;
 }) {
-  const title = `Redondeo del ${props.label}: ${roundingLabel(props.value).toLowerCase()}. Clic derecho o «⋯» para cambiarlo.`;
+  const roundingOf = `Redondeo ${/^de(l| la) /.test(props.label) ? props.label : `del ${props.label}`}`;
+  const title = `${roundingOf}: ${roundingLabel(props.value).toLowerCase()}${props.followed ? ", el de la conclusión" : ""}. Clic derecho o «⋯» para cambiarlo.`;
   const choose = (key: string) => {
     const digits = digitsOf(key);
-    if (digits !== props.value) props.onChange(digits);
+    if (digits !== props.value || props.followed) props.onChange(digits);
   };
   if (props.readOnly) {
     return <span className={cn("inline-flex items-center gap-1", props.className)} title={title}>{props.children}</span>;
@@ -68,10 +71,10 @@ export function RoundingMenu(props: {
         <ContextMenuTrigger render={<span />} className="inline-flex cursor-context-menu items-center" title={title}>{props.children}</ContextMenuTrigger>
         <ContextMenuContent className="min-w-48">
           <ContextMenuGroup>
-            <ContextMenuLabel>Redondeo del {props.label}</ContextMenuLabel>
+            <ContextMenuLabel>{roundingOf}</ContextMenuLabel>
             <ContextMenuRadioGroup value={keyOf(props.value)}>
               {ROUNDING_OPTIONS.map((option) => (
-                <ContextMenuRadioItem key={option.label} value={keyOf(option.digits)} onClick={() => choose(keyOf(option.digits))}>
+                <ContextMenuRadioItem key={option.label} value={keyOf(option.digits)} closeOnClick onClick={() => choose(keyOf(option.digits))}>
                   {option.label}
                 </ContextMenuRadioItem>
               ))}
@@ -82,17 +85,17 @@ export function RoundingMenu(props: {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button type="button" size="icon-xs" variant="ghost" aria-label={`Redondeo del ${props.label}`} title={title} data-rounding-trigger="">
+            <Button type="button" size="icon-xs" variant="ghost" aria-label={roundingOf} title={title} data-rounding-trigger="">
               <MoreHorizontal />
             </Button>
           }
         />
         <DropdownMenuContent align="end" className="min-w-48">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Redondeo del {props.label}</DropdownMenuLabel>
+            <DropdownMenuLabel>{roundingOf}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={keyOf(props.value)} onValueChange={(key) => choose(String(key))}>
               {ROUNDING_OPTIONS.map((option) => (
-                <DropdownMenuRadioItem key={option.label} value={keyOf(option.digits)}>{option.label}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem key={option.label} value={keyOf(option.digits)} closeOnClick>{option.label}</DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>

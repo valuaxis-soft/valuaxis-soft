@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { AiToolsLegend, SignatureLines } from "../src/features/valuations/components/caratula-preview-modules";
 import { SectionDocument } from "../src/features/valuations/components/report-preview";
 import { comparableInputSchema } from "../src/features/valuations/calculation/market-schemas";
@@ -225,7 +226,12 @@ test("the legend of AI tools prints only when the appraiser adds it, and there i
   assert.doesNotMatch(plain, /data-ai-tools-legend/);
   assert.doesNotMatch(plain, />VA</, "no logo of Valuaxis nor a placeholder");
   assert.doesNotMatch(plain, /data-header-logo/);
-  assert.match(print({ ...cover, aiToolsLegend: true }), new RegExp(AI_TOOLS_LEGEND));
+  // Video 8.16, 17:35: never on the carátula, unless it was concluded with it there.
+  const withLegend = { ...cover, aiToolsLegend: true };
+  assert.doesNotMatch(print(withLegend), new RegExp(AI_TOOLS_LEGEND));
+  assert.match(renderToStaticMarkup(
+    <PrintVersionProvider version={1}><SectionDocument caratula={caratula} letterhead={letterhead} meta={meta} principalCoverImage={null} section={withLegend} /></PrintVersionProvider>,
+  ), new RegExp(AI_TOOLS_LEGEND));
   assert.match(renderToStaticMarkup(<AiToolsLegend />), /data-ai-tools-legend/);
   assert.match(print(cover, { ...letterhead, logoUrl: "/logo-del-despacho.png" }), /data-header-logo="true"><img[^>]*src="\/logo-del-despacho\.png"/);
 });

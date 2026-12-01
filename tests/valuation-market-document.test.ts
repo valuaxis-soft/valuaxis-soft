@@ -61,10 +61,10 @@ const section = (blocks: Block[]): AppSection => ({ id: "mercadoVenta", label: "
 test("the market page is one block with the comparables data and the homologation, as the appraiser's format", () => {
   const blocks = marketDocumentBlocks(calculation, result());
   assert.deepEqual(blocks.map((block) => [block.id, block.title]), [
-    ["motor-mercado-terreno_venta-enfoque", "ENFOQUE COMPARATIVO DE MERCADO (TERRENOS)"],
+    ["motor-mercado-terreno_venta-enfoque", "ENFOQUE COMPARATIVO DE MERCADO (TERRENOS EN VENTA)"],
   ]);
   const [data, homologation] = blocks[0].apartados;
-  assert.deepEqual(blocks[0].apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS)", "HOMOLOGACIÓN (TERRENOS)"]);
+  assert.deepEqual(blocks[0].apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN VENTA)", "HOMOLOGACIÓN (TERRENOS EN VENTA)"]);
 
   const characteristics = printed(data.tables[0]);
   assert.deepEqual(characteristics.columns, ["REF.", "ID", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS"], "Ref., ID, location, land use and characteristics, as the Excel (video 8.10, 11:13)");
@@ -131,7 +131,7 @@ test("the boxes of the homologation lead from the homologated values to the valu
   assert.deepEqual(boxRows(table, "valor"), [
     ["Superficie del sujeto:", "169.78 m²"],
     ["Subtotal:", "$ 1,528,020.00"],
-    ["VALOR COMPARATIVO DE MERCADO (TERRENOS):", "$ 1,528,000.00"],
+    ["VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA):", "$ 1,528,000.00"],
   ]);
   assert.equal(boxes[4].rows.at(-1)?.emphasis, "total", "the value of the approach is the dark bar");
   assert.deepEqual(printed(table).schema?.notes, [{ position: "table", text: DEFAULT_HOMOLOGATION_NOTE }], "no justification: only the legend, right under the table");
@@ -151,7 +151,7 @@ test("a lote tipo, an additional amount and the justification show only when cap
   const rows = boxRows(table, "valor") ?? [];
   // With a lote tipo the subject is not homologated here (9 Oct 2026): the subtotal is area × adopted value, as the book's T53.
   assert.deepEqual(rows.map(([label]) => label), [
-    "Superficie del sujeto:", "Subtotal:", "Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO (TERRENOS):",
+    "Superficie del sujeto:", "Subtotal:", "Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA):",
   ]);
   assert.equal(rows[1][1], money(169.78 * computed.adoptedUnitValue));
   assert.equal(rows[2][1], "$ 25,000.00");
@@ -170,8 +170,8 @@ test("rents and built properties use the same page with their own wording", () =
   };
   const [block] = marketDocumentBlocks(rents, compute(rents));
   assert.equal(block.id, "motor-mercado-inmueble_renta-enfoque");
-  assert.equal(block.title, "MERCADO DE RENTAS");
-  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (INMUEBLES EN RENTA)", "HOMOLOGACIÓN (RENTAS)"]);
+  assert.equal(block.title, "MERCADO DE RENTAS (INMUEBLES EN RENTA)");
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (INMUEBLES EN RENTA)", "HOMOLOGACIÓN (INMUEBLES EN RENTA)"]);
   assert.deepEqual(printed(block.apartados[0].tables[1]).columns.slice(-3), ["SUP. RENTABLE (m²)", "RENTA MENSUAL $", "$/m²/mes"]);
   assert.equal(printed(block.apartados[0].tables[1]).columns[4], "CONSERVACIÓN", "buildings give the conservation where land gives the date");
   const homologation = block.apartados[1].tables[0];
@@ -181,18 +181,20 @@ test("rents and built properties use the same page with their own wording", () =
 
   const built: MarketCalculationDto = { ...calculation, settings: { ...calculation.settings, comparableType: "INMUEBLE_VENTA" } };
   const [builtBlock] = marketDocumentBlocks(built, compute(built));
-  assert.equal(builtBlock.title, "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES)");
+  assert.equal(builtBlock.title, "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES EN VENTA)");
   const builtOffers = printed(builtBlock.apartados.find((apartado) => apartado.title.startsWith("DATOS"))!.tables[1]);
   assert.equal(builtOffers.columns[4], "CONSERVACIÓN");
   assert.equal(builtOffers.rows[0][4], built.comparables[0].conservation ?? "—");
-  assert.equal(boxRows(builtBlock.apartados[1].tables[0], "valor")?.at(-1)?.[0], "VALOR COMPARATIVO DE MERCADO (INMUEBLES):");
+  assert.equal(boxRows(builtBlock.apartados[1].tables[0], "valor")?.at(-1)?.[0], "VALOR COMPARATIVO DE MERCADO (INMUEBLES EN VENTA):");
 });
 
-test("without a result the page keeps the data and leaves the values out", () => {
+test("without a result the page keeps the data and shows its values at zero", () => {
   const pending = { ...calculation, settings: { ...calculation.settings, subjectArea: null } };
   const [block] = marketDocumentBlocks(pending, null);
   assert.equal(printed(block.apartados[1].tables[0]).rows[0][3], "—");
-  assert.equal(printed(block.apartados[1].tables[0]).schema?.summaryBoxes, undefined);
+  // Not hidden (video 8.16, 07:21): the boxes are there, at zero.
+  const boxes = printed(block.apartados[1].tables[0]).schema?.summaryBoxes ?? [];
+  assert.equal(boxes.find((box) => box.id === "valor")?.rows.at(-1)?.value, "$ 0.00");
   assert.deepEqual(marketDocumentBlocks({ ...calculation, comparables: [] }, null), [], "no comparables, no page");
 });
 
@@ -327,8 +329,8 @@ test("the offer level is the first apartado, with an X on the option observed; w
   assert.equal(block.id, "motor-mercado-terreno_venta-enfoque", "the block keeps its id");
   assert.deepEqual(block.apartados.map((apartado) => [apartado.id, apartado.title]), [
     ["motor-mercado-terreno_venta-enfoque-oferta", "TERRENOS SIMILARES EN VENTA"],
-    ["motor-mercado-terreno_venta-enfoque-datos", "DATOS DE COMPARABLES (TERRENOS)"],
-    ["motor-mercado-terreno_venta-enfoque-homologacion", "HOMOLOGACIÓN (TERRENOS)"],
+    ["motor-mercado-terreno_venta-enfoque-datos", "DATOS DE COMPARABLES (TERRENOS EN VENTA)"],
+    ["motor-mercado-terreno_venta-enfoque-homologacion", "HOMOLOGACIÓN (TERRENOS EN VENTA)"],
   ]);
   // The books print the six options in two rows of three, each followed by its mark (B15:O16 of the sheet).
   const offer = printed(block.apartados[0].tables[0]);
@@ -376,7 +378,7 @@ test("the typical frontage and depth of the zone print beside the lote tipo, eac
   ]);
   assert.deepEqual(boxes({ typicalFrontage: null, typicalDepth: null }), boxes({}), "empty, the boxes are the ones of before");
   assert.equal(boxes({}).some((box) => box.id === "zona"), false);
-  assert.deepEqual(boxes({ typicalFrontage: 7, subjectArea: null }, false).map((box) => box.id), ["zona"], "they do not wait for the subject area");
+  assert.deepEqual(boxes({ typicalFrontage: 7, subjectArea: null }, false).map((box) => box.id), ["zona", "sujeto", "dispersion", "valores", "valor"], "they do not wait for the subject area");
 });
 
 test("fronts, the land use key, conservation and quality print where the format has them", () => {

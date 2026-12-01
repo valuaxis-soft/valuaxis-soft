@@ -29,6 +29,34 @@ export const COOKIE_INVENTORY = [
 ] as const;
 
 /**
+ * What the platform keeps in the browser besides its cookies: first-party and
+ * technical, never sent anywhere. A new one is added here, and the integral
+ * notice (9.1) is checked before it ships.
+ */
+export const BROWSER_STORAGE_INVENTORY = [
+  {
+    name: "valuaxis:borrador",
+    purpose: "Ofrecerte los cambios del avalúo que no se alcanzaron a guardar si recargas la página.",
+    duration: "Mientras la pestaña está abierta; se borra al guardar, descartar o cerrar sesión.",
+  },
+  {
+    name: "valuaxis:ultima-pagina, valuaxis:lugar-editor, valuaxis:entregables-al-concluir, valuo:organization-scope-changed, pestaña abierta de cada mercado",
+    purpose: "Regresarte a la página y al lugar donde estabas, y terminar lo que pediste en la página anterior.",
+    duration: "Mientras la pestaña está abierta.",
+  },
+  {
+    name: "valuo_register_form_data, valuaxis_correo_por_verificar",
+    purpose: "Conservar lo que escribes al crear tu cuenta y al verificar tu correo.",
+    duration: "Mientras la pestaña está abierta.",
+  },
+  {
+    name: "valuoWorkspaceMode, valuoSplitLayout, valuoExternalPreview, valuaxis:justificacion, columnas de Comparables, valuaxis:phone-reminder-dismissed-until",
+    purpose: "Recordar cómo acomodas el editor y las tablas, y cuándo volver a mostrar un aviso. Sin datos de avalúos.",
+    duration: "Hasta que borres los datos del sitio en tu navegador.",
+  },
+] as const;
+
+/**
  * The email for privacy and ARCO rights, as the integral notice in force
  * writes it (section 1). Null while the notice still has the blank.
  */

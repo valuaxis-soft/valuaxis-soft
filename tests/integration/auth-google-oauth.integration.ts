@@ -570,6 +570,56 @@ test("signing up with Google from «Crear cuenta» records the boxes, the profil
   assert.equal((entries[0].JFormulario as Record<string, unknown>).telefono, "+523300001111");
 });
 
+test("signing up with Google from an invitation enters the firm at once, and only with the invited email", async () => {
+  const inviter = await createAuthUserFixture({ label: "invita" });
+  const organization = await prisma.organizacion.update({
+    where: { IdOrganizacion: inviter.organizationId },
+    data: { STipoAmbito: "TEAM", IdUsuarioPropietario: null, IdUsuarioFundador: inviter.userId },
+  });
+  const role = await prisma.rol.findUniqueOrThrow({ where: { SClave: "VALUADOR" } });
+  const invited = googleAccount();
+  const returnTo = `/organizacion/invitaciones/${"t".repeat(43)}`;
+  await prisma.invitacionOrganizacion.create({
+    data: {
+      IdOrganizacion: organization.IdOrganizacion,
+      IdRol: role.IdRol,
+      IdUsuarioInvitador: inviter.userId,
+      SCorreo: invited.email,
+      STokenHash: hashToken(randomUUID()),
+      DFechaCreacion: new Date(),
+      DFechaExpiracion: new Date(Date.now() + 86_400_000),
+    },
+  });
+  const registration = {
+    profile: { phone: "+523312345678", specialty: "Inmuebles" },
+    optional: { comercial: false, boletin: false, estadistica: false },
+    documents: [],
+    ip: null,
+    userAgent: null,
+    cookieHash: null,
+    invitedOrganization: organization.UIdentificadorPublico,
+  };
+  const signUp = async (claims: Claims) => {
+    const browser = new TestCookieJar();
+    const ip = testIp();
+    const url = await withCookies(browser, () => startGoogleOAuth({ request: browserRequest(ip), returnTo, registration }));
+    const started = { ip, url, state: url.searchParams.get("state")!, nonce: url.searchParams.get("nonce")!, codeChallenge: url.searchParams.get("code_challenge")! };
+    const result = await callback(browser, { code: consent(started, claims), state: started.state, ip });
+    const user = await prisma.usuario.findUniqueOrThrow({ where: { SCorreo: claims.email }, include: { miembros: { include: { rol: true } }, sesiones: true } });
+    return { result, user };
+  };
+
+  // Another Google account: no member, and the invitation's page explains it.
+  const stranger = await signUp(googleAccount());
+  assert.deepEqual(stranger.result, { redirectTo: returnTo });
+  assert.equal(stranger.user.miembros.some((member) => member.IdOrganizacion === organization.IdOrganizacion), false);
+
+  const { result, user } = await signUp(invited);
+  assert.deepEqual(result, { redirectTo: "/dashboard", joined: { organizationId: organization.IdOrganizacion, userId: user.IdUsuario } });
+  assert.equal(user.miembros.find((member) => member.IdOrganizacion === organization.IdOrganizacion)?.rol.SClave, "VALUADOR");
+  assert.deepEqual(user.sesiones.map((session) => session.IdOrganizacion), [organization.IdOrganizacion]);
+});
+
 test("signing in with Google from the login page records no acceptance: the account sees the documents later", async () => {
   const claims = googleAccount();
   await signInWithGoogle(claims);

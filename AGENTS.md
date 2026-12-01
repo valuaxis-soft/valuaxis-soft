@@ -19,7 +19,7 @@ pnpm dev                                  # desarrollo
 docker compose -f compose.dev.yml up -d   # base local PostGIS (contenedor valuaxis-db-dev)
 pnpm exec prisma migrate deploy
 pnpm typecheck && pnpm lint && pnpm test  # siempre antes de abrir un PR
-pnpm test:integration -- --test-concurrency=3   # si tocaste base de datos o servicios
+pnpm test:integration                     # si tocaste base de datos o servicios; TEST_CONCURRENCY=1 si hay más agentes en la base
 pnpm dlx knip@6                           # código sin uso: debe salir limpio
 pnpm build
 ```

@@ -4,7 +4,7 @@
  * docs/fase0/metodologia/01-costos.md, so the results match the Excel books.
  */
 import type { EngineConfig } from "./config";
-import { ageFactor, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
+import { ageFactor, effectiveUsefulLife, productInOrder, resolveFactorSlots, surfaceFactor, type FactorSlot } from "./factors";
 import { roundIfSet, shownAmount, shownFactor } from "./rounding";
 import { Trace } from "./trace";
 
@@ -118,7 +118,7 @@ export function computeCostApproach(input: CostApproachInput, config: EngineConf
   const constructions = input.constructions?.length ? costConstructions(input.constructions, config, trace) : 0;
   const specialInstallations = input.specialInstallations?.length ? costInstallations(input.specialInstallations, config, trace) : 0;
   const otherAssets = input.otherAssets?.length ? costOtherAssets(input.otherAssets, config, trace) : 0;
-  const indirects = input.indirects?.length ? costIndirects(input.indirects, constructions + specialInstallations, trace) : 0;
+  const indirects = input.indirects?.length ? costIndirects(input.indirects, constructions + specialInstallations, config, trace) : 0;
 
   const additions = input.additions?.length ? costAdditions(input.additions, trace) : 0;
 
@@ -293,11 +293,16 @@ type DemeritRow = Pick<ConstructionInput, "ref" | "age" | "usefulLife" | "conser
 /** Edad of the demerit factors: the captured one, or 1 − (edad / vida útil)^1.4 (R26, R47). */
 function recordAgeFactor(row: DemeritRow, key: string, config: EngineConfig, trace: Trace): number {
   const formula = ageFactor(row.age, row.usefulLife, config.ageFactor);
+  const exponent = config.ageFactor.exponent;
+  // An age at or past the useful life takes age + 1: the step says so, or its formula would not give its figure (FAL-50).
+  const life = effectiveUsefulLife(row.age, row.usefulLife, config.ageFactor.extendUsefulLife);
+  const extended = life !== row.usefulLife;
   return trace.record({
     key: `${key}.factorEdad`,
     label: `Factor de edad ${row.ref}`,
-    formula: row.ageFactor === undefined ? `1 − (edad / vida útil)^${config.ageFactor.exponent}` : "capturado por el valuador",
-    inputs: { edad: row.age, vidaUtil: row.usefulLife, ...(row.ageFactor === undefined ? {} : { formula }) },
+    formula: row.ageFactor !== undefined ? "capturado por el valuador"
+      : extended ? `1 − (edad / (edad + 1))^${exponent}, porque la edad alcanzó la vida útil` : `1 − (edad / vida útil)^${exponent}`,
+    inputs: { edad: row.age, vidaUtil: row.usefulLife, ...(extended && row.ageFactor === undefined ? { vidaUtilAplicada: life } : {}), ...(row.ageFactor === undefined ? {} : { formula }) },
     ...shownFactor(row.ageFactor ?? formula, config.displayedPrecision),
   });
 }
@@ -435,8 +440,9 @@ function costOtherAssets(rows: OtherAssetInput[], config: EngineConfig, trace: T
   });
 }
 
-function costIndirects(rows: IndirectInput[], constructionsValue: number, trace: Trace): number {
+function costIndirects(rows: IndirectInput[], constructionsValue: number, config: EngineConfig, trace: Trace): number {
   let total = 0;
+  const digits = config.rounding.costs.indirects ?? null;
   rows.forEach((row, index) => {
     const base = row.base ?? constructionsValue;
     total += trace.record({
@@ -447,5 +453,5 @@ function costIndirects(rows: IndirectInput[], constructionsValue: number, trace:
       value: row.percentage * base,
     });
   });
-  return trace.record({ key: "costos.indirectos.valor", label: "E) Indirectos", formula: "Σ indirectos", inputs: {}, value: total });
+  return trace.record({ key: "costos.indirectos.valor", label: "E) Indirectos", formula: "Σ indirectos", inputs: {}, value: roundIfSet(total, digits), ...roundingField(digits) });
 }

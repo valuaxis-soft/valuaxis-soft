@@ -37,8 +37,11 @@ import {
   type ImportSelection,
   type ImportTreeSection,
 } from "@/features/valuations/services/structure-import";
+import { clientFactsOf, proposedTexts, templateTexts } from "@/features/valuations/services/template-texts";
 import { SUBBLOCK_TERM } from "../editor/block-toolbar";
-import { initialSectionsFor } from "./model/initial-hydration";
+import { importableTemplateSections } from "@/features/valuations/services/document-template";
+import { initialSectionsFor, personalNamesOf } from "./model/initial-hydration";
+import { TemplateTextsPicker } from "./template-texts-picker";
 import { useStructureTransfer } from "./structure-transfer-context";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Error desconocido");
@@ -90,12 +93,17 @@ export function SaveAsTemplateDialog({
   onOpenChange,
   valuationId,
   saveFirst,
+  sections,
+  facts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   valuationId: string;
   /** Saves the pending changes; false when the save failed. */
   saveFirst: () => Promise<boolean>;
+  /** The document and what tells its client and property, to choose the texts that travel. */
+  sections: AppSection[];
+  facts: Parameters<typeof clientFactsOf>[0];
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -104,9 +112,14 @@ export function SaveAsTemplateDialog({
   const [pending, setPending] = useState(false);
   /** The name is already one of the firm's templates: replace it or write another. */
   const [nameTaken, setNameTaken] = useState(false);
+  /** The texts chosen; null until one is changed: the ones that do not seem the client's. */
+  const [pickedTexts, setPickedTexts] = useState<string[] | null>(null);
+  const texts = open ? templateTexts(sections, clientFactsOf(facts, sections)) : [];
+  const chosenTexts = pickedTexts ?? proposedTexts(texts);
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) {
+      setPickedTexts(null);
       setName("");
       setDescription("");
       setIncludeImages(false);
@@ -127,6 +140,7 @@ export function SaveAsTemplateDialog({
         // Off, only the structure, the formats and the appraiser's texts; on, the property's data too, never the personal ones.
         includeData,
         includeImages,
+        texts: chosenTexts,
         replace,
       });
       toast.success(replace
@@ -142,12 +156,12 @@ export function SaveAsTemplateDialog({
   };
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Guardar como plantilla</DialogTitle>
           <DialogDescription>
             Guarda las secciones, bloques y subbloques de este avalúo, con los títulos, tipos y formatos de sus conceptos, los
-            encabezados y fórmulas de sus tablas y los textos de Consideraciones. Los datos del inmueble se guardan solo si los
+            encabezados y fórmulas de sus tablas, los textos de Consideraciones y, de tus demás textos, los que elijas abajo. Los datos del inmueble se guardan solo si los
             incluyes; los nombres de personas, teléfonos y correos nunca, y lo que escribe el cálculo tampoco.
           </DialogDescription>
         </DialogHeader>
@@ -190,6 +204,15 @@ export function SaveAsTemplateDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
+          {texts.length ? (
+            <div className="grid gap-2 border-t pt-4">
+              <p className="text-sm font-medium">Textos que se lleva la plantilla</p>
+              <p className="text-sm text-muted-foreground">
+                Con los que elijas empiezan los avalúos hechos con la plantilla. Los que parecen del cliente vienen sin marcar: revísalos.
+              </p>
+              <TemplateTextsPicker texts={texts} chosen={new Set(chosenTexts)} onChange={setPickedTexts} />
+            </div>
+          ) : null}
           {/* A line sets the options apart from what the template is called. */}
           <div className="border-t pt-4" data-template-options="">
             <div className="grid gap-3">
@@ -198,7 +221,7 @@ export function SaveAsTemplateDialog({
                 checked={includeData}
                 onChange={setIncludeData}
                 label="Incluir datos del inmueble"
-                description="Todos los textos y valores (ubicación, uso de suelo, colindancias, características y tablas), para traerlos con «Importar» › «Incluir datos». Sin nombres de personas, teléfonos ni correos. Un avalúo nuevo hecho con la plantilla no los toma."
+                description="Todos los textos y valores (ubicación, uso de suelo, colindancias, características y tablas), para traerlos con «Importar» › «Incluir datos». Sin nombres de personas, teléfonos ni correos. Un avalúo nuevo hecho con la plantilla no los toma; solo los textos que elegiste arriba."
               />
               <OptionCheckbox id="template-include-images" checked={includeImages} onChange={setIncludeImages} label="Incluir imágenes" description="La imagen principal de la carátula y las imágenes de los bloques (no las fotografías de Datos generales, que son del avalúo)." />
             </div>
@@ -225,7 +248,7 @@ type SourceOption = { id: string; label: string; detail: string };
  * emails); a template saved without them keeps only the appraiser's texts:
  * the dialog does not promise values it lacks.
  */
-export function importDataOptionTexts(kind: SourceKind, templateHasData = false): { includeData: string; autoLink: string } {
+export function importDataOptionTexts(kind: SourceKind, templateHasData = false, textsToReview = false): { includeData: string; autoLink: string } {
   const link = "Cada concepto que se llame igual que uno de este avalúo que ya tiene dato (por ejemplo «Solicitante» de la carátula) queda vinculado a él y muestra ese dato.";
   if (kind === "template" && templateHasData) {
     return {
@@ -235,7 +258,7 @@ export function importDataOptionTexts(kind: SourceKind, templateHasData = false)
   }
   if (kind === "template") {
     return {
-      includeData: "Esta plantilla se guardó sin datos del inmueble: solo trae los textos del valuador (Consideraciones, textos largos y párrafos). Para traer todos los datos, impórtalos «De otro avalúo» o guarda la plantilla con «Incluir datos del inmueble».",
+      includeData: `Esta plantilla se guardó sin datos del inmueble: solo trae los textos de Consideraciones, los del sistema y los que se lleva la plantilla${textsToReview ? " (se guardó antes de elegirlos: pueden ser de otro avalúo, revísalos)" : ""}. Para traer todos los datos, impórtalos «De otro avalúo» o guarda la plantilla con «Incluir datos del inmueble».`,
       autoLink: `${link} Como la plantilla no trae datos del cliente, los demás conceptos llegan vacíos para capturarlos. Al terminar te decimos cuántos se vincularon.`,
     };
   }
@@ -309,6 +332,10 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
   const [sourceSections, setSourceSections] = useState<AppSection[] | null>(null);
   /** The template chosen was saved «con datos del inmueble». */
   const [templateHasData, setTemplateHasData] = useState(false);
+  /** The people of the valuation it comes from: their names leave every text. */
+  const [personalNames, setPersonalNames] = useState<string[]>([]);
+  /** Saved before its texts were chosen. */
+  const [templateTextsToReview, setTemplateTextsToReview] = useState(false);
   const [selection, setSelection] = useState<ImportSelection>(EMPTY_SELECTION);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [includeData, setIncludeData] = useState(false);
@@ -356,10 +383,16 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
       if (kind === "template") {
         const template = await api.templates.get(id);
         setTemplateHasData(template.content.includeData);
-        setSourceSections(template.content.sections);
+        setPersonalNames([]);
+        setTemplateTextsToReview(template.textsToReview);
+        setSourceSections(importableTemplateSections(template.content));
       } else {
         setTemplateHasData(false);
-        setSourceSections(initialSectionsFor(await api.templates.valuation(id)));
+        const valuation = await api.templates.valuation(id);
+        const valuationSections = initialSectionsFor(valuation);
+        setPersonalNames(personalNamesOf(valuation, valuationSections));
+        setTemplateTextsToReview(false);
+        setSourceSections(valuationSections);
       }
     } catch (error) {
       toast.error(`No se pudo abrir: ${errorText(error)}`);
@@ -395,7 +428,7 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
     });
   const runImport = (conflict?: "append" | "replace") => {
     // Names of people, phones and emails never come with the data (video 8.5, 1:16).
-    if (transfer.importStructure(section.id, plan, { includeData: includeData || autoLink, includeImages, autoLink, conflict, withoutPersonalData: true })) close(false);
+    if (transfer.importStructure(section.id, plan, { includeData: includeData || autoLink, includeImages, autoLink, conflict, withoutPersonalData: true, personalNames })) close(false);
   };
   const conflicts = plan.sections.filter((item) => item.destinationHasContent);
 
@@ -551,7 +584,7 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
                 if (!next) setAutoLink(false);
               }}
               label="Incluir datos"
-              description={importDataOptionTexts(kind, templateHasData).includeData}
+              description={importDataOptionTexts(kind, templateHasData, templateTextsToReview).includeData}
             />
             <OptionCheckbox
               id="import-auto-link"

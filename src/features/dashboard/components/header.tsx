@@ -12,6 +12,7 @@ import { CommandPalette, CommandPaletteTrigger } from "@/features/dashboard/comp
 import { MobileNav } from "@/features/dashboard/components/mobile-nav";
 import { NAV_ICONS } from "@/features/dashboard/components/nav-icons";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { PageMemory } from "@/features/dashboard/components/page-memory";
 import { OrganizationScopeSelector } from "@/features/dashboard/components/organization-scope-selector";
 import { UserMenu } from "@/features/dashboard/components/user-menu";
 import { isPlatformOperator } from "@/features/operator/operator-access";
@@ -106,6 +107,7 @@ export function DashboardHeader({ user, active }: { user: AuthUser; active?: Nav
           </div>
         </div>
         <CommandPalette navigation={navigation} />
+        <PageMemory />
       </header>
     </>
   );

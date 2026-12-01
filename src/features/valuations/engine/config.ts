@@ -29,18 +29,22 @@ export type EngineConfig = {
       installations: RoundingDigits;
       otherAssets: RoundingDigits;
       physicalValue: RoundingDigits;
+      /** D) Costos indirectos; missing, not rounded (as the books). */
+      indirects?: RoundingDigits;
     };
     market: { comparativeValue: RoundingDigits };
     /** Each approach value in the summary and the concluded value. */
     conclusion: RoundingDigits;
     /**
      * Whether the summary rounds again, with the conclusion's digits, the
-     * value of an approach that rounds its own (costs and market), as the
+     * value of an approach that rounds its own (costs, market, income), as the
      * books do (933,000 in the cost sheet, 930,000 in the summary). The
      * appraiser asked for one figure per value across the dictamen (audit of
      * 23 Nov 2026, FAL-14): off in the system's default; missing, as the books.
      */
     summaryRoundsApproaches?: boolean;
+    /** A dictamen concluded before income had one figure (print rules 2): its summary rounds the income value, as it was issued. */
+    summaryRoundsIncome?: boolean;
   };
   /**
    * "Calcular con la precisión mostrada", as Excel's precision as displayed:
@@ -116,7 +120,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
 
 /** Roundings an appraiser chose for a valuation; a missing key keeps the default. */
 export type RoundingOverrides = {
-  costs?: Partial<Pick<EngineConfig["rounding"]["costs"], "land" | "constructions" | "installations" | "physicalValue">>;
+  costs?: Partial<Pick<EngineConfig["rounding"]["costs"], "land" | "constructions" | "installations" | "physicalValue" | "indirects">>;
   market?: RoundingDigits;
   conclusion?: RoundingDigits;
 };

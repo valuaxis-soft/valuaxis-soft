@@ -564,7 +564,7 @@ function MarketTypePanel(props: {
   useEffect(() => {
     let active = true;
     let unsubscribe: () => void = () => undefined;
-    api.market.get(valuationId, type)
+    api.market.get(valuationId, type, "panel")
       .then((next) => {
         if (!active) return;
         const created: MarketEditSession = new MarketEditSession(next, {
@@ -1465,7 +1465,10 @@ function MarketTypePanel(props: {
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: captureAt.adopted.table, part: "notes" }} fallback>
         <FactorJustificationCapture
+          key={liveSettings.comparableType}
+          memoryKey={`${valuationId}:${liveSettings.comparableType}`}
           readOnly={readOnly}
+          filled={Boolean(draft.justification.trim()) || comparables.some((comparable) => comparable.factorJustification?.trim())}
           shown={liveSettings.showFactorJustification !== false}
           onShownChange={(shown) => patchSettings({ showFactorJustification: shown })}
         >

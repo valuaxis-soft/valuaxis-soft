@@ -10,7 +10,7 @@ export const CALCULATED_CELL_HINT = "Esta cifra la calcula el sistema con los da
 /** The same, in a table whose blank cells are the capture of its calculation. */
 export const CALCULATED_IN_PLACE_HINT = "Esta cifra la calcula el sistema con lo que capturas en las celdas en blanco de la tabla.";
 /** The same, in a capture table of the construction section. */
-export const CAPTURE_CELL_HINT = "Vinculada con el enfoque de costos: el VUR es VUT − Edad; la conservación y el valor unitario se capturan en el enfoque de costos y aquí solo se muestran, por eso no se escriben ni se borran en esta tabla. Cámbialos allá, o desvincula la tabla para escribir aquí lo tuyo.";
+export const CAPTURE_CELL_HINT = "Vinculada con el enfoque de costos: el VUR es VUT − Edad y el valor unitario se captura en el enfoque de costos; aquí solo se muestran, por eso no se escriben ni se borran en esta tabla. Cámbialos allá, o desvincula la tabla para escribir aquí lo tuyo.";
 const CALCULATED_COLUMN_HINT = "Esta columna la escribe el cálculo: ocúltala en el dictamen en lugar de eliminarla.";
 const CALCULATED_ROW_HINT = "Esta fila la escribe el cálculo, en su orden: ocúltala en el dictamen en lugar de eliminarla o moverla.";
 const CALCULATED_SORT_HINT = "Las filas de esta tabla siguen el orden del cálculo.";
@@ -34,6 +34,12 @@ export type CalculatedTableLock = {
   columnPlace?: (columnId: string) => number;
   /** A column of the calculation the appraiser may take out («Eliminar columna», video 8.9); the rest are hidden, not deleted. */
   removable?: (columnId: string) => boolean;
+  /** A row of the calculation the appraiser may take out («Eliminar fila», video 8.16); the rest are hidden, not deleted. */
+  rowRemovable?: (rowId: string) => boolean;
+  /** A text of the calculation the appraiser may rewrite or clear; its figures are not. */
+  editableText?: (columnId: string) => boolean;
+  /** What the trash of the table does, when its calculation lets it be taken out. */
+  tableRemoval?: () => { title: string; description: string; confirmLabel: string; run: () => void } | null;
   /**
    * A capture table of the construction section: its rows are the
    * appraiser's (inserted, duplicated, moved and deleted) and only the
@@ -73,7 +79,7 @@ export function calculatedColumnReasons(lock: CalculatedTableLock | null, column
 export function calculatedRowReasons(lock: CalculatedTableLock | null, rowId: string): MenuReasons | undefined {
   if (!lock?.row(rowId) || lock.capture) return undefined;
   return {
-    "delete-row": CALCULATED_ROW_HINT,
+    ...(lock.rowRemovable?.(rowId) ? {} : { "delete-row": CALCULATED_ROW_HINT }),
     "duplicate-row": CALCULATED_ROW_HINT,
     "move-row-up": CALCULATED_ROW_HINT,
     "move-row-down": CALCULATED_ROW_HINT,
@@ -85,7 +91,7 @@ export function calculatedCellReasons(lock: CalculatedTableLock | null, rowId: s
   if (!lock) return undefined;
   if (lock.capture) return captureColumnReasons(lock, columnId);
   const reasons: MenuReasons = {
-    ...(lock.row(rowId) ? { "delete-row": CALCULATED_ROW_HINT } : {}),
+    ...(lock.row(rowId) && !lock.rowRemovable?.(rowId) ? { "delete-row": CALCULATED_ROW_HINT } : {}),
     ...(lock.column(columnId) && !lock.removable?.(columnId) ? { "delete-column": CALCULATED_COLUMN_HINT } : {}),
   };
   return Object.keys(reasons).length ? reasons : undefined;
@@ -97,6 +103,10 @@ function captureColumnReasons(lock: CalculatedTableLock, columnId: string): Menu
   if (lock.capture?.keyColumn(columnId)) return { "delete-column": CAPTURE_COLUMN_HINT };
   return undefined;
 }
+
+/** A cell the calculation writes and nobody types: its figures, and its texts unless the appraiser may rewrite them. */
+export const isCalculatedCell = (lock: CalculatedTableLock | null, rowId: string, columnId: string) =>
+  Boolean(lock?.row(rowId) && lock.column(columnId) && !lock.editableText?.(columnId));
 
 /** Why a gray cell is neither typed nor cleared where it is, as its tooltip says it. */
 export function lockedCellReason(lock: CalculatedTableLock | null): string {

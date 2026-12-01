@@ -79,7 +79,8 @@ export type ExternalPreviewNavigation = {
 export type ExternalPreviewMessage =
   | { type: "preview-ready" }
   | { type: "main-ready" }
-  | { payload: ExternalPreviewPayload; type: "preview-state" }
+  /** `changedAt`: when that editor last changed what it shows (ms); a main tab on an older version sends none. */
+  | { payload: ExternalPreviewPayload; type: "preview-state"; changedAt?: number }
   /** The editor tab is going away (closed, or reloading). */
   | { type: "main-closed" }
   /** A preview window of the valuation just opened; any other one gives way to it. */
@@ -103,7 +104,7 @@ export const MAIN_CLOSED_GRACE_MS = 4000;
 
 /** What a preview window does with a message from its channel. */
 export type ExternalPreviewWindowAction =
-  | { kind: "show"; payload: ExternalPreviewPayload }
+  | { kind: "show"; payload: ExternalPreviewPayload; changedAt: number | null }
   | { kind: "request-state" }
   | { kind: "close-unless-answered" }
   | { kind: "close" }
@@ -113,14 +114,22 @@ export type ExternalPreviewWindowAction =
  * The preview window's side of the channel. State from an editor shows (and
  * keeps the window open); an editor that went away closes it unless another
  * answers; a newer window of the same valuation takes its place, so clicking
- * "2 pantallas" again never leaves two.
+ * "2 pantallas" again never leaves two. With the valuation open in two editor
+ * tabs, the one that has not changed answers too: what it shows is older than
+ * what the window has (`shownAt`) and does not take its place (video 8.17,
+ * 05:44: the second screen kept the order of columns of before).
  */
-export function externalPreviewWindowAction(message: unknown, windowId: string): ExternalPreviewWindowAction {
+export function externalPreviewWindowAction(message: unknown, windowId: string, shownAt: number | null = null): ExternalPreviewWindowAction {
   if (!message || typeof message !== "object") return { kind: "ignore" };
-  const data = message as Partial<ExternalPreviewMessage> & { payload?: ExternalPreviewPayload; windowId?: unknown };
+  const data = message as Partial<ExternalPreviewMessage> & { payload?: ExternalPreviewPayload; windowId?: unknown; changedAt?: unknown };
   switch (data.type) {
     // A main tab still on an older version (during a deploy) sends no letterhead: wait for a current one.
-    case "preview-state": return data.payload?.letterhead ? { kind: "show", payload: data.payload } : { kind: "ignore" };
+    case "preview-state": {
+      if (!data.payload?.letterhead) return { kind: "ignore" };
+      const changedAt = typeof data.changedAt === "number" ? data.changedAt : null;
+      if (changedAt !== null && shownAt !== null && changedAt < shownAt) return { kind: "ignore" };
+      return { kind: "show", payload: data.payload, changedAt };
+    }
     case "main-ready": return { kind: "request-state" };
     case "main-closed": return { kind: "close-unless-answered" };
     case "preview-opened": return typeof data.windowId === "string" && data.windowId !== windowId ? { kind: "close" } : { kind: "ignore" };

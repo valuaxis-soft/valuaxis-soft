@@ -1,5 +1,6 @@
-import { readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
-import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
+import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
+import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
+import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
@@ -96,6 +97,8 @@ export type SectionMetadata = {
   aiToolsLegend?: boolean;
   /** The document's format version, carried by its carátula section (services/layout-refresh.ts). */
   layoutVersion?: number;
+  /** The texts taken from a template of before, to be reviewed, carried by its carátula section (services/template-texts.ts). */
+  inheritedTexts?: Record<string, string>;
   /** Chapter or annex, as the appraiser chose. */
   documentRole?: SectionDocumentRole;
   /** The label the annex prints instead of "ANEXO n". */
@@ -138,6 +141,8 @@ export type BlockMetadata = {
   valueTitle?: string;
   /** A block the calculation writes only: the ids of the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  /** A block the calculation writes only: the titles the appraiser gave it and its subbloques. */
+  ownTitles?: OwnTitles;
 };
 
 export type ApartadoMetadata = {
@@ -153,11 +158,17 @@ export type ApartadoMetadata = {
   /** The conclusion's subbloque of the chart of the values, and its style. */
   valueChart?: boolean;
   valueChartStyle?: ValueChartStyle;
+  valueChartWidth?: number;
 };
 
 const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal"];
 const readValueChartStyle = (value: unknown): ValueChartStyle | undefined =>
   (isRecord(value) && VALUE_CHART_STYLES.includes(value.valueChartStyle as ValueChartStyle) ? value.valueChartStyle as ValueChartStyle : undefined);
+
+const readValueChartWidth = (value: unknown): number | undefined => {
+  const width = isRecord(value) ? value.valueChartWidth : undefined;
+  return typeof width === "number" && Number.isFinite(width) ? Math.min(VALUE_CHART_WIDTH.max, Math.max(VALUE_CHART_WIDTH.min, Math.round(width))) : undefined;
+};
 
 /* ------------------------------------------------------------------ */
 /*  Flow spacing canonical capability                                  */
@@ -292,6 +303,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     ...(content.advertiserData ? { advertiserData: true } : {}),
     ...(content.aiToolsLegend ? { aiToolsLegend: true } : {}),
     ...(isLayoutVersion(content.layoutVersion) ? { layoutVersion: content.layoutVersion } : {}),
+    ...(readInheritedTexts(content.inheritedTexts) ? { inheritedTexts: content.inheritedTexts } : {}),
     ...(content.documentRole ? { documentRole: content.documentRole } : {}),
     ...(content.annexTitle?.trim() ? { annexTitle: content.annexTitle.trim() } : {}),
     ...(content.pageBreak ? { pageBreak: content.pageBreak } : {}),
@@ -322,6 +334,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
     aiToolsLegend: sectionBooleanMetadata(config, "aiToolsLegend"),
     layoutVersion: readConfigMetadata(config, (value) => (isRecord(value) && isLayoutVersion(value.layoutVersion) ? value.layoutVersion : undefined)),
+    inheritedTexts: readConfigMetadata(config, (value) => (isRecord(value) ? readInheritedTexts(value.inheritedTexts) : undefined)),
     documentRole: readConfigMetadata(config, (value) => (isRecord(value) && isSectionDocumentRole(value.documentRole) ? value.documentRole : undefined)),
     annexTitle: readConfigMetadata(config, (value) => (isRecord(value) && typeof value.annexTitle === "string" && value.annexTitle.trim() ? value.annexTitle.trim().slice(0, 60) : undefined)),
     pageBreak: readConfigMetadata(config, (value) => (isRecord(value) && isSectionPageBreak(value.pageBreak) ? value.pageBreak : undefined)),
@@ -354,8 +367,20 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
     ...(content.removedApartados?.length ? { removedApartados: readRemovedApartados(content.removedApartados) } : {}),
+    ...(readOwnTitles(content.ownTitles) ? { ownTitles: readOwnTitles(content.ownTitles) } : {}),
   };
 }
+
+/** The titles the appraiser gave a block of the calculation and its subbloques: both texts, short, a reasonable number. */
+function readOwnTitles(value: unknown): OwnTitles | undefined {
+  if (!isRecord(value)) return undefined;
+  const titles = Object.entries(value).slice(0, 50).flatMap(([key, entry]): Array<[string, { title: string; original: string }]> => {
+    if (key.length > 200 || !isRecord(entry) || typeof entry.title !== "string" || typeof entry.original !== "string" || !entry.title.trim()) return [];
+    return [[key, { title: entry.title.slice(0, OWN_TITLE_MAX), original: entry.original.slice(0, OWN_TITLE_MAX) }]];
+  });
+  return titles.length ? Object.fromEntries(titles) : undefined;
+}
+const OWN_TITLE_MAX = 220;
 
 /** The ids of the subbloques deleted from a block the calculation writes: strings, each once, a reasonable number. */
 function readRemovedApartados(value: unknown): string[] | undefined {
@@ -371,6 +396,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const pageOrientation = readConfigMetadata(config, (value) => (isRecord(value) && isPageOrientation(value.pageOrientation) ? value.pageOrientation : undefined));
   const valueTitle = readConfigMetadata(config, (value) => (isRecord(value) && typeof value.valueTitle === "string" && value.valueTitle.trim() ? value.valueTitle.trim().slice(0, VALUE_TITLE_MAX) : undefined));
   const removedApartados = readConfigMetadata(config, (value) => (isRecord(value) ? readRemovedApartados(value.removedApartados) : undefined));
+  const ownTitles = readConfigMetadata(config, (value) => (isRecord(value) ? readOwnTitles(value.ownTitles) : undefined));
   const photoGrid = readConfigMetadata(config, (value) => (isRecord(value) ? readPhotoGrid(value.photoGrid) : undefined));
   return {
     enabled: true,
@@ -387,6 +413,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(valueTitle ? { valueTitle } : {}),
     ...(removedApartados ? { removedApartados } : {}),
+    ...(ownTitles ? { ownTitles } : {}),
     ...(photoGrid ? { photoGrid } : {}),
   };
 }
@@ -403,6 +430,7 @@ export function apartadoMetadataFromContent(content: ApartadoMetadataContent): A
     flowSpacingBeforePx: content.flowSpacingBeforePx,
     ...(content.valueChart ? { valueChart: true } : {}),
     ...(content.valueChart && content.valueChartStyle && content.valueChartStyle !== "bars" ? { valueChartStyle: content.valueChartStyle } : {}),
+    ...(content.valueChart && content.valueChartWidth ? { valueChartWidth: content.valueChartWidth } : {}),
   };
 }
 
@@ -420,6 +448,7 @@ export function hydrateApartadoMetadata(config: unknown): ApartadoMetadata {
     flowSpacingBeforePx: readFlowSpacingBeforePx(config),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(readConfigMetadata(config, readValueChartStyle) ? { valueChartStyle: readConfigMetadata(config, readValueChartStyle) } : {}),
+    ...(readConfigMetadata(config, readValueChartWidth) ? { valueChartWidth: readConfigMetadata(config, readValueChartWidth) } : {}),
   };
 }
 

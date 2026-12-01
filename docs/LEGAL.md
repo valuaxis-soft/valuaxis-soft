@@ -31,7 +31,7 @@ Los documentos del abogado (We Law, 15 nov 2026) y lo que la plataforma hace con
 
 ## Registro (matriz 1.1 y 2)
 
-«Crear cuenta» pide nombre, apellidos, correo, teléfono, cédula profesional (si la tiene), especialidad, organización y contraseña. Debajo, el **aviso simplificado, Parte I, completo** (el borrador marcado, mientras no se publique) (en un recuadro con desplazamiento, con su versión y el enlace al integral), y las casillas, todas **sin marcar** al cargar y cada una por separado:
+«Crear cuenta» pide nombre, apellidos, correo, teléfono, cédula profesional (si la tiene), especialidad, organización (no, si llega desde la invitación de un despacho) y contraseña. Debajo, el **aviso simplificado, Parte I, completo** (el borrador marcado, mientras no se publique) (en un recuadro con desplazamiento, con su versión y el enlace al integral), y las casillas, todas **sin marcar** al cargar y cada una por separado:
 
 1. «Declaro que soy mayor de edad.» (Términos 4.1; texto de pantalla, versión 1).
 2. **Casilla 1**: el texto literal de la Parte II, casilla 1, de la versión mostrada, con enlace al aviso integral.
@@ -79,6 +79,7 @@ Las rutas de API no revisan la aceptación (solo las páginas): una cuenta deten
 - Cada aceptación y cambio con su fecha (hora del centro de México) y las versiones, cada una con su enlace.
 - Derechos ARCO: el correo sale del aviso integral vigente (sección 1); mientras tenga el espacio en blanco dice «se publicará con el aviso de privacidad».
 - Cookies: `valuaxis_session` (8 h desde la última actividad, hasta 7 días), `valuaxis_oauth` (10 min, solo al entrar con Google) y `valuaxis_registro` (1 h, solo al crear la cuenta). No hay analítica ni publicidad; si se agregan píxeles, antes se actualiza el aviso y se pone un banner para rechazarlos (matriz 1.10).
+- Lo que se guarda en el navegador además de las cookies: `BROWSER_STORAGE_INVENTORY` (`privacy-facts.ts`). El borrador del editor (30 nov 2026) va en `sessionStorage`, dura lo que la pestaña. El aviso integral, 9.1, solo nombra cookies técnicas de sesión: pendiente que el abogado decida si menciona este almacenamiento (el de preferencias de pantalla ya existía).
 
 ## Publicar (lo hace una persona)
 

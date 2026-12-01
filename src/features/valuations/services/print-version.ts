@@ -13,8 +13,24 @@
  * 1. Dictamen review of 14 Nov 2026: the construction section prints the
  *    concepts and images of its blocks, in the document's type (B-01, B-13),
  *    and long titles read whole instead of cut by their column (B-14).
+ * 2. Videos 8.16 and 8.17 (30 Nov 2026), one rule for the whole round:
+ *    - «CONCLUSIÓN» of the carátula prints as a subbloque's title; the legend
+ *      of software and AI tools prints in the declarations and limiting
+ *      conditions, not on the carátula; the resumen de valores prints each
+ *      value on one line, larger, with its chart beside it.
+ *    - A section that continues the one before starts right under it though
+ *      its first block asks for a new page (a section between them that
+ *      prints nothing has no page of its own), and a table that goes on to
+ *      another page repeats the title it is under («Continuación: …»).
+ *    - What the calculation prints tight may end inside the margin over the
+ *      page's foot rather than go to the next page for a few points.
+ *    - The long, narrow tables of the alternative methods print in two halves
+ *      side by side (table-halves.ts).
+ *    - The calculation memory goes in two columns, with margins of its own;
+ *      one issued before keeps its text and its layout
+ *      (issued-calculation-memory-document.tsx).
  */
-export const CURRENT_PRINT_VERSION = 1;
+export const CURRENT_PRINT_VERSION = 2;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

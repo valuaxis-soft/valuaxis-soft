@@ -1,3 +1,5 @@
+import { GENERATED_ID_PREFIX } from "../calculation/generated-block-layout";
+import { generatedTitlePatch } from "../calculation/generated-titles";
 import type { AppSection } from "../model";
 import { isCustomSectionId } from "../sections/section-registry";
 
@@ -23,7 +25,8 @@ export function renameSection(sections: AppSection[], sectionId: string, title: 
     ...item,
     title: next,
     titleEdited: true,
-    blocks: item.blocks.map((block) => (sameTitle(block.title, item.title) ? { ...block, title: next } : block)),
+    blocks: item.blocks.map((block) => (!sameTitle(block.title, item.title) ? block
+      : block.id.startsWith(GENERATED_ID_PREFIX) ? { ...block, ...generatedTitlePatch(block, next) } : { ...block, title: next })),
   });
 }
 

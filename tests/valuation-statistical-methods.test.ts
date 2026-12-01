@@ -14,8 +14,10 @@ import {
   NO_CONTRIBUTION_NOTE,
   STATISTICAL_VALUE_NOTE,
   methodComparison,
+  notSignificantNote,
   regressionContributions,
   splitColumns,
+  workedSplitTables,
   statisticalDocumentBlocks,
   statisticalMemoryTables,
   withStatisticalBlocks,
@@ -214,7 +216,7 @@ test("the dictamen prints the goal programming briefly, the conclusion last; dev
   assert.equal(block.id, "motor-estadistico-inmueble_venta");
   assert.equal(block.title, "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR");
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
-    "CRITERIOS, CODIFICACIÓN Y DATOS (INMUEBLES)", "CÁLCULO POR EL MÉTODO DE PROGRAMACIÓN POR METAS (INMUEBLES)",
+    "CRITERIOS, CODIFICACIÓN Y DATOS (INMUEBLES EN VENTA)", "CÁLCULO POR EL MÉTODO DE PROGRAMACIÓN POR METAS (INMUEBLES EN VENTA)",
   ]);
   // Video 5.3, 20:56: a small table, as wide as its content, and the conclusion at the end.
   const [brief, ...rest] = block.apartados[1].tables.map((table) => ensureTableV2(table) as TableV2);
@@ -234,16 +236,15 @@ test("the dictamen prints the goal programming briefly, the conclusion last; dev
   assert.equal(cellsOf(contributions, 1)[4], "");
   assert.equal(tables[0].schema?.summaryBoxes, undefined, "the conclusion moves to the last table printed");
   assert.deepEqual(contributions.schema?.summaryBoxes?.find((box) => box.id === "conclusiones")?.rows.map((row) => row.value), ["$ 2,874,584.35"]);
-  // The data: the coded criteria with their numbers, in two tables with REF repeated (seven criteria + REF + price > 8).
+  // The data: the coded criteria with their numbers, in one table: its nine columns fit the page (video 8.16, 19:22).
   const data = block.apartados[0].tables.map((table) => ensureTableV2(table) as TableV2);
-  assert.equal(data.length, 2);
-  assert.equal(data[0].columns.length, MAX_PRINTED_COLUMNS);
-  assert.equal(data[1].columns[0].name, "REF");
+  assert.equal(data.length, 1);
+  assert.equal(data[0].columns.length, 9);
   assert.deepEqual(cellsOf(data[0], 1).slice(0, 2), ["1", "$ 3,450,000.00"]);
   assert.ok(cellsOf(data[0], 1).includes("18 (42)"), "contrary: the age and, in parentheses, 60 − age");
   assert.ok(cellsOf(data[0], 0).includes("Bueno (3)"));
-  assert.deepEqual(data[1].columns.map((column) => column.name), ["REF", "X7 (COLONIA)"]);
-  assert.ok((data[1].schema?.notes ?? []).some((note) => note.label === "Escala de EdoCon:" && note.text.startsWith("Malo = 1, Regular = 2")));
+  assert.equal(data[0].columns.at(-1)?.name, "X7 (COLONIA)");
+  assert.ok((data[0].schema?.notes ?? []).some((note) => note.label === "Escala de EdoCon:" && note.text.startsWith("Malo = 1, Regular = 2")));
 });
 
 test("the regression prints briefly: Y and Y estimated, then the equation, constants and variables, the conclusion last", () => {
@@ -251,7 +252,7 @@ test("the regression prints briefly: Y and Y estimated, then the equation, const
   assert.ok(legacy);
   const [block] = statisticalDocumentBlocks(dto(legacy));
   const apartado = block.apartados[1];
-  assert.equal(apartado.title, "CÁLCULO POR EL MÉTODO DE REGRESIÓN LINEAL MÚLTIPLE (INMUEBLES)");
+  assert.equal(apartado.title, "CÁLCULO POR EL MÉTODO DE REGRESIÓN LINEAL MÚLTIPLE (INMUEBLES EN VENTA)");
   const tables = apartado.tables.map((table) => ensureTableV2(table) as TableV2);
   assert.equal(tables.length, 1, "the table of products, the statistics, the ANOVA and the coefficients go to the memory (video 5.3, 18:03)");
   const [brief] = tables;
@@ -269,15 +270,16 @@ test("the regression prints briefly: Y and Y estimated, then the equation, const
   const marked = { ...legacy, settings: { ...legacy.settings, regression: { ...legacy.settings.regression, printedTables } } };
   const all = statisticalDocumentBlocks(dto(marked))[0].apartados[1].tables.map((table) => ensureTableV2(table) as TableV2);
   assert.deepEqual(all.map((table) => table.title), [
-    "Regresión lineal", "Tabla de sumas y productos (1 de 2)", "Tabla de sumas y productos (2 de 2)", "Estadísticas de la regresión", "Análisis de varianza", "Coeficientes de la regresión",
+    "Regresión lineal", "Tabla de sumas y productos", "Estadísticas de la regresión", "Análisis de varianza", "Coeficientes de la regresión",
   ]);
-  const [, first, rest, statistics, anova, coefficients] = all;
-  assert.deepEqual(first.columns.map((column) => column.name), ["N", "X (SUP. CONST.)", "Y ($/M²)", "Z (EDAD)", "X²", "Z²", "XY", "XZ"]);
-  assert.deepEqual(rest.columns.map((column) => column.name), ["N", "YZ"]);
+  const [, first, statistics, anova, coefficients] = all;
+  // Video 8.16, 19:22: YZ printed alone in a table of its own under the other eight, with room for it.
+  assert.deepEqual(first.columns.map((column) => column.name), ["N", "X (SUP. CONST.)", "Y ($/M²)", "Z (EDAD)", "X²", "Z²", "XY", "XZ", "YZ"]);
   assert.deepEqual(cellsOf(first, 10).slice(0, 4), ["N = 10", "2,455", "356", "70"]);
   assert.deepEqual(statistics.rows.map((row, index) => cellsOf(statistics, index)[0]), [
     "Coeficiente de correlación múltiple (R)", "Coeficiente de determinación R²", "R² ajustado", "Error típico", "Observaciones",
   ]);
+  assert.equal(coefficients.columns[0].name, "CRITERIO", "a blank header was saved as «Nueva columna» and printed so");
   assert.deepEqual(anova.columns.map((column) => column.name), ["ANÁLISIS DE VARIANZA", "GRADOS DE LIBERTAD", "SUMA DE CUADRADOS", "PROMEDIO DE LOS CUADRADOS", "F", "VALOR CRÍTICO DE F"]);
   assert.deepEqual(cellsOf(anova, 0).slice(0, 2), ["Regresión", "2"]);
   assert.deepEqual(coefficients.rows.map((row, index) => cellsOf(coefficients, index)[0]), ["Intercepción", "B (SUP. CONST.)", "C (EDAD)"]);
@@ -288,7 +290,7 @@ test("the regression prints briefly: Y and Y estimated, then the equation, const
 
   const withResidual = statisticalDocumentBlocks(dto({ ...legacy, settings: { ...legacy.settings, regression: { ...legacy.settings.regression, showResidual: true, title: "Mi regresión" } } }));
   const shown = withResidual[0].apartados[1];
-  assert.equal(shown.title, "MI REGRESIÓN (INMUEBLES)");
+  assert.equal(shown.title, "MI REGRESIÓN (INMUEBLES EN VENTA)");
   assert.equal((ensureTableV2(shown.tables[0]) as TableV2).columns.at(-1)?.name, "RESIDUO");
 });
 
@@ -463,10 +465,39 @@ test("the capture is validated: twelve criteria at most, ten levels, the area st
   assert.equal(statisticalInputSchema.safeParse({ ...legacy, settings: { ...settings, fields: [{ key: AGE, label: "EDAD" }] } }).success, false, "the area cannot be removed");
 });
 
-test("wide tables continue under with REF repeated", () => {
-  const columns = Array.from({ length: 20 }, (_, index) => index);
+test("a table wider than the page continues under with REF repeated; the ones worked on in parts keep them", () => {
+  const columns = Array.from({ length: 20 }, (_, index) => ({ column: { name: `C${index}`, noWrap: true }, cells: ["$ 12,345,678.00"] }));
   const parts = splitColumns(columns);
-  assert.deepEqual(parts.map((part) => part[0]), [0, 0, 0]);
-  assert.deepEqual(parts.map((part) => part.length), [8, 8, 6]);
+  assert.ok(parts.length > 1);
+  assert.ok(parts.every((part) => part[0] === columns[0]));
   assert.deepEqual(parts.flatMap((part, index) => (index ? part.slice(1) : part)), columns);
+  const narrow = columns.slice(0, 9).map((column) => ({ ...column, cells: ["12"] }));
+  assert.deepEqual(splitColumns(narrow), [narrow], "nine narrow columns fit one table");
+  assert.deepEqual(splitColumns(narrow, MAX_PRINTED_COLUMNS).map((part) => part.length), [8, 2]);
+
+  // The appraiser wrote a note under the second part of the table of sums before: both parts stay.
+  const legacy = statisticalFromMarket(legacyMarket());
+  assert.ok(legacy);
+  const marked = dto({ ...legacy, settings: { ...legacy.settings, regression: { ...legacy.settings.regression, printedTables: ["products"] } } });
+  const base = "motor-estadistico-inmueble_venta-regresion-productos";
+  const [before] = statisticalDocumentBlocks(marked, new Set([base]));
+  const [, , second] = before.apartados[1].tables;
+  assert.equal(second.id, `${base}-2`);
+  assert.equal(workedSplitTables([before]).size, 0, "nothing of the appraiser's yet: the table prints in one part");
+  const noted = applyTableLayout(second, { title: "Mi tabla YZ" });
+  const worked = { ...before, apartados: before.apartados.map((apartado) => ({ ...apartado, tables: apartado.tables.map((table) => (table.id === second.id ? noted : table)) })) };
+  assert.deepEqual([...workedSplitTables([worked])], [base]);
+  assert.equal(statisticalDocumentBlocks(marked, workedSplitTables([worked]))[0].apartados[1].tables.length, 3);
+  assert.equal(statisticalDocumentBlocks(marked, workedSplitTables([before]))[0].apartados[1].tables.length, 2);
+});
+
+test("FAL-39: the panel names the criteria whose coefficient is not told from zero, without recommending anything", () => {
+  const row = (name: string, p: number | null) => ({ constant: name, name, coefficient: 1, standardError: 1, t: 1, p, lower95: 0, upper95: 1 });
+  const fit = (rows: ReturnType<typeof row>[]) => ({ coefficientTable: rows }) as unknown as Parameters<typeof notSignificantNote>[0];
+  assert.equal(notSignificantNote(fit([row("Intercepción", 0.9), row("ÁREA", 0.01)])), null, "the intercept is not a criterion");
+  assert.equal(notSignificantNote(fit([row("ÁREA", null)])), null, "an exact fit has no probability");
+  assert.equal(
+    notSignificantNote(fit([row("Intercepción", 0.2), row("ÁREA", 0.01), row("SUP. TERRENO", 0.8)])),
+    "Con estos datos, el coeficiente de SUP. TERRENO (0.8000) no se distingue de cero: su probabilidad es de 0.05 o más.",
+  );
 });

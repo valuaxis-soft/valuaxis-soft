@@ -2,12 +2,12 @@
 
 import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
-import { isGeneratedBlock, isRenamableGeneratedTitle } from "@/features/valuations/calculation/market-document";
-import { isMachineryMarketBlock } from "@/features/valuations/calculation/machinery-document";
+import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
 import { captureDisplayBlocks, templateStripSpaceSection } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
-import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages } from "../editor/capture-host";
+import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
+import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages, useCaptureStore } from "../editor/capture-host";
 import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market-types";
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
 import { generatedMarketOf, shownForActiveMarket, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
@@ -61,11 +61,14 @@ import {
   ContentCreationControl,
 } from "../editor/content-creation-control";
 
+import { blockChartRows } from "../conclusion-preview-modules";
+import { cleanText, hasTextToClean } from "@/features/valuations/services/text-cleanup";
 import { CaratulaEditor, CalculatedValuesEditor } from "../editor/caratula-editor";
 import { ThirdPartyDataNotice } from "../legal-notice";
 import { ValuationSettingsPanel } from "../editor/valuation-settings-panel";
 import { ReportInclusionBadge, SectionDocumentSettings } from "../editor/section-document-settings";
 import { SignaturesEditor } from "../editor/signatures-editor";
+import { GeneratedApartadoFlow, GeneratedApartadoHandle, RemovedApartados } from "../editor/generated-apartado-flow";
 import { GeneratedBlockTables } from "../editor/generated-block-tables";
 import { GeneratedConcepts } from "../editor/generated-concepts";
 
@@ -125,13 +128,14 @@ import {
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
 import { resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
+import { apartadoRows, placeApartado } from "@/features/valuations/services/generated-apartado-flow";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import {
   isTerrenoSection,
 } from "@/features/valuations/sections/terreno";
 import { cn, countLabel } from "@/lib/utils";
 import { stripLeadingRomanNumeral } from "../datos-generales-display";
-import { pinFullLinkResolution, type ExistingConceptRelationMode } from "@/features/valuations/concept-links";
+import { pinFullLinkResolution, type ExistingConceptRelationMode, resolveEffectiveConcept } from "@/features/valuations/concept-links";
 import { canRemoveSection, SECTION_TITLE_MAX } from "@/features/valuations/services/section-edit-operations";
 import { blockContentHidden, blockPrintsNothing } from "@/features/valuations/services/hidden-content";
 import { pageBreakPatch, resolvePageBreak, resolvePageOrientation } from "@/features/valuations/services/document-structure";
@@ -331,12 +335,11 @@ export function ValuationEditorPanel(props: {
   const sectionCapabilities = getSectionEditorCapabilities(section);
   const [renaming, setRenaming] = useState(false);
   const sectionKey = getCanonicalSectionKey(section.id);
-  const calculationLink = sectionKey === "CONCLUSIONES" || sectionKey === "CARATULA"
-    ? {
-        isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
-        onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
-      }
-    : null;
+  // In every section: a signature or a datum of a signer follows the carátula's signatures wherever it is.
+  const calculationLink = {
+    isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
+    onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
+  };
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
@@ -791,6 +794,7 @@ function SortableBlockEditor(props: {
       <ActionStrip
         capabilities={blockCapabilities}
         locks={{ add: locks.add, subblock: locks.subblock }}
+        signatureAddress={{ sectionId: section.id, blockId: block.id }}
         readOnly={readOnly}
         conceptControl={
           <ConceptCreationControl
@@ -943,6 +947,7 @@ function SortableBlockEditor(props: {
             props.onUpdateBlock(section.id, block.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(block), conceptIds, tagStyle) })
           }
           onApplyTextMark={(conceptIds, mark) => props.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark))}
+          onCleanText={(conceptIds) => props.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
           onDuplicate={(conceptIds) => props.onDuplicateConcepts(section.id, block.id, conceptIds)}
           onRemove={(conceptIds) => props.onRemoveConcepts(section.id, block.id, conceptIds)}
           renderMove={(conceptIds, done) => (
@@ -1102,6 +1107,8 @@ function ContentApartadoEditor({
   move: { onMoveUp: () => void; onMoveDown: () => void; canMoveUp: boolean; canMoveDown: boolean };
 }) {
   const croquisGenerator = useCroquisGenerator();
+  // The chart of the values draws what prints: a concept linked to another, as it shows.
+  const shownConcepts = (concepts: Concept[]) => concepts.map((concept) => resolveEffectiveConcept(concept, allWorkspaceConcepts));
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title.
   const apartadoPrintTitle = (item: Apartado) => ({
     printed: !item.titleHidden,
@@ -1154,6 +1161,7 @@ function ContentApartadoEditor({
         actions={
           <ContentCreationControl
               capabilities={capabilities}
+              signatureAddress={{ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }}
               conceptControl={
                 <ConceptCreationControl
                   conceptReferences={conceptReferences}
@@ -1192,6 +1200,7 @@ function ContentApartadoEditor({
           editor.onUpdateApartado(section.id, block.id, subBlock.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(subBlock), conceptIds, tagStyle) })
         }
         onApplyTextMark={(conceptIds, mark) => editor.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark), subBlock.id)}
+        onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch, subBlock.id)}
         onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds, subBlock.id)}
         onRemove={(conceptIds) => editor.onRemoveConcepts(section.id, block.id, conceptIds, subBlock.id)}
         renderMove={(conceptIds, done) => (
@@ -1205,8 +1214,12 @@ function ContentApartadoEditor({
       {subBlock.valueChart ? (
         <ValueChartStyleControl
           style={subBlock.valueChartStyle ?? "bars"}
+          width={subBlock.valueChartWidth}
+          beside={sharesItsRow(block, subBlock.id)}
+          rows={blockChartRows({ ...block, concepts: shownConcepts(block.concepts), apartados: block.apartados.map((item) => ({ ...item, concepts: shownConcepts(item.concepts) })) })}
           readOnly={readOnly}
           onChange={(valueChartStyle) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { valueChartStyle })}
+          onWidthChange={(valueChartWidth) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { valueChartWidth })}
         />
       ) : null}
       <DraftScopeProvider title={subBlock.title} tables={subBlock.tables}>
@@ -1274,6 +1287,16 @@ function ContentApartadoEditor({
   );
 }
 
+/** The subbloque shares its row with another: the chart of the values beside them. */
+function sharesItsRow(block: Block, apartadoId: string) {
+  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => row.items.length === 2 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
+}
+
+/** «Quitar espacios y renglones de más» of the chosen texts; what is not a text stays as it is. */
+function cleanTextPatch(concept: Concept): Partial<Concept> {
+  return hasTextToClean(concept) ? { value: cleanText(concept.value) } : {};
+}
+
 /** The concepts a "Formato del valor" applies to: texts and numbers, never dates, phones or paragraphs. */
 function formattableConceptIds(concepts: Concept[], conceptIds: string[]) {
   const chosen = new Set(conceptIds);
@@ -1327,31 +1350,56 @@ function GeneratedBlockEditor({
   onAddApartado: () => void;
 }) {
   const confirmDelete = useConfirmDelete();
+  const captureStore = useCaptureStore();
+  /** A subbloque whose calculation is taken out with it (the indirects, video 8.16, 22:15): asked, and its panel does it; undefined for the others. */
+  const removeContent = (apartado: Apartado) => {
+    const removal = apartado.tables.map((table) => captureStore?.headerRename(table.id)?.tableRemoval?.() ?? null).find((item) => item !== null);
+    if (!removal) return undefined;
+    confirmDelete({ title: removal.title, description: removal.description, confirmLabel: removal.confirmLabel, onConfirm: removal.run });
+    return true;
+  };
   const [conceptSearch, setConceptSearch] = useState("");
   // The block's own tables are laid out as they print (GeneratedBlockTables); a subbloque's, one after another.
   const tables = block.apartados.filter((apartado) => !isOwnApartado(apartado)).flatMap((apartado) => apartado.tables.map((table) => ({ table, apartadoId: apartado.id })));
   // What the editor shows of its subbloques: the calculation's with tables, and every one of the appraiser's.
-  const shownApartados = block.apartados.filter((apartado) => isOwnApartado(apartado) || tables.some((item) => item.apartadoId === apartado.id));
+  const removedIds = new Set((block.removedApartados ?? []).map((id) => id.toLowerCase()));
+  const shownApartados = block.apartados.filter((apartado) => !removedIds.has(apartado.id.toLowerCase()) && (isOwnApartado(apartado) || tables.some((item) => item.apartadoId === apartado.id)));
   const apartadoOrder = getBlockFlowApartadoOrder(block);
   /** One of his subbloques one place up or down among the ones shown, the calculation's and his. */
   const moveOwnApartado = (apartadoId: string, direction: -1 | 1) => {
-    const at = shownApartados.findIndex((item) => item.id === apartadoId);
-    const neighbour = shownApartados[at + direction];
-    const moved = block.apartados.find((item) => item.id === apartadoId);
+    const order = apartadoRows(block).flat().flatMap((id) => shownApartados.find((item) => item.id === id) ?? []);
+    const at = order.findIndex((item) => item.id === apartadoId);
+    const neighbour = order[at + direction];
+    const moved = savedApartados.find((item) => item.id === apartadoId);
     if (at === -1 || !neighbour || !moved) return;
-    const rest = block.apartados.filter((item) => item.id !== apartadoId);
+    // Arranged by hand, the arrangement says the order; otherwise, the block's list.
+    const arranged = block.blockFlow ? resolveBlockFlowV2(block) : undefined;
+    if (arranged) {
+      onUpdateBlock({ blockFlow: placeApartado(arranged, apartadoId, neighbour.id, direction === 1 ? "after" : "before") });
+      return;
+    }
+    const rest = savedApartados.filter((item) => item.id !== apartadoId);
     const place = rest.findIndex((item) => item.id === neighbour.id) + (direction === 1 ? 1 : 0);
     onUpdateBlock({ apartados: [...rest.slice(0, place), moved, ...rest.slice(place)] });
   };
+  // What the dictamen holds of it: a subbloque captured and not printed yet is not written to it from here.
+  const savedApartados = section.blocks.find((item) => item.id === block.id)?.apartados ?? block.apartados;
+  const isPendingApartado = (apartado: Apartado) => !savedApartados.some((item) => item.id.toLowerCase() === apartado.id.toLowerCase());
+  const renameApartado = (apartado: Apartado, title: string) => {
+    const named = generatedTitlePatch(block, title, apartado.id);
+    const next = named.apartados?.find((item) => item.id === apartado.id)?.title ?? apartado.title;
+    onUpdateBlock({ ownTitles: named.ownTitles, apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, title: next } : item)) });
+  };
+  /** Its number as the dictamen prints it; a title with a letter of its own («A) TERRENO EN ESTUDIO») takes none. */
+  const apartadoNumber = (apartado: Apartado) => (/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel(block, apartadoOrder, apartado.id));
   // A block the dictamen does not have yet is only captured in: hiding, moving and formatting it come with its first result.
   const pending = Boolean(capture?.pending);
   const readOnly = sectionReadOnly || pending;
   const toolbar = blockToolbarState({ kind: "generated", readOnly });
   const locks = blockToolbarLocks(toolbar);
   const market = generatedMarketOf(block);
-  // A market's approach page is renamed as any block once the dictamen has it.
-  // The machinery market's page too: every change of the markets applies to every approach (26 Nov 2026).
-  const renamable = (market?.kind === "mercado" || isMachineryMarketBlock(block)) && isRenamableGeneratedTitle(block.id) && !pending;
+  // Its title and its subbloques' are the appraiser's, as any block's, once the dictamen has it (video 8.17, 03:51).
+  const renamable = !pending;
   // Hiding a market's page takes it out of the dictamen though the market is in the report: it says so, with «Deshacer» (V7.4-07).
   const setVisible = (enabled: boolean) => {
     onUpdateBlock({ enabled });
@@ -1410,11 +1458,12 @@ function GeneratedBlockEditor({
         />
       ) : undefined}
       title={stripLeadingRomanNumeral(block.title)}
-      /* The name of a market's approach is the appraiser's, as any block's (video 8.7), never after intangibles; the calculation keeps it. */
+      /* Its name is the appraiser's, as any block's (videos 8.7 and 8.17), never after intangibles; the calculation keeps it. */
       titleEdit={renamable ? {
         disabled: readOnly,
-        value: stripLeadingRomanNumeral(block.title),
-        onChange: (title) => onUpdateBlock({ title }),
+        // His own, as he types it: trimmed on every key, its spaces were lost.
+        value: hasOwnTitle(block) ? block.title : stripLeadingRomanNumeral(block.title),
+        onChange: (title) => onUpdateBlock(generatedTitlePatch(block, title.toUpperCase())),
         refusal: conclusiveLabelRefusal,
       } : undefined}
       structuralActions={{
@@ -1476,7 +1525,13 @@ function GeneratedBlockEditor({
           onRemoveTable={onRemoveTable}
         />
       ) : null}
-      {block.enabled || capture ? shownApartados.map((apartado, index) => isOwnApartado(apartado) ? (
+      {block.enabled || capture ? (
+      <GeneratedApartadoFlow
+        block={block}
+        shown={shownApartados}
+        disabled={readOnly}
+        onFlowChange={(blockFlow) => onUpdateBlock({ blockFlow })}
+        render={(apartado, index) => isOwnApartado(apartado) ? (
         // A subbloque of his own: concepts, tables and images as in any block; it prints, and the calculation keeps it.
         <ContentApartadoEditor
           key={apartado.id}
@@ -1503,9 +1558,19 @@ function GeneratedBlockEditor({
         <div key={apartado.id} className="grid min-w-0 gap-1.5" data-generated-apartado={apartado.id}>
           {/* The apartado's title over its tables, with its number as the dictamen prints it (video 8.14, 12:05: «X.1, X.2»). */}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {apartado.title ? (
-              <h4 className="text-sm font-semibold uppercase text-foreground/80">
-                {[/^[A-Z]\)\s/.test(apartado.title.trim()) ? "" : apartadoDisplayLabel(block, apartadoOrder, apartado.id), apartado.title].filter(Boolean).join(" ")}
+            <GeneratedApartadoHandle title={apartado.title} />
+            {apartado.title || renamable ? (
+              <h4 className="flex min-w-0 flex-1 basis-60 items-center gap-1 text-sm font-semibold text-foreground/80">
+                {apartadoNumber(apartado) ? <span className="shrink-0">{apartadoNumber(apartado)}</span> : null}
+                {renamable ? (
+                  <GeneratedTitleField
+                    title={apartado.title}
+                    original={generatedTitleOf(block, apartado.id)}
+                    disabled={readOnly}
+                    refusal={conclusiveLabelRefusal}
+                    onCommit={(title) => renameApartado(apartado, title)}
+                  />
+                ) : <span className="uppercase">{apartado.title}</span>}
               </h4>
             ) : null}
             {!readOnly ? (
@@ -1522,12 +1587,13 @@ function GeneratedBlockEditor({
                   aria-label={`Eliminar el subbloque ${apartado.title}`.trim()}
                   title="Eliminar el subbloque"
                   data-generated-apartado-delete=""
-                  onClick={() => confirmDelete({
+                  onClick={() => removeContent(apartado) ?? confirmDelete({
                     ...deleteConfirmation("subblock", apartado.title),
                     onConfirm: () => {
-                      const before = { apartados: block.apartados, removedApartados: block.removedApartados };
+                      const before = { apartados: savedApartados, removedApartados: block.removedApartados };
                       onUpdateBlock({
-                        apartados: block.apartados.filter((item) => item.id !== apartado.id),
+                        // Kept out of the dictamen with what he set on it, to put it back whole.
+                        apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, enabled: false } : item)),
                         removedApartados: [...(block.removedApartados ?? []), apartado.id],
                       });
                       toast.success(`«${apartado.title}» ya no sale en el dictamen.`, {
@@ -1550,17 +1616,74 @@ function GeneratedBlockEditor({
           <GeneratedBlockTables
             block={{ ...block, tables: apartado.tables, contentLayout: apartado.contentLayout, apartados: [] }}
             capture={Boolean(capture)}
-            pending={pending}
+            pending={pending || isPendingApartado(apartado)}
             readOnly={sectionReadOnly}
-            onLayoutChange={(contentLayout) => onUpdateBlock({ apartados: block.apartados.map((item) => (item.id === apartado.id ? { ...item, contentLayout } : item)) })}
+            onLayoutChange={(contentLayout) => onUpdateBlock({ apartados: savedApartados.map((item) => (item.id === apartado.id ? { ...item, contentLayout } : item)) })}
             onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater, apartado.id)}
             onAddTableColumn={(tableId) => onAddTableColumn(tableId, apartado.id)}
             onAddTableRow={(tableId) => onAddTableRow(tableId, apartado.id)}
             onRemoveTable={(tableId) => onRemoveTable(tableId, apartado.id)}
           />
         </div>
-      )) : null}
+      )}
+      />
+      ) : null}
+      {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={onUpdateBlock} /> : null}
     </BlockCard>
+  );
+}
+
+/**
+ * The title of a subbloque the calculation writes, typed in place as any
+ * title: sent on leaving it or with Enter; empty, the calculation's comes back.
+ */
+function GeneratedTitleField({ title, original, disabled, refusal, onCommit }: {
+  title: string;
+  original: string;
+  disabled: boolean;
+  refusal: (title: string) => string | null | undefined;
+  onCommit: (title: string) => void;
+}) {
+  const [draft, setDraft] = useState(title);
+  const [source, setSource] = useState(title);
+  if (source !== title) {
+    setSource(title);
+    setDraft(title);
+  }
+  const commit = () => {
+    const refused = refusal(draft);
+    if (refused) {
+      toast.warning(refused);
+      setDraft(title);
+      return;
+    }
+    if (draft.trim() === title.trim()) setDraft(title);
+    else {
+      if (!draft.trim()) setDraft(original);
+      onCommit(draft.trim());
+    }
+  };
+  return (
+    <Input
+      aria-label={`Título del subbloque ${original}`}
+      title="Escribe el título que se imprime. Vacío, vuelve el del cálculo."
+      className="h-8 min-w-0 flex-1 border-transparent bg-transparent px-1.5 font-semibold uppercase hover:border-input focus-visible:border-input"
+      maxLength={200}
+      disabled={disabled}
+      placeholder={original}
+      value={draft}
+      data-generated-apartado-title=""
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          setDraft(title);
+        }
+      }}
+    />
   );
 }
 

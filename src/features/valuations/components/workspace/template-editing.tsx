@@ -1,5 +1,6 @@
 import { Calculator, LayoutTemplate } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { AppSection } from "@/features/valuations/model";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 
@@ -13,21 +14,33 @@ export type TemplateEditing = {
   sections: AppSection[];
   /** Saves the document as the template's (the server takes the client's data out). */
   save: (sections: AppSection[]) => Promise<void>;
+  /** The texts that do not start a valuation; null in a template saved before they were chosen. */
+  valuationTexts: string[] | null;
+  /** It has texts and nobody chose them yet: they may be of another valuation. */
+  textsToReview: boolean;
+  /** «Textos que se lleva la plantilla»: the ones the next save sets. */
+  chooseTexts: (keys: string[]) => void;
   /** «Datos de la plantilla»: its name, notes and the type it is meant for. */
   onEditDetails: () => void;
 };
 
 /** Under the top bar of the template editor: what a template keeps of what is written in it. */
-export function TemplateEditingNotice() {
+export function TemplateEditingNotice({ textsToReview = false, onChooseTexts }: { textsToReview?: boolean; onChooseTexts?: () => void }) {
   return (
-    <p className="flex items-start gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-template-editing-notice>
+    <div className="flex flex-wrap items-start gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground" data-template-editing-notice>
       <LayoutTemplate className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>
+      <p className="min-w-0 flex-1 basis-80">
         Editas una plantilla, no un avalúo: se guarda su estructura (secciones, bloques, subbloques, conceptos, tablas, fórmulas y formato), los
-        textos del valuador (Consideraciones, textos largos y párrafos) y sus imágenes. Los datos de un cliente o del inmueble que escribas aquí,
+        textos del valuador (Consideraciones y los textos largos y párrafos que se lleva) y sus imágenes. Los datos de un cliente o del inmueble que escribas aquí,
         también los de la carátula, no se guardan.
-      </span>
-    </p>
+        {textsToReview ? (
+          <strong className="block font-medium text-highlight-strong" data-template-texts-to-review>
+            Se guardó antes de elegir sus textos: pueden ser de otro avalúo. Revísalos y elige los que se lleva.
+          </strong>
+        ) : null}
+      </p>
+      {onChooseTexts ? <Button type="button" size="sm" variant="outline" onClick={onChooseTexts}>Textos que se lleva la plantilla</Button> : null}
+    </div>
   );
 }
 

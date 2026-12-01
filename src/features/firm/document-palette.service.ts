@@ -19,9 +19,9 @@ import {
 } from "@/features/valuations/services/document-palette";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import type { Prisma } from "@prisma/client";
+import { writeFirmField } from "./firm-field";
 
 export const DOCUMENT_PALETTE_FIELD_KEY = "PALETA_DICTAMEN";
-const JSON_DATA_TYPE = "JSON";
 
 export type FirmDocumentPaletteDto = {
   /** The firm's palette; the document's own blue while it has not chosen one. */
@@ -65,23 +65,12 @@ export async function saveFirmDocumentPalette(user: AuthUser, input: DocumentPal
       }
       return;
     }
-    const configuration = palette as unknown as Prisma.InputJsonObject;
-    if (field) {
-      await tx.campoPersonalizado.update({ where: { IdCampoPersonalizado: field.IdCampoPersonalizado }, data: { JConfiguracion: configuration } });
-      return;
-    }
-    const dataType = await tx.tipoDato.findUniqueOrThrow({ where: { SClave: JSON_DATA_TYPE }, select: { IdTipoDato: true } });
-    await tx.campoPersonalizado.create({
-      data: {
-        IdOrganizacion: organizationId,
-        IdTipoDato: dataType.IdTipoDato,
-        SClave: DOCUMENT_PALETTE_FIELD_KEY,
-        SNombre: "Colores del dictamen",
-        SDescripcion: "Color fuerte y color pastel con que nacen los avalúos y las plantillas del despacho (Despacho → Colores del dictamen).",
-        SSeccionSugerida: "CARATULA",
-        JConfiguracion: configuration,
-      },
-    });
+    await writeFirmField(tx, organizationId, {
+      key: DOCUMENT_PALETTE_FIELD_KEY,
+      name: "Colores del dictamen",
+      description: "Color fuerte y color pastel con que nacen los avalúos y las plantillas del despacho (Despacho → Colores del dictamen).",
+      section: "CARATULA",
+    }, palette as unknown as Prisma.InputJsonObject);
   });
   await recordAuditEvent({
     typeKey: "MODIFICACION",

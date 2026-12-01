@@ -6,8 +6,10 @@ import {
   caratulaConclusionValues,
   conclusionSourceLabels,
   conclusionValues,
-  signatureConceptValues,
+  isConclusionCalculatedConcept,
+  withSectionSigners,
   withConceptValues,
+  withSharedValuesSettled,
   withSummaryRowConcepts,
   withValueChart,
 } from "@/features/valuations/calculation/conclusion-document";
@@ -38,7 +40,7 @@ import {
   type ComparableType,
   type MarketCalculationDto,
 } from "@/features/valuations/calculation/market-types";
-import { statisticalDocumentBlocks, withStatisticalBlocks, withoutStatisticalBlocks } from "@/features/valuations/calculation/statistical-document";
+import { statisticalDocumentBlocks, withStatisticalBlocks, withoutStatisticalBlocks, workedSplitTables } from "@/features/valuations/calculation/statistical-document";
 import type { StatisticalCalculationDto } from "@/features/valuations/calculation/statistical-types";
 import { concludeValue } from "@/features/valuations/engine/conclusion";
 import { computeCostApproach } from "@/features/valuations/engine/costs";
@@ -49,6 +51,7 @@ import { Trace } from "@/features/valuations/engine/trace";
 import type { AppSection } from "@/features/valuations/model";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { REPORT_APPROACHES, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
+import { EACH_SIGNATURE, signatureKey as signatureKeyOf } from "@/features/valuations/services/document-signers";
 import { comparablesChanged } from "../model/save-status";
 import { useConstructionCapture } from "./use-construction-capture";
 import type { EditorState } from "./use-editor-state";
@@ -118,7 +121,7 @@ export function useCalculationDocumentSync({
   const applyFactorAnnex = () => {
     // A market left out of the dictamen ("Agregar al informe") is left out of the annex too; the machinery market goes after them.
     const machineryMarket = lastMachinery.current?.applies && lastMachinery.current.configured.market ? lastMachinery.current.market : null;
-    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket);
+    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket, { vehicle });
     updateBySection("motor-anexo-factores", (key, section) =>
       key === "HOMOLOGACION"
         ? replaceGeneratedBlocks(section, (block) => block.id.startsWith(FACTOR_ANNEX_PREFIX), blocks, { placeholderIds: FACTOR_ANNEX_TEMPLATE_BLOCK_IDS })
@@ -151,9 +154,8 @@ export function useCalculationDocumentSync({
   const applyStatistical = (calculation: StatisticalCalculationDto) => {
     if (!canEdit || calculation.locked) return;
     const type = calculation.settings.comparableType;
-    const blocks = statisticalDocumentBlocks(calculation);
     updateBySection(`motor-estadistico-${type}`, (key, section) =>
-      key === "METODOS_ALTERNATIVOS" ? withStatisticalBlocks(section, type, blocks)
+      key === "METODOS_ALTERNATIVOS" ? withStatisticalBlocks(section, type, statisticalDocumentBlocks(calculation, workedSplitTables(section.blocks)))
         : key === "MERCADO_VENTA" || key === "MERCADO_RENTAS" ? withoutStatisticalBlocks(section, type)
           : section);
   };
@@ -216,9 +218,12 @@ export function useCalculationDocumentSync({
   const lastConclusion = useRef<ConclusionCalculationDto | null>(null);
   // What each concept of the conclusion is linked to, for its badge in the editor.
   const [conclusionSources, setConclusionSources] = useState<Record<string, string>>({});
+  // And what it gives them now, to say it where one was unlinked (conclusion-mismatches.ts).
+  const [conclusionCalculation, setConclusionCalculation] = useState<ConclusionCalculationDto | null>(null);
   const applyConclusion = (calculation: ConclusionCalculationDto) => {
     lastConclusion.current = calculation;
     setConclusionSources(conclusionSourceLabels(calculation));
+    setConclusionCalculation(calculation);
     if (!canEdit || calculation.locked || !canConclude(calculation)) return;
     const result = concludeValue(conclusionInput(calculation), conclusionEngineConfig(calculation));
     const sectionValues = conclusionValues(calculation, result);
@@ -227,6 +232,8 @@ export function useCalculationDocumentSync({
       key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation), sectionValues), calculation.valueChart === true)
         : key === "CARATULA" ? withConceptValues(section, caratulaValues)
           : section);
+    updateSections((current) => withSharedValuesSettled(current, (section, concept) =>
+      isConclusionCalculatedConcept(getCanonicalSectionKey(section.id), concept)), { groupKey: "motor-conclusion", follows: true });
     const total = String(result.value);
     if (caratula.valorTotal.replace(/[$,\s]/g, "") !== total || caratula.valorConLetra !== result.valueInWords) {
       updateCaratula({ valorTotal: total, valorConLetra: result.valueInWords }, { follows: true });
@@ -332,6 +339,15 @@ export function useCalculationDocumentSync({
     if (canEdit && valuationId) void syncOnOpen(valuationId);
   }, [canEdit, valuationId]);
 
+  // A subbloque put back in a block the calculation writes: the calculation writes it again as it prints.
+  const removedSubblocks = sections.reduce((total, section) => total + section.blocks.reduce((sum, block) => sum + (block.removedApartados?.length ?? 0), 0), 0);
+  const removedSubblocksSeen = useRef(removedSubblocks);
+  useEffect(() => {
+    const restored = removedSubblocks < removedSubblocksSeen.current;
+    removedSubblocksSeen.current = removedSubblocks;
+    if (restored && canEdit && valuationId) void syncOnOpen(valuationId);
+  }, [removedSubblocks, canEdit, valuationId]);
+
   // An approach turned on or off for the dictamen: once the document is saved, the server concluded
   // again without it (or with it), and the conclusion and the carátula follow.
   const excluded = excludedReportApproaches(sections);
@@ -353,11 +369,11 @@ export function useCalculationDocumentSync({
   }, [exclusionKey, saveStatus]);
 
   // Who signs the conclusion follows the carátula's signatures (V7.1-24), unless written by hand.
-  const signatureKey = JSON.stringify(caratula.firmas.map((signature) => [signature.name, signature.cedula]));
+  const signatureKey = JSON.stringify([caratula.firmas, sections.some((section) => section.blocks.some((block) =>
+    [block, ...block.apartados].some((container) => container.concepts.some((concept) => concept.calculationKey === signatureKeyOf(EACH_SIGNATURE)))))]);
   const applySignatures = useEffectEvent(() => {
     if (!canEdit || lastConclusion.current?.locked) return;
-    const values = signatureConceptValues(caratula.firmas);
-    updateBySection("motor-firmas", (key, section) => (key === "CONCLUSIONES" ? withConceptValues(section, values) : section));
+    updateBySection("motor-firmas", (_key, section) => withSectionSigners(section, caratula.firmas));
   });
 
   // A concept of the conclusion unlinked or linked again: linked, it takes the calculation's value at once.
@@ -365,7 +381,8 @@ export function useCalculationDocumentSync({
     .filter((section) => ["CONCLUSIONES", "CARATULA"].includes(getCanonicalSectionKey(section.id)))
     .flatMap((section) => section.blocks.flatMap((block) => [...block.concepts, ...block.apartados.flatMap((apartado) => apartado.concepts)]))
     .filter((concept) => concept.calculationUnlinked)
-    .map((concept) => concept.id)
+    // A value written by hand is read by its words, still linked, as it is typed.
+    .map((concept) => `${concept.id}=${concept.value}`)
     .join(",");
   const reapplyConclusion = useEffectEvent(() => {
     if (lastConclusion.current) applyConclusion(lastConclusion.current);
@@ -387,8 +404,14 @@ export function useCalculationDocumentSync({
     onIncomeCalculation,
     onMachineryCalculation,
     onStatisticalCalculation: applyStatistical,
-    onConclusionCalculation: applyConclusion,
+    onConclusionCalculation: (calculation: ConclusionCalculationDto) => {
+      // The income value follows the conclusion's rounding until one is chosen on it: its page follows too.
+      const roundingChanged = lastConclusion.current !== null && lastConclusion.current?.rounding !== calculation.rounding;
+      applyConclusion(calculation);
+      if (roundingChanged) void refresh({ income: true });
+    },
     conclusionSources,
+    conclusionCalculation,
     suggestedSubjectAreas: { land: findSubjectLandArea(sections), built: findSubjectBuiltArea(sections) },
   };
 }

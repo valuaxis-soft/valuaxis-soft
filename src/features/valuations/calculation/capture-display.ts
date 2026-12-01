@@ -102,8 +102,12 @@ function captureApartados(live: Apartado[], saved: Apartado[]): Apartado[] {
 function captureBlock(live: Block, saved: Block): Block {
   // A subbloque the appraiser deleted is not captured in either.
   const removed = new Set((saved.removedApartados ?? []).map(key));
-  const apartados = live.apartados.filter((apartado) => !removed.has(key(apartado.id)));
-  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados) };
+  // One the dictamen does not have yet shows the name the appraiser gave it.
+  const apartados = live.apartados.filter((apartado) => !removed.has(key(apartado.id))).map((apartado) => {
+    const own = saved.ownTitles?.[key(apartado.id)];
+    return own ? { ...apartado, title: own.title } : apartado;
+  });
+  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
 }
 
 /**

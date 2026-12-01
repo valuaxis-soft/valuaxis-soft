@@ -57,6 +57,9 @@ export const rateLimits = {
   loginFailuresByAccountIp: createRateLimiter({ limit: MAX_LOGIN_FAILURES_PER_IP, windowMs: 15 * MINUTE }),
   passwordResetByIp: createRateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
   passwordResetByEmail: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
+  /** «Reenviar» and «cambiar mi correo» of the verification screen: each one sends an email. */
+  verificationByIp: createRateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
+  verificationByEmail: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
   register: createRateLimiter({ limit: 5, windowMs: 60 * MINUTE }),
   oauthStart: createRateLimiter({ limit: 20, windowMs: 10 * MINUTE }),
   upload: createRateLimiter({ limit: 60, windowMs: 10 * MINUTE }),
@@ -66,6 +69,8 @@ export const rateLimits = {
   comparableRadius: createRateLimiter({ limit: 60, windowMs: MINUTE }),
   /** Suggestions of the comparable form (places and characteristics of the firm): one query over the firm's base each time the form opens. */
   comparableSuggestions: createRateLimiter({ limit: 60, windowMs: MINUTE }),
+  /** Valuations offered by «Buscar o ir a…» while typing: one query of the list each pause. */
+  valuationSearch: createRateLimiter({ limit: 120, windowMs: MINUTE }),
   /** Address searches of the croquis panel: each one is a billed Geocoding API call. */
   geocode: createRateLimiter({ limit: 30, windowMs: MINUTE }),
   /** Streets around the pin (etapa 2): each miss of the cache is a call to a public OpenStreetMap mirror. */

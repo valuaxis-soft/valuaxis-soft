@@ -46,13 +46,15 @@ function fakeChromium(t: TestContext) {
     let url = "";
     const page = {
       setDefaultTimeout() {},
+      on() {},
       async goto(target: string) {
         url = target;
         return { ok: () => true, status: () => 200 };
       },
       url: () => url,
       async emulateMedia() {},
-      async evaluate() {},
+      // No image is missing.
+      async evaluate() { return []; },
       locator: () => ({ count: async () => 3 }),
       waitForTimeout: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
       pdf: async (options: Record<string, unknown>) => {

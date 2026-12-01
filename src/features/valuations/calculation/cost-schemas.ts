@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { capturedFormulasSchema } from "./captured-formulas";
-import { CONSERVATION_CRITERIA, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, isConservationRating } from "./cost-types";
+import { CONSERVATION_CRITERIA, COST_BOX_AMOUNTS, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, MAX_INDIRECTS, isConservationRating } from "./cost-types";
 import { roundingSchema, surfacePowerSchema } from "./market-schemas";
 
 const text = (max: number) => z.string().trim().max(max);
@@ -114,14 +114,21 @@ export const costInputSchema = z.object({
     // Typed as a percentage (10 = 10 %) and sent as its fraction (video 8.14, 45:09).
     percentage: z.number().finite().min(0, "El porcentaje de un indirecto va de 0 % a 100 %.").max(1, "El porcentaje de un indirecto va de 0 % a 100 %.").nullable(),
     base: amount,
-  })).max(20),
-  rounding: z.object({ land: roundingSchema, constructions: roundingSchema, installations: roundingSchema, physicalValue: roundingSchema }).optional(),
+  })).max(MAX_INDIRECTS),
+  rounding: z.object({
+    land: roundingSchema, constructions: roundingSchema, installations: roundingSchema, physicalValue: roundingSchema,
+    // Missing in older clients: D and the other amounts of the boxes are not rounded.
+    indirects: roundingSchema.optional(),
+    boxes: z.partialRecord(z.enum(COST_BOX_AMOUNTS), roundingSchema).optional(),
+  }).optional(),
   columns: z.object({
     constructions: demeritColumns,
     installations: demeritColumns,
     showMaintenance: z.boolean().nullable(),
     excludedTypes: z.array(text(20)).max(30).optional(),
     extraValues: z.array(z.object({ id: text(40).min(1), label: text(120), amount })).max(MAX_COST_EXTRA_VALUES).optional(),
+    // Taken out of the calculation, kept as written (a formula too) to be brought back.
+    removedIndirects: z.array(z.object({ concept: text(180), percentage: text(2000), base: text(2000) })).max(MAX_INDIRECTS).optional(),
   }).optional(),
   formulas: capturedFormulasSchema.optional(),
 });

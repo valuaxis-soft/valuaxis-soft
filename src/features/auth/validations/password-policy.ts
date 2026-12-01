@@ -29,7 +29,7 @@ export function validatePasswordPolicy(password: string): PasswordPolicyResult {
 
 export function passwordRequirements() {
   return [
-    "Minimo 10 caracteres",
+    "Mínimo 10 caracteres",
     "Una mayúscula y una minúscula",
     "Un número",
     "Un símbolo",

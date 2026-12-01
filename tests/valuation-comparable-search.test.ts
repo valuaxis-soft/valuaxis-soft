@@ -114,7 +114,7 @@ test("the query needs a type and three letters; ranges are optional, positive an
     [{ tipo: "TERRENO_VENTA" }, /zona, colonia, municipio o calle/],
     [{ tipo: "TERRENO_VENTA", q: "ab" }, /al menos 3 letras/],
     [{ tipo: "TERRENO_VENTA", q: ".,;-- a" }, /al menos 3 letras/],
-    [{ tipo: "TERRENO_VENTA", q: "x".repeat(121) }, /demasiado larga/],
+    [{ tipo: "TERRENO_VENTA", q: "x".repeat(501) }, /demasiado larga/],
     [{ tipo: "TERRENO_VENTA", q: "arandas", supMin: "cien" }, /número/],
     [{ tipo: "TERRENO_VENTA", q: "arandas", precioMin: "-5" }, /mayor que cero/],
     [{ tipo: "TERRENO_VENTA", q: "arandas", supMin: "200", supMax: "100" }, /superficie máxima/],

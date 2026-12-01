@@ -192,6 +192,8 @@ export type CalculationMemoryInput = {
   firmName: string;
   concluded: boolean;
   generatedAt: Date;
+  /** Concluded before print rules 2: its memory reads as it was issued. */
+  issued?: boolean;
 };
 
 /* ================================================================== */
@@ -653,6 +655,26 @@ function memoryStep(step: TraceStep, stored: StoredRun | undefined, labels: Reco
   };
 }
 
+/** A step as it read before print rules 2: the age factor did not say which useful life it took (FAL-50). */
+function issuedStep(step: TraceStep): TraceStep {
+  if (!("vidaUtilAplicada" in step.inputs)) return step;
+  const { vidaUtilAplicada: _applied, ...inputs } = step.inputs;
+  return { ...step, inputs, formula: step.formula.replace(/\(edad \/ \(edad \+ 1\)\)(\S*),.*$/, "(edad / vida útil)$1") };
+}
+
+/** Columns a table of the methods printed in one part before print rules 2. */
+const ISSUED_TABLE_COLUMNS = 8;
+
+/**
+ * A technical table as it read before print rules 2: the coefficients had no
+ * header over their names, and a table of sums of more than eight columns
+ * lost its note when its parts were joined.
+ */
+function issuedTable(table: MemoryDataTable): MemoryDataTable {
+  if (table.title === "Coeficientes de la regresión") return { ...table, columns: ["", ...table.columns.slice(1)] };
+  return table.title.startsWith("Regresión lineal: ") && table.columns.length > ISSUED_TABLE_COLUMNS ? { ...table, notes: [] } : table;
+}
+
 function approachLocation(sections: AppSection[], sectionKey: string, title: string) {
   const section = sections.find((item) => item.enabled !== false && getCanonicalSectionKey(item.id) === sectionKey);
   return section ? [sectionHeading(section), title] : [title];
@@ -666,7 +688,7 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
   const storedByKey = new Map(input.stored.map((run) => [run.key, run]));
   const approaches = engineRuns(input.calculations).map((engine): MemoryApproach => {
     const stored = storedByKey.get(engine.key);
-    const steps = engine.trace?.steps.map((step) => memoryStep(step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
+    const steps = engine.trace?.steps.map((step) => memoryStep(input.issued ? issuedStep(step) : step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
     return {
       key: engine.key,
       title: engine.title,
@@ -676,7 +698,7 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
       ...(engine.pending ? { pending: engine.pending } : {}),
       storedVersion: stored?.version ?? null,
       differs: steps.some((step) => step.storedValue !== undefined),
-      ...(engine.tables?.length ? { tables: engine.tables } : {}),
+      ...(engine.tables?.length ? { tables: input.issued ? engine.tables.map(issuedTable) : engine.tables } : {}),
     };
   });
   const sectionHeadings = input.sections.filter((section) => section.enabled !== false).map(sectionHeading);

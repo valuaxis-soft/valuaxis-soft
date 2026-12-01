@@ -10,9 +10,11 @@
  * groups this module gives and runs the action chosen.
  */
 
+import { CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT } from "./text-cleanup";
+
 export type ConceptMenuAction =
   | "bold" | "italic" | "underline"
-  | "value-format" | "data-type" | "date-format" | "row-style" | "spacing-before" | "spacing-after" | "join-lines"
+  | "value-format" | "data-type" | "date-format" | "row-style" | "spacing-before" | "spacing-after" | "join-lines" | "clean-text"
   | "move-up" | "move-down" | "duplicate" | "move-to" | "select"
   | "link-to" | "unlink"
   | "delete";
@@ -41,6 +43,7 @@ export const NO_VALUE_FORMAT_HINT = "Las fechas, los teléfonos y los párrafos 
 export const SOURCE_FORMAT_HINT = "Lo toma del concepto ligado: cámbialo en el original.";
 export const NOT_A_DATE_HINT = "Solo las fechas tienen formato de fecha.";
 export const NO_LINE_BREAKS_HINT = "El dato no tiene saltos de línea.";
+export const NOT_A_TEXT_HINT = "Solo los textos tienen espacios o renglones de más.";
 export const NO_ROW_STYLE_HINT = "El renglón se elige desde el bloque o subbloque.";
 export const FIRST_CONCEPT_HINT = "Ya es el primero.";
 export const LAST_CONCEPT_HINT = "Ya es el último.";
@@ -61,6 +64,8 @@ export type ConceptMenuTarget = {
   valueFormat: "enabled" | "source-owned" | "unsupported";
   date: boolean;
   hasLineBreaks: boolean;
+  /** «Quitar espacios y renglones de más»: something to remove, nothing to remove, or not a text. Absent: not a text. */
+  textCleanup?: "enabled" | "clean" | "unsupported";
   /** The container prints its rows as columns or labels ("Renglón"). */
   canRowStyle: boolean;
   /** Absent: the concept is ordered by dragging it. */
@@ -110,6 +115,7 @@ export function conceptContextMenu(target: ConceptMenuTarget): ConceptMenuGroup[
       presentation({ action: "spacing-before", label: "Espacio antes", submenu: true }),
       presentation({ action: "spacing-after", label: "Espacio después", submenu: true }),
       own({ action: "join-lines", label: "Unir líneas" }, target.hasLineBreaks, NO_LINE_BREAKS_HINT),
+      own({ action: "clean-text", label: CLEAN_TEXT_LABEL }, target.textCleanup === "enabled", target.textCleanup === "clean" ? NOTHING_TO_CLEAN_HINT : NOT_A_TEXT_HINT),
     ],
     [
       own({ action: "move-up", label: "Subir concepto" }, Boolean(target.order?.canMoveUp), target.order ? FIRST_CONCEPT_HINT : DRAG_TO_ORDER_HINT),

@@ -8,19 +8,26 @@ import {
   captureColumnIds,
   captureLinkPlan,
   computedColumnIds,
+  conservationCells,
+  conservationCostOf,
+  conservationTextOf,
   findCaptureTable,
   isCaptureUnlinked,
   normalizeCapture,
+  ownTableKind,
   readCapture,
   withNewCaptureRow,
   type CaptureKind,
+  type ConservationCell,
 } from "@/features/valuations/calculation/construction-capture";
-import { constructionTypesLinkedToCosts, costColumnsOf, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
+import { conservationCriterionOfColumns, conservationPick, constructionTypesLinkedToCosts, costColumnsOf, readConservationWord, type ConservationPick, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
 import type { AppSection, TableContent } from "@/features/valuations/model";
 import { ensureTableV2 } from "@/features/valuations/services/table";
 import { CalculationLinkBadge } from "../calculation/calculation-link-badge";
+import { ConservationRatingSelect } from "../calculation/conservation-rating-select";
 import { openValuationPlace } from "../calculation/calculation-precision-control";
 import { CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
+import { CellListProvider, type CellLists } from "./cell-list-context";
 import { deleteConfirmation } from "./delete-confirm";
 import { TableEditorItem } from "./table-editor";
 
@@ -36,6 +43,12 @@ export type ConstructionCaptureContextValue = {
   linkable: ReadonlySet<string>;
   /** «Vincular con Costos»: the table becomes the capture of the installations. */
   linkInstallations: (tableId: string) => void;
+  /** The same for a table that lists the construction types. */
+  linkTypes: (tableId: string) => void;
+  /** The tables whose conservation is one with the cost approach's. */
+  conservation: ReadonlyMap<string, CaptureKind>;
+  /** A state of the cost approach's criterion picked in a conservation cell. */
+  pickConservation: (cell: ConservationCell, pick: ConservationPick) => void;
   costs: CostCalculationDto | null;
   /** The references of the types left out of the cost approach («Desvincular»), or none («Volver a sincronizar»). */
   setExcludedTypes: (refs: string[]) => Promise<void>;
@@ -112,12 +125,64 @@ export function EditorTable(props: {
   footer?: ReactNode;
 }) {
   const context = useContext(ConstructionCaptureContext);
+  const lists = useConservationLists(props.table, context, props.readOnly);
   const kind = context?.tables.get(props.table.id);
   if (context && !kind && context.linkable.has(props.table.id)) {
-    return <TableEditorItem {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />;
+    return (
+      <CellListProvider value={lists}>
+        <TableEditorItem {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
+      </CellListProvider>
+    );
   }
   if (!context || !kind) return <TableEditorItem {...props} />;
-  return <CaptureTableEditor {...props} kind={kind} context={context} />;
+  return (
+    <CellListProvider value={lists}>
+      <CaptureTableEditor {...props} kind={kind} context={context} />
+    </CellListProvider>
+  );
+}
+
+/**
+ * The list of the conservation cells of a table of the construction section
+ * (video 8.16, 06:04: «la conservación aquí debería ir… la misma lista que
+ * acá se configura»): the states of the criterion of the cost approach.
+ * Picking one writes its name here and its factor in Costos; a cell that says
+ * another thing than Costos is marked.
+ */
+function useConservationLists(table: TableContent, context: ConstructionCaptureContextValue | null, readOnly: boolean): CellLists | null {
+  const kind = context?.conservation.get(table.id);
+  const costs = context?.costs ?? null;
+  const pick = context?.pickConservation;
+  return useMemo(() => {
+    if (!kind || !costs || !pick || isCaptureUnlinked(table)) return null;
+    const columns = costColumnsOf(costs.columns);
+    const criterion = conservationCriterionOfColumns(kind === "types" ? columns.constructions : columns.installations);
+    const excluded = new Set((columns.excludedTypes ?? []).map((ref) => ref.trim().toLowerCase()));
+    const cells = new Map(conservationCells(table, kind).map((cell) => [`${cell.rowId}:${cell.columnId}`, cell]));
+    return {
+      columns: new Set([...cells.values()].map((cell) => cell.columnId)),
+      of: (rowId, columnId) => {
+        const cell = cells.get(`${rowId}:${columnId}`);
+        if (!cell || (kind === "types" && excluded.has(cell.ref.trim().toLowerCase()))) return null;
+        const cost = conservationCostOf(kind, cell.ref, costs);
+        const written = readConservationWord(cell.text, criterion, cost ?? null);
+        const same = !cost || cell.text.trim() === "" || cell.text.trim() === "—" || conservationTextOf(kind, cell.ref, costs) === cell.text || (written !== null && written.conservation === cost.conservation);
+        return {
+          control: (
+            <ConservationRatingSelect
+              wordsOnly
+              value={criterion.kind === "ROSS_HEIDECKE" ? String(cost?.conservationRating ?? "") : written?.conservationState ?? ""}
+              criterion={criterion}
+              disabled={readOnly}
+              label={`Estado de conservación de ${cell.ref}: la lista del criterio de Costos`}
+              onChange={(value) => pick(cell, conservationPick(criterion, value))}
+            />
+          ),
+          warning: same ? null : `En Costos, ${cell.ref} está como «${conservationTextOf(kind, cell.ref, costs)}». Elige el estado en la flecha para dejarlos iguales.`,
+        };
+      },
+    };
+  }, [table, kind, costs, pick, readOnly]);
 }
 
 /**
@@ -128,7 +193,30 @@ export function EditorTable(props: {
  * asks before linking.
  */
 function LinkWithCosts({ table, context, readOnly }: { table: TableContent; context: ConstructionCaptureContextValue; readOnly: boolean }) {
+  const types = ownTableKind(table) === "types";
+  const linkTypes = () => {
+    const plan = captureLinkPlan(table, "types");
+    if (!plan.ok) {
+      window.alert(plan.reason);
+      return;
+    }
+    const listed = new Set(conservationCells(table, "types").map((cell) => cell.ref.trim().toLowerCase()));
+    const gone = (context.costs?.types ?? []).filter((type) => !listed.has(type.ref.trim().toLowerCase())).map((type) => type.ref);
+    const lines = [
+      `¿Vincular «${table.title.trim() || "esta tabla"}» con Costos como la tabla de tipos de construcción?`,
+      "",
+      `Columnas que se toman: ${plan.taken.map((item) => (item.header === item.field ? item.header : `${item.header} → ${item.field}`)).join(", ")}.`,
+      ...(plan.computed.length ? [`Columnas que escribe el sistema (se reemplaza lo que tengan): ${plan.computed.join(", ")}.`] : []),
+      "Los tipos con la misma referencia conservan su valor unitario y sus factores de Costos; lo que diga esta tabla (descripción, superficie, edad, vida útil) es lo que toma Costos.",
+      ...(gone.length ? [`Salen de Costos, porque esta tabla no los tiene: ${gone.join(", ")}.`] : []),
+    ];
+    if (window.confirm(lines.join("\n"))) context.linkTypes(table.id);
+  };
   const link = () => {
+    if (types) {
+      linkTypes();
+      return;
+    }
     const plan = captureLinkPlan(table, "installations");
     if (!plan.ok) {
       window.alert(plan.reason);
@@ -148,7 +236,7 @@ function LinkWithCosts({ table, context, readOnly }: { table: TableContent; cont
     if (window.confirm(lines.join("\n"))) context.linkInstallations(table.id);
   };
   return (
-    <Button type="button" size="sm" variant="outline" disabled={readOnly || !context.costs} title="Usar esta tabla como la captura de las instalaciones especiales del enfoque de costos" onClick={link} data-capture-link={table.id}>
+    <Button type="button" size="sm" variant="outline" disabled={readOnly || !context.costs} title={types ? "Usar esta tabla como la captura de los tipos de construcción del enfoque de costos" : "Usar esta tabla como la captura de las instalaciones especiales del enfoque de costos"} onClick={link} data-capture-link={table.id}>
       <Link2 data-icon="inline-start" /> Vincular con Costos
     </Button>
   );
@@ -161,7 +249,7 @@ const findCaptureTableId = (context: ConstructionCaptureContextValue) => [...con
  * the dictamen, edited as any table and saved as the capture of the cost
  * approach: «+ Tipo de construcción» adds a row with the next reference, the
  * right click inserts, duplicates, moves and deletes rows, and the figures
- * of the system (VUR, conservation, unit value) are locked in gray.
+ * of the system (VUR, unit value) are locked in gray.
  */
 function CaptureTableEditor({ table, kind, context, readOnly, onAddColumn, onRemove, onUpdate, footer }: {
   table: TableContent;

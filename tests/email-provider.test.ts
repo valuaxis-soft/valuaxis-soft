@@ -65,7 +65,7 @@ test("amazon ses provider sends password reset email with expected subject and b
 
   const sentCommand = commands[0];
   assert.equal(sentCommand?.input.Content?.Simple?.Subject?.Data, "Restablece tu contraseña de Valuaxis Soft");
-  assert.match(sentCommand?.input.Content?.Simple?.Body?.Text?.Data ?? "", /restablece tu contraseña de Valuaxis Soft/i);
+  assert.match(sentCommand?.input.Content?.Simple?.Body?.Text?.Data ?? "", /restablecer tu contraseña de Valuaxis Soft/i);
   assert.match(sentCommand?.input.Content?.Simple?.Body?.Html?.Data ?? "", /Restablecer contraseña/);
 });
 

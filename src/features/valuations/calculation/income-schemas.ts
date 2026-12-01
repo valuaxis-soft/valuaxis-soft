@@ -43,6 +43,8 @@ export const incomeInputSchema = z.object({
   weightedRate: z.number().finite().positive().max(1).nullable().default(null),
   // Excel ROUND digits: 2 (cents) to -5 (hundreds of thousands); null, not rounded.
   rounding: z.number().int().min(-5).max(2).nullable().default(null),
+  // False: the rounding sent is the conclusion's, shown until the appraiser chooses. Missing (clients of before): a number is a choice.
+  roundingChosen: z.boolean().optional(),
   formulas: capturedFormulasSchema.optional(),
 });
 

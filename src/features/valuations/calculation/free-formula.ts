@@ -3,7 +3,7 @@
  * computed. Operators + − * / ^ and %, comparisons (= <> < > <= >=, true
  * is 1 and false 0), parentheses, and the functions SUMA, PROMEDIO,
  * PRODUCTO, MIN, MAX, ABS, RAIZ(x), RAIZ(x; n), POTENCIA(x; n),
- * REDONDEAR(x; decimales), REDONDEAR.MAS, REDONDEAR.MENOS, ENTERO, LN(x),
+ * REDONDEAR(x; decimales), REDONDEAR.MAS, REDONDEAR.MENOS, ENTERO, EXP(x), LN(x),
  * LOG(x) (base 10, or LOG(x; base)), MEDIANA, MODA, CONTAR, CONTAR.SI,
  * SUMAR.SI, PROMEDIO.SI (a range and a criterion: 5 or ">5"), SI, SI.ERROR,
  * Y, O and NO, also by their English names. Parentheses are kept as written: the formula reads
@@ -37,7 +37,7 @@ export type CellPosition = { column: number; row: number } & CellAnchors;
 export type FormulaFunctionName =
   | "SUM" | "AVERAGE" | "PRODUCT" | "MIN" | "MAX" | "ABS" | "SQRT" | "POWER" | "ROUND" | "LN" | "LOG"
   | "MEDIAN" | "MODE" | "COUNT" | "COUNTIF" | "SUMIF" | "AVERAGEIF" | "IF" | "IFERROR" | "AND" | "OR" | "NOT"
-  | "ROUNDUP" | "ROUNDDOWN" | "INT";
+  | "ROUNDUP" | "ROUNDDOWN" | "INT" | "EXP";
 
 /** A comparison as written: =, <>, <, >, <= or >=. */
 export type FormulaComparison = "=" | "<>" | "<" | ">" | "<=" | ">=";
@@ -156,6 +156,7 @@ export const FORMULA_FUNCTIONS: Record<FormulaFunctionName, (args: number[]) => 
   ROUNDUP: (args) => (args.length === 2 ? roundDirected(args[0], args[1], true) : args.length === 1 ? roundDirected(args[0], 0, true) : Number.NaN),
   ROUNDDOWN: (args) => (args.length === 2 ? roundDirected(args[0], args[1], false) : args.length === 1 ? roundDirected(args[0], 0, false) : Number.NaN),
   INT: (args) => (args.length === 1 ? Math.floor(args[0]) : Number.NaN),
+  EXP: (args) => (args.length === 1 ? Math.exp(args[0]) : Number.NaN),
 };
 
 /** The names a function is written with; the first one is how a formula is shown back. */
@@ -185,6 +186,7 @@ export const FORMULA_FUNCTION_NAMES: Record<FormulaFunctionName, string[]> = {
   ROUNDUP: ["REDONDEAR.MAS", "ROUNDUP"],
   ROUNDDOWN: ["REDONDEAR.MENOS", "ROUNDDOWN"],
   INT: ["ENTERO", "INT"],
+  EXP: ["EXP"],
 };
 
 const FUNCTION_BY_NAME = new Map<string, FormulaFunctionName>(

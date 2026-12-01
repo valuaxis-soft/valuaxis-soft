@@ -78,11 +78,11 @@ test("FAL-03: the first value added to the resumen keeps the three approaches th
 test("FAL-03: adding a value leaves the others in the dictamen, and removing the last one brings the approaches back", () => {
   const before = synced(structuredClone(conclusionesSection), calculation());
   const added = synced(before, calculation({ summaryRows: summaryRowsWith(calculation(), "mercado-terrenos") }));
-  // Costs and market list as their approach printed them (FAL-14: one figure per value); income and the concluded value take the conclusion's rounding.
+  // Costs and market list as their approach printed them (FAL-14, FAL-45: one figure per value), and so does income; only the concluded value takes the conclusion's rounding.
   assert.deepEqual(rowsOf(added).slice(0, 5), [
     ["Valor por enfoque de costos", "8010000.00"],
     ["Valor por enfoque de mercado", "7390400.00"],
-    ["Valor por enfoque de ingresos", "3150000.00"],
+    ["Valor por enfoque de ingresos", "3148754.45"],
     ["Valor de terreno por enfoque de mercado", "1528000.00"],
     ["Valor concluido", "7390000.00"],
   ]);
@@ -93,7 +93,7 @@ test("FAL-03: adding a value leaves the others in the dictamen, and removing the
   assert.deepEqual(rowsOf(removed).slice(0, 4), [
     ["Valor por enfoque de costos", "8010000.00"],
     ["Valor por enfoque de mercado", "7390400.00"],
-    ["Valor por enfoque de ingresos", "3150000.00"],
+    ["Valor por enfoque de ingresos", "3148754.45"],
     ["Valor concluido", "7390000.00"],
   ], "the approaches come back before the concluded value, with their rounding");
   assert.deepEqual(concepts.slice(0, 3).map((concept) => concept.calculationKey), [CONCLUSION_KEYS.costos, CONCLUSION_KEYS.mercado, CONCLUSION_KEYS.ingresos]);
@@ -102,12 +102,21 @@ test("FAL-03: adding a value leaves the others in the dictamen, and removing the
   assert.equal(withSummaryRowConcepts(plain, calculation()), plain);
 });
 
-test("FAL-45: income prints rounded as the conclusion says, in a row of the resumen too; «Sin redondeo» keeps the cents", () => {
+test("FAL-45: income reads the same in its section, the resumen and the conclusion, with the rounding chosen on the value", () => {
   const rows = { summaryRows: [{ source: "ingresos" as const, label: "Valor por enfoque de ingresos" }, { source: "costos" as const, label: "Valor físico" }] };
-  const tens = synced(structuredClone(conclusionesSection), calculation(rows));
-  assert.equal(conceptsOf(tens).find((concept) => concept.id === "conclusion-resumen-1")!.value, "3150000.00");
-  const exact = synced(structuredClone(conclusionesSection), calculation({ ...rows, rounding: null }));
-  assert.equal(conceptsOf(exact).find((concept) => concept.id === "conclusion-resumen-1")!.value, "3148754.45");
+  const printed = (income: number, extra = {}) => conceptsOf(synced(structuredClone(conclusionesSection), calculation({
+    ...rows, values: { costos: 8010000, mercado: 7390400, ingresos: income }, available: { costos: 8010000, ingresos: income }, ...extra,
+  }))).find((concept) => concept.id === "conclusion-resumen-1")!.value;
+  // «A miles» chosen on the value: the resumen rounded it again «A decenas de miles» and read 3,150,000.
+  assert.equal(printed(3149000), "3149000.00");
+  // Not rounded on the value: the cents its section prints; the conclusion's rounding is of the concluded value.
+  assert.equal(printed(3148754.45), "3148754.45");
+  assert.equal(printed(3148754.45, { rounding: null }), "3148754.45");
+  // It concludes: the figure is that of the value when the conclusion's rounding keeps it.
+  const concluded = calculation({ values: { costos: null, mercado: null, ingresos: 3150000 }, method: { kind: "single", approach: "ingresos" } });
+  const section = synced(structuredClone(conclusionesSection), concluded);
+  assert.equal(conceptsOf(section).find((concept) => concept.calculationKey === CONCLUSION_KEYS.ingresos)!.value, "3150000.00");
+  assert.equal(conceptsOf(section).find((concept) => concept.calculationKey === CONCLUSION_KEYS.value)!.value, "3150000.00");
 });
 
 /* ── FAL-19: a weighted conclusion reaches the dictamen ───────────── */

@@ -1,3 +1,4 @@
+import { emailButton, emailDocument, emailTextFooter } from "./email-layout";
 import { escapeHtml } from "./escape-html";
 
 /**
@@ -25,21 +26,17 @@ export function buildBillingNoticeText(input: BillingNoticeContent) {
     ...(input.details.length ? [""] : []),
     `${input.link.label}:`,
     input.link.url,
+    ...emailTextFooter(),
   ].join("\n");
 }
 
 export function buildBillingNoticeHtml(input: BillingNoticeContent) {
-  return [
-    "<!doctype html>",
-    '<html lang="es">',
-    "<body>",
+  return emailDocument(input.subject, [
     `<p>${escapeHtml(input.greeting)}</p>`,
     ...input.lines.map((line) => `<p>${escapeHtml(line)}</p>`),
     input.details.length
       ? `<ul>${input.details.map((detail) => `<li>${escapeHtml(detail.label)}: <strong>${escapeHtml(detail.value)}</strong></li>`).join("")}</ul>`
       : "",
-    `<p><a href="${escapeHtml(input.link.url)}">${escapeHtml(input.link.label)}</a></p>`,
-    "</body>",
-    "</html>",
-  ].join("");
+    emailButton(input.link.label, input.link.url),
+  ]);
 }

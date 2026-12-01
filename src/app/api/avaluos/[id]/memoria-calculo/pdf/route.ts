@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { generateCalculationMemoryPdf } from "@/features/valuations/memory/calculation-memory-pdf.service";
+import { asksWithoutImages, missingImagesAudit, pdfErrorResponse } from "@/features/valuations/services/pdf-response";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -29,13 +29,13 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
     if (!token) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
     const { id } = await params;
-    const pdf = await generateCalculationMemoryPdf(auth.user, id, token);
+    const pdf = await generateCalculationMemoryPdf(auth.user, id, token, { withoutMissingImages: await asksWithoutImages(request) });
     await auditValuation({
       action: "EXPORT",
       user: auth.user,
       valuationPublicId: id,
       request,
-      metadata: { format: "memoria-calculo-pdf", final: pdf.final, bytes: pdf.buffer.length },
+      metadata: { format: "memoria-calculo-pdf", final: pdf.final, bytes: pdf.buffer.length, ...missingImagesAudit(pdf.missingImages) },
     });
     return new NextResponse(new Uint8Array(pdf.buffer), {
       headers: {
@@ -45,10 +45,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
       },
     });
   } catch (error) {
-    if (error instanceof PdfRenderError) {
-      console.error("[MEMORIA_PDF]", error, error.cause);
-      return NextResponse.json({ error: "No se pudo generar el PDF. Intenta de nuevo o imprime desde el navegador." }, { status: 503 });
-    }
+    const refused = pdfErrorResponse(error, "[MEMORIA_PDF]", "No se pudo generar el PDF. Intenta de nuevo o imprime desde el navegador.");
+    if (refused) return refused;
     return valuationErrorResponse("MEMORIA_PDF", error, "No se pudo generar la memoria de cálculo.");
   }
 }

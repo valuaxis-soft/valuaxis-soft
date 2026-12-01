@@ -35,7 +35,7 @@ import { marketLeftOut } from "@/features/valuations/services/report-approaches"
 import { formatMoneyForDocument } from "@/features/valuations/services/concept-value-format";
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
 import { conclusiveLabelRefusal } from "@/features/valuations/services/intangible-labels";
-import { CONCLUSION_KEYS, conclusionSourceLabels } from "@/features/valuations/calculation/conclusion-document";
+import { CONCLUSION_KEYS, conclusionSourceLabels, summaryRowFigure } from "@/features/valuations/calculation/conclusion-document";
 
 const APPROACHES: Approach[] = ["costos", "mercado", "ingresos"];
 const weightPath = (approach: Approach) => `method.weights.${approach}`;
@@ -89,8 +89,8 @@ function ConclusionSummaryEditor({
   const unused = SUMMARY_SOURCES.filter((source) => !rows.some((row) => row.source === source));
   const [draft, setDraft] = useState<Record<number, string>>({});
   const valueText = (source: SummarySource) => {
-    const value = available[source];
-    return value === null || value === undefined ? "sin calcular" : money(value);
+    const value = summaryRowFigure(calculation, source, available[source]);
+    return value === null ? "sin calcular" : money(value);
   };
   return (
     <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-3" data-conclusion-summary>
@@ -239,7 +239,7 @@ export function ConclusionPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.conclusion.get(valuationId)
+    api.conclusion.get(valuationId, "panel")
       .then((next) => { if (active) applyServerState(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar la conclusión."); });
     return () => { active = false; };

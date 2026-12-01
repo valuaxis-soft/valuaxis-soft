@@ -8,7 +8,7 @@ import {
   type ValuationSectionDefinition,
 } from "@/features/valuations/sections/section-registry";
 import { getInitialSectionTemplate } from "@/features/valuations/sections";
-import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, Apartado, TableContent, ValueChartStyle } from "@/features/valuations/model";
+import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, Apartado, OwnTitles, TableContent, ValueChartStyle } from "@/features/valuations/model";
 import { isBoundaryDistanceValueFormat } from "@/features/valuations/services/concept-value-format";
 import {
   hydrateBlockMetadata,
@@ -29,6 +29,8 @@ import { COVER_IMAGE_FOCUS_CENTER, normalizeCoverImageFocus, type CoverImageFocu
 import { readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { readAppraisalSubject, type AppraisalClass } from "@/features/valuations/services/appraisal-subject";
 import { savedTitle } from "@/features/valuations/services/block-title";
+import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
+import { readSaveMark } from "@/features/valuations/services/save-marks.service";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
 
 export type ValuationListItem = {
@@ -60,6 +62,8 @@ export type ValuationDetail = ValuationListItem & {
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
+  /** The mark of its document, which the next save is based on (save-marks.ts); null when it cannot be known. */
+  saveMark: number | null;
   /** The reviewer approved it «En revisión» (migration 059); null otherwise. */
   reviewApprovedAt?: Date | null;
   sections: ValuationSectionDto[];
@@ -105,6 +109,7 @@ export type ValuationSectionDto = {
   advertiserData?: boolean;
   aiToolsLegend?: boolean;
   layoutVersion?: number;
+  inheritedTexts?: Record<string, string>;
   /** Chapter or annex, the label of an annex, where it starts and the approaches left out of the dictamen. */
   documentRole?: SectionMetadata["documentRole"];
   annexTitle?: string;
@@ -145,10 +150,13 @@ export type ValuationBlockDto = {
   valueChart?: boolean;
   /** The conclusion's subbloque of the chart: its style. */
   valueChartStyle?: ValueChartStyle;
+  valueChartWidth?: number;
   /** The carátula's conclusion: the title of the value's box written by hand. */
   valueTitle?: string;
   /** A block the calculation writes: the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  /** A block the calculation writes: the titles the appraiser gave it and its subbloques. */
+  ownTitles?: OwnTitles;
   concepts: ValuationConceptDto[];
   subBlocks: ValuationApartadoDto[];
   tables: ValuationTableDto[];
@@ -382,6 +390,8 @@ export async function getValuationByPublicId(
 ): Promise<ValuationDetail | null> {
   // A malformed id is simply not found; Postgres would reject it as a UUID.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  // Before the document: a save in between is seen as later than what was read.
+  const saveMark = await readSaveMark({ publicId: id, organizationId, key: DOCUMENT_SAVE_KEY });
   const valuation = await prisma.avaluo.findFirst({
     where: {
       UIdentificadorPublico: id,
@@ -404,7 +414,7 @@ export async function getValuationByPublicId(
         })
       : null);
 
-  return mapValuationDetail(valuation, content, valuation.BBloqueado);
+  return mapValuationDetail(valuation, content, valuation.BBloqueado, saveMark);
 }
 
 /**
@@ -454,6 +464,7 @@ async function mapValuationDetail(
   valuation: AvaluoWithRelations,
   content: VersionTrabajo | null,
   concluded: boolean,
+  saveMark: number | null = null,
 ): Promise<ValuationDetail> {
   const { essence } = readAppraisalSubject(valuation.propiedadSujeto?.JCaracteristicas, valuation.tipoInmueble.SClave);
   const printVersion = printVersionOf(content?.JConfiguracionCalculo, concluded);
@@ -476,6 +487,7 @@ async function mapValuationDetail(
     status: valuation.estadoAvaluo.SClave.toLowerCase(),
     locked: valuation.BBloqueado,
     printVersion,
+    saveMark,
     reviewApprovedAt: valuation.DFechaRevisionAprobada,
     createdAt: valuation.DFechaCreacion,
     updatedAt: valuation.DFechaModificacion,
@@ -712,6 +724,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),
     ...(sectionMetadata.layoutVersion ? { layoutVersion: sectionMetadata.layoutVersion } : {}),
+    ...(sectionMetadata.inheritedTexts ? { inheritedTexts: sectionMetadata.inheritedTexts } : {}),
     ...sectionStructureDto(sectionMetadata),
     ...(renamed ? { titleEdited: true } : {}),
     ...(removed ? { removed: true } : {}),
@@ -763,6 +776,7 @@ function mapTemplateBlock(block: Block, sortOrder: number, sectionKey: string): 
     required: block.required,
     sortOrder,
     startOnNewPage: block.startOnNewPage ?? false,
+    ...(block.blockFlow ? { blockFlow: block.blockFlow } : {}),
     concepts: block.concepts.map((concept) => ({ ...concept, enabled: concept.enabled ?? true })),
     subBlocks: block.apartados.map(mapTemplateApartado),
     tables: block.tables.map(mapTemplateTable),
@@ -785,6 +799,7 @@ function mapTemplateApartado(subBlock: Apartado, sortOrder: number): ValuationAp
     ...(subBlock.titleHidden ? { titleHidden: true } : {}),
     ...(subBlock.valueChart ? { valueChart: true } : {}),
     ...(subBlock.valueChartStyle ? { valueChartStyle: subBlock.valueChartStyle } : {}),
+    ...(subBlock.valueChartWidth ? { valueChartWidth: subBlock.valueChartWidth } : {}),
     sortOrder,
     startOnNewPage: subBlock.startOnNewPage ?? false,
     concepts: subBlock.concepts.map((concept) => ({ ...concept, enabled: concept.enabled ?? true })),
@@ -845,6 +860,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),
     ...(blockMetadata.removedApartados ? { removedApartados: blockMetadata.removedApartados } : {}),
+    ...(blockMetadata.ownTitles ? { ownTitles: blockMetadata.ownTitles } : {}),
     concepts: conceptNodes.map((child) => mapConceptNode(child, read)),
     subBlocks: subBlockNodes.map((child) => {
       const subChildren = child.nodosHijos

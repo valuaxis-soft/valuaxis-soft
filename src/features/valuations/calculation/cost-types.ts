@@ -162,6 +162,40 @@ export function readConservationText(text: string, criterion: ConservationCriter
   return { conservation: listed?.factor ?? null, state: listed?.label ?? typed };
 }
 
+/** What picking a state of the list beside a conservation writes: the factor, its word and, with Ross-Heidecke, its calificación. */
+export type ConservationPick = { conservation: number | null; conservationState: string | null; conservationRating: number | null };
+
+/** The state of a criterion picked by its value in the list (a calificación with Ross-Heidecke, the name of the state otherwise); «» takes it off. */
+export function conservationPick(criterion: ConservationCriterionDto, value: string): ConservationPick {
+  if (criterion.kind === "ROSS_HEIDECKE") {
+    const rated = CONSERVATION_RATINGS.find((item) => String(item.rating) === value);
+    return rated
+      ? { conservation: rated.factor, conservationState: rated.state, conservationRating: rated.rating }
+      : { conservation: null, conservationState: null, conservationRating: null };
+  }
+  const option = criterion.options.find((item) => item.label === value);
+  return { conservation: option?.factor ?? null, conservationState: option?.label ?? null, conservationRating: null };
+}
+
+/**
+ * A conservation written in the construction section, as the cost approach
+ * takes it (video 8.16, 06:10: «allá tomo el nombre y aquí tomo el valor»): a
+ * state of the criterion gives its factor, a factor is itself; null when what
+ * is written is neither, and the cost approach keeps what it has.
+ */
+export function readConservationWord(text: string, criterion: ConservationCriterionDto, current: { conservationRating?: number | null } | null): ConservationPick | null {
+  const typed = text.trim();
+  if (!typed || typed === "—") return { conservation: null, conservationState: null, conservationRating: null };
+  if (criterion.kind === "ROSS_HEIDECKE") {
+    const key = (word: string) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    const ofState = CONSERVATION_RATINGS.filter((item) => key(item.state) === key(typed));
+    const rated = ofState.find((item) => item.rating === current?.conservationRating) ?? ofState[0];
+    if (rated) return conservationPick(criterion, String(rated.rating));
+  }
+  const read = readConservationText(typed, criterion);
+  return read.conservation === null ? null : { conservation: read.conservation, conservationState: read.state, conservationRating: null };
+}
+
 /** The Cons. cell of a row as it reads back: «Nuevo = 0.98» when a state was picked or written, the factor alone otherwise. */
 export function conservationText(row: { conservation: number | null; conservationState?: string | null }): string {
   const state = row.conservationState?.trim();
@@ -229,7 +263,17 @@ export type CostColumnsDto = {
    * quiero cualquier otro dato» that counts).
    */
   extraValues?: CostExtraValueDto[];
+  /**
+   * The indirects taken out whole with the trash, as they were written: they
+   * do not count nor print, and «+ Costos indirectos (D)» brings them back.
+   */
+  removedIndirects?: RemovedIndirectDto[];
 };
+
+export type RemovedIndirectDto = { concept: string; percentage: string; base: string };
+
+/** Indirects of a valuation. */
+export const MAX_INDIRECTS = 20;
 
 export type CostExtraValueDto = { id: string; label: string; amount: number | null };
 
@@ -273,12 +317,18 @@ export function costColumnsOf(stored: unknown): CostColumnsDto {
         return [{ id, label: typeof label === "string" ? label : "", amount: typeof amount === "number" && Number.isFinite(amount) ? amount : null }];
       }).slice(0, MAX_COST_EXTRA_VALUES)
     : [];
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const removedIndirects = (Array.isArray(columns.removedIndirects) ? columns.removedIndirects : [])
+    .map((item): RemovedIndirectDto => ({ concept: text(record(item).concept), percentage: text(record(item).percentage), base: text(record(item).base) }))
+    .filter((item) => item.concept || item.percentage || item.base)
+    .slice(0, MAX_INDIRECTS);
   return {
     constructions: demerit(columns.constructions),
     installations: demerit(columns.installations),
     showMaintenance: typeof columns.showMaintenance === "boolean" ? columns.showMaintenance : null,
     ...(excluded.length ? { excludedTypes: excluded } : {}),
     ...(extraValues.length ? { extraValues } : {}),
+    ...(removedIndirects.length ? { removedIndirects } : {}),
   };
 }
 
@@ -360,6 +410,30 @@ export type ConstructionCostDto = {
 
 /** A construction as the engine and the dictamen see it: the type with its cost columns. */
 export type ConstructionDto = ConstructionTypeDto & ConstructionCostDto;
+
+type AgedRow = { ref: string; age: number | null; usefulLife: number | null; ageFactor: number | null };
+
+/**
+ * What the cost approach says of the rows whose age reached their useful life
+ * (VUR 0), under their table while they are captured (FAL-50): which life the
+ * age factor takes then. Null when there are none. The calculation memory
+ * says it in the step of each factor.
+ */
+export function exhaustedLifeNote(rows: readonly AgedRow[]): string | null {
+  const exhausted = rows.filter((row) => row.age !== null && row.usefulLife !== null && row.usefulLife > 0 && row.age >= row.usefulLife);
+  if (!exhausted.length) return null;
+  const names = (list: readonly AgedRow[]) => {
+    const refs = list.map((row) => row.ref);
+    return refs.length > 1 ? `${refs.slice(0, -1).join(", ")} y ${refs.at(-1)}` : refs[0];
+  };
+  const computed = exhausted.filter((row) => row.ageFactor === null);
+  const typed = exhausted.filter((row) => row.ageFactor !== null);
+  return [
+    `Ref. ${names(exhausted)}: vida útil remanente (VUR) 0, la edad alcanzó la vida útil.`,
+    ...(computed.length ? [`El factor de edad${typed.length ? ` de ${names(computed)}` : ""} se calcula con una vida útil igual a la edad + 1; la memoria de cálculo lo anota.`] : []),
+    ...(typed.length ? [`El factor de edad${computed.length ? ` de ${names(typed)}` : ""} es el que escribiste.`] : []),
+  ].join(" ");
+}
 
 /** Remaining useful life, as the books: total minus age, never below zero. */
 export function remainingUsefulLife(type: Pick<ConstructionTypeDto, "age" | "usefulLife">): number | null {
@@ -462,7 +536,20 @@ export type InstallationDto = {
 export type IndirectDto = { concept: string; percentage: number | null; base: number | null };
 
 /** Excel ROUND digits of each part and of the physical value, the appraiser's choice; null is no rounding. */
-export type CostRoundingDto = Record<"land" | "constructions" | "installations" | "physicalValue", RoundingDigits>;
+export type CostRoundingDto = Record<"land" | "constructions" | "installations" | "physicalValue", RoundingDigits> & {
+  /** D) Costos indirectos; missing, not rounded. */
+  indirects?: RoundingDigits;
+  /**
+   * The other amounts of the boxes (subtotals, sums, unit values), by
+   * COST_BOX_AMOUNTS: how each one is written, not what the approach adds
+   * (video 8.16, 08:10: the rounding on every value, not only the last two).
+   */
+  boxes?: Partial<Record<CostBoxAmount, RoundingDigits>>;
+};
+
+/** The amounts of the boxes that are not a concluded value (A, B, C, D, the physical value): each with its own rounding. */
+export const COST_BOX_AMOUNTS = ["landMarket", "landMean", "constructionsSubtotal", "constructionsMean", "newValue", "privateSum", "commonSum", "netValue"] as const;
+export type CostBoxAmount = (typeof COST_BOX_AMOUNTS)[number];
 
 export const DEFAULT_COST_ROUNDING: CostRoundingDto = {
   land: DEFAULT_ENGINE_CONFIG.rounding.costs.land,
@@ -499,7 +586,8 @@ export const COST_PERCENT_FIELDS: PercentFields = (path) =>
 
 /** The engine settings of the cost approach: the roundings the appraiser chose and the valuation's precision. */
 export function costEngineConfig(calculation: Pick<CostInputDto, "rounding"> & { precision?: CalculationPrecision | null }): EngineConfig {
-  const config = calculation.rounding ? withRounding(DEFAULT_ENGINE_CONFIG, { costs: calculation.rounding }) : DEFAULT_ENGINE_CONFIG;
+  const { boxes: _boxes, ...rounding } = calculation.rounding ?? {};
+  const config = calculation.rounding ? withRounding(DEFAULT_ENGINE_CONFIG, { costs: rounding }) : DEFAULT_ENGINE_CONFIG;
   return withPrecision(config, calculation.precision);
 }
 
@@ -552,11 +640,16 @@ function captured<K extends string>(factors: Record<K, number | null | undefined
   return Object.fromEntries(Object.entries(factors).filter(([, value]) => typeof value === "number")) as Partial<Record<K, number>>;
 }
 
-/** A construction or installation enters the calculation once its numbers are captured. */
-export function isConstructionComplete(row: ConstructionDto) {
-  return positive(row.area) && row.age !== null && row.age >= 0 && positive(row.usefulLife)
-    && positive(effectiveConservation(row)) && positive(row.unitReplacementCost);
+/**
+ * A construction or installation enters the calculation once its numbers are
+ * captured. Without its unit value (empty or 0) it enters at $0.00: nothing
+ * of a calculation is hidden for being zero (video 8.16, 06:50: «aunque yo
+ * tuviera cero en valores… se deja claro»).
+ */
+function isConstructionDescribed(row: ConstructionDto) {
+  return positive(row.area) && row.age !== null && row.age >= 0 && positive(row.usefulLife) && positive(effectiveConservation(row));
 }
+export const isConstructionComplete = (row: ConstructionDto) => isConstructionDescribed(row) && positive(row.unitReplacementCost);
 
 /**
  * Something of the installation is captured (its description or any datum
@@ -594,9 +687,15 @@ export function missingCostFields(row: ConstructionDto | InstallationDto, kind: 
   return missing;
 }
 
-export function isInstallationComplete(row: InstallationDto) {
-  return positive(row.quantity) && row.age !== null && row.age >= 0 && positive(row.usefulLife)
-    && positive(effectiveConservation(row)) && positive(row.unitReplacementCost);
+function isInstallationDescribed(row: InstallationDto) {
+  return positive(row.quantity) && row.age !== null && row.age >= 0 && positive(row.usefulLife) && positive(effectiveConservation(row));
+}
+export const isInstallationComplete = (row: InstallationDto) => isInstallationDescribed(row) && positive(row.unitReplacementCost);
+
+/** The cost approach has something captured: its page prints, with zeros where a value is not there yet. */
+export function costHasCapture(calculation: Pick<CostCalculationDto, "land" | "market" | "constructions" | "installations" | "indirects">) {
+  return positive(calculation.land.subjectArea) || positive(calculation.land.unitValue) || calculation.constructions.length > 0
+    || calculation.installations.length > 0 || calculation.indirects.some((row) => row.concept.trim() !== "");
 }
 
 /** Land unit value used: the captured one, or the one adopted in the market approach. */
@@ -629,10 +728,11 @@ export function toCostEngineInput(
   const subjectArea = land.subjectArea ?? calculation.market.subjectArea;
   const unitValue = landUnitValue(calculation);
   const hasLand = positive(subjectArea) && positive(unitValue);
-  const constructions = calculation.constructions.filter(isConstructionComplete);
-  const installations = calculation.installations.filter(isInstallationComplete);
+  // The ones without their unit value enter at zero; the approach has a value once something of it does.
+  const constructions = calculation.constructions.filter(isConstructionDescribed);
+  const installations = calculation.installations.filter(isInstallationDescribed);
   const additions = costAdditionsOf(columns).map(({ label, amount }) => ({ label, amount }));
-  if (!hasLand && !constructions.length && !installations.length && !additions.length) {
+  if (!hasLand && !constructions.some(isConstructionComplete) && !installations.some(isInstallationComplete) && !additions.length) {
     return { ok: false, reason: "Captura la superficie y el valor unitario del terreno, o una construcción." };
   }
   if (!(land.surfacePower > 0)) return { ok: false, reason: "La potencia n debe ser mayor que cero." };
@@ -671,7 +771,7 @@ export function toCostEngineInput(
         ...captured({ ageFactor: row.ageFactor, resultantFactor: row.resultantFactor }),
         completion: row.completion,
         undivided: row.undivided,
-        unitReplacementCost: row.unitReplacementCost as number,
+        unitReplacementCost: row.unitReplacementCost ?? 0,
       })),
       specialInstallations: installations.map((row) => ({
         ref: row.ref,
@@ -687,7 +787,7 @@ export function toCostEngineInput(
         ...captured({ ageFactor: row.ageFactor, resultantFactor: row.resultantFactor }),
         completion: row.completion,
         undivided: row.undivided,
-        unitReplacementCost: row.unitReplacementCost as number,
+        unitReplacementCost: row.unitReplacementCost ?? 0,
       })),
       indirects,
       ...(additions.length ? { additions } : {}),

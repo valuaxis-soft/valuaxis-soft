@@ -15,7 +15,7 @@ import { DELIVERABLES_NEED_CONCLUSION } from "@/features/valuations/lifecycle-ru
 /** Safe file name for the download: Memoria-de-calculo-VDA-0001.pdf. */
 export const calculationMemoryPdfFilename = (folio: string) => dictamenPdfFilename(folio).replace(/^Dictamen-/, "Memoria-de-calculo-");
 
-export async function generateCalculationMemoryPdf(user: AuthUser, valuationPublicId: string, sessionToken: string) {
+export async function generateCalculationMemoryPdf(user: AuthUser, valuationPublicId: string, sessionToken: string, options: { withoutMissingImages?: boolean } = {}) {
   const valuation = await prisma.avaluo.findFirst({
     where: { UIdentificadorPublico: valuationPublicId, IdOrganizacion: user.organizationId, BActivo: true, DFechaEliminacion: null },
     select: { SFolio: true, BBloqueado: true, IdVersionTrabajo: true, IdVersionFinal: true },
@@ -25,11 +25,12 @@ export async function generateCalculationMemoryPdf(user: AuthUser, valuationPubl
   if (!valuation.IdVersionTrabajo && !valuation.IdVersionFinal) {
     throw new ValuationWorkflowError("El avalúo todavía no tiene contenido para imprimir.", 409);
   }
-  const buffer = await renderPageToPdf({
+  const { pdf: buffer, missingImages } = await renderPageToPdf({
+    withoutMissingImages: options.withoutMissingImages,
     path: `/avaluos/${valuationPublicId}/memoria-calculo`,
     cookies: [{ name: AUTH_SESSION_COOKIE, value: sessionToken }],
     settleSelector: "main[data-print-memory] [data-memory-item]",
     pageNumbers: true,
   });
-  return { buffer, filename: calculationMemoryPdfFilename(valuation.SFolio), final: valuation.BBloqueado };
+  return { buffer, filename: calculationMemoryPdfFilename(valuation.SFolio), final: valuation.BBloqueado, missingImages };
 }

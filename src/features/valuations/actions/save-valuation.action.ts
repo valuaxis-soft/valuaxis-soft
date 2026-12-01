@@ -35,6 +35,7 @@ import {
   ownKindName,
   type OwnKindNames,
 } from "@/features/valuations/services/property-kinds";
+import { inheritedTextsOf } from "@/features/valuations/services/template-texts";
 import { templateDocumentForCreation } from "@/features/valuations/services/valuation-template.service";
 import {
   classOfPropertyKind,
@@ -313,8 +314,8 @@ export async function saveValuation(input: SaveValuationInput) {
         generalCaratulaDefaults,
         propertyKind: tipoInmueble.SClave,
       });
-      if (templateSections) {
-        await writeVersionSections(tx, versionId, templateDocumentPayload(templateSections, generalCaratulaDefaults));
+      if (templateDocument) {
+        await writeVersionSections(tx, versionId, templateDocumentPayload(templateDocument, generalCaratulaDefaults));
       }
       // A template saved «con imágenes» brings its carátula image too.
       if (templateDocument?.coverImage) {
@@ -405,15 +406,18 @@ async function validateCreationCatalogs(input: SaveValuationInput, organizationI
  * carátula takes this valuation's title, client, date and signer, as the
  * system's template does.
  */
-function templateDocumentPayload(sections: AppSection[], defaults: GeneralCaratulaDefaults): SectionPayload[] {
-  // A template saved with a client's data (before 2 Nov 2026) never passes them on: the new valuation starts blank.
+function templateDocumentPayload({ sections, valuationTexts }: { sections: AppSection[]; valuationTexts?: string[] }, defaults: GeneralCaratulaDefaults): SectionPayload[] {
+  // A template with a valuation's data never passes them on, nor the texts the appraiser left out of it.
   // A template saved before a change of format starts the valuation in the current one (and its version).
-  const clean = withCurrentLayout(stripClientDataFromSections(sections, { includeImages: true }));
+  const clean = withCurrentLayout(stripClientDataFromSections(sections, { includeImages: true, valuationTexts }));
   // The construction tables become the capture here, not on the first opening (which then asked to save).
   const hydrated = clean.map((section) => (section.id === "caratula" ? hydrateGeneralCaratulaTemplate(section, defaults)
     : getCanonicalSectionKey(section.id) === "CONSTRUCCION" ? withCaptureMarks(section)
       : section));
-  return buildSectionsPayload(hydrated) as SectionPayload[];
+  // One saved before the texts were chosen passes them all: the valuation lists them to be reviewed (template-texts.ts).
+  const inherited = valuationTexts ? undefined : inheritedTextsOf(hydrated);
+  const marked = inherited ? hydrated.map((section) => (section.id === "caratula" ? { ...section, inheritedTexts: inherited } : section)) : hydrated;
+  return buildSectionsPayload(marked) as SectionPayload[];
 }
 
 /** A field of the valuation's own data that a save changed: «Cliente: «A» → «B»» in its history. */

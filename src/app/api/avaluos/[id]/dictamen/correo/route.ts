@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { sendDictamenByEmail } from "@/features/valuations/services/dictamen-email.service";
+import { missingImagesAudit, pdfErrorResponse } from "@/features/valuations/services/pdf-response";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
 import { dictamenEmailSchema } from "@/features/valuations/validations/dictamen-email.schema";
-import { PdfRenderError } from "@/infrastructure/pdf/chromium-pdf";
 import { getSessionCookie } from "@/lib/auth/cookies";
 import { readJsonBody, tooManyRequests } from "@/lib/api-response";
 import { requireApiUser } from "@/security/guards/api-guard";
@@ -36,14 +36,12 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
       user: auth.user,
       valuationPublicId: id,
       request,
-      metadata: { format: "pdf", channel: "email", recipients: body.data.to.join(", "), bytes: sent.bytes },
+      metadata: { format: "pdf", channel: "email", recipients: body.data.to.join(", "), bytes: sent.bytes, ...missingImagesAudit(sent.missingImages) },
     });
     return NextResponse.json({ data: { to: body.data.to } });
   } catch (error) {
-    if (error instanceof PdfRenderError) {
-      console.error("[DICTAMEN_EMAIL_PDF]", error, error.cause);
-      return NextResponse.json({ error: "No se pudo generar el PDF para enviarlo. Intenta de nuevo." }, { status: 503 });
-    }
+    const refused = pdfErrorResponse(error, "[DICTAMEN_EMAIL_PDF]", "No se pudo generar el PDF para enviarlo. Intenta de nuevo.");
+    if (refused) return refused;
     return valuationErrorResponse("DICTAMEN_EMAIL", error, "No se pudo enviar el dictamen.");
   }
 }

@@ -60,7 +60,8 @@ test("a concluded value written by hand stays through the next syncs; the linked
   const next = sync(written, calculation(8700000));
   assert.equal(valueOf(next, "c4"), "9000000.00");
   assert.equal(valueOf(next, "c1"), "8700000.00");
-  assert.equal(valueOf(next, "c5"), "(OCHO MILLONES SETECIENTOS MIL PESOS 00/100 M.N.)");
+  // The words, still linked, read the value he wrote (video 8.16, 09:25: they said another amount).
+  assert.equal(valueOf(next, "c5"), "(NUEVE MILLONES DE PESOS 00/100 M.N.)");
   // And again on opening the valuation: nothing changed, nothing is written.
   assert.equal(sync(next, calculation(8700000)), next);
 });
@@ -160,7 +161,7 @@ test("a new valuation's template carries the keys of what the calculation writes
     ["Valor por enfoque de costos", CONCLUSION_KEYS.costos], ["Valor por enfoque de mercado", CONCLUSION_KEYS.mercado], ["Valor por enfoque de ingresos", CONCLUSION_KEYS.ingresos],
     ["Cómo se concluye", null], ["Observaciones finales", null],
     ["Valor concluido", CONCLUSION_KEYS.value], ["Valor concluido con letra", CONCLUSION_KEYS.words],
-    ["Valuador", CONCLUSION_KEYS.signerName], ["Cédula profesional", CONCLUSION_KEYS.signerCedula], ["Registro", null], ["Firma", null],
+    ["Firma", "signature:each"], ["Registro", null],
     ["Declaración del valuador", null], ["Alcance del avalúo", null], ["Limitaciones", null], ["Fecha de emisión", null],
   ]);
 });

@@ -5,6 +5,8 @@ const templateName = z.string().trim().min(1, "Escribe el nombre de la plantilla
 const templateDescription = z.string().trim().max(500, "La descripción admite hasta 500 caracteres.").nullish();
 const catalogId = z.number().int().positive();
 
+const chosenTexts = z.array(z.string().min(3).max(400)).max(3000);
+
 const fromValuationSchema = z.object({
   name: templateName,
   description: templateDescription,
@@ -12,6 +14,8 @@ const fromValuationSchema = z.object({
   valuationId: z.uuid(),
   includeData: z.boolean().default(false),
   includeImages: z.boolean().default(false),
+  /** «Textos que se lleva la plantilla»: the ones chosen («section/concept»). */
+  texts: chosenTexts.default([]),
   /** Under the name of an existing template: a new version of it instead of the 409. */
   replace: z.boolean().default(false),
 });
@@ -58,4 +62,6 @@ export const saveTemplateDocumentSchema = z.object({
   sections: z.array(node.extend({ title: z.string().max(500), blocks: z.array(block).max(500) })).min(1).max(100),
   version: z.number().int().positive(),
   sameSession: z.boolean().default(false),
+  /** The texts that travel, when they were chosen in this save. */
+  texts: chosenTexts.optional(),
 });

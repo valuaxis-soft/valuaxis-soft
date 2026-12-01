@@ -4,6 +4,7 @@ import {
   assertCoverImageAccess,
   type ValuationScope,
 } from "@/features/files/services/valuation-cover-image";
+import { filesShownElsewhere } from "@/features/files/services/shared-files";
 import { saveUpload, type UploadResult } from "@/features/files/services/upload";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
@@ -25,7 +26,8 @@ export type DocumentHeaderImageDto = {
   warning?: string;
 };
 
-type StoredHeaderImage = Omit<DocumentHeaderImageDto, "url" | "warning"> & { key: string };
+/** `shared`: another valuation shows the same file (a copy of this one, or the one it was copied from), so it is not deleted from here. */
+type StoredHeaderImage = Omit<DocumentHeaderImageDto, "url" | "warning"> & { key: string; shared?: boolean };
 
 export type DocumentHeaderImageServiceDependencies = {
   findValuation(publicId: string, organizationId: number): Promise<ValuationScope | null>;
@@ -36,7 +38,7 @@ export type DocumentHeaderImageServiceDependencies = {
     filePublicId: string;
     upload: UploadResult;
   }): Promise<StoredHeaderImage>;
-  deactivateHeader(valuation: ValuationScope): Promise<{ key: string } | null>;
+  deactivateHeader(valuation: ValuationScope): Promise<{ key: string; shared?: boolean } | null>;
   upload(file: File, key: string): Promise<UploadResult>;
   getPrivateUrl(key: string): Promise<string>;
   deleteObject(key: string): Promise<void>;
@@ -89,7 +91,7 @@ export async function replaceDocumentHeaderImage(
     throw error;
   }
 
-  if (previous && previous.key !== stored.key) {
+  if (previous && !previous.shared && previous.key !== stored.key) {
     try {
       await dependencies.deleteObject(previous.key);
     } catch (cleanupError) {
@@ -109,6 +111,7 @@ export async function deleteDocumentHeaderImage(
   assertCoverImageAccess(user, valuation, "edit");
   const previous = await dependencies.deactivateHeader(valuation!);
   if (!previous) return { deleted: false };
+  if (previous.shared) return { deleted: true };
   try {
     await dependencies.deleteObject(previous.key);
   } catch (error) {
@@ -186,7 +189,9 @@ const defaultDependencies: DocumentHeaderImageServiceDependencies = {
       include: { archivo: true },
       orderBy: { DFechaCreacion: "desc" },
     });
-    return relation ? mapStoredHeaderImage(relation.archivo) : null;
+    if (!relation) return null;
+    const shared = (await filesShownElsewhere(prisma, [relation.IdArchivo], valuation.publicId)).size > 0;
+    return { ...mapStoredHeaderImage(relation.archivo), shared };
   },
   async persistHeader({ valuation, userId, filePublicId, upload }) {
     return prisma.$transaction(async (tx) => {
@@ -213,7 +218,9 @@ const defaultDependencies: DocumentHeaderImageServiceDependencies = {
         },
         select: { IdArchivo: true },
       });
-      const previousFileIds = previousRelations.map((relation) => relation.IdArchivo);
+      const relatedFileIds = previousRelations.map((relation) => relation.IdArchivo);
+      const sharedFileIds = await filesShownElsewhere(tx, relatedFileIds, valuation.publicId);
+      const previousFileIds = relatedFileIds.filter((id) => !sharedFileIds.has(id));
 
       await tx.relacionArchivo.updateMany({
         where: {
@@ -300,11 +307,14 @@ const defaultDependencies: DocumentHeaderImageServiceDependencies = {
         where: { IdRelacionArchivo: relation.IdRelacionArchivo },
         data: { BPrincipal: false },
       });
-      await tx.archivo.update({
-        where: { IdArchivo: relation.IdArchivo },
-        data: { BActivo: false, DFechaEliminacion: new Date() },
-      });
-      return { key: relation.archivo.SClaveObjeto };
+      const shared = (await filesShownElsewhere(tx, [relation.IdArchivo], valuation.publicId)).size > 0;
+      if (!shared) {
+        await tx.archivo.update({
+          where: { IdArchivo: relation.IdArchivo },
+          data: { BActivo: false, DFechaEliminacion: new Date() },
+        });
+      }
+      return { key: relation.archivo.SClaveObjeto, shared };
     });
   },
   upload(file, key) {

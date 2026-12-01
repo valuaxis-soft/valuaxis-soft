@@ -100,7 +100,7 @@ export function RemoveSectionDialog({
 }: {
   /** The section to delete; null keeps the dialog closed. */
   sectionName: string | null;
-  /** A registry section: it can be restored from the list of sections after it is saved. */
+  /** One of the system's: «+ Sección» adds it back, also after saving. */
   restorable?: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
@@ -112,8 +112,10 @@ export function RemoveSectionDialog({
           <AlertDialogTitle>¿Eliminar la sección {sectionName}?</AlertDialogTitle>
           <AlertDialogDescription>
             Se quita la pestaña con sus bloques, subbloques, conceptos, tablas e imágenes, y deja de salir en el
-            dictamen. Si solo quieres que no se imprima, usa &quot;Ocultar&quot;. Puedes deshacerlo antes de guardar.
-            {restorable ? " Después de guardar, la puedes restaurar desde la lista de secciones." : null}
+            dictamen. Si solo quieres que no se imprima, usa &quot;Ocultar&quot;.
+            {restorable
+              ? " La puedes volver a agregar cuando quieras con «+ Sección»: vuelve con su estructura y los datos de su cálculo, que se conservan."
+              : " Es una sección tuya: se recupera con «Deshacer» mientras no cierres el avalúo."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

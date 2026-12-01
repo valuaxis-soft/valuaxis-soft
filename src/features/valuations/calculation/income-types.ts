@@ -81,8 +81,10 @@ export const RATE_TABLE_OPTIONS = RATE_TABLE_RATES.length;
 export const RATING_ROW_LABEL = "calificación";
 
 const plainLabel = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-/** A row where a criterion is rated: its concept reads «calificación», whatever its accents or capitals. */
-export const isRatingRow = (row: Pick<RateTableRowDto, "cells">) => plainLabel(row.cells[0] ?? "") === "calificacion";
+/** A concept that reads «calificación», whatever its accents or capitals. */
+export const isRatingLabel = (text: string) => plainLabel(text) === "calificacion";
+/** A row where a criterion is rated. */
+export const isRatingRow = (row: Pick<RateTableRowDto, "cells">) => isRatingLabel(row.cells[0] ?? "");
 
 const ratingKey = (key: string) => `calificacion-${key}`;
 const criterionRows = (key: string, rows: string[][]): RateTableRowDto[] => [
@@ -162,8 +164,10 @@ export type IncomeInputDto = {
   rateFromMarket: number | null;
   /** III) Tasa ponderada: printed for reference, it does not enter the calculation. */
   weightedRate: number | null;
-  /** How the capitalized value is rounded (Excel ROUND digits); null, not rounded, as the books. */
+  /** How the capitalized value is rounded (Excel ROUND digits); null, not rounded. Until one is chosen, the conclusion's, as the summary rounded it. */
   rounding: RoundingDigits;
+  /** The rounding is the appraiser's, «Sin redondeo» included; otherwise the value follows the conclusion's (FAL-45). */
+  roundingChosen?: boolean;
   /** Formulas typed in the numeric fields, by path ("rentableUnits.0.area"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
 };
@@ -241,6 +245,43 @@ export function editRateRows(rows: ReadonlyArray<RateTableRowDto>, edit: "row-be
   return next;
 }
 
+/** The key a row the appraiser added to the table takes in the calculation: the table knows by it that the row is no longer only his. */
+export const adoptedRowKey = (rowId: string) => `propio-${rowId}`.slice(0, 60);
+
+/**
+ * The rate table with rows added in it from the table's own menus («Agregar
+ * fila», «Insertar fila», a duplicate, a paste; video 8.16, 24:36: a row
+ * «calificación» of his own was not detected): each becomes a row of the
+ * table, at `index` of the rows before. A row that reads «calificación» rates
+ * the criterion above it, with the column that had its 1, if any.
+ */
+export function withInsertedRateRows(
+  table: { rateTable: RateTableRowDto[]; ratingColumns: (number | null)[] },
+  inserted: ReadonlyArray<{ id: string; index: number; cells: string[] }>,
+): { rateTable: RateTableRowDto[]; ratingColumns: (number | null)[] } {
+  const rows: RateTableRowDto[] = [];
+  const rated = new Map<string, number>();
+  const taken = [...table.rateTable];
+  const add = (id: string, cells: string[]) => {
+    const key = taken.some((row) => row.key === adoptedRowKey(id)) ? freeRowKey(taken, "propio") : adoptedRowKey(id);
+    const texts = Array.from({ length: RATE_TABLE_OPTIONS + 1 }, (_, index) => cells[index] ?? "");
+    const rating = isRatingRow({ cells: texts });
+    const row: RateTableRowDto = rating
+      ? blankRow(key, texts[0])
+      : { key, cells: texts };
+    const column = rating ? texts.slice(1).findIndex((text) => text.trim() !== "" && text.trim() !== "0") : -1;
+    if (column !== -1) rated.set(row.key, column);
+    taken.push(row);
+    rows.push(row);
+  };
+  for (let index = 0; index <= table.rateTable.length; index += 1) {
+    inserted.filter((item) => item.index === index).forEach((item) => add(item.id, item.cells));
+    if (index < table.rateTable.length) rows.push(table.rateTable[index]);
+  }
+  const next = withRateRows(table, rows);
+  return { ...next, ratingColumns: rateCriteriaOf(rows).map((criterion, index) => rated.get(criterion.ratingKey) ?? next.ratingColumns[index]) };
+}
+
 export const DEFAULT_INCOME: IncomeInputDto = {
   method: "tabla",
   annuity: DEFAULT_ANNUITY,
@@ -253,6 +294,17 @@ export const DEFAULT_INCOME: IncomeInputDto = {
   weightedRate: null,
   rounding: null,
 };
+
+/**
+ * The rounding of the capitalized value (FAL-45). One chosen on the value is
+ * the one; until then it takes the conclusion's, the one the summary printed
+ * income with, so its section and the summary read that same figure. A null
+ * kept before the choice was recorded is not a choice: it was the default.
+ */
+export function incomeRoundingOf(stored: { rounding?: unknown; roundingChosen?: unknown }, conclusionDigits: RoundingDigits): { rounding: RoundingDigits; roundingChosen: boolean } {
+  if (typeof stored.rounding === "number") return { rounding: stored.rounding, roundingChosen: true };
+  return stored.roundingChosen === true ? { rounding: null, roundingChosen: true } : { rounding: conclusionDigits, roundingChosen: false };
+}
 
 /** Two figures the same to the cent: an area or rent typed as the market's, whatever its float noise. */
 const sameFigure = (a: number, b: number) => Math.abs(a - b) < 0.005;

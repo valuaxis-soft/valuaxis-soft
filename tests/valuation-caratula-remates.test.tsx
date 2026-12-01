@@ -133,7 +133,7 @@ test("the assumptions block shows its subbloques and not its text", () => {
 test("a subbloque has on its right the same 32 px its handle takes on the left", () => {
   const html = renderFlow(longTextBlock({ apartados: [apartado("sub-a")] }));
   // Handle size-7 (28 px) + gap-1 (4 px) on the left; pr-8 (32 px) on the right.
-  assert.match(html, /class="flex items-start gap-1 pr-8"/);
+  assert.match(html, /class="flex items-start gap-1 pr-8[ "]/);
   assert.match(html, /size-7/);
 });
 

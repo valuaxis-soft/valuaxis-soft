@@ -217,6 +217,44 @@ export async function listValuationsPage(
   return { total, items: rows.map(mapPageRow) };
 }
 
+/** What «Buscar o ir a…» offers of a valuation. */
+export type ValuationSearchHit = Pick<ValuationPageItem, "id" | "folio" | "title" | "client" | "location">;
+
+const SEARCH_HITS = 6;
+
+/**
+ * The valuations of the firm (the archived too) whose folio, title, client or
+ * address contains the text; the one with that exact folio first, then the
+ * most recently worked on.
+ */
+export async function searchValuations(organizationId: number, text: string, limit = SEARCH_HITS): Promise<ValuationSearchHit[]> {
+  const alive: Prisma.AvaluoWhereInput = { IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null };
+  const contains = { contains: text, mode: "insensitive" } as const;
+  const [exact, rows] = await prisma.$transaction([
+    prisma.avaluo.findMany({ where: { ...alive, SFolio: { equals: text, mode: "insensitive" } }, select: valuationPageSelect, take: 1 }),
+    prisma.avaluo.findMany({
+      where: {
+        ...alive,
+        OR: [
+          { SFolio: contains },
+          { STitulo: contains },
+          { SNombreCliente: contains },
+          { propiedadSujeto: { direccionesPropiedad: { some: { BEsDireccionActual: true, SDireccionCompleta: contains } } } },
+        ],
+      },
+      select: valuationPageSelect,
+      orderBy: valuationPageOrder(),
+      take: limit,
+    }),
+  ]);
+  const seen = new Set<string>();
+  return [...exact, ...rows].map(mapPageRow).flatMap((item) => {
+    if (seen.has(item.id)) return [];
+    seen.add(item.id);
+    return [{ id: item.id, folio: item.folio, title: item.title, client: item.client, location: item.location }];
+  }).slice(0, limit);
+}
+
 /** Every row of the list as filtered and sorted, for «Exportar a Excel»; at most `limit`. */
 export async function listValuationsForExport(query: Omit<ValuationPageQuery, "page" | "pageSize">, limit: number) {
   if (query.trash) await purgeExpiredTrash(query.organizationId);

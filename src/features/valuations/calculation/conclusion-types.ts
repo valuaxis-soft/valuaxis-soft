@@ -55,8 +55,9 @@ export type ConclusionSettingsDto = {
 /** The weights are typed as percentages. */
 export const CONCLUSION_PERCENT_FIELDS: PercentFields = (path) => path.startsWith("method.weights.");
 
-export function conclusionEngineConfig(settings: Pick<ConclusionSettingsDto, "rounding">): EngineConfig {
-  return settings.rounding === undefined ? DEFAULT_ENGINE_CONFIG : withRounding(DEFAULT_ENGINE_CONFIG, { conclusion: settings.rounding });
+export function conclusionEngineConfig(settings: Pick<ConclusionSettingsDto, "rounding"> & { issuedIncomeRounding?: boolean }): EngineConfig {
+  const config = settings.rounding === undefined ? DEFAULT_ENGINE_CONFIG : withRounding(DEFAULT_ENGINE_CONFIG, { conclusion: settings.rounding });
+  return settings.issuedIncomeRounding ? { ...config, rounding: { ...config.rounding, summaryRoundsIncome: true } } : config;
 }
 
 export type ConclusionCalculationDto = ConclusionSettingsDto & {
@@ -68,6 +69,8 @@ export type ConclusionCalculationDto = ConclusionSettingsDto & {
   excluded?: ReportApproach[];
   /** Every value the valuation has to list in the resumen de valores; null when it is not calculated. */
   available?: Partial<Record<SummarySource, number | null>>;
+  /** Concluded before income had one figure: its summary rounds the income value, as it was issued (FAL-45). */
+  issuedIncomeRounding?: boolean;
   configured: boolean;
   locked: boolean;
 };

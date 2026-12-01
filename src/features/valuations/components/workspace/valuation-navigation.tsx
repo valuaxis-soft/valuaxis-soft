@@ -14,11 +14,14 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { AppSection } from "@/features/valuations/model";
 import type { SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import { PREBUILT_SECTION_NOTES, prebuiltSections, type PrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
+import type { ValuationSectionKey } from "@/features/valuations/sections/section-registry";
 import { cn } from "@/lib/utils";
 import { sectionDisplayName } from "./model/section-numbering";
 import { isPinnedSection, SectionDndContainer } from "./section-dnd-container";
@@ -27,6 +30,7 @@ export function ValuationNavigation({
   activeSectionId,
   enabledSections,
   iconMap,
+  onAddPrebuiltSection,
   onAddSection,
   onRemoveSection,
   onRenameSection,
@@ -39,6 +43,8 @@ export function ValuationNavigation({
   activeSectionId: string;
   enabledSections: AppSection[];
   iconMap: Record<string, LucideIcon>;
+  /** Puts one of the system's ready sections in the valuation (deleted, hidden or missing), with its structure and its calculation. */
+  onAddPrebuiltSection?: (key: ValuationSectionKey) => void;
   /** Adds a section of the appraiser's own: a chapter before the conclusion, an annex at the end. */
   onAddSection?: (role: SectionDocumentRole) => void;
   /** Asks to delete a section (any but the required ones). */
@@ -143,7 +149,7 @@ export function ValuationNavigation({
                   variant="outline"
                   size="sm"
                   className="h-9 shrink-0 rounded-full pointer-coarse:min-h-10"
-                  title="Agregar una sección propia: capítulo o anexo"
+                  title="Agregar una sección propia o una de las prearmadas"
                   disabled={readOnly}
                 >
                   <Plus data-icon="inline-start" />
@@ -151,9 +157,9 @@ export function ValuationNavigation({
                 </Button>
               }
             />
-            <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuContent align="end" className="max-h-[70vh] w-80 overflow-y-auto" data-add-section-menu="">
               <DropdownMenuGroup>
-                <DropdownMenuLabel>Agregar sección</DropdownMenuLabel>
+                <DropdownMenuLabel>Agregar sección propia</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => onAddSection("chapter")}>
                   <span className="grid">
                     <span className="font-medium">Capítulo</span>
@@ -167,6 +173,15 @@ export function ValuationNavigation({
                   </span>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              {onAddPrebuiltSection ? (
+                <PrebuiltSectionItems
+                  sections={[...enabledSections, ...removedSections]}
+                  onPick={(entry) => {
+                    if (entry.state === "present") onSelectSection?.(entry.sectionId!);
+                    else onAddPrebuiltSection(entry.key);
+                  }}
+                />
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -184,6 +199,34 @@ export function ValuationNavigation({
       </Button>
     </nav>
   );
+}
+
+/**
+ * The system's ready sections in «+ Sección» (video 8.16, 27:04): the ones
+ * the valuation does not show first, to add them back; then the ones it has,
+ * which say so and open.
+ */
+function PrebuiltSectionItems({ sections, onPick }: { sections: AppSection[]; onPick: (entry: PrebuiltSection) => void }) {
+  const entries = prebuiltSections(sections);
+  const groups = [
+    { label: "Secciones prearmadas para agregar", entries: entries.filter((entry) => entry.state !== "present") },
+    { label: "Ya están en el avalúo (una de cada una)", entries: entries.filter((entry) => entry.state === "present") },
+  ].filter((group) => group.entries.length);
+  return groups.map((group) => (
+    <DropdownMenuGroup key={group.label}>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+      {group.entries.map((entry) => (
+        <DropdownMenuItem key={entry.key} onClick={() => onPick(entry)} data-prebuilt-section={entry.key} data-prebuilt-state={entry.state}>
+          {entry.state === "present" ? <Check /> : entry.state === "missing" ? <Plus /> : <ArchiveRestore />}
+          <span className="grid min-w-0">
+            <span className="truncate font-medium">{entry.title}</span>
+            <span className="text-xs text-muted-foreground">{PREBUILT_SECTION_NOTES[entry.state]}</span>
+          </span>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuGroup>
+  ));
 }
 
 /**

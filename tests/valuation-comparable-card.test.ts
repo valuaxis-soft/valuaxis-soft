@@ -4,6 +4,7 @@ import {
   coordinatesError,
   formatAddress,
   formatComparableId,
+  isExplicitComparableId,
   parseComparableId,
   todayInMexico,
 } from "../src/features/valuations/calculation/comparable-card";
@@ -38,6 +39,10 @@ test("a comparable's number reads C-00123, and is read back from what the apprai
   assert.equal(parseComparableId("00042"), 42);
   assert.equal(parseComparableId("Centro"), null);
   assert.equal(parseComparableId("C-0"), null);
+  // Only with its dash is it surely a number of the base: «47180» may be a postal code, «C12» a lot.
+  assert.equal(isExplicitComparableId(" c-123"), true);
+  assert.equal(isExplicitComparableId("C - 00123"), true);
+  for (const text of ["123", "47180", "c123", "C-0", "C-12 Centro", "Centro"]) assert.equal(isExplicitComparableId(text), false, text);
 });
 
 test("the address parts make the line the dictamen prints", () => {

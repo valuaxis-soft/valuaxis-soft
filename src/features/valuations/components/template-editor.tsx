@@ -35,8 +35,15 @@ export function TemplateEditor(props: {
   const version = useRef(props.template.version);
   const sameSession = useRef(props.justCreated === true);
 
+  // The texts chosen in «Textos que se lleva la plantilla», sent with the save that follows.
+  const chosenTexts = useRef<string[] | null>(null);
+
   const save = async (sections: AppSection[]) => {
-    const saved = await api.templates.saveDocument(summary.id, { sections, version: version.current, sameSession: sameSession.current });
+    const texts = chosenTexts.current;
+    const saved = await api.templates.saveDocument(summary.id, {
+      sections, version: version.current, sameSession: sameSession.current, ...(texts ? { texts } : {}),
+    });
+    if (chosenTexts.current === texts) chosenTexts.current = null;
     version.current = saved.version;
     sameSession.current = true;
     setSummary(saved);
@@ -68,6 +75,9 @@ export function TemplateEditor(props: {
           appliesTo: appliesToLabel(summary.appraisalType.name, summary.propertyType?.name),
           sections: props.template.content.sections,
           save,
+          valuationTexts: summary.valuationTexts,
+          textsToReview: summary.textsToReview,
+          chooseTexts: (keys) => { chosenTexts.current = keys; },
           onEditDetails: () => setDetailsOpen(true),
         }}
       />

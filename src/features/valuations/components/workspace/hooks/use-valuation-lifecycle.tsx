@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api, ApiError, SessionExpiredError } from "@/lib/api-client";
 import { REOPEN_ACCEPTANCE_TEXT } from "@/features/valuations/components/workspace/valuation-lifecycle-dialogs";
 import { downloadValuationDocument } from "@/features/valuations/components/dictamen/download-dictamen-pdf-button";
+import { useMissingImagesChoice } from "@/features/valuations/components/dictamen/missing-images-choice";
 import { useExportNotice } from "@/features/valuations/components/dictamen/export-notice";
 
 const DELIVERABLES_PENDING_KEY = "valuaxis:entregables-al-concluir";
@@ -17,6 +18,7 @@ const DELIVERABLES_PENDING_KEY = "valuaxis:entregables-al-concluir";
  */
 export function useDeliverablesAfterConclude(valuationId: string | null, concluded: boolean) {
   const { ask, dialog } = useExportNotice();
+  const { ask: askMissing, dialog: missingDialog } = useMissingImagesChoice();
   useEffect(() => {
     if (!valuationId || !concluded) return;
     let pending: string | null = null;
@@ -24,9 +26,9 @@ export function useDeliverablesAfterConclude(valuationId: string | null, conclud
       pending = window.sessionStorage.getItem(DELIVERABLES_PENDING_KEY);
       if (pending === valuationId) window.sessionStorage.removeItem(DELIVERABLES_PENDING_KEY);
     } catch { return; }
-    if (pending === valuationId) ask(() => void downloadValuationDocument(valuationId, "entregables"));
-  }, [valuationId, concluded, ask]);
-  return dialog;
+    if (pending === valuationId) ask(() => void downloadValuationDocument(valuationId, "entregables", askMissing));
+  }, [valuationId, concluded, ask, askMissing]);
+  return <>{dialog}{missingDialog}</>;
 }
 
 /** Conclude and reopen: dialog state and the requests that change the valuation's lifecycle. */

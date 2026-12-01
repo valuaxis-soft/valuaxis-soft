@@ -14,7 +14,9 @@
 import type { GoalProgrammingFit } from "../engine/goal-programming";
 import { MAX_PRODUCT_VARIABLES, constantLetters, variableLetters, type RegressionFit } from "../engine/regression";
 import type { AppSection, Block, TableContent } from "../model";
+import { BINDING_MARGIN_EXTRA_PX } from "../services/page-presentation";
 import type { TableNote, TableSummaryBox } from "../services/table";
+import { PORTRAIT_CONTENT_WIDTH_PX, planTablePrintFit, type PrintFitColumn } from "../services/table-print-fit";
 import { factorDecimals } from "./calculation-precision";
 import { parseDecimal } from "./free-formula";
 import {
@@ -30,8 +32,9 @@ import {
   whole,
   type GeneratedColumn,
 } from "./generated-content";
+import { layoutOf } from "./generated-table-layout";
 import { GENERATED_BLOCK_PREFIX, replaceGeneratedBlocks } from "./market-document";
-import { isRentComparableType, type ComparableType } from "./market-types";
+import { isRentComparableType, marketScope, type ComparableType } from "./market-types";
 import {
   DEFAULT_GOAL_TITLE,
   DEFAULT_REGRESSION_TITLE,
@@ -57,16 +60,12 @@ export const STATISTICAL_BLOCK_TITLE = "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN D
 
 const prefixFor = (type: ComparableType) => `${GENERATED_BLOCK_PREFIX}estadistico-${type.toLowerCase()}`;
 
-/** "(TERRENOS)" after the titles, as the market's pages. */
-const SCOPE: Record<ComparableType, string> = {
-  TERRENO_VENTA: "(TERRENOS)",
-  INMUEBLE_VENTA: "(INMUEBLES)",
-  INMUEBLE_RENTA: "(INMUEBLES EN RENTA)",
-  TERRENO_RENTA: "(TERRENOS EN RENTA)",
-};
-
-/** A data table wider than this goes on in a second table under it, with REF again. */
+/** The columns of each part of a table the appraiser already worked on in parts (`workedSplitTables`). */
 export const MAX_PRINTED_COLUMNS = 8;
+/** A data table goes on in a second one, with REF again, only when its columns do not fit the page at this letter. */
+const MIN_WIDE_TABLE_FONT_PX = 9;
+/** The narrowest upright page: with the binding margin. */
+const PAGE_WIDTH_PX = PORTRAIT_CONTENT_WIDTH_PX - BINDING_MARGIN_EXTRA_PX.wide;
 
 /** The legend of a statistical value, in plain words (observations of 27 Oct 2026). */
 export const STATISTICAL_VALUE_NOTE = "Valor estadístico estimado; se compara con el promedio y la mediana homologados.";
@@ -84,19 +83,40 @@ export function regressionEquation(fit: Pick<RegressionFit, "coefficients" | "k"
     ` ${value < 0 ? "−" : "+"} ${significant.format(Math.abs(value))}·${letters[j]}`).join("")}`;
 }
 
-/**
- * Splits the columns of a wide table: the first table takes as many as fit;
- * each next one repeats the first column (REF) and goes on.
- */
-export function splitColumns<T>(columns: T[]): T[][] {
-  if (columns.length <= MAX_PRINTED_COLUMNS) return [columns];
-  const parts: T[][] = [columns.slice(0, MAX_PRINTED_COLUMNS)];
-  const room = MAX_PRINTED_COLUMNS - 1;
-  for (let at = MAX_PRINTED_COLUMNS; at < columns.length; at += room) parts.push([columns[0], ...columns.slice(at, at + room)]);
-  return parts;
-}
-
 type Column = { column: GeneratedColumn; cells: string[] };
+
+/** What a column asks of the page: its header and its longest values (a hundred and more comparables are not measured one by one). */
+const fitColumn = ({ column, cells }: Column): PrintFitColumn => ({
+  header: column.name,
+  cells: [...cells].sort((a, b) => b.length - a.length).slice(0, 8),
+  ...(column.noWrap ? { noWrap: true } : {}),
+});
+
+const fitsThePage = (columns: PrintFitColumn[]): boolean => {
+  const fit = planTablePrintFit(columns, PAGE_WIDTH_PX);
+  return fit.kind === "natural" || (fit.fits && fit.fontPx >= MIN_WIDE_TABLE_FONT_PX);
+};
+
+/**
+ * Splits the columns of a table too wide for the page: the first part takes
+ * as many as fit; each next one repeats the first column (REF) and goes on.
+ * By their width, not by their number (video 8.16, 19:22: the table of sums
+ * printed eight columns with room for the ninth, and YZ alone under it).
+ * `limit`, the columns of each part of a table already worked on in parts.
+ */
+export function splitColumns(columns: Column[], limit?: number): Column[][] {
+  const parts: Column[][] = [];
+  const asked = new Map(columns.map((column) => [column, fitColumn(column)] as const));
+  let part: Column[] = [];
+  for (const column of columns) {
+    const next = [...part, column];
+    if (part.length > 1 && (limit ? next.length > limit : !fitsThePage(next.map((item) => asked.get(item)!)))) {
+      parts.push(part);
+      part = [columns[0], column];
+    } else part = next;
+  }
+  return part.length ? [...parts, part] : parts;
+}
 
 /** A table before it is written: the dictamen prints it with `generatedTable`, the calculation memory as plain rows. */
 type TableSpec = {
@@ -122,8 +142,8 @@ const written = (spec: TableSpec): TableContent => generatedTable(spec.id, spec.
 });
 
 /** One or more tables from a list of columns, REF first, the boxes and notes under the last one. */
-function splitTables(id: string, title: string, columns: Column[], options: { summaryBoxes?: TableSummaryBox[]; notes?: TableNote[]; rowKeys?: string[] }): TableSpec[] {
-  const parts = splitColumns(columns);
+function splitTables(id: string, title: string, columns: Column[], options: { summaryBoxes?: TableSummaryBox[]; notes?: TableNote[]; rowKeys?: string[]; worked?: ReadonlySet<string> }): TableSpec[] {
+  const parts = splitColumns(columns, options.worked?.has(id) ? MAX_PRINTED_COLUMNS : undefined);
   return parts.map((part, index) => {
     const last = index === parts.length - 1;
     const rows = (part[0]?.cells ?? []).map((_, row) => part.map((item) => item.cells[row]));
@@ -182,7 +202,7 @@ function codingNotes(calculation: StatisticalCalculationDto): TableNote[] {
 }
 
 /** The comparables and the subject with their criteria, coded, in as many tables as the width needs. */
-function dataTables(calculation: StatisticalCalculationDto, prefix: string, unitColumn: boolean): TableContent[] {
+function dataTables(calculation: StatisticalCalculationDto, prefix: string, unitColumn: boolean, worked?: ReadonlySet<string>): TableContent[] {
   const { settings } = calculation;
   const rent = isRentComparableType(settings.comparableType);
   const included = calculation.comparables.filter((comparable) => !comparable.excluded);
@@ -200,6 +220,7 @@ function dataTables(calculation: StatisticalCalculationDto, prefix: string, unit
     })),
   ];
   return splitTables(`${prefix}-tabla-datos`, "Datos de los métodos alternativos", columns, {
+    worked,
     rowKeys: ["sujeto", ...included.map((comparable) => String(comparable.reference))],
     notes: [
       { position: "top", text: "Criterios de cada comparable y del sujeto; entre paréntesis, el número que toma cada uno con su codificación." },
@@ -214,7 +235,7 @@ function dataTables(calculation: StatisticalCalculationDto, prefix: string, unit
  * technical ones of the calculation memory (Excel's table of sums and
  * products, the statistics, the analysis of variance and the coefficients).
  */
-function regressionSpecs(calculation: StatisticalCalculationDto, result: StatisticalRegressionResult, prefix: string) {
+function regressionSpecs(calculation: StatisticalCalculationDto, result: StatisticalRegressionResult, prefix: string, worked?: ReadonlySet<string>) {
   const { settings } = calculation;
   const { fit, data } = result;
   const rent = isRentComparableType(settings.comparableType);
@@ -265,6 +286,7 @@ function regressionSpecs(calculation: StatisticalCalculationDto, result: Statist
     cells: [...data.rows.map((row, index) => (column.name === "N" ? String(row.reference) : cell(column.values[index]))), column.name === "N" ? `N = ${whole(fit.n)}` : workbook ? cell(column.sum) : EMPTY],
   }));
   const products = splitTables(`${prefix}-productos`, workbook ? "Tabla de sumas y productos" : "Datos codificados de la regresión", productColumns, {
+    worked,
     notes: [{ position: "table", text: workbook ? "Datos codificados de los comparables con sus productos y, en el último renglón, las sumas de la tabla de valores." : "Datos codificados de los comparables." }],
   });
   const stat = (value: number | null) => figure(value, decimals);
@@ -355,6 +377,20 @@ export const COEFFICIENTS_NOTE =
   "Probabilidad: la de obtener un estadístico t así de grande si el coeficiente fuera cero; menor a 0.05, el criterio pesa en el precio. Los límites son el intervalo de confianza al 95 %, como los reporta Excel.";
 
 /**
+ * The criteria whose coefficient is not told from zero at 95 %, named with
+ * their probability: a notice for the appraiser in the panel, never a block
+ * nor a recommendation (FAL-39). Null when there is none.
+ */
+export function notSignificantNote(fit: Pick<RegressionFit, "coefficientTable">): string | null {
+  const criteria = fit.coefficientTable.filter((row) => row.name !== "Intercepción" && row.p !== null && row.p >= 0.05);
+  if (!criteria.length) return null;
+  const names = criteria.map((row) => `${row.name} (${figure(row.p, 4)})`).join(", ");
+  return criteria.length > 1
+    ? `Con estos datos, los coeficientes de ${names} no se distinguen de cero: su probabilidad es de 0.05 o más.`
+    : `Con estos datos, el coeficiente de ${names} no se distingue de cero: su probabilidad es de 0.05 o más.`;
+}
+
+/**
  * Excel's coefficients table: a row for the intercept and one per variable
  * with the coefficient, its standard error, t, the probability and the 95 %
  * limits. The statistics are blank when the fit is exact.
@@ -365,7 +401,7 @@ function coefficientsSpec(fit: RegressionFit, id: string, decimals: number): Tab
     id,
     title: "Coeficientes de la regresión",
     columns: [
-      textColumn(""), figureColumn("COEFICIENTES"), figureColumn("ERROR TÍPICO"), figureColumn("ESTADÍSTICO t"),
+      textColumn("CRITERIO"), figureColumn("COEFICIENTES"), figureColumn("ERROR TÍPICO"), figureColumn("ESTADÍSTICO t"),
       figureColumn("PROBABILIDAD"), figureColumn("INFERIOR 95 %"), figureColumn("SUPERIOR 95 %"),
     ],
     rows: fit.coefficientTable.map((row) => [
@@ -509,14 +545,27 @@ function comparisonTable(calculation: StatisticalCalculationDto, prefix: string,
   });
 }
 
-/** The block of the apartado, or none while nothing is to print. */
-export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto): Block[] {
+/**
+ * The tables of a stored block that print in several parts and whose second
+ * part (or a further one) the appraiser changed: a row or a note of his, a
+ * column renamed or hidden, a format. Those go on in parts, so nothing of his
+ * is lost; the others print in one part when their columns fit the page.
+ */
+export function workedSplitTables(blocks: Block[]): ReadonlySet<string> {
+  return new Set(blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]).flatMap((table) => {
+    const part = /^(.+)-\d+$/.exec(table.id);
+    return part && Object.keys(layoutOf(table)).length ? [part[1]] : [];
+  }));
+}
+
+/** The block of the apartado, or none while nothing is to print. `worked`: see `workedSplitTables`. */
+export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto, worked?: ReadonlySet<string>): Block[] {
   const { settings } = calculation;
   // "Agregar al informe valuatorio" off, or the calculation taken away: nothing of this type prints.
   if (settings.excludedFromReport || settings.removed) return [];
   const type = settings.comparableType;
   const prefix = prefixFor(type);
-  const scope = SCOPE[type];
+  const scope = marketScope(type);
   const regression = settings.regression.enabled && settings.regression.showInDictamen ? computeStatisticalRegression(calculation) : null;
   const goal = settings.goal.enabled && settings.goal.showInDictamen ? computeStatisticalGoal(calculation) : null;
   const regressionShown = regression?.ok ? regression.result : null;
@@ -525,9 +574,9 @@ export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto
   const comparison = settings.showComparison ? comparisonTable(calculation, prefix, { regression: Boolean(regressionShown), goal: Boolean(goalShown) }) : null;
   const unitColumn = Boolean(regressionShown) && settings.dependent === "UNIT_VALUE";
   const apartados = [
-    generatedApartado(`${prefix}-datos`, `CRITERIOS, CODIFICACIÓN Y DATOS ${scope}`, { tables: dataTables(calculation, prefix, unitColumn) }),
+    generatedApartado(`${prefix}-datos`, `CRITERIOS, CODIFICACIÓN Y DATOS ${scope}`, { tables: dataTables(calculation, prefix, unitColumn, worked) }),
     ...(regressionShown ? [generatedApartado(`${prefix}-regresion`, `${(settings.regression.title || DEFAULT_REGRESSION_TITLE).toUpperCase()} ${scope}`, {
-      tables: printedTables(regressionSpecs(calculation, regressionShown, `${prefix}-regresion`), REGRESSION_EXTRA_TABLES, settings.regression.printedTables),
+      tables: printedTables(regressionSpecs(calculation, regressionShown, `${prefix}-regresion`, worked), REGRESSION_EXTRA_TABLES, settings.regression.printedTables),
     })] : []),
     ...(goalShown ? [generatedApartado(`${prefix}-metas`, `${(settings.goal.title || DEFAULT_GOAL_TITLE).toUpperCase()} ${scope}`, {
       tables: printedTables(goalSpecs(calculation, goalShown, `${prefix}-metas`), GOAL_EXTRA_TABLES, settings.goal.printedTables),

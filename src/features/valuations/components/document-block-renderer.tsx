@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import type { Block, Concept, ImageContent, Apartado, TableContent, ContentLayoutRowV2 } from "@/features/valuations/model";
+import { VALUE_CHART_WIDTH, type Block, type Concept, type ImageContent, type Apartado, type TableContent, type ContentLayoutRowV2 } from "@/features/valuations/model";
 import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { resolveContentLayout, rowPrintsAsTags } from "@/features/valuations/services/content-layout";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
@@ -18,11 +18,16 @@ import { cn } from "@/lib/utils";
 import { DocumentConceptValue } from "./document-concept-value";
 import { DocumentParagraph, conceptSpacingStyle } from "./document-paragraph";
 import { DocumentImage } from "./document-image";
-import { DocumentTable } from "./document-table";
+import { DocumentTable, TableHalvesContext } from "./document-table";
 import { DocumentBlockTitleBar } from "./document-block-title-bar";
-import { titlePrints } from "@/features/valuations/services/block-title";
+import { blockTitleText, titlePrints } from "@/features/valuations/services/block-title";
 import { DocumentTechnicalList } from "./document-technical-list";
 import type { DocumentFlowItem } from "./document-preview-page";
+import { SignatureLines } from "./caratula-preview-modules";
+import { useDocumentSignatures } from "./document-signatures-context";
+import { usePrintVersion } from "./print-version-context";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { isSignatureConcept, isJointSignature, printedSignatures } from "@/features/valuations/services/document-signers";
 
 /**
  * FAL-11: the rows printed inside it are of a block of photographs, with
@@ -40,6 +45,17 @@ export function inPhotoGrid(items: DocumentFlowItem[], perRow = 2): DocumentFlow
     node: <PhotoGridContext.Provider value={perRow}>{item.node}</PhotoGridContext.Provider>,
     ...(item.renderTableFragment
       ? { renderTableFragment: (fragment: DocumentTableFragment) => <PhotoGridContext.Provider value={perRow}>{item.renderTableFragment!(fragment)}</PhotoGridContext.Provider> }
+      : {}),
+  }));
+}
+
+/** Wraps the flow items whose long, narrow tables print in two halves side by side (table-halves.ts). */
+export function inTableHalves(items: DocumentFlowItem[]): DocumentFlowItem[] {
+  return items.map((item) => ({
+    ...item,
+    node: <TableHalvesContext.Provider value>{item.node}</TableHalvesContext.Provider>,
+    ...(item.renderTableFragment
+      ? { renderTableFragment: (fragment: DocumentTableFragment) => <TableHalvesContext.Provider value>{item.renderTableFragment!(fragment)}</TableHalvesContext.Provider> }
       : {}),
   }));
 }
@@ -128,6 +144,8 @@ export function documentBlockFlowItems(
     );
   };
 
+  // A block printed tight (the income approach) keeps its subbloques close, so it fills its page.
+  const compact = isCompactBlock(block);
   const items: DocumentFlowItem[] = [];
   // What the item before is: the rows right under the title, or one after
   // another, sit as close as the rows of an apartado do.
@@ -158,6 +176,9 @@ export function documentBlockFlowItems(
     });
 
   }
+
+  // What a table of the block's own rows is under, for where it goes on to another page.
+  const blockContinuation = tableContinuations(printsTitle ? blockTitleText(block.title) : "", block);
 
   // Each structural row as its own flow item
   for (const structuralRow of structuralRows) {
@@ -203,7 +224,7 @@ export function documentBlockFlowItems(
             afterTableRoom={afterTableRoom}
           />
         );
-      items.push({ id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined });
+      items.push({ id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined, continuation: blockContinuation(layoutRow) });
 
       continue;
     }
@@ -220,8 +241,14 @@ export function documentBlockFlowItems(
       const apId = `ap-${block.id}-${structuralRow.id}`;
       // The first apartado sits right under the block's title bar.
       const underTitle = previous === "title" ? true : undefined;
+      const tight = compact && previous === "apartado";
       previous = "apartado";
       previousTableRoom = false;
+      // The title its tables are under: its own, or the block's when it prints none.
+      const continuation = tableContinuations(
+        titlePrints(subBlock) ? subBlock.title.trim() : printsTitle ? blockTitleText(block.title) : "",
+        subBlock,
+      );
       // Whether the row before this one of the apartado is a table with "Espacio después".
       const afterRoomOf = (rows: ContentLayoutRowV2[], index: number) => index > 0 && tableRoom(rows[index - 1], subBlock, "after");
       if (head) {
@@ -251,6 +278,7 @@ export function documentBlockFlowItems(
             renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
               ? (tableFragment) => renderHeadRow(layoutRow, index + 1, tableFragment)
               : undefined,
+            continuation: continuation(layoutRow),
           });
         });
         continue;
@@ -280,25 +308,29 @@ export function documentBlockFlowItems(
             renderTitle={renderApartadoTitle}
             rows={apartadoRows.length ? apartadoRows.slice(0, 1) : undefined}
             tableFragment={tableFragment}
-            className="mt-1"
+            className={tight ? COMPACT_GAP : "mt-1"}
           />
         );
       const apartadoBreak = resolvePageBreak(subBlock);
       items.push({
         id: apId,
         startOnNewPage: apartadoBreak === "new-page",
-        continuesPrevious: underTitle ?? (apartadoBreak === "continue" ? true : undefined),
+        continuesPrevious: underTitle ?? (apartadoBreak === "continue" || (tight && apartadoBreak !== "new-page") ? true : undefined),
+        ...(compact ? { usesPageFoot: true } : {}),
         node: renderTitledRow(),
         renderTableFragment: apartadoRows.length && holdsOnlyATable(apartadoRows[0], subBlock) ? renderTitledRow : undefined,
+        continuation: apartadoRows.length ? continuation(apartadoRows[0]) : undefined,
       });
       apartadoRows.slice(1).forEach((layoutRow, index) => {
         items.push({
           id: `${apId}:${layoutRow.id}`,
           continuesPrevious: true,
+          ...(compact ? { usesPageFoot: true } : {}),
           node: renderFurtherRow(layoutRow, index + 1),
           renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
             ? (tableFragment) => renderFurtherRow(layoutRow, index + 1, tableFragment)
             : undefined,
+          continuation: continuation(layoutRow),
         });
       });
       continue;
@@ -315,6 +347,7 @@ export function documentBlockFlowItems(
       const sb2 = shown(subBlocksById.get(item1.apartadoId));
       if (!sb1 && !sb2) continue;
       const underTitle = previous === "title" ? true : undefined;
+      const tight = compact && previous === "apartado";
       previous = "apartado";
       previousTableRoom = false;
       // For paired apartados, if EITHER requests a page break, the pair starts on a new page
@@ -323,12 +356,13 @@ export function documentBlockFlowItems(
       items.push({
         id: pairId,
         startOnNewPage: pairedStartOnNewPage,
-        continuesPrevious: underTitle,
+        continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
+        ...(compact ? { usesPageFoot: true } : {}),
         node: (
-          <div className={`mt-1 grid grid-cols-2 gap-4 ${PAIRED_APARTADOS_CLASS_NAME} ${pairedApartadosClassName ?? ""}`}>
+          <PairedApartados columns={sb1 && sb2 ? pairedChartColumns(sb1, sb2) : ONE_LEFT} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
             {sb1 ? renderPairedApartado(sb1) : null}
             {sb2 ? renderPairedApartado(sb2) : null}
-          </div>
+          </PairedApartados>
         ),
       });
     }
@@ -337,6 +371,71 @@ export function documentBlockFlowItems(
   const placed = renderTitleBar && !printsTitle ? withBlockPageBreak(block, items) : items;
   // A landscape block: every item of it goes to pages lying on their side.
   return resolvePageOrientation(block) === "landscape" ? placed.map((item) => ({ ...item, landscape: true })) : placed;
+}
+
+/**
+ * The columns of two subbloques side by side when one is the chart of the
+ * values (video 8.16, 12:51): the chart takes its size and the values the
+ * rest, so each reads on one line; with the other hidden, the one left takes
+ * the page. Null for any other pair: half the page each.
+ */
+export function pairedChartColumns(left: Apartado | undefined, right: Apartado | undefined): string | null {
+  const chart = left?.valueChart ? left : right?.valueChart ? right : undefined;
+  if (!chart) return null;
+  if (!left || !right || left.enabled === false || right.enabled === false) return "minmax(0, 1fr)";
+  const width = Math.min(VALUE_CHART_WIDTH.besideMax, chart.valueChartWidth ?? VALUE_CHART_WIDTH.beside);
+  return chart === left ? `${width}% minmax(0, 1fr)` : `minmax(0, 1fr) ${width}%`;
+}
+
+/** The room over a subbloque of a block printed tight, instead of the one between the parts of a section. */
+const COMPACT_GAP = "mt-2";
+
+/** The calculation prints its tables tight (`TableSchema.compact`), so its subbloques go close too. */
+const isCompactBlock = (block: Block) => block.apartados.some((apartado) => apartado.tables.some((table) => ensureTableV2(table).schema?.compact === true));
+
+/** The other one deleted, hidden or with nothing to print: the one left takes the page. */
+const ONE_LEFT = "minmax(0, 1fr)";
+
+function PairedApartados({ columns, className, children }: { columns: string | null; className?: string; children: React.ReactNode }) {
+  const current = printsWith(usePrintVersion(), 2);
+  const gridTemplateColumns = current && columns !== null ? columns : undefined;
+  return (
+    <div
+      // Their titles at the same height, whatever the height of each.
+      className={cn("mt-1 grid items-start gap-4", gridTemplateColumns ? "[&>section>section]:pt-0" : "grid-cols-2", PAIRED_APARTADOS_CLASS_NAME, className)}
+      style={gridTemplateColumns ? { gridTemplateColumns } : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A signature concept as the carátula prints it: the line, the name, the cédula, the specialty and the role. */
+function DocumentSignature({ concept }: { concept: Concept }) {
+  const signatures = printedSignatures(concept, useDocumentSignatures());
+  const all = isJointSignature(concept);
+  if (!signatures.length && !all) return null;
+  return (
+    <div className="break-inside-avoid" style={conceptSpacingStyle(concept)} data-document-signature={concept.calculationKey}>
+      <SignatureLines signatures={signatures} trailingRoom={false} own={!all} />
+    </div>
+  );
+}
+
+/**
+ * What the rows of tables of a block or a subbloque, asked in order, print
+ * where they go on to another page (video 8.17, 00:56: «¿y qué es esto?»):
+ * the title they are under. Only tables: concepts and images print as always.
+ */
+function tableContinuations(title: string, container: ContentContainer): (layoutRow: ContentLayoutRowV2) => DocumentFlowItem["continuation"] {
+  let tablesBefore = false;
+  return (layoutRow) => {
+    const visible = visibleRowItems(layoutRow, container);
+    if (!title || !visible.length || visible.some((itemRef) => itemRef.type !== "table")) return undefined;
+    const followsTable = tablesBefore;
+    tablesBefore = true;
+    return { title, followsTable };
+  };
 }
 
 /** The page break of a block without a printed title, on its first item: where the title would have carried it. */
@@ -461,9 +560,13 @@ function DocumentContentRow({
     const table = itemRef.type === "table" ? tablesById.get(itemRef.id) : undefined;
     return table !== undefined && tablePrintLayout(ensureTableV2(table)).spacingBefore !== undefined;
   });
+  const compactTables = holdsTable && visibleItems.every((itemRef) => {
+    const table = itemRef.type === "table" ? tablesById.get(itemRef.id) : undefined;
+    return table !== undefined && ensureTableV2(table).schema?.compact === true;
+  });
   const rowSpacing = tableFragment?.continuation || tableSetsRoom || afterTableRoom
     ? "grid"
-    : rowIndex === 0 ? theme.contentRow : holdsTable ? "mt-2.5 grid" : "mt-[1px] grid";
+    : rowIndex === 0 ? theme.contentRow : compactTables ? "mt-1.5 grid" : holdsTable ? "mt-2.5 grid" : "mt-[1px] grid";
   const rowClassName = cn(
     // The continuation of a table opens its page: no room above it.
     rowSpacing,
@@ -490,6 +593,7 @@ function DocumentContentRow({
                 const concept = conceptsById.get(itemRef.id);
                 // An empty concept prints nothing: no «Nuevo concepto:» and «—» (FAL-31).
                 if (!concept || !conceptPrints(concept)) return null;
+                if (isSignatureConcept(concept)) return <DocumentSignature key={itemRef.id} concept={concept} />;
                 if (concept.type === "paragraph") {
                   // A paragraph has no title: its text alone goes in the label.
                   return <DocumentParagraph key={itemRef.id} concept={concept} className={conceptTagClassName(tagStyle)} tagStyle={tagStyle} style={conceptSpacingStyle(concept)} />;

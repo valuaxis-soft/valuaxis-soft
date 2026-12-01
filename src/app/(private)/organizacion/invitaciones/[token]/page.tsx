@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Invitación" };
 export default async function InvitationPage({ params }: PageProps<"/organizacion/invitaciones/[token]">) {
   const { token } = await params;
   const user = await requireSession(`/organizacion/invitaciones/${encodeURIComponent(token)}`);
-  const invitation = token.length >= 20 && token.length <= 200 ? await describeInvitation(token, user) : { state: "invalida" as const };
+  const invitation = await describeInvitation(token, user);
 
   const body = (() => {
     if (invitation.state === "invalida") {

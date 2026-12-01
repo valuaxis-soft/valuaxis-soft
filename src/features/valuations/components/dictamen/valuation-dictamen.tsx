@@ -11,6 +11,9 @@ import { SendDictamenEmailDialog } from "./send-dictamen-email-dialog";
 import { NumberPresentationProvider } from "@/features/valuations/components/number-presentation-context";
 import { ContinuousSectionsDocument, SectionDocument } from "@/features/valuations/components/report-preview";
 import { DocumentPageFooterProvider, numberDocumentPages } from "@/features/valuations/components/document-preview-page";
+import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
+import { DOCUMENT_SECTION_ATTRIBUTE, UNAVAILABLE_IMAGE_SRC } from "@/features/valuations/services/missing-images";
+import { STORED_IMAGES_ATTRIBUTE } from "@/features/valuations/services/pagination-state";
 import { printableSectionGroups } from "@/features/valuations/services/printable-sections";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
@@ -67,7 +70,7 @@ export function ValuationDictamen({
     };
   });
   const [sections, setSections] = useState(initial.sections);
-  const { principalCoverImage } = useStoredValuationImages({ setSections, valuationId });
+  const { principalCoverImage, imagesState } = useStoredValuationImages({ setSections, valuationId, withoutAddress: UNAVAILABLE_IMAGE_SRC });
   const documentHeaderImage = getDocumentHeaderImage(sections);
   // "Página n de m" across every section: written whenever the pages change, as each section paginates on its own.
   const documentRef = useRef<HTMLElement | null>(null);
@@ -83,9 +86,10 @@ export function ValuationDictamen({
   // The approaches left out of the dictamen do not print, and a section that continues the one before shares its pages.
   const printableGroups = useMemo(() => {
     const allConcepts = flattenSectionConcepts(sections);
-    return printableSectionGroups(sections, { unaccreditedNotice })
-      .map((group) => group.map((section) => resolveSectionConceptsForDisplay(section, allConcepts)));
-  }, [sections, unaccreditedNotice]);
+    const legendPlace = aiToolsLegendPlace(sections, initialValuation.printVersion);
+    return printableSectionGroups(sections, { unaccreditedNotice, printVersion: initialValuation.printVersion })
+      .map((group) => group.map((section) => sectionWithAiToolsLegend(resolveSectionConceptsForDisplay(section, allConcepts), legendPlace)));
+  }, [initialValuation.printVersion, sections, unaccreditedNotice]);
 
   return (
     <div className="min-h-dvh bg-muted/40 print:bg-white">
@@ -123,19 +127,20 @@ export function ValuationDictamen({
       {/* Printing from the browser is a way to the document too: before concluding, the paper says why it is empty. */}
       {!concluded ? <p className="hidden p-8 text-center text-sm print:block" data-preview-print-notice="">{DELIVERABLES_NEED_CONCLUSION}</p> : null}
 
-      <main data-print-document className={cn("overflow-x-auto py-8 print:overflow-visible print:p-0", !concluded && "print:hidden")} ref={documentRef}>
+      <main data-print-document {...{ [STORED_IMAGES_ATTRIBUTE]: imagesState }} className={cn("overflow-x-auto py-8 print:overflow-visible print:p-0", !concluded && "print:hidden")} ref={documentRef}>
         <DocumentPageFooterProvider enabled>
         <UnaccreditedNoticeProvider show={unaccreditedNotice}>
         <NumberPresentationProvider presentation={documentNumberPresentation(sections)}>
         <PagePresentationProvider presentation={documentPagePresentation(sections)}>
         <PrintVersionProvider version={initialValuation.printVersion}>
           <DictamenPages>
-            {printableGroups.map((group) => group.length === 1 ? (
+            {printableGroups.map((group) => (
+              // Where an image that could not be loaded is, for the PDF to say it.
+              <div className="contents" key={group.map((section) => section.id).join("+")} {...{ [DOCUMENT_SECTION_ATTRIBUTE]: group.map((section) => section.title).join(" / ") }}>{group.length === 1 ? (
               <SectionDocument
                 caratula={initial.caratula}
                 letterhead={letterhead}
                 documentHeaderImage={documentHeaderImage}
-                key={group[0].id}
                 meta={initial.meta}
                 principalCoverImage={principalCoverImage}
                 section={group[0]}
@@ -145,10 +150,10 @@ export function ValuationDictamen({
                 caratula={initial.caratula}
                 letterhead={letterhead}
                 documentHeaderImage={documentHeaderImage}
-                key={group.map((section) => section.id).join("+")}
                 meta={initial.meta}
                 sections={group}
               />
+            )}</div>
             ))}
           </DictamenPages>
         </PrintVersionProvider>

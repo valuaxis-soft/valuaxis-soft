@@ -194,12 +194,12 @@ test("the same Block through a template saved «con datos del inmueble» brings 
   assert.deepEqual(valuesOf(kept), { Solicitante: "", Propietario: "", "Teléfono": "", Correo: "", "Lugar y fecha de solicitud": "Zapopan, Jalisco a 2 de octubre de 2026" });
 });
 
-test("a template saved without data keeps only the appraiser's texts, and the dialog says how to bring the rest", () => {
+test("a template saved without data keeps none of the land's texts (30 Nov 2026), and the dialog says how to bring the rest", () => {
   const template = buildDocumentTemplate(bugambilias(), { includeImages: true });
   assert.equal(template.includeData, false);
   const imported = importWholeTerreno(template.sections, newValuation(), { includeData: true });
   assert.equal(valuesOf(imported.apartados[1])["Topografía"], "");
-  assert.equal(valuesOf(imported.apartados[1])["Uso de Suelo Autorizado"], "AU/H2-H (Área urbana incorporada), de acuerdo al plan municipal.");
+  assert.equal(valuesOf(imported.apartados[1])["Uso de Suelo Autorizado"], "", "the land use is the property's, though it is a long text");
   assert.match(importDataOptionTexts("template").includeData, /se guardó sin datos del inmueble.*«De otro avalúo».*«Incluir datos del inmueble»/);
   assert.match(importDataOptionTexts("template", true).includeData, /sin nombres de personas, teléfonos ni correos/);
   assert.match(importDataOptionTexts("valuation").includeData, /uso de suelo, colindancias, características.*sin nombres de personas, teléfonos ni correos/);

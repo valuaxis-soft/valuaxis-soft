@@ -1,3 +1,4 @@
+import { emailButton, emailDocument, emailTextFooter } from "./email-layout";
 import { escapeHtml } from "./escape-html";
 
 /** The CFDI of a package purchase, sent to the organization's invoice email with its PDF and XML. */
@@ -22,19 +23,15 @@ export function buildInvoiceEmailText(input: InvoiceEmailContent) {
     "",
     "También puedes descargarla en Plan y facturación:",
     input.billingUrl,
+    ...emailTextFooter(),
   ].join("\n");
 }
 
 export function buildInvoiceEmailHtml(input: InvoiceEmailContent) {
-  return [
-    "<!doctype html>",
-    '<html lang="es">',
-    "<body>",
+  return emailDocument(buildInvoiceEmailSubject(input), [
     `<p>Hola, ${escapeHtml(input.organizationName)}:</p>`,
     `<p>Adjuntamos la factura <strong>${escapeHtml(input.invoiceLabel)}</strong> de tu compra en Valuaxis Soft por ${escapeHtml(input.total)} (IVA incluido), en PDF y XML.</p>`,
     `<p>Folio fiscal (UUID): ${escapeHtml(input.uuid)}</p>`,
-    `<p><a href="${escapeHtml(input.billingUrl)}">Ver en Plan y facturación</a></p>`,
-    "</body>",
-    "</html>",
-  ].join("");
+    emailButton("Ver en Plan y facturación", input.billingUrl),
+  ]);
 }

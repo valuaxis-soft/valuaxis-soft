@@ -11,7 +11,7 @@ import { api, SessionExpiredError } from "@/lib/api-client";
 import { CONSENT_EVENT_LABELS, OPTIONAL_CONSENT_BOX, OPTIONAL_CONSENT_KEYS, type OptionalConsentKey, type OptionalConsents } from "../consent-rules";
 import type { PrivacyHistoryEntry } from "../consent.service";
 import { LEGAL_DOCUMENT_TITLES, isLegalDocumentKey, legalDocumentHref } from "../legal-documents";
-import { COOKIE_INVENTORY } from "../privacy-facts";
+import { BROWSER_STORAGE_INVENTORY, COOKIE_INVENTORY } from "../privacy-facts";
 
 /**
  * «Privacidad» in «Mi cuenta» (matrix 1.10): casillas 2 to 4, changed at once
@@ -146,6 +146,29 @@ export function PrivacySection({
                   <TableCell className="font-mono text-xs">{cookie.name}</TableCell>
                   <TableCell className="whitespace-normal">{cookie.purpose}</TableCell>
                   <TableCell className="whitespace-normal">{cookie.duration}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+
+        <section className="grid gap-2" aria-labelledby="privacidad-almacenamiento">
+          <h3 id="privacidad-almacenamiento" className="text-sm font-semibold">Lo que se guarda en tu navegador</h3>
+          <p className="text-sm text-muted-foreground">Además de las cookies, la plataforma guarda en tu navegador lo necesario para funcionar. No sale de él.</p>
+          <Table data-browser-storage-inventory="">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Dato</TableHead>
+                <TableHead>Para qué</TableHead>
+                <TableHead>Duración</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {BROWSER_STORAGE_INVENTORY.map((item) => (
+                <TableRow key={item.name}>
+                  <TableCell className="font-mono text-xs whitespace-normal">{item.name}</TableCell>
+                  <TableCell className="whitespace-normal">{item.purpose}</TableCell>
+                  <TableCell className="whitespace-normal">{item.duration}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

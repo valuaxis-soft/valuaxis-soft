@@ -231,7 +231,8 @@ test("a subbloque of a calculation is deleted, not only hidden: it is not writte
   const gone = block.apartados[1].id;
   const deleted = section([{ ...block, apartados: block.apartados.filter((apartado) => apartado.id !== gone), removedApartados: [gone] }]);
   const again = replaceGeneratedBlocks(deleted, (item) => item.id.startsWith("motor-ingresos"), incomeDocumentBlocks(bugambilias, resultOf({ ...bugambilias, appliedRate: 0.09 })));
-  assert.ok(!again.blocks[0].apartados.some((apartado) => apartado.id === gone));
+  // Kept out of the dictamen, so it comes back whole (QA of 30 Nov 2026).
+  assert.equal(again.blocks[0].apartados.find((apartado) => apartado.id === gone)?.enabled, false);
   assert.deepEqual(again.blocks[0].removedApartados, [gone], "the deletion is kept");
   // Nor is it captured in.
   const shown = captureDisplayBlocks(deleted.blocks, { blocks: incomeCaptureBlocks(bugambilias, null), placeholderIds: [] });

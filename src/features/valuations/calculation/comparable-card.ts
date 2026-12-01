@@ -12,6 +12,9 @@ export function formatComparableId(folio: number | null | undefined) {
   return folio && folio > 0 ? `C-${String(folio).padStart(5, "0")}` : null;
 }
 
+/** A text that can only be a comparable's number: "C-00123". "123" or "c123" may also be a street number, a postal code or a lot. */
+export const isExplicitComparableId = (text: string) => /^\s*c\s*-/i.test(text) && parseComparableId(text) !== null;
+
 /** "C-00123", "c123" or "123" → 123; anything else → null. */
 export function parseComparableId(text: string) {
   const match = /^\s*(?:c\s*-?\s*)?0*(\d{1,9})\s*$/i.exec(text);

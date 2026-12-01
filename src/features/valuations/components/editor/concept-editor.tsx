@@ -13,7 +13,11 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { closestCenter, DndContext, DragOverlay, useDraggable, useDroppable } from "@dnd-kit/core";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { CalculationLinkBadge } from "../calculation/calculation-link-badge";
-import { conclusionSourceOf, readsInWords } from "@/features/valuations/calculation/conclusion-document";
+import { conclusionExpectedOf, conclusionSourceOf, readsInWords, type ConclusionConceptValue } from "@/features/valuations/calculation/conclusion-document";
+import { expectedText, sameAsExpected } from "@/features/valuations/services/conclusion-mismatches";
+import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, cleanText, hasTextToClean, takesTextCleanup } from "@/features/valuations/services/text-cleanup";
+import { followedSignerLabel, isSignatureConcept } from "@/features/valuations/services/document-signers";
+import { SignatureConceptField, useDocumentSigners } from "./document-signers-context";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -26,9 +30,10 @@ import { AlignHorizontalDistributeCenter,
          ChevronUp, 
          Copy,
          CopyPlus,
+         Eraser,
          EllipsisVertical, 
          FilePlus2, FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
-         LockKeyhole, Minus, Plus, Trash2, Unlink } from "lucide-react";
+         LockKeyhole, Minus, Plus, Trash2, TriangleAlert, Unlink } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
 import {
@@ -65,7 +70,7 @@ import { conceptDatePatch } from "@/features/valuations/services/header-dates";
 import { TextMarksField, type MarkedTextField } from "./text-marks-toolbar";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
 import { ConceptSelectionCheckbox } from "./concept-selection";
-import { compileFormula, conceptReferenceText, formulaToText, isFormulaText, referencedConceptOnly } from "@/features/valuations/services/formula-references";
+import { compileFormula, conceptReferenceText, formulaToText, isFormulaText, referencedConceptOnly, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import { conceptTakesFormula } from "@/features/valuations/services/valuation-formulas";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
 import { useNumberPresentation } from "../number-presentation-context";
@@ -129,7 +134,8 @@ function unmarkedField(value: string): MarkedTextField {
 
 function canNormalizeConceptLineBreaks(concept: Pick<Concept, "type" | "value">) {
   const type = concept.type ?? "text";
-  return (type === "text" || type === "longText") && /[\r\n]/.test(concept.value);
+  // The paragraphs too (video 8.16, 13:05): they lost it when they became a type of their own.
+  return (type === "text" || type === "longText" || type === "paragraph") && /[\r\n]/.test(concept.value);
 }
 
 function normalizeConceptLineBreaks(value: string) {
@@ -171,8 +177,16 @@ const ConceptCalculationLinkContext = createContext<ConceptCalculationLink | nul
 /** What each concept the conclusion fills is linked to, in words (`conclusionSourceLabels`); empty until the conclusion is read. */
 const ConclusionSourcesContext = createContext<Record<string, string>>({});
 
-export function ConclusionSourcesScope({ children, value }: { children: ReactNode; value: Record<string, string> }) {
-  return <ConclusionSourcesContext.Provider value={value}>{children}</ConclusionSourcesContext.Provider>;
+/** What the calculation gives each concept the conclusion fills now, to say it where one was unlinked. */
+const ConclusionExpectedContext = createContext<Record<string, ConclusionConceptValue>>({});
+const NOTHING_EXPECTED: Record<string, ConclusionConceptValue> = {};
+
+export function ConclusionSourcesScope({ children, value, expected = NOTHING_EXPECTED }: { children: ReactNode; value: Record<string, string>; expected?: Record<string, ConclusionConceptValue> }) {
+  return (
+    <ConclusionSourcesContext.Provider value={value}>
+      <ConclusionExpectedContext.Provider value={expected}>{children}</ConclusionExpectedContext.Provider>
+    </ConclusionSourcesContext.Provider>
+  );
 }
 
 /** The concepts of a section the calculation fills (the conclusion's) offer "Desvincular" as Costos does. */
@@ -186,28 +200,79 @@ function unlinkFromCalculation(link: ConceptCalculationLink, conceptId: string) 
   link.onSetLinked(conceptId, false);
 }
 
-function ConceptCalculationLinkBadge({ concept, readOnly }: { concept: Concept; readOnly: boolean }) {
+/**
+ * What a concept the calculation writes is linked to: the icon of any linked
+ * concept, with its source on hover and click (video 8.16, 11:00–12:18). The
+ * label «Vinculado con: …» under the value is gone; an unlinked one says so
+ * under its value (`UnlinkedFromCalculationNotice`).
+ */
+function ConceptCalculationLinkIcon({ concept, readOnly }: { concept: Concept; readOnly: boolean }) {
   const link = useContext(ConceptCalculationLinkContext);
   const sources = useContext(ConclusionSourcesContext);
-  if (!link?.isCalculated(concept)) return null;
-  const linked = !concept.calculationUnlinked;
-  const unlink = () => unlinkFromCalculation(link, concept.id);
+  const signers = useDocumentSigners();
+  const transfer = useStructureTransfer();
+  if (!link?.isCalculated(concept) || concept.calculationUnlinked) return null;
+  const signer = followedSignerLabel(concept, signers.signatures);
   // Which value it is linked to (video 8.14, 49:02: «está vinculado… pero no sé a cuál»).
-  const source = conclusionSourceOf(concept, sources);
-  const labels = linked && source
-    ? { ...CONCLUSION_LINK_LABELS, linked: `Vinculado con: ${source}`, title: { ...CONCLUSION_LINK_LABELS.title, linked: `Vinculado con ${source}, en la conclusión` } }
+  const source = signer ?? conclusionSourceOf(concept, sources);
+  const labels = source
+    ? { ...CONCLUSION_LINK_LABELS, linked: `Vinculado con: ${source}`, title: { ...CONCLUSION_LINK_LABELS.title, linked: signer ? `Vinculado con ${source}` : `Vinculado con ${source}, en la conclusión` } }
     : CONCLUSION_LINK_LABELS;
+  const places = concept.valueKey && transfer ? linkedPlaces(transfer.latestSections(), concept.id) : [];
   return (
     <CalculationLinkBadge
-      linked={linked}
+      compact
+      linked
       labels={labels}
-      description={linked
-        ? "El cálculo escribe este dato y lo actualiza cada vez que cambia la conclusión. Si lo escribes a mano, se desvincula solo."
-        : "El cálculo ya no cambia este dato: se queda como lo escribiste. Al volver a vincularlo toma otra vez el valor del cálculo."}
+      description={signer
+        ? "Toma el dato de «Firmas», en la carátula, y lo sigue cuando cambia. Si lo escribes a mano, se desvincula solo."
+        : "El cálculo escribe este dato y lo actualiza cada vez que cambia la conclusión. Si lo escribes a mano, se desvincula solo."}
       readOnly={readOnly}
-      onUnlink={unlink}
+      onUnlink={() => unlinkFromCalculation(link, concept.id)}
       onRelink={() => link.onSetLinked(concept.id, true)}
+      places={places.map((place) => ({
+        label: normalizeConceptTitle(place.concept.label) || "Sin título",
+        detail: `${place.location} · comparte ${place.shares}`,
+        onOpen: () => openValuationPlace({ sectionId: place.sectionId, selector: `[data-concept-id="${window.CSS.escape(place.concept.id)}"]` }),
+      }))}
     />
+  );
+}
+
+/**
+ * Under the value of a concept unlinked from the calculation (video 8.16,
+ * 09:00: the dictamen printed an amount the calculation no longer gave, and
+ * nothing said it): what the calculation gives now and «Volver a vincular»,
+ * in one click. It warns, it never changes what the valuer wrote.
+ */
+function UnlinkedFromCalculationNotice({ concept, readOnly }: { concept: Concept; readOnly: boolean }) {
+  const link = useContext(ConceptCalculationLinkContext);
+  const expectedValues = useContext(ConclusionExpectedContext);
+  if (!link?.isCalculated(concept) || !concept.calculationUnlinked) return null;
+  const expected = conclusionExpectedOf(concept, expectedValues);
+  const differs = expected !== null && !sameAsExpected(concept, expected);
+  return (
+    <div
+      role={differs ? "status" : undefined}
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-xs",
+        differs ? "border border-highlight bg-highlight/15 font-medium text-highlight-strong" : "text-muted-foreground",
+      )}
+      data-calculation-link="unlinked"
+      data-calculation-mismatch={differs ? "" : undefined}
+    >
+      {differs ? <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" /> : <Unlink className="size-3.5 shrink-0" aria-hidden="true" />}
+      <span className="min-w-0">
+        Desvinculado del cálculo
+        {expected === null ? "." : differs ? <>: el cálculo da <span className="tabular-nums">{expectedText(expected).replace(/\.$/, "")}</span>.</> : ", con el mismo dato."}
+      </span>
+      {readOnly ? null : (
+        <Button type="button" size="xs" variant="outline" className="shrink-0" onClick={() => link.onSetLinked(concept.id, true)}>
+          <Link data-icon="inline-start" />
+          Volver a vincular
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -602,12 +667,12 @@ function ConceptValueFormatControl({
     <Popover>
       <PopoverTrigger
         render={trigger === "value" ? (
-          // The format the value prints with, at the end of the value: a click on it opens the choice (UNI-04).
+          // The format the value prints with, at the end of the value: a click on it opens the choice (UNI-04). Without room it leaves the value whole: the choice is in the ⋮ menu.
           <Button
             type="button"
             size="xs"
             variant="secondary"
-            className="absolute top-1/2 right-1.5 h-7 max-w-24 -translate-y-1/2 truncate px-2 tabular-nums"
+            className="absolute top-1/2 right-1.5 h-7 max-w-24 -translate-y-1/2 truncate px-2 tabular-nums @max-[17rem]:hidden"
             aria-label={`Formato del valor: ${conceptValueFormatLabel(concept)}`}
             disabled={readOnly}
             title="Formato del valor: clic para cambiarlo"
@@ -848,9 +913,13 @@ export function ConceptOptionsMenu({
   linked = false,
   onLinkTo,
   onUnlink,
+  onWriteValue,
+  signature = false,
 }: {
   concept: Concept;
   concepts: Concept[];
+  /** A signature: its type and its text are not the valuer's to change here. */
+  signature?: boolean;
   columnId?: string;
   currentPresentation?: ConceptPresentation;
   enableSpacingControl: boolean;
@@ -874,7 +943,10 @@ export function ConceptOptionsMenu({
   /** «Vincular con…»: the concept takes the datum of `sourceId` and stays linked to it. */
   onLinkTo?: (sourceId: string) => void;
   onUnlink?: () => void;
+  /** Writes the value as typing it does, through its links; absent, with `onUpdate`. */
+  onWriteValue?: (value: string) => void;
 }) {
+  const writeValue = onWriteValue ?? ((value: string) => onUpdate(concept.id, { value }));
   const locked = readOnly || Boolean(lockedReason);
   const [linking, setLinking] = useState(false);
   const showLineBreakAction = canNormalizeConceptLineBreaks(concept);
@@ -909,7 +981,7 @@ export function ConceptOptionsMenu({
             <ConceptValueFormatControl concept={concept} readOnly={locked || valueFormatReadOnly} onUpdate={onUpdate} />
           ) : null}
           {/* Every type changes to any other, the paragraph too. */}
-          <div className="flex items-center justify-between gap-2 px-2 py-1 text-sm" title={lockedReason}>
+          {signature ? null : <div className="flex items-center justify-between gap-2 px-2 py-1 text-sm" title={lockedReason}>
               <span>Tipo de dato</span>
               <NativeSelect
                 aria-label="Tipo de dato"
@@ -923,7 +995,7 @@ export function ConceptOptionsMenu({
                   <NativeSelectOption key={option.kind} value={option.kind}>{option.label}</NativeSelectOption>
                 ))}
               </NativeSelect>
-            </div>
+            </div>}
           {concept.type === "list" ? (
             <ConceptListOptionsEditor concept={concept} readOnly={locked} onUpdate={onUpdate} />
           ) : null}
@@ -970,10 +1042,24 @@ export function ConceptOptionsMenu({
               aria-label="Unir líneas"
               disabled={locked}
               title={lockedReason ?? "Reemplazar saltos de línea por espacios"}
-              onClick={() => onUpdate(concept.id, { value: normalizeConceptLineBreaks(concept.value) })}
+              onClick={() => writeValue(normalizeConceptLineBreaks(concept.value))}
             >
               <ListPlus data-icon="inline-start" />
               Unir líneas
+            </Button>
+          ) : null}
+          {takesTextCleanup(concept) && !lockedReason && !signature ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-auto justify-start whitespace-normal py-1.5 text-left"
+              disabled={locked || !hasTextToClean(concept)}
+              title={hasTextToClean(concept) ? CLEAN_TEXT_HINT : NOTHING_TO_CLEAN_HINT}
+              onClick={() => writeValue(cleanText(concept.value))}
+            >
+              <Eraser data-icon="inline-start" />
+              {CLEAN_TEXT_LABEL}
             </Button>
           ) : null}
           {columnId && onColumnPresentationChange ? (
@@ -1084,6 +1170,7 @@ function ConceptValueInput({
   const formulaText = concept.formula && takesFormula ? `=${formulaToText(concept.formula, { index })}` : null;
   // What was typed as a formula and could not be read as one stays as written, to be corrected.
   const unreadFormula = formulaText === null && takesFormula && isFormulaText(concept.value);
+  const unreadReason = unreadFormula ? unreadFormulaReason(concept.value, { index }) : null;
   const { inputRef, draftText, writingFormula, change, onFocus, onBlur, onKeyDown, onMouseDown } = useFormulaField({
     fieldKey: `concept:${concept.id}`,
     storedFormulaText: () => formulaText ?? (unreadFormula ? concept.value : null),
@@ -1114,7 +1201,7 @@ function ConceptValueInput({
           writingFormula && "ring-2 ring-blue-500",
           failed && draftText === null && "text-destructive dark:text-red-400",
         )}
-        title={unreadFormula ? "Esta fórmula no se pudo leer: corrígela o bórrala." : formulaText ?? undefined}
+        title={unreadReason ? `Esta fórmula no se pudo leer: ${unreadReason} En el dictamen se imprime «—».` : formulaText ?? undefined}
         value={draftText ?? value}
         onChange={(event) => {
           if (takesFormula && change(event.target.value)) return;
@@ -1133,6 +1220,9 @@ function ConceptValueInput({
       />
       {formulaText !== null ? (
         <FunctionSquare aria-label="Valor calculado con una fórmula" className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-blue-500" />
+      ) : null}
+      {unreadReason && draftText === null ? (
+        <p className="pt-0.5 text-xs text-destructive dark:text-red-400" data-unread-formula="">{unreadReason}</p>
       ) : null}
     </div>
   );
@@ -1196,6 +1286,29 @@ function ConceptListValueSelect({
     </NativeSelect>
   );
 }
+
+/**
+ * The row of a concept by the room it has (video 8.16, 12:21: the names of
+ * the resumen were cut and their values hidden): handle, name, value and
+ * actions on one line; without room, the value goes under its name. A value
+ * of the conclusion needs more: its name and its figure read whole.
+ */
+const CONCEPT_ROW = {
+  row: "grid-cols-[auto_minmax(0,1fr)_auto] @sm:grid-cols-[auto_minmax(0,min(220px,40cqw))_minmax(0,1fr)_auto]",
+  title: "col-start-2 row-start-1 min-w-0",
+  value: "col-span-2 col-start-2 row-start-2 grid min-w-0 @sm:col-span-1 @sm:col-start-3 @sm:row-start-1",
+  paragraph: "col-start-2 row-start-1 grid min-w-0 @sm:col-span-2",
+  actions: "col-start-3 row-start-1 flex shrink-0 items-center justify-end gap-1 @sm:col-start-4",
+  notice: "col-span-2 col-start-2 min-w-0 @sm:col-start-3",
+};
+const CALCULATED_ROW = {
+  row: "grid-cols-[auto_minmax(0,1fr)_auto] @xl:grid-cols-[auto_minmax(0,min(270px,45cqw))_minmax(0,1fr)_auto]",
+  title: "col-start-2 row-start-1 min-w-0",
+  value: "col-span-2 col-start-2 row-start-2 grid min-w-0 @xl:col-span-1 @xl:col-start-3 @xl:row-start-1",
+  paragraph: "col-start-2 row-start-1 grid min-w-0 @xl:col-span-2",
+  actions: "col-start-3 row-start-1 flex shrink-0 items-center justify-end gap-1 @xl:col-start-4",
+  notice: "col-span-2 col-start-2 min-w-0 @xl:col-start-3",
+};
 
 export function ConceptEditorRow({
   concept,
@@ -1276,13 +1389,29 @@ export function ConceptEditorRow({
   const calculationLink = useContext(ConceptCalculationLinkContext);
   const calculated = Boolean(calculationLink?.isCalculated(concept));
   const calculationLinked = calculated && !concept.calculationUnlinked;
-  // «Vinculado con: …» goes on a line of its own under the value: in the row it took the value's width, and the
-  // value in words read «(CU…» and the concluded value only «M.N.» (QA of video 8.14, 49:13).
-  const linkBadgeRow = calculated ? (
-    <div className="col-span-2 col-start-3 flex min-w-0 justify-start" data-calculation-link-row="">
-      <ConceptCalculationLinkBadge concept={concept} readOnly={readOnly} />
+  const grid = calculated ? CALCULATED_ROW : CONCEPT_ROW;
+  // Unlinked, its notice goes on a line of its own under the value, never in the row: it took the value's width.
+  const unlinkedNotice = calculated && concept.calculationUnlinked ? (
+    <div className={grid.notice} data-calculation-link-row="">
+      <UnlinkedFromCalculationNotice concept={effectiveConcept} readOnly={readOnly} />
     </div>
   ) : null;
+  const cleanTextButton = (write: (value: string) => void) => (readOnly || !hasTextToClean(effectiveConcept) ? null : (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      className="text-highlight-strong"
+      aria-label={CLEAN_TEXT_LABEL}
+      title={`${CLEAN_TEXT_LABEL}. ${CLEAN_TEXT_HINT}`}
+      data-clean-text=""
+      // The field keeps the focus and its undo: the text is cleaned where it is.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => write(cleanText(effectiveConcept.value))}
+    >
+      <Eraser />
+    </Button>
+  ));
   // A value in words wraps on as many lines as it takes; an amount in words shows its figure while it is typed.
   const inWords = readsInWords(effectiveConcept);
   const wordsShown = inWords && !(isNumericConcept(effectiveConcept) && isValueFocused);
@@ -1300,8 +1429,9 @@ export function ConceptEditorRow({
     suggestLinkAfter(field.hasAttribute("data-concept-title") ? "title" : "value");
   };
   // The right-click menu of the row: what its ⋮ menu and "Seleccionar conceptos" do, in every section.
-  const withContextMenu = (row: ReactNode, options: { showValueFormat: boolean; writeValue: (value: string) => void; order: boolean }) =>
-    readOnly ? row : (
+  const withContextMenu = (content: ReactNode, options: { showValueFormat: boolean; writeValue: (value: string) => void; order: boolean }) => {
+    const row = <div className="@container w-full min-w-0">{content}</div>;
+    return readOnly ? row : (
       <ConceptContextMenu
         concept={effectiveConcept}
         name={cleanConceptLabel}
@@ -1313,6 +1443,7 @@ export function ConceptEditorRow({
           valueFormat: options.showValueFormat ? (formatIsSourceOwned ? "source-owned" : "enabled") : "unsupported",
           date: conceptType === "date",
           hasLineBreaks: canNormalizeConceptLineBreaks(effectiveConcept),
+          textCleanup: takesTextCleanup(effectiveConcept) ? (hasTextToClean(effectiveConcept) ? "enabled" : "clean") : "unsupported",
           order: options.order && onMove
             ? { canMoveUp: concepts[0]?.id !== concept.id, canMoveDown: concepts.at(-1)?.id !== concept.id }
             : undefined,
@@ -1324,6 +1455,7 @@ export function ConceptEditorRow({
         onPatch={(patch) => onUpdate(concept.id, patch)}
         onTextMark={(mark) => options.writeValue(applyTextMark(effectiveConcept.value, mark).value)}
         onJoinLines={() => options.writeValue(normalizeConceptLineBreaks(effectiveConcept.value))}
+        onCleanText={() => options.writeValue(cleanText(effectiveConcept.value))}
         onMove={onMove ? (direction) => onMove(concept.id, direction) : undefined}
         onDuplicate={onDuplicate ? () => onDuplicate(concept.id) : undefined}
         moveSource={moveSource}
@@ -1334,11 +1466,44 @@ export function ConceptEditorRow({
         {row}
       </ConceptContextMenu>
     );
+  };
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: concept.id,
     disabled: readOnly || !dragEnabled,
   });
+
+  // A signature is chosen, not written: who signs, with the format it prints.
+  if (isSignatureConcept(concept)) {
+    return withContextMenu(
+      <div className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2" data-concept-id={concept.id} data-signature-concept="" ref={setNodeRef} style={{ opacity: isDragging ? 0.35 : undefined }}>
+        <div className="flex items-start">
+          <ConceptSelectionCheckbox conceptId={concept.id} label={cleanConceptLabel} />
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Mover concepto" className={cn(!dragEnabled && "hidden")} disabled={readOnly || !dragEnabled} title="Mover concepto" {...attributes} {...listeners}>
+            <ArrowUpDown />
+          </Button>
+        </div>
+        <SignatureConceptField concept={concept} readOnly={readOnly} onChange={(patch) => onUpdate(concept.id, patch)} />
+        <div className="flex shrink-0 items-center justify-end gap-1">
+          <ConceptCalculationLinkIcon concept={concept} readOnly />
+          <ConceptOptionsMenu
+            concept={concept}
+            concepts={concepts}
+            enableSpacingControl={enableLayoutControls}
+            enableValueFormatControl={false}
+            enableWidthControl={false}
+            signature
+            moveSource={moveSource}
+            readOnly={readOnly}
+            onDuplicate={onDuplicate}
+            onRemove={onRemove}
+            onUpdate={onUpdate}
+          />
+        </div>
+      </div>,
+      { showValueFormat: false, writeValue: () => undefined, order: false },
+    );
+  }
 
   if (layout === "caratulaGrid") {
     const showValueFormatControl = (enableLayoutControls || valueFormatEverywhere) && supportsValueFormat(effectiveConcept);
@@ -1371,7 +1536,8 @@ export function ConceptEditorRow({
     return withContextMenu(
       <div
         className={cn(
-          "grid w-full min-w-0 grid-cols-[auto_minmax(0,220px)_minmax(0,1fr)_auto] items-start gap-2 overflow-hidden",
+          "grid w-full min-w-0 items-start gap-2 overflow-hidden",
+          grid.row,
           referenceClassName,
         )}
         data-concept-id={concept.id}
@@ -1388,7 +1554,7 @@ export function ConceptEditorRow({
             size="icon-sm"
             variant="ghost"
             aria-label="Mover concepto"
-            className={cn(!dragEnabled && "invisible")}
+            className={cn(!dragEnabled && "hidden")}
             disabled={readOnly || !dragEnabled}
             title="Mover concepto"
             {...attributes}
@@ -1398,7 +1564,27 @@ export function ConceptEditorRow({
           </Button>
         </div>
         {conceptType === "paragraph" ? null : (
-        <Field className="min-w-0" data-invalid={titleMissing}>
+        <Field className={grid.title} data-invalid={titleMissing}>
+          {calculated ? (
+            // The name of a value of the conclusion reads whole, on the lines it takes (video 8.16, 12:21).
+            <Textarea autoComplete="off"
+              aria-invalid={titleMissing || Boolean(title.reason)}
+              className={cn("min-h-10 min-w-0 resize-none py-2 leading-snug", CONCEPT_TITLE_CLASS)}
+              data-concept-title
+              disabled={readOnly}
+              placeholder="Título"
+              rows={1}
+              value={title.draft ?? (isTitleFocused ? concept.label : cleanConceptLabel)}
+              onBlur={handleTitleBlur}
+              onChange={(event) => title.change(event.target.value.replace(/\s*\n\s*/g, " "), (label) => handleLinkedAwareUpdate({ label }))}
+              onFocus={() => setIsTitleFocused(true)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.currentTarget.blur();
+              }}
+            />
+          ) : (
           <Input autoComplete="off"
             aria-invalid={titleMissing || Boolean(title.reason)}
             className={cn("h-10 min-w-0", CONCEPT_TITLE_CLASS)}
@@ -1410,10 +1596,12 @@ export function ConceptEditorRow({
             onChange={(event) => title.change(event.target.value, (label) => handleLinkedAwareUpdate({ label }))}
             onFocus={() => setIsTitleFocused(true)}
           />
+          )}
           {titleMissing ? <FieldError>Escribe un título para este campo.</FieldError> : null}
           {title.reason ? <FieldError data-label-refused>{title.reason}</FieldError> : null}
         </Field>
         )}
+        <div className={conceptType === "paragraph" ? grid.paragraph : grid.value}>
         {conceptType === "list" ? (
           <ConceptListValueSelect concept={effectiveConcept} readOnly={readOnly} onChange={(value) => handleLinkedAwareUpdate({ value })} />
         ) : conceptType === "date" ? (
@@ -1429,7 +1617,7 @@ export function ConceptEditorRow({
             <HeaderDateNotice concept={{ ...effectiveConcept, headerDate: concept.headerDate }} readOnly={readOnly} onPatch={handleLinkedAwareUpdate} />
           </div>
         ) : conceptType === "paragraph" ? (
-          <TextMarksField className="col-span-2" value={effectiveConcept.value} disabled={readOnly} onChange={(value) => handleLinkedAwareUpdate({ value })}>
+          <TextMarksField value={effectiveConcept.value} disabled={readOnly} onChange={(value) => handleLinkedAwareUpdate({ value })}>
             {(marked) => (
               <Textarea autoComplete="off" aria-label="Párrafo" className="min-w-0" disabled={readOnly} placeholder="Texto del párrafo" value={marked.text} onChange={(event) => handleLinkedAwareUpdate({ value: marked.valueOf(event.target.value) })} />
             )}
@@ -1454,7 +1642,7 @@ export function ConceptEditorRow({
         ) : wordsShown ? (
           withLinkedTextMarks((marked) => withValueFormatChip(
             <WordsValueField
-              className={formatChip ? "pr-28" : undefined}
+              className={formatChip ? "pr-28 @max-[17rem]:pr-2" : undefined}
               readOnly={readOnly}
               value={isNumericConcept(effectiveConcept) ? formatCaratulaConceptValue(effectiveConcept, presentation) : marked.text}
               onFocus={isNumericConcept(effectiveConcept) ? () => setIsValueFocused(true) : undefined}
@@ -1467,7 +1655,7 @@ export function ConceptEditorRow({
             <ConceptValueInput
               autoFocus={wordsFocused}
               concept={effectiveConcept}
-              className={cn("h-10 min-w-0", formatChip && "pr-28")}
+              className={cn("h-10 min-w-0", formatChip && "pr-28 @max-[17rem]:pr-2")}
               disabled={readOnly}
               inputMode={isNumericConcept(effectiveConcept) ? "decimal" : conceptType === "phone" ? "numeric" : undefined}
               placeholder="Dato"
@@ -1484,13 +1672,17 @@ export function ConceptEditorRow({
             formatChip,
           ))
         )}
-        <div className="flex shrink-0 items-center justify-end gap-1">
+        </div>
+        <div className={grid.actions}>
+          {cleanTextButton((value) => handleLinkedAwareUpdate({ value }))}
+          {calculationLinked ? <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} /> : (
           <ConceptLinkStatus
             conceptId={concept.id}
             state={linkState}
             onChangeRelation={onChangeRelation ? (mode) => onChangeRelation(concept.id, mode) : undefined}
             onUnlink={onUnlink ? () => onUnlink(concept.id) : undefined}
           />
+          )}
           <ConceptOptionsMenu
             concept={effectiveConcept}
             concepts={concepts}
@@ -1509,9 +1701,10 @@ export function ConceptEditorRow({
             onRemove={onRemove}
             onUpdate={onUpdate}
             onColumnPresentationChange={onColumnPresentationChange}
+            onWriteValue={(value) => handleLinkedAwareUpdate({ value })}
           />
         </div>
-        {linkBadgeRow}
+        {unlinkedNotice}
       </div>,
       { showValueFormat: showValueFormatControl, writeValue: (value) => handleLinkedAwareUpdate({ value }), order: false },
     );
@@ -1565,7 +1758,7 @@ export function ConceptEditorRow({
           size="icon-sm"
           variant="ghost"
           aria-label="Mover concepto"
-          className={cn(!dragEnabled && "invisible")}
+          className={cn(!dragEnabled && "hidden")}
           disabled={readOnly || !dragEnabled}
           title="Mover concepto"
           {...attributes}
@@ -1686,6 +1879,8 @@ export function ConceptEditorRow({
         </>
       )}
       <div className="flex shrink-0 items-start justify-end gap-1">
+        {cleanTextButton((value) => onUpdate(concept.id, { value }))}
+        <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} />
         <ConceptOptionsMenu
           concept={effectiveConcept}
           concepts={concepts}
@@ -1707,7 +1902,7 @@ export function ConceptEditorRow({
           onColumnPresentationChange={onColumnPresentationChange}
         />
       </div>
-      {linkBadgeRow}
+      {unlinkedNotice}
       {showTerrenoLengthHint && isLongTerrenoConcept(concept) ? (
         <p className="flex items-center gap-1 text-[11px] text-muted-foreground/70 md:col-span-2 md:col-start-2">
           <LockKeyhole className="size-3" />
@@ -1742,6 +1937,19 @@ export function LongTextConceptEditor({
         <Field key={concept.id}>
           <div className="flex items-center justify-between gap-2">
             <FieldLabel>{label ?? concept.label}</FieldLabel>
+            <span className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={CLEAN_TEXT_LABEL}
+              title={hasTextToClean(concept) ? `${CLEAN_TEXT_LABEL}. ${CLEAN_TEXT_HINT}` : NOTHING_TO_CLEAN_HINT}
+              disabled={readOnly || !hasTextToClean(concept)}
+              data-clean-text=""
+              onClick={() => onUpdate(concept.id, { value: cleanText(concept.value), type: concept.type })}
+            >
+              <Eraser />
+            </Button>
             {onRemove ? (
               <Button
                 type="button"
@@ -1755,6 +1963,7 @@ export function LongTextConceptEditor({
                 <Trash2 />
               </Button>
             ) : null}
+            </span>
           </div>
           <Textarea autoComplete="off"
             className="min-h-36"

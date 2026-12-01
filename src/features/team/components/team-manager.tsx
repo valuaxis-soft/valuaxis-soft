@@ -42,9 +42,9 @@ const EMAIL_ISSUE_TEXT: Record<InvitationEmailIssue, string> = {
   DELIVERY_FAILED: "el servicio de correo no pudo enviarlo.",
 };
 const EMAIL_ISSUE_DETAIL: Record<InvitationEmailIssue, string> = {
-  NOT_CONFIGURED: "El envío de correos aún no está configurado en el servidor (Amazon SES), así que no se mandó ningún correo.",
+  NOT_CONFIGURED: "El envío de correos aún no está configurado en el servidor, así que no se mandó ningún correo.",
   DELIVERY_FAILED:
-    "Amazon SES rechazó el correo. Mientras la cuenta esté en modo de prueba solo envía a direcciones verificadas; puedes reenviarla más tarde.",
+    "El servicio de correo no aceptó el envío. Revisa que la dirección esté bien escrita y reenvíala más tarde, o comparte el enlace.",
 };
 
 /** Team administration: name the team, invite by email, manage roles and pending invitations. */
@@ -86,7 +86,7 @@ export function TeamManager() {
 
   const reportInvite = (sent: SentInvitationDto) => {
     setLastInvite(sent);
-    if (sent.emailSent) toast.success(`Invitación enviada a ${sent.email}.`);
+    if (sent.emailSent) toast.success(`Invitación enviada a ${sent.email}. Pídele que revise también su carpeta de spam o correo no deseado.`);
     else toast.warning(`La invitación quedó lista, pero ${EMAIL_ISSUE_TEXT[sent.emailIssue ?? "DELIVERY_FAILED"]} Comparte el enlace.`);
   };
 
@@ -156,7 +156,7 @@ export function TeamManager() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><MailPlus className="size-4" /> Invitar</CardTitle>
-            <CardDescription>La persona recibe un enlace por correo y entra con una cuenta de ese mismo correo.</CardDescription>
+            <CardDescription>La persona recibe un enlace por correo. Si no tiene cuenta, desde ahí la crea con ese correo y, al verificarlo, entra a tu despacho con el rol que elegiste.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <form onSubmit={invite} className="grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
@@ -199,7 +199,10 @@ export function TeamManager() {
                 <p>
                   {lastInvite.emailSent ? "Le enviamos el enlace a " : "Comparte este enlace con "}
                   <span className="font-medium">{lastInvite.email}</span>
-                  {" "}por WhatsApp o como prefieras. Solo funciona con una cuenta de ese correo.
+                  {lastInvite.emailSent
+                    ? ". Si no lo ve, pídele que revise también su carpeta de spam o correo no deseado. También puedes mandarle este enlace por WhatsApp o como prefieras."
+                    : " por WhatsApp o como prefieras."}
+                  {" "}Solo funciona con una cuenta de ese correo.
                 </p>
                 <div className="flex items-center gap-2">
                   <Input readOnly value={lastInvite.inviteUrl} className="font-mono text-xs" onFocus={(event) => event.target.select()} />

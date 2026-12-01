@@ -86,7 +86,8 @@ test("TR market-rate method stores the value from sale prices of the rent compar
   const saved = await getIncomeCalculation(fixture.publicId, fixture.organizationId);
   const input = toIncomeEngineInput(saved);
   assert.ok(input.ok);
-  const expected = computeIncomeApproach(input.input, DEFAULT_ENGINE_CONFIG).value;
+  // No rounding chosen on it: kept exact, rounded where it is read (FAL-45).
+  const expected = computeIncomeApproach(input.input, DEFAULT_ENGINE_CONFIG).unroundedValue;
   assert.ok(expected > 0);
   assert.ok(Math.abs((await stored(fixture.publicId)) - expected) < 0.01);
 });
@@ -119,7 +120,8 @@ test("TCH: «Tasa a utilizar» and the rounding are kept, the rent comes from th
   const { rateFromMarket: _market, rounding: _rounding, weightedRate: _weighted, ...older } = payload;
   await saveIncomeCalculation(fixture.publicId, fixture.user, older);
   const again = await getIncomeCalculation(fixture.publicId, fixture.organizationId);
-  assert.deepEqual([again.rateFromMarket, again.weightedRate, again.rounding], [null, null, null]);
+  // Without a rounding it follows the conclusion (tens of thousands by default).
+  assert.deepEqual([again.rateFromMarket, again.weightedRate, again.rounding, again.roundingChosen], [null, null, -4, false]);
   assert.ok(Math.abs((await stored(fixture.publicId)) - 701129.03) < 0.01);
 });
 

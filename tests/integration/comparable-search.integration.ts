@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import type { ComparableInputPayload } from "../../src/features/valuations/calculation/market-schemas";
 import {
@@ -10,6 +10,8 @@ import {
   updateComparable,
 } from "../../src/features/valuations/calculation/market.service";
 import { DEFAULT_FACTOR_SLOTS, type ComparableType } from "../../src/features/valuations/calculation/market-types";
+import { listComparableBase } from "../../src/features/valuations/comparable-base/comparable-base.service";
+import { parseComparableListParams } from "../../src/features/valuations/comparable-base/comparable-list-params";
 import { addFoundComparables, searchComparables } from "../../src/features/valuations/comparable-search/comparable-search.service";
 import { ownBaseSource } from "../../src/features/valuations/comparable-search/sources/own-base.source";
 import type { ComparableSearchQuery } from "../../src/features/valuations/comparable-search/types";
@@ -126,6 +128,67 @@ test("the own base is searched by text without accents or case, by type and by r
   assert.match(hit.capturedOn ?? "", /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(hit.photoCount, 0);
   assert.ok(!("factors" in hit.comparable), "factors depend on the subject and are not offered");
+});
+
+/**
+ * A text of digits alone was read as a comparable's number and nothing else,
+ * so a postal code or a street number found nothing (CI of 27, 29 and 30 Nov:
+ * the tokens 800673, 488400, 110364 and 623966).
+ */
+test("a number finds what has it written — postal code, street number, lot — and first the comparable with that number", async () => {
+  const fixture = await createValuationFixture();
+  const typed = "Lote sin domicilio, Arandas";
+  await capture(fixture.publicId, fixture, [
+    comparable("Hidalgo 12, col. Centro 623966, Arandas", 100, 1_000_000),
+    comparable("Juárez 1155, C.P. 47180, Arandas", 110, 1_100_000),
+    comparable("Morelos 7, C.P. 47181, Arandas", 120, 1_200_000),
+    comparable("Manzana C12, Tepatitlán", 130, 1_300_000),
+    // Its own location line does not say the postal code of its parts.
+    comparable(typed, 140, 1_400_000, { address: { street: "Allende", number: "9024", postalCode: "47185" } }),
+  ]);
+  const current = await anotherValuation(fixture);
+  const base = async (q: string) => (await listComparableBase(fixture.organizationId, parseComparableListParams({ q }))).items;
+
+  const found: Array<[string, string[]]> = [
+    ["623966", ["Hidalgo 12, col. Centro 623966, Arandas"]],
+    ["47180", ["Juárez 1155, C.P. 47180, Arandas"]],
+    ["1155", ["Juárez 1155, C.P. 47180, Arandas"]],
+    ["c12", ["Manzana C12, Tepatitlán"]],
+    ["47185", [typed]],
+    ["9024", [typed]],
+    // A number is not misspelled: no other postal code is near enough.
+    ["arandas 47182", []],
+    ["800673", []],
+    // With its dash it is only the comparable's number.
+    ["C-47180", []],
+  ];
+  for (const [text, expected] of found) {
+    assert.deepEqual(await locations(current, fixture, query(text)), expected, `the search of a market: ${text}`);
+    assert.deepEqual((await base(text)).map((item) => item.location).sort(), expected, `the base: ${text}`);
+  }
+
+  // Its number and a mention of it: both, the comparable with that number first, in any order of the list.
+  const [second] = await base("47180");
+  await capture(fixture.publicId, fixture, [comparable(`Privada del Sol ${second.folio}, Arandas`, 150, 1_500_000)]);
+  const hits = (await searchComparables(current, fixture.user, query(String(second.folio)))).results;
+  assert.equal(hits[0].folio, second.folio);
+  assert.ok(hits.some((hit) => hit.comparable.location.startsWith("Privada del Sol")));
+  for (const orden of ["reciente", "precio_desc", "numero_desc"]) {
+    const { items } = await listComparableBase(fixture.organizationId, parseComparableListParams({ q: String(second.folio), orden }));
+    assert.equal(items[0].folio, second.folio, orden);
+    assert.ok(items.length > 1);
+  }
+  assert.deepEqual((await base(`C-0000${second.folio}`)).map((item) => item.folio), [second.folio], "with its dash, only that one");
+});
+
+test("every random token of six characters is found, digits alone included", async () => {
+  const fixture = await createValuationFixture();
+  const tokens = Array.from({ length: 12 }, (_, index) => (index % 2 ? randomUUID().slice(0, 6) : String(randomInt(100_000, 1_000_000))));
+  await capture(fixture.publicId, fixture, tokens.map((token) => comparable(`Hidalgo 12, col. Centro ${token}, Arandas`, 100, 1_000_000)));
+  const current = await anotherValuation(fixture);
+  for (const token of tokens) {
+    assert.ok((await locations(current, fixture, query(token))).includes(`Hidalgo 12, col. Centro ${token}, Arandas`), token);
+  }
 });
 
 test("the valuation's own comparables are never offered to it, and deleted valuations are not searched", async () => {

@@ -58,9 +58,9 @@ export function ComparableBaseFilters({ params, attributeNames = [], sourceNames
             type="search"
             name="q"
             defaultValue={params.q}
-            maxLength={100}
-            placeholder="Ubicación, uso, fuente o número (C-00123)"
-            aria-label="Buscar comparables por ubicación, uso, fuente o número"
+            maxLength={500}
+            placeholder="Ubicación, uso, fuente, número (C-00123), liga o ID del anuncio"
+            aria-label="Buscar comparables por ubicación, uso, fuente, número, liga o ID del anuncio"
             data-page-search
             className="h-9 pl-8"
           />

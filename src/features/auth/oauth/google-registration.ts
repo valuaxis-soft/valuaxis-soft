@@ -28,6 +28,8 @@ const registrationSchema = z.object({
   ip: z.string().max(64).nullable(),
   userAgent: z.string().max(1000).nullable(),
   cookieHash: z.string().max(128).nullable(),
+  /** The firm whose invitation started the sign-up (its public id). */
+  invitedOrganization: z.uuid().optional(),
 });
 
 export type GoogleRegistration = z.infer<typeof registrationSchema>;

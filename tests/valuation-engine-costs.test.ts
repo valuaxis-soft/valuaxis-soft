@@ -161,6 +161,12 @@ test("a floor on the age factor keeps an item older than its useful life from go
   assert.ok(extended.constructions > 0);
   // Exactly at the useful life it applies too: 70 of 70 years is valued as 70 of 71.
   const atLimit = computeCostApproach({ constructions: [{ ...item, age: 70 }] }, { ...EXCEL_PROFILES.TR, ageFactor: { exponent: 1.4, floor: 0, extendUsefulLife: true } });
+  // FAL-50: the step says which useful life it took, so its formula gives its figure.
+  const limitTrace = new Trace();
+  computeCostApproach({ constructions: [{ ...item, age: 70 }] }, { ...EXCEL_PROFILES.TR, ageFactor: { exponent: 1.4, floor: 0, extendUsefulLife: true } }, limitTrace);
+  const limitStep = limitTrace.steps.find((step) => step.key.endsWith(".factorEdad"));
+  assert.equal(limitStep?.formula, "1 − (edad / (edad + 1))^1.4, porque la edad alcanzó la vida útil");
+  assert.equal(limitStep?.inputs.vidaUtilAplicada, 71);
   assert.ok(Math.abs(atLimit.constructions - (1 - (70 / 71) ** 1.4) * 100 * 1000) < 1e-6);
 });
 

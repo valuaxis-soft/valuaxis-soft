@@ -5,6 +5,7 @@ import {
   assertCoverImageAccess,
   type ValuationScope,
 } from "@/features/files/services/valuation-cover-image";
+import { filesShownElsewhere } from "@/features/files/services/shared-files";
 import { saveUpload, type UploadResult } from "@/features/files/services/upload";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
@@ -158,10 +159,14 @@ export async function deleteDatosImage(
   });
   if (!relation) return false;
 
-  await prisma.archivo.update({
-    where: { IdArchivo: relation.IdArchivo },
-    data: { BActivo: false, DFechaEliminacion: new Date() },
+  // A file that a copy of the valuation (or the one it was copied from) shows stays: only this valuation lets go of it.
+  const shared = await prisma.$transaction(async (tx) => {
+    const elsewhere = (await filesShownElsewhere(tx, [relation.IdArchivo], valuationPublicId)).size > 0;
+    if (elsewhere) await tx.relacionArchivo.delete({ where: { IdRelacionArchivo: relation.IdRelacionArchivo } });
+    else await tx.archivo.update({ where: { IdArchivo: relation.IdArchivo }, data: { BActivo: false, DFechaEliminacion: new Date() } });
+    return elsewhere;
   });
+  if (shared) return true;
   try {
     await storageProvider.deleteObject(relation.archivo.SClaveObjeto);
   } catch (error) {

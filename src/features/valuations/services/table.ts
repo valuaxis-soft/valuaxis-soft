@@ -140,8 +140,8 @@ export type TableSummaryRow = {
   value: string;
   /** Printed with an "x" beside it: the option chosen among the rows of the box. */
   mark?: boolean;
-  /** "strong" is a boxed partial value; "total" is the dark bar of the final value. */
-  emphasis?: "strong" | "total";
+  /** "strong" is a boxed partial value; "total" is the dark bar of the final value; "bold" is a concluded value among the rows of a box: label and figure in bold. */
+  emphasis?: "strong" | "total" | "bold";
 };
 
 /**
@@ -255,6 +255,10 @@ export type GeneratedTableLayout = {
   notes?: GeneratedTableNote[];
   /** Rows left out of the printed table, by id. */
   hiddenRows?: string[];
+  /** Rows of the calculation the appraiser took out («Eliminar fila», video 8.16, 26:25): neither printed nor shown; «Volver a mostrar» puts them back. */
+  removedRows?: string[];
+  /** Texts of the calculation the appraiser rewrote or cleared, by "rowId:columnId", in the columns of `editableText`. */
+  cellTexts?: Record<string, string>;
   /** Headers renamed, by column id or header group id. */
   labels?: Record<string, string>;
   /** The title the table goes by in the editor (and prints with, when its title prints). */
@@ -340,6 +344,11 @@ export type TableSchema = {
   /** The title names the table in the editor and is not printed above it. */
   hideCaption?: boolean;
   /**
+   * The title the calculation gives it does not print, the one the appraiser
+   * gave it does, unless he chose otherwise in «Mostrar el título».
+   */
+  captionWhenNamed?: boolean;
+  /**
    * A table the calculation writes, as the appraiser set its columns: the
    * table as the calculation wrote it and the columns hidden, renamed or added
    * (see calculation/generated-table-layout.ts). The table itself is what prints.
@@ -359,6 +368,17 @@ export type TableSchema = {
    * «calificación» rows of the rate table, 24 nov 2026).
    */
   shadedRows?: string[];
+  /**
+   * Printed with tight rows, the shaded ones thinner still, so a long table
+   * fits its page (the rate table of the income approach, video 8.16, 24:26).
+   */
+  compact?: boolean;
+  /**
+   * Columns of a table the calculation writes whose texts the appraiser may
+   * rewrite or clear («Concepto» of «Tasa a utilizar»), by id; its figures
+   * stay the calculation's.
+   */
+  editableText?: string[];
   /**
    * Printed whole on one page when it fits one: it moves to the next page
    * instead of breaking by rows (the rate table of the income approach).
@@ -859,6 +879,30 @@ export function moveTableColumnBeside(table: TableV2, columnId: string, targetCo
   const targetZone = findZoneForColumn(table.schema, targetColumnId);
   if (targetZone) zoneOf.set(columnId, targetZone.id);
   return withColumnOrder(table, order, zoneOf);
+}
+
+/**
+ * The side of the header it is dropped on a dragged column takes. Among
+ * columns under the same double header (or under none) it takes the place of
+ * the one it lands on, whichever way it comes: after it going right, before
+ * it going left. Its left half used to mean «before», which for the next
+ * column to the right is where the dragged one already is, so dragging to
+ * the right did nothing (video 8.17, 04:10). Into or out of a double header
+ * the half under the pointer still decides (video 8.13, 22:29), but a column
+ * dragged into one always moves: joining it where it already is, beside it,
+ * looked as if nothing had happened («Meter en el encabezado…» does that).
+ */
+export function columnDropSide(table: TableV2, columnId: string, targetColumnId: string, pastMiddle: boolean): "before" | "after" {
+  const shown = getDisplayColumns(table).map((column) => column.id);
+  const target = headerGroupOfColumn(table, targetColumnId);
+  if (headerGroupOfColumn(table, columnId)?.id !== target?.id) {
+    const half = pastMiddle ? "after" : "before";
+    const step = shown.indexOf(targetColumnId) - shown.indexOf(columnId);
+    if (target && step === 1) return "after";
+    if (target && step === -1) return "before";
+    return half;
+  }
+  return shown.indexOf(targetColumnId) > shown.indexOf(columnId) ? "after" : "before";
 }
 
 /**
@@ -1557,10 +1601,14 @@ export function isHomologationFactorColumn(table: Pick<TableV2, "schema">, colum
  * with `typed`, as a spreadsheet offers while typing: without case or
  * accents, each value once, in the order of the rows. Formulas offer nothing.
  */
+/** Digits with their signs, separators and units («1», «$ 1,250.», «10 %», «.5»): a figure being typed, not the start of a text. */
+export const isTypedFigure = (text: string) => /^[-+$(]?\s*\$?\s*[\d.,]+\s*%?$/.test(text.trim()) && /\d|^[.,]/.test(text.trim());
+
 export function columnValueSuggestions(table: TableV2, columnId: string, rowId: string, typed: string, limit = 5): string[] {
   const key = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const prefix = key(typed.trimStart());
-  if (!prefix || prefix.startsWith("=")) return [];
+  // A number is written as typed: «1» and Enter under «12a» took «12a» (FAL-08).
+  if (!prefix || prefix.startsWith("=") || isTypedFigure(prefix)) return [];
   const seen = new Set<string>();
   const found: string[] = [];
   for (const row of table.rows) {

@@ -1,3 +1,4 @@
+import { emailButton, emailDocument, emailTextFooter } from "./email-layout";
 import { escapeHtml } from "./escape-html";
 
 export type ValuationNoticeKind = "asignado" | "concluido";
@@ -27,18 +28,14 @@ export function buildValuationNoticeText(input: ValuationNoticeContent) {
     "",
     "Ábrelo aquí:",
     input.valuationUrl,
+    ...emailTextFooter(),
   ].join("\n");
 }
 
 export function buildValuationNoticeHtml(input: ValuationNoticeContent) {
-  return [
-    "<!doctype html>",
-    '<html lang="es">',
-    "<body>",
+  return emailDocument(buildValuationNoticeSubject(input), [
     `<p>Hola ${escapeHtml(input.recipientName)},</p>`,
     `<p>${escapeHtml(HEADLINES[input.kind](input))} (<strong>${escapeHtml(input.title)}</strong>) en ${escapeHtml(input.organizationName)}.</p>`,
-    `<p><a href="${escapeHtml(input.valuationUrl)}">Abrir el avalúo</a></p>`,
-    "</body>",
-    "</html>",
-  ].join("");
+    emailButton("Abrir el avalúo", input.valuationUrl),
+  ]);
 }

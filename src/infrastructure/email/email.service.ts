@@ -5,13 +5,10 @@ import type { InvoiceEmailContent } from "@/features/notifications/templates/inv
 import type { TeamInvitationEmailContent } from "@/features/notifications/templates/team-invitation";
 import type { ValuationNoticeContent } from "@/features/notifications/templates/valuation-notice";
 import type { SupportReportContent } from "@/features/notifications/templates/support-report";
+import type { VerificationEmailContent } from "@/features/notifications/templates/verify-email";
 import { createEmailService } from "./email-service.factory";
 
-export type VerificationEmailInput = {
-  to: string;
-  name: string;
-  verificationUrl: string;
-};
+export type VerificationEmailInput = VerificationEmailContent & { to: string };
 
 export type PasswordResetEmailInput = {
   to: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
@@ -66,7 +66,7 @@ import { ComparableFichasPanel } from "./comparable-fichas-panel";
 import { COMPARABLE_TYPES, RENT_COMPARABLE_TYPES, SALE_COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import { findSubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { hiddenMarketBlocks, withMarketBlocksShown, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
-import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
+import { getCanonicalSectionKey, type ValuationSectionKey } from "@/features/valuations/sections/section-registry";
 import { approachIncluded, excludedReportApproaches, marketReportApproach, previewSectionForReport, withApproachIncluded, type ReportApproach } from "@/features/valuations/services/report-approaches";
 import type { SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import {
@@ -77,8 +77,15 @@ import {
   restoreSection,
   withListedOrder,
 } from "@/features/valuations/services/section-edit-operations";
-import { createCustomSection } from "./model/content-factories";
+import { createCustomSection, newId } from "./model/content-factories";
+import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import { SaveConflictDialog } from "./save-conflict-dialog";
+import { documentImageRefs } from "@/features/valuations/services/document-images";
+import { LocalDraftNotice } from "./local-draft-notice";
+import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
+import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
+import { useLocalDraft } from "./hooks/use-local-draft";
 import { revealEditorFocus } from "./model/editor-focus-reveal";
 import { adjacentPreviewSectionId, previewSectionPosition } from "./model/preview-navigation";
 import { flattenSectionConcepts, resolveSectionConceptsForDisplay } from "./model/section-content";
@@ -87,6 +94,13 @@ import { sectionDisplayName } from "./model/section-numbering";
 import { useBlockMutations } from "./hooks/use-block-mutations";
 import { useCalculationDocumentSync } from "./hooks/use-calculation-document-sync";
 import { ConclusionSourcesScope } from "../editor/concept-editor";
+import { DocumentSignersProvider } from "../editor/document-signers-context";
+import { openValuationPlace } from "../calculation/calculation-precision-control";
+import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
+import { conclusionExpectedValues, conclusionMismatches, type ConclusionMismatch } from "@/features/valuations/services/conclusion-mismatches";
+import { linkedToSigner, signatureConcept, withConceptChanged, withSignatureRow, withSignatureSeparated } from "@/features/valuations/services/document-signers";
+import { withSignatureIds } from "@/features/valuations/services/valuation-signatures";
+import { ConclusionMismatchDialog, ConclusionMismatchList } from "./conclusion-mismatch-notice";
 import { useLayoutRefresh } from "./hooks/use-layout-refresh";
 import type { LayoutRefreshPolicy } from "@/features/valuations/services/layout-refresh";
 import { useEditorHistoryShortcuts, useEditorState, type AppliedHistoryStep } from "./hooks/use-editor-state";
@@ -106,6 +120,8 @@ import { useWorkspaceLayout } from "./hooks/use-workspace-layout";
 import { useEditorViewport } from "./hooks/use-editor-viewport";
 import { StructureTransferProvider } from "./structure-transfer-context";
 import { SaveAsTemplateDialog } from "./template-dialogs";
+import { InheritedTextsNotice, TemplateTextsDialog } from "./template-texts-picker";
+import { withTextsReviewed } from "@/features/valuations/services/template-texts";
 import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } from "./template-editing";
 import { useNoAutofill } from "../editor/no-autofill";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
@@ -120,6 +136,9 @@ export { resequenceSections } from "./model/section-numbering";
  * (history, save, images, lifecycle, external preview) and lays out the
  * top bar, editor and preview panels.
  */
+const subscribeNothing = () => () => undefined;
+const noPage = () => null;
+
 export function ValuationWorkspace({
   currentUser,
   letterhead,
@@ -230,6 +249,11 @@ export function ValuationWorkspace({
     return () => window.removeEventListener(OPEN_SECTION_EVENT, listener);
   }, []);
 
+  // The back arrow returns to the page he came from, with its filters; the dashboard when the tab has none (FAL-44).
+  const cameFrom = useSyncExternalStore(subscribeNothing, lastPage, noPage);
+  const exitHref = template ? "/organizacion/plantillas" : cameFrom ?? "/dashboard";
+  const forgetDraftRef = useRef<() => void>(() => undefined);
+
   const liveFormulasRef = useRef<(owners: string[]) => void>(() => undefined);
   // The calculations' pages are not steps of the document's undo: after an undo or a redo they are written again.
   const resyncCalculationsRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -240,22 +264,38 @@ export function ValuationWorkspace({
     handleSave,
     handleSaveAndExit,
     hasUnsavedChanges,
+    savedAt,
+    saveNow,
+    saveState,
     saving,
     sessionExpiredOpen,
     setExitDialogOpen,
     setSessionExpiredOpen,
     pendingExit,
   } = useValuationSave({
-    autosaveDelayMs: autosaveDelayMs(autosaveSeconds), canEdit, editor, setActiveSectionId, valuationId,
+    autosaveDelayMs: autosaveDelayMs(autosaveSeconds), canEdit, editor, setActiveSectionId, valuationId, exitHref,
+    onExitWithoutSaving: () => forgetDraftRef.current(),
     ...(template ? {
       saveDocument: { save: template.save, savedMessage: "Plantilla guardada. Los avalúos nuevos y «Importar» ya la usan así." },
-      exitHref: "/organizacion/plantillas",
     } : {}),
+    saveMark: initialValuation?.saveMark ?? null,
     // The calculation sync comes later in this component; the save reaches it through this ref.
     onLiveFormulas: (owners) => liveFormulasRef.current(owners),
   });
   const openSessionExpired = () => setSessionExpiredOpen(true);
   useSessionHeartbeat({ hasUnsavedChanges, onSessionExpired: openSessionExpired });
+
+  const localDraft = useLocalDraft({
+    canEdit, editor, saving, hasUnsavedChanges, serverSavedAt: initialValuation?.updatedAt ?? null, userId: currentUser.id, valuationId: template ? null : valuationId,
+  });
+  useEffect(() => {
+    forgetDraftRef.current = localDraft.forget;
+  });
+  const restoreDraft = () => {
+    localDraft.restore();
+    // The calculations saved on their own since: their pages follow them, not the draft.
+    void resyncCalculationsRef.current();
+  };
 
   const images = useImageMutations({ ...editor, canEdit, valuationId });
   const { documentHeaderImage, principalCoverImage } = images;
@@ -275,28 +315,36 @@ export function ValuationWorkspace({
   // The top bar stays put and the editor keeps its place across views.
   const workspaceRef = useRef<HTMLElement>(null);
   useEditorViewport(workspaceRef, activeSection.id);
+  useEditorPlaceMemory({
+    valuationId: template ? null : valuationId,
+    activeSectionId: activeSection.id,
+    sectionIds: enabledSections.map((section) => section.id),
+    openSection: handleActiveSectionChange,
+  });
   useMarginWheel(workspaceRef);
   // What the preview shows: the section browsed to, or the active one.
   const rawPreviewSection =
     (previewSectionId ? enabledSections.find((section) => section.id === previewSectionId) : undefined) ?? rawActiveSection;
   // As the dictamen prints it: an approach left out of the report ("Agregar al informe valuatorio") is not in the preview either.
+  // The legend of software and AI tools goes with the declarations and limiting conditions (video 8.16, 17:35).
+  const legendPlace = useMemo(() => aiToolsLegendPlace(sections, initialValuation?.printVersion ?? CURRENT_PRINT_VERSION), [initialValuation?.printVersion, sections]);
   const previewSection = useMemo(
-    () => previewSectionForReport(
+    () => sectionWithAiToolsLegend(previewSectionForReport(
       rawPreviewSection === rawActiveSection ? activeSection : resolveSectionConceptsForDisplay(rawPreviewSection, allConceptsForDisplay),
       excludedApproaches,
-    ),
-    [activeSection, allConceptsForDisplay, excludedApproaches, rawActiveSection, rawPreviewSection],
+    ), legendPlace),
+    [activeSection, allConceptsForDisplay, excludedApproaches, legendPlace, rawActiveSection, rawPreviewSection],
   );
   // «Continuar donde terminó»: the sections printed on the same pages show together, as the dictamen prints them (V6.1-09).
   const previewGroup = useMemo(() => {
-    const ids = previewGroupIds(sections, previewSection.id);
+    const ids = previewGroupIds(sections, previewSection.id, { unaccreditedNotice: unaccreditedNotice !== null, printVersion: initialValuation?.printVersion });
     if (ids.length < 2) return undefined;
     return ids.flatMap((id) => {
       if (id === previewSection.id) return [previewSection];
       const raw = enabledSections.find((section) => section.id === id);
-      return raw ? [previewSectionForReport(resolveSectionConceptsForDisplay(raw, allConceptsForDisplay), excludedApproaches)] : [];
+      return raw ? [sectionWithAiToolsLegend(previewSectionForReport(resolveSectionConceptsForDisplay(raw, allConceptsForDisplay), excludedApproaches), legendPlace)] : [];
     });
-  }, [allConceptsForDisplay, enabledSections, excludedApproaches, previewSection, sections]);
+  }, [allConceptsForDisplay, enabledSections, excludedApproaches, initialValuation?.printVersion, legendPlace, previewSection, sections, unaccreditedNotice]);
   const previewStartsAfterAnother = Boolean(previewGroup && previewGroup[0]?.id !== previewSection.id);
   const previewStartBlockId = previewStartsAfterAnother ? previewSection.blocks.find((block) => block.enabled)?.id ?? null : null;
   const followedBlockId = usePreviewFollow({
@@ -391,6 +439,14 @@ export function ValuationWorkspace({
     updateSections((current) => insertSectionByRole(current, section, role));
     handleActiveSectionChange(section.id);
   };
+  // One of the system's, with its structure; its calculation writes its pages again with the data it still has (video 8.16, 27:27).
+  const addPrebuiltSection = (key: ValuationSectionKey) => {
+    const { sectionId } = withPrebuiltSection(sections, key, initialValuation?.propertyKind, meta.essence);
+    if (!sectionId) return;
+    updateSections((current) => withPrebuiltSection(current, key, initialValuation?.propertyKind, meta.essence).sections);
+    handleActiveSectionChange(sectionId);
+    void resyncCalculationsRef.current();
+  };
   const handleRenameSection = (sectionId: string, title: string) => {
     updateSections((current) => renameSection(current, sectionId, title));
   };
@@ -398,9 +454,23 @@ export function ValuationWorkspace({
   // Any section but the required ones is deleted; a registry section can be restored from the list.
   const [removingSectionId, setRemovingSectionId] = useState<string | null>(null);
   const removingSection = sections.find((section) => section.id === removingSectionId && canRemoveSection(section) && !section.removed) ?? null;
+  const handleRestoreSection = (sectionId: string) => {
+    updateSections((current) => restoreSection(current, sectionId));
+    handleActiveSectionChange(sectionId);
+    void resyncCalculationsRef.current();
+  };
+  const undoRef = useRef<() => unknown>(() => undefined);
   const handleRemoveSection = (sectionId: string) => {
     setRemovingSectionId(null);
+    const removed = sections.find((section) => section.id === sectionId);
     updateSections((current) => removeSection(current, sectionId));
+    if (removed) {
+      toast.success(`Se eliminó la sección «${sectionDisplayName(removed)}».`, {
+        description: removed.custom ? undefined : "La puedes volver a agregar con «+ Sección».",
+        duration: 10_000,
+        action: { label: "Deshacer", onClick: () => (removed.custom ? void undoRef.current() : handleRestoreSection(sectionId)) },
+      });
+    }
     if (activeSectionId === sectionId) handleActiveSectionChange(enabledSections.find((section) => section.id !== sectionId)?.id ?? "caratula");
   };
   // An undo or a redo opens the section it changed and shows the change, lit for a moment.
@@ -419,12 +489,11 @@ export function ValuationWorkspace({
     return revealHistoryStep(step);
   };
   const undo = () => afterHistoryStep(undoEditorChange());
+  useEffect(() => {
+    undoRef.current = undo;
+  });
   const redo = () => afterHistoryStep(redoEditorChange());
   useEditorHistoryShortcuts({ canEdit, onUndo: undo, onRedo: redo });
-  const handleRestoreSection = (sectionId: string) => {
-    updateSections((current) => restoreSection(current, sectionId));
-    handleActiveSectionChange(sectionId);
-  };
   const { openExternalPreviewWindow } = useExternalPreviewSync({
     onNavigate: browsePreview,
     payload: externalPreviewPayload,
@@ -471,8 +540,51 @@ export function ValuationWorkspace({
     resyncCalculationsRef.current = calculationSync.resyncAll;
   });
 
+  // Figures that contradict the calculation, listed in the conclusion and before concluding or previewing (video 8.16, 09:00).
+  const { conclusionCalculation } = calculationSync;
+  const conclusionExpected = conclusionExpectedValues(sections, conclusionCalculation);
+  const mismatches = canEdit ? conclusionMismatches(sections, caratula, conclusionCalculation) : [];
+  const [mismatchesOpen, setMismatchesOpen] = useState(false);
+  const mismatchActions = {
+    mismatches,
+    onRelink: (mismatch: ConclusionMismatch) => { if (mismatch.conceptId) blocks.setConceptCalculationLink(mismatch.sectionId, mismatch.conceptId, true); },
+    onOpen: (mismatch: ConclusionMismatch) => {
+      setMismatchesOpen(false);
+      setConcludeOpen(false);
+      openValuationPlace({ sectionId: mismatch.sectionId, ...(mismatch.conceptId ? { selector: `[data-concept-id="${window.CSS.escape(mismatch.conceptId)}"]` } : {}) });
+    },
+  };
+
+  // «Agregar → Firma» and the data of the signers (document-signers.ts). A signer a concept follows keeps his id from then on.
+  const keepSignerIds = () => {
+    if (caratula.firmas.some((signature) => !signature.id)) updateCaratula({ firmas: withSignatureIds(caratula.firmas) });
+  };
+  const documentSigners = {
+    signatures: caratula.firmas,
+    addSignatures: ({ sectionId, blockId, apartadoId }: { sectionId: string; blockId: string; apartadoId?: string }, signers: string[]) => {
+      const added = signers.map((signer) => signatureConcept(newId(), signer, caratula.firmas));
+      keepSignerIds();
+      updateSections((current) => current.map((section) => (section.id !== sectionId ? section : {
+        ...section,
+        blocks: section.blocks.map((block) => (block.id !== blockId ? block
+          : apartadoId ? { ...block, apartados: block.apartados.map((apartado) => (apartado.id === apartadoId ? withSignatureRow(apartado, added) : apartado)) }
+            : withSignatureRow(block, added))),
+      })));
+    },
+    separate: (conceptId: string) => {
+      keepSignerIds();
+      updateSections((current) => withSignatureSeparated(current, conceptId, caratula.firmas));
+    },
+    linkDatum: (conceptId: string, key: string) => {
+      keepSignerIds();
+      updateSections((current) => withConceptChanged(current, conceptId, (concept) => linkedToSigner(concept, key, caratula.firmas)));
+    },
+    openSignatures: () => openValuationPlace({ sectionKey: "CARATULA", selector: "[data-signatures-editor]" }),
+  };
+
   // A template is made from what is saved, so pending changes are saved first.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateTextsOpen, setTemplateTextsOpen] = useState(false);
   const saveBeforeTemplate = async () => !hasUnsavedChanges || (await handleSave());
 
   // The dictamen and the calculation memory render what is saved, so pending changes are saved first.
@@ -488,7 +600,8 @@ export function ValuationWorkspace({
     }
     router.push(path);
   };
-  const handleExportPdf = () => openSavedDocument(`/avaluos/${valuationId}/dictamen`, "el avalúo");
+  const openPreview = () => openSavedDocument(`/avaluos/${valuationId}/dictamen`, "el avalúo");
+  const handleExportPdf = () => (mismatches.length ? setMismatchesOpen(true) : openPreview());
   const handleCalculationMemory = () => openSavedDocument(`/avaluos/${valuationId}/memoria-calculo`, "la memoria de cálculo");
 
   // The market open in each market section: its editor shows only that market's pages (V7.2-01, V7.4-06).
@@ -538,7 +651,7 @@ export function ValuationWorkspace({
     <LiveFormulaOwnerProvider owner={sectionLiveFormulaOwner(getCanonicalSectionKey(section.id), machinery)}>{panel}</LiveFormulaOwnerProvider>
   ) : undefined);
   const editorPanel = (
-    <ConclusionSourcesScope value={calculationSync.conclusionSources}>
+    <ConclusionSourcesScope value={calculationSync.conclusionSources} expected={conclusionExpected}>
       {enabledSections.map((section) => (
         <TabsContent value={section.id} key={section.id}>
           <ValuationEditorPanel
@@ -595,7 +708,10 @@ export function ValuationWorkspace({
             ) : getCanonicalSectionKey(section.id) === "INGRESOS" ? (
               <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} />
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
-              <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
+              <div className="grid gap-3">
+                <ConclusionMismatchList {...mismatchActions} />
+                <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
+              </div>
             ) : !machinery && getCanonicalSectionKey(section.id) === "CROQUIS_COMPARABLES" ? (
               <>
                 <CroquisSectionAccess captures={["macro", "micro"]} sections={sections} />
@@ -685,6 +801,7 @@ export function ValuationWorkspace({
   return (
     <AiAssistProvider enabled={aiEnabled && canEdit} valuationId={valuationId}>
     <UnaccreditedNoticeProvider show={unaccreditedNotice !== null}>
+    <DocumentSignersProvider value={documentSigners}>
     <FormulaEditingProvider sections={sections}>
     <NumberPresentationProvider presentation={numberPresentation}>
     <PagePresentationProvider presentation={pagePresentation}>
@@ -701,6 +818,7 @@ export function ValuationWorkspace({
       onUndo={canEdit ? () => void undo() : undefined}
       onShowSection={handleActiveSectionChange}
     >
+    {valuationId ? <SaveConflictDialog valuationId={valuationId} /> : null}
     <DeleteConfirmProvider onUndo={canEdit ? () => void undo() : undefined}>
     <ConstructionCaptureProvider value={calculationSync.constructionCapture}>
     <CroquisGeneratorProvider
@@ -733,9 +851,11 @@ export function ValuationWorkspace({
             enabledSections={enabledSections}
             iconMap={sectionIconMap}
             meta={meta}
+            onAddPrebuiltSection={canEdit ? addPrebuiltSection : undefined}
             onAddSection={addSection}
             onCalculationMemory={() => void handleCalculationMemory()}
             onExport={handleExportPdf}
+            exitLabel={returnPageLabel(exitHref)}
             onExit={handleExit}
             onRemoveSection={canEdit ? setRemovingSectionId : undefined}
             onRenameSection={handleRenameSection}
@@ -743,7 +863,7 @@ export function ValuationWorkspace({
             onRestoreSection={canEdit ? handleRestoreSection : undefined}
             onSelectSection={handleActiveSectionChange}
             onRedo={() => void redo()}
-            onSave={() => void handleSave()}
+            onSave={() => void saveNow()}
             onSaveAsTemplate={valuationId && canEdit ? () => setTemplateDialogOpen(true) : undefined}
             onSplitLayoutChange={handleSplitLayoutChange}
             onUndo={() => void undo()}
@@ -752,6 +872,8 @@ export function ValuationWorkspace({
             readOnly={!canEdit}
             redoAvailable={canRedo}
             removedSections={removedSections}
+            savedAt={savedAt}
+            saveState={saveState}
             saveStatus={saveStatus}
             saving={saving}
             splitLayout={splitLayout}
@@ -783,7 +905,9 @@ export function ValuationWorkspace({
               deliverablesOf={valuationId && hasPermission(currentUser, AUTH_PERMISSIONS.exportValuations) ? valuationId : null}
             />
           ) : null}
-          {template ? <TemplateEditingNotice /> : null}
+          <LocalDraftNotice offer={localDraft.offer} onDiscard={localDraft.discard} onRestore={restoreDraft} />
+          {template ? <TemplateEditingNotice textsToReview={template.textsToReview} onChooseTexts={canEdit ? () => setTemplateTextsOpen(true) : undefined} /> : null}
+          {!template && canEdit ? <InheritedTextsNotice sections={sections} onReviewed={(keys) => updateSections((current) => withTextsReviewed(current, keys))} /> : null}
           {unaccreditedNotice ? <UnaccreditedEditorAlert issuerIsCurrentUser={unaccreditedNotice.issuerIsCurrentUser} /> : null}
         </div>
       </section>
@@ -854,6 +978,18 @@ export function ValuationWorkspace({
         hasUnsavedChanges={hasUnsavedChanges}
         valuationId={valuationId ?? undefined}
         excluded={excludedApproaches}
+        coverImagePending={!principalCoverImage}
+        images={() => documentImageRefs(sections, { cover: principalCoverImage, header: documentHeaderImage ?? (letterhead.logoUrl ? { title: "Logotipo", src: letterhead.logoUrl } : null) })}
+        warnings={mismatches.length ? <ConclusionMismatchList {...mismatchActions} /> : null}
+      />
+      <ConclusionMismatchDialog
+        {...mismatchActions}
+        open={mismatchesOpen}
+        onOpenChange={setMismatchesOpen}
+        onContinue={() => {
+          setMismatchesOpen(false);
+          void openPreview();
+        }}
       />
       <ReopenValuationDialog
         open={reopenOpen}
@@ -887,6 +1023,24 @@ export function ValuationWorkspace({
           onOpenChange={setTemplateDialogOpen}
           valuationId={valuationId}
           saveFirst={saveBeforeTemplate}
+          sections={sections}
+          facts={{
+            names: [meta.client, caratula.solicitante, caratula.propietario],
+            locations: [meta.location],
+            folios: [meta.folio, caratula.folio, caratula.numeroAvaluo],
+          }}
+        />
+      ) : null}
+      {template ? (
+        <TemplateTextsDialog
+          open={templateTextsOpen}
+          onOpenChange={setTemplateTextsOpen}
+          sections={sections}
+          valuationTexts={template.valuationTexts}
+          onChoose={(keys) => {
+            template.chooseTexts(keys);
+            void handleSave();
+          }}
         />
       ) : null}
       </main>
@@ -902,6 +1056,7 @@ export function ValuationWorkspace({
     </PagePresentationProvider>
     </NumberPresentationProvider>
     </FormulaEditingProvider>
+    </DocumentSignersProvider>
     </UnaccreditedNoticeProvider>
     </AiAssistProvider>
   );

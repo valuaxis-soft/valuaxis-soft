@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_LAND, costEngineConfig, toCostEngineInput, type CostCalculationDto } from "../src/features/valuations/calculation/cost-types";
+import { DEFAULT_LAND, costEngineConfig, emptyInstallation, toCostEngineInput, type CostCalculationDto } from "../src/features/valuations/calculation/cost-types";
 import { defaultMarketSettings, marketEngineConfig, toMarketEngineInput, type ComparableDto, type MarketCalculationDto } from "../src/features/valuations/calculation/market-types";
 import { defaultStatisticalSettings, type StatisticalCalculationDto } from "../src/features/valuations/calculation/statistical-types";
 import { ENGINE_VERSION } from "../src/features/valuations/engine/config";
@@ -366,4 +366,50 @@ test("the statistical methods go in their own section (V7.3-19), after the marke
   };
   const memory = memoryOf([marketSection], { ...NO_CALCULATIONS, markets: [land, buildings], statistical: [statistical] });
   assert.deepEqual(memory.approaches.map((approach) => approach.key), ["MOTOR.MERCADO.TERRENO_VENTA", "MOTOR.MERCADO.INMUEBLE_VENTA", "MOTOR.ESTADISTICO.TERRENO_VENTA"]);
+});
+
+test("issued before print rules 2, the memory reads as then: the age factor and the technical tables", () => {
+  const legacy = { ...defaultStatisticalSettings("TERRENO_VENTA") };
+  const levels = ["a", "b", "c"].map((label, index) => ({ label, value: index + 1 }));
+  const statistical: StatisticalCalculationDto = {
+    settings: {
+      ...legacy,
+      fields: [...legacy.fields, { key: "topography", label: "Topografía" }],
+      subject: { area: "300", topography: "a" },
+      variables: [{ key: "area", coding: "DIRECT" }, { key: "topography", coding: "SCALE", scaleMode: "ORDERED", scale: levels }],
+      regression: { ...legacy.regression, enabled: true },
+    },
+    comparables: Array.from({ length: 12 }, (_, index) => ({
+      id: `c${index}`, reference: index + 1, price: 1_000_000 + ((index * 7) % 5) * 90_000,
+      values: { area: String(200 + ((index * 5) % 9) * 10), topography: levels[index % 3].label },
+    })),
+    locked: false, configured: true, fromMarket: false, goal: null, market: null,
+  };
+  const build = (issued: boolean) => buildCalculationMemory({
+    sections: [], calculations: { markets: [], cost: null, income: null, machinery: null, conclusion: null, statistical: [statistical] },
+    stored: [], folio: "V-1", valuationDate: "2026-11-30", firmName: "Despacho", concluded: true, generatedAt: new Date("2026-11-30T00:00:00Z"), issued,
+  });
+  const tables = (issued: boolean) => new Map((build(issued).approaches[0].tables ?? []).map((table) => [table.title, table]));
+  const coefficients = "Coeficientes de la regresión";
+  const products = "Regresión lineal: tabla de sumas y productos";
+  assert.equal(tables(false).get(coefficients)?.columns[0], "CRITERIO");
+  assert.equal(tables(true).get(coefficients)?.columns[0], "");
+  assert.equal(tables(false).get(products)?.notes.length, 1);
+  assert.deepEqual(tables(true).get(products)?.notes, [], "its nine columns printed in two parts, joined without their note");
+  assert.deepEqual(tables(true).get(products)?.rows, tables(false).get(products)?.rows);
+});
+
+test("issued before print rules 2, a factor of age past the useful life keeps its formula and its figure", () => {
+  const old: CostCalculationDto = {
+    ...cost,
+    installations: [{ ...emptyInstallation(0), description: "Tinaco", quantity: 1, age: 30, usefulLife: 30, conservation: 0.975, unitReplacementCost: 3100 }],
+  };
+  const step = (issued: boolean) => buildCalculationMemory({
+    sections: [], calculations: { markets: [], cost: old, income: null, machinery: null, conclusion: null },
+    stored: [], folio: "V-1", valuationDate: "2026-11-30", firmName: "Despacho", concluded: true, generatedAt: new Date("2026-11-30T00:00:00Z"), issued,
+  }).approaches.flatMap((approach) => approach.steps).find((item) => item.key === "costos.instalaciones.1.factorEdad");
+  assert.equal(step(true)?.formula, "1 − (edad / vida útil)^1.4");
+  assert.deepEqual(step(true)?.inputs.map((item) => item.name), ["Edad", "Vida útil"]);
+  assert.match(step(false)?.formula ?? "", /porque la edad alcanzó la vida útil/);
+  assert.equal(step(true)?.value, step(false)?.value);
 });

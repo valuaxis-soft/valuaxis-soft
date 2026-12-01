@@ -20,10 +20,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { AppSection } from "@/features/valuations/model";
+import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
+import { useDocumentSigners } from "./document-signers-context";
 import { formatConceptValueForDocument } from "@/features/valuations/services/concept-value-format";
 import {
   EMPTY_FORMULA_INDEX,
   buildFormulaIndex,
+  formulaPlaceGroups,
   cellReferenceText,
   columnLetter,
   conceptReferenceText,
@@ -573,30 +576,21 @@ function FormulaValuePicker({
   // Section › block › subbloque, in the order of the valuation's sections and of each block as the editor shows it (video 7.3, 5:38).
   const groups = useMemo(() => {
     if (!open) return [];
-    type PlaceGroup = { key: string; block: string; apartado?: string; concepts: FormulaConceptEntry[]; tables: FormulaTableEntry[] };
-    const bySection = new Map<string, { id: string; title: string; places: Map<string, PlaceGroup> }>();
-    const group = (entry: FormulaConceptEntry | FormulaTableEntry) => {
-      let section = bySection.get(entry.sectionId);
-      if (!section) bySection.set(entry.sectionId, (section = { id: entry.sectionId, title: entry.sectionTitle, places: new Map() }));
-      const key = `${entry.blockId}›${entry.place.apartado ?? ""}`;
-      let place = section.places.get(key);
-      if (!place) section.places.set(key, (place = { key, block: entry.place.block, apartado: entry.place.apartado, concepts: [], tables: [] }));
-      return place;
-    };
-    for (const entry of index.concepts) {
-      if (`concept:${entry.id}` === session?.fieldKey) continue;
-      // A number for a formula (a text like "Jalisco" would only produce #VALOR!); a text, as written.
-      if (kind === "number" ? !conceptHasNumericValue(entry.concept) : !pickableText(entry.concept)) continue;
-      if (matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "")) group(entry).concepts.push(entry);
-    }
-    for (const entry of index.tables) {
-      if (!entry.table.rows.length) continue;
-      if (matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "")) group(entry).tables.push(entry);
-    }
-    return [...bySection.values()]
-      .map((section) => ({ ...section, places: [...section.places.values()].filter((place) => place.concepts.length || place.tables.length) }))
-      .filter((section) => section.places.length);
+    const listed = (entry: FormulaConceptEntry | FormulaTableEntry) =>
+      !entry.removed && matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "");
+    return formulaPlaceGroups(
+      index.concepts.filter((entry) => `concept:${entry.id}` !== session?.fieldKey
+        // A number for a formula (a text like "Jalisco" would only produce #VALOR!); a text, as written.
+        && (kind === "number" ? conceptHasNumericValue(entry.concept) : pickableText(entry.concept))
+        && listed(entry)),
+      index.tables.filter((entry) => entry.table.rows.length > 0 && listed(entry)),
+    );
   }, [index, kind, open, query, session?.fieldKey]);
+
+  // The signers' data are texts of the carátula, with no concept of their own (video 8.16, 15:54: «no puedo encontrar al valuador»).
+  const signers = useDocumentSigners();
+  const signerData = open ? signerEntries(signers.signatures).filter((entry) => matches(query, entry.label, entry.value, entry.signer, SIGNERS_PLACE, SIGNER_SEARCH_WORDS)) : [];
+  const conceptId = session?.fieldKey.startsWith("concept:") ? session.fieldKey.slice("concept:".length) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -607,7 +601,28 @@ function FormulaValuePicker({
         </DialogHeader>
         <Input autoFocus placeholder="Buscar por nombre, sección o bloque" value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
-          {groups.length === 0 ? <p className="text-sm text-muted-foreground">No hay valores con ese nombre.</p> : null}
+          {groups.length === 0 && !signerData.length ? <p className="text-sm text-muted-foreground">No hay valores con ese nombre.</p> : null}
+          {signerData.length ? (
+            <section className="space-y-1" data-picker-section={SIGNERS_PLACE}>
+              <h3 className="sticky top-0 z-10 rounded-md bg-primary px-2 py-1 text-xs font-semibold uppercase tracking-wide text-primary-foreground">{SIGNERS_PLACE}</h3>
+              <p className="px-2 text-xs text-muted-foreground">{conceptId ? "El concepto queda vinculado con el dato del valuador." : "Se copia como texto."}</p>
+              {signerData.map((entry) => (
+                <button
+                  key={entry.key}
+                  type="button"
+                  className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                  data-picker-signer={entry.key}
+                  onClick={() => {
+                    onPickText(entry.value);
+                    if (conceptId) signers.linkDatum(conceptId, entry.key);
+                  }}
+                >
+                  <span className="min-w-0 truncate">{entry.label}</span>
+                  <span className="max-w-[55%] truncate text-muted-foreground" title={entry.value}>{entry.value}</span>
+                </button>
+              ))}
+            </section>
+          ) : null}
           {groups.map((section) => (
             <section key={section.id} className="space-y-2" data-picker-section={section.title}>
               {/* The section stays in view while its values are scrolled, so it is clear where each one is. */}

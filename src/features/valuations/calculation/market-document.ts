@@ -10,6 +10,7 @@ import { printableAdvertiser } from "../services/advertiser-data";
 import type { MarketApproachResult } from "../engine/market";
 import type { AppSection, Block, TableContent } from "../model";
 import { isContentLayout } from "../services/content-layout";
+import { keptApartadoFlow } from "../services/generated-apartado-flow";
 import { ensureTableV2, type GeneratedTableLayout, type TableNote, type TableSummaryBox, type TableSummaryRow } from "../services/table";
 import { factorDecimals } from "./calculation-precision";
 import { exchangeNote } from "./comparable-currency";
@@ -32,8 +33,10 @@ import {
   textColumn,
 } from "./generated-content";
 import { layoutOf, sourceOf, withTableLayouts } from "./generated-table-layout";
+import { withAppraiserTitles } from "./generated-titles";
 import {
   COMPARABLE_TYPE_LABELS,
+  marketScope,
   FACTOR_TYPE_LABELS,
   MARKET_LABELS,
   characteristicFieldsOf,
@@ -137,8 +140,6 @@ const prefixFor = (type: ComparableType) => `${GENERATED_BLOCK_PREFIX}mercado-${
 /** Wording of the page for each comparable type, as the appraiser's books title it. */
 const PAGE: Record<ComparableType, {
   title: string;
-  /** "(TERRENOS)" after the titles of the apartados. */
-  scope: string;
   /** The apartado of the offer level, and the sentence under its title. */
   offerTitle: string;
   offerIntro: string;
@@ -147,8 +148,6 @@ const PAGE: Record<ComparableType, {
   shortArea: string;
   price: string;
   unit: string;
-  /** Title of the homologation apartado. */
-  homologation: string;
   homologated: string;
   mean: string;
   median: string;
@@ -158,42 +157,42 @@ const PAGE: Record<ComparableType, {
   value: string;
 }> = {
   TERRENO_VENTA: {
-    title: "ENFOQUE COMPARATIVO DE MERCADO (TERRENOS)", scope: "(TERRENOS)",
+    title: "ENFOQUE COMPARATIVO DE MERCADO (TERRENOS EN VENTA)",
     offerTitle: "TERRENOS SIMILARES EN VENTA",
     offerIntro: "Nivel de oferta observada durante la investigación de mercado de terrenos.",
     intro: "Comparables de terrenos en venta semejantes en uso al sujeto que se valúa.",
     area: "SUPERFICIE DE TERRENO (m²)", shortArea: "SUP. TERRENO (m²)",
-    price: "OFERTA $ (TERRENO)", unit: "$/m²", homologation: "HOMOLOGACIÓN (TERRENOS)",
+    price: "OFERTA $ (TERRENO)", unit: "$/m²",
     homologated: "Valor Unitario Homologado", mean: "Valor Prom. Homologado", median: "Valor Mediana Homologado", adopted: "Valor homologado a utilizar",
-    baseArea: "Lote Tipo", subject: "Lote Sujeto", value: "VALOR COMPARATIVO DE MERCADO (TERRENOS)",
+    baseArea: "Lote Tipo", subject: "Lote Sujeto", value: "VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA)",
   },
   INMUEBLE_VENTA: {
-    title: "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES)", scope: "(INMUEBLES)",
+    title: "ENFOQUE COMPARATIVO DE MERCADO (INMUEBLES EN VENTA)",
     offerTitle: "INMUEBLES SIMILARES EN VENTA",
     offerIntro: "Nivel de oferta observada durante la investigación de mercado de inmuebles.",
     intro: "Comparables de inmuebles en venta semejantes en uso al sujeto que se valúa.",
     area: "SUP. CONSTRUIDA (m²)", shortArea: "SUP. CONSTR. (m²)",
-    price: "OFERTA $ (INMUEBLE)", unit: "$/m²", homologation: "HOMOLOGACIÓN (INMUEBLES)",
+    price: "OFERTA $ (INMUEBLE)", unit: "$/m²",
     homologated: "Valor Unitario Homologado", mean: "Valor Prom. Homologado", median: "Valor Mediana Homologado", adopted: "Valor homologado a utilizar",
-    baseArea: "Superficie Tipo", subject: "Superficie del Sujeto", value: "VALOR COMPARATIVO DE MERCADO (INMUEBLES)",
+    baseArea: "Superficie Tipo", subject: "Superficie del Sujeto", value: "VALOR COMPARATIVO DE MERCADO (INMUEBLES EN VENTA)",
   },
   INMUEBLE_RENTA: {
-    title: "MERCADO DE RENTAS", scope: "(INMUEBLES EN RENTA)",
+    title: "MERCADO DE RENTAS (INMUEBLES EN RENTA)",
     offerTitle: "INMUEBLES SIMILARES EN RENTA",
     offerIntro: "Nivel de oferta observada durante la investigación de mercado de rentas de inmuebles.",
     intro: "Comparables de inmuebles en renta semejantes en uso al sujeto que se valúa.",
     area: "SUP. RENTABLE (m²)", shortArea: "SUP. RENTABLE (m²)",
-    price: "RENTA MENSUAL $", unit: "$/m²/mes", homologation: "HOMOLOGACIÓN (RENTAS)",
+    price: "RENTA MENSUAL $", unit: "$/m²/mes",
     homologated: "Renta Unitaria Homologada", mean: "Renta Prom. Homologada", median: "Renta Mediana Homologada", adopted: "Renta homologada a utilizar",
     baseArea: "Superficie Tipo", subject: "Superficie del Sujeto", value: "RENTA MENSUAL ESTIMADA DEL SUJETO",
   },
   TERRENO_RENTA: {
-    title: "MERCADO DE RENTAS (TERRENOS)", scope: "(TERRENOS EN RENTA)",
+    title: "MERCADO DE RENTAS (TERRENOS EN RENTA)",
     offerTitle: "TERRENOS SIMILARES EN RENTA",
     offerIntro: "Nivel de oferta observada durante la investigación de mercado de rentas de terrenos.",
     intro: "Comparables de terrenos en renta semejantes en uso al sujeto que se valúa.",
     area: "SUPERFICIE DE TERRENO (m²)", shortArea: "SUP. TERRENO (m²)",
-    price: "RENTA MENSUAL $", unit: "$/m²/mes", homologation: "HOMOLOGACIÓN (RENTAS DE TERRENOS)",
+    price: "RENTA MENSUAL $", unit: "$/m²/mes",
     homologated: "Renta Unitaria Homologada", mean: "Renta Prom. Homologada", median: "Renta Mediana Homologada", adopted: "Renta homologada a utilizar",
     baseArea: "Lote Tipo", subject: "Lote Sujeto", value: "RENTA MENSUAL ESTIMADA DEL TERRENO",
   },
@@ -392,7 +391,7 @@ export function marketDocumentBlocks(
     ? [{ position: "bottom", small: true, text: ADVERTISER_CAPTURE_NOTE }]
     : [];
   // As the appraiser's Excel: the comparables (ref., ID, location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
-  const data = generatedApartado(`${prefix}-datos`, `DATOS DE COMPARABLES ${page.scope}`, {
+  const data = generatedApartado(`${prefix}-datos`, `DATOS DE COMPARABLES ${marketScope(settings.comparableType)}`, {
     tables: [
       generatedTable(`${prefix}-tabla-caracteristicas`, "Comparables",
         [
@@ -444,7 +443,7 @@ export function marketDocumentBlocks(
   const factors = "FACTORES DE HOMOLOGACIÓN";
   const decimals = factorDecimals(calculation.precision);
   const homologationNote = homologationNoteOf(settings);
-  const homologation = generatedApartado(`${prefix}-homologacion`, page.homologation, {
+  const homologation = generatedApartado(`${prefix}-homologacion`, `HOMOLOGACIÓN ${marketScope(settings.comparableType)}`, {
     tables: [generatedTable(`${prefix}-tabla-homologacion`, "Homologación",
       [
         figureColumn("REF"), moneyColumn(page.price), figureColumn(page.shortArea), moneyColumn(`${words.unitValue} ${page.unit}`),
@@ -604,6 +603,9 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
   return notes.length ? [{ position: "table", justification: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, ...notes] : [];
 }
 
+/** The statistics of a market without a result yet. */
+const NO_STATISTICS: MarketApproachResult["homologation"]["stats"] = { offerMin: 0, offerMax: 0, initialDispersion: 0, min: 0, max: 0, dispersion: 0, mean: 0, median: 0, count: 0, standardDeviation: 0, coefficientOfVariation: 0 };
+
 /** Above the homologation, what it is made against; below, the steps from the homologated values to the value. */
 function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null): TableSummaryBox[] {
   const subjectArea = settings.subjectArea;
@@ -637,13 +639,14 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
     }] : []),
     ...(zone.rows.length ? [zone] : []),
   ];
-  if (!result || !subjectArea) return boxes;
-
+  // Without a result yet (no comparable complete, no subject's surface) its values show at zero, not hidden (video 8.16, 07:21).
   const subjectLabel = specLabel(settings, "subjectArea", MARKET_LABELS[settings.comparableType].subjectArea.replace(" (m²)", ""));
   // The engine's own subtotal: area × adopted value, as the books, with or without a lote tipo.
-  const subtotal = subjectArea * result.adoptedUnitValue;
-  const stats = result.homologation.stats;
-  const homologated = result.homologation.comparables.map((row) => row.homologatedUnitValue);
+  const area = subjectArea ?? 0;
+  const adoptedUnitValue = result?.adoptedUnitValue ?? settings.adoptedUnitValue ?? 0;
+  const subtotal = area * adoptedUnitValue;
+  const stats = result?.homologation.stats ?? NO_STATISTICS;
+  const homologated = (result?.homologation.comparables ?? []).map((row) => row.homologatedUnitValue);
   // The statistics the appraiser marked, in the order chosen; each row carries its key, so its name follows it.
   const choice = printedStatisticsOf(settings);
   const statisticRow = (key: StatisticKey): TableSummaryRow => {
@@ -666,7 +669,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
   };
   const shown = shownStatistics(settings);
   boxes.push(
-    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: `${subjectLabel} (m²):`, value: squareMetres(subjectArea) }] },
+    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: `${subjectLabel} (m²):`, value: squareMetres(area) }] },
     // Before and after homologating: the lowest and highest unit values and their dispersion (max / min).
     { id: "dispersion", position: "bottom", align: "start", rows: shown.filter((key) => !STATISTICS_BESIDE_ADOPTED.has(key)).map(statisticRow) },
     {
@@ -675,7 +678,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       align: "end",
       rows: [
         ...shown.filter((key) => STATISTICS_BESIDE_ADOPTED.has(key)).map(statisticRow),
-        { id: "adoptado", label: `${page.adopted} (${page.unit}):`, value: money(result.adoptedUnitValue), emphasis: "strong" },
+        { id: "adoptado", label: `${page.adopted} (${page.unit}):`, value: money(adoptedUnitValue), emphasis: "strong" },
       ],
     },
     {
@@ -683,11 +686,11 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       position: "bottom",
       align: "end",
       rows: [
-        { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(subjectArea) },
+        { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(area) },
         { id: "subtotal", label: "Subtotal:", value: money(subtotal) },
         // Only when its box is marked (and it is in the calculation).
         ...(printsAdditionalAmount(settings) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
-        { id: "valor", label: `${page.value}:`, value: money(result.value), emphasis: "total" },
+        { id: "valor", label: `${page.value}:`, value: money(result?.value ?? 0), emphasis: "total" },
       ],
     },
   );
@@ -777,14 +780,9 @@ function withFichaIds(block: Block, previous: Block | undefined): Block | undefi
   return changed ? { ...previous, contentLayout: { version: 2, rows } } : previous;
 }
 
-/** The page of a market's approach: its name is the appraiser's once he renames it (video 8.7: «que sea modificable el nombre»). */
-export const isRenamableGeneratedTitle = (blockId: string) => /^motor-(mercado-[a-z_]+-enfoque|maquinaria-mercado)$/i.test(blockId);
-
-/** The block with the name the appraiser gave it, when it is one of those he names; the calculation writes the rest. */
-function withAppraiserTitle(block: Block, previous: Block | undefined): Block {
-  if (!previous || !isRenamableGeneratedTitle(block.id)) return block;
-  const own = previous.title.trim();
-  return own && own.toLocaleUpperCase("es-MX") !== block.title.trim().toLocaleUpperCase("es-MX") ? { ...block, title: own } : block;
+function withKeptFlow(block: Block, previous: Block): Pick<Block, "blockFlow"> {
+  const blockFlow = keptApartadoFlow(block, previous.blockFlow);
+  return blockFlow ? { blockFlow } : {};
 }
 
 /**
@@ -803,6 +801,8 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
     ...(previous.startOnNewPage !== undefined ? { startOnNewPage: previous.startOnNewPage } : {}),
     ...(previous.pageOrientation ? { pageOrientation: previous.pageOrientation } : {}),
     ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
+    // How he arranged its subbloques, two in a row or in another order (video 8.16, 25:56).
+    ...withKeptFlow(block, previous),
     ...(previous.removedApartados?.length ? { removedApartados: previous.removedApartados } : {}),
     // Video 8.14: the fichas' photos a row and size.
     ...(previous.photoGrid ? { photoGrid: previous.photoGrid } : {}),
@@ -810,14 +810,15 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
 }
 
 /**
- * A block the calculation writes without the subbloques the appraiser
- * deleted from it (video 8.14, 01:47): they are not written again.
+ * A block the calculation writes with the subbloques the appraiser deleted
+ * from it out of the dictamen (video 8.14, 01:47): neither printed nor shown,
+ * but kept, so one put back comes with what he had set on it (his formats and
+ * his own tables).
  */
-export function withoutRemovedApartados(block: Block, removed: ReadonlyArray<string> | undefined): Block {
+function withRemovedApartadosOut(block: Block, removed: ReadonlyArray<string> | undefined): Block {
   if (!removed?.length) return block;
   const gone = new Set(removed.map((id) => id.toLowerCase()));
-  const apartados = block.apartados.filter((apartado) => !gone.has(apartado.id.toLowerCase()));
-  return apartados.length === block.apartados.length ? block : { ...block, apartados };
+  return { ...block, apartados: block.apartados.map((apartado) => (gone.has(apartado.id.toLowerCase()) ? { ...apartado, enabled: false } : apartado)) };
 }
 
 /**
@@ -845,7 +846,7 @@ export function replaceGeneratedBlocks(
   // and so do his own tables in the block and how its tables are laid out (side by side, their order).
   const laidOut = withTableLayouts(blocks, current).map((item) => {
     const before = previous.get(item.id.toLowerCase());
-    return withAppraiserTitle(withAppraiserLayout(withoutRemovedApartados(item, before?.removedApartados), withFichaIds(item, before)), before);
+    return withAppraiserTitles(withAppraiserLayout(withRemovedApartadosOut(item, before?.removedApartados), withFichaIds(item, before)), before);
   });
   if (sameContent(current, laidOut) && !section.blocks.some(isPlaceholder)) return section;
   // What the appraiser chose for a block stays when the calculation writes it again: hidden, its page break and orientation.

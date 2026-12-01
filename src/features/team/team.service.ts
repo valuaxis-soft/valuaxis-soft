@@ -427,22 +427,98 @@ export async function listMyInvitations(user: Pick<AuthUser, "email">): Promise<
   }));
 }
 
-/** What the invitation page shows before accepting. */
-export async function describeInvitation(token: string, user: Pick<AuthUser, "email">) {
+/** What the invitation page shows before accepting, and the sign-up that starts from the link (no `user` yet). */
+export async function describeInvitation(token: string, user: Pick<AuthUser, "email"> | null) {
+  if (token.length < 20 || token.length > 200) return { state: "invalida" as const };
   const row = await prisma.invitacionOrganizacion.findUnique({
     where: { STokenHash: hashToken(token) },
-    include: { ...invitationInclude, organizacion: { select: { SNombre: true, BActivo: true, DFechaEliminacion: true } } },
+    include: { ...invitationInclude, organizacion: { select: { UIdentificadorPublico: true, SNombre: true, BActivo: true, DFechaEliminacion: true } } },
   });
   if (!row || !row.organizacion.BActivo || row.organizacion.DFechaEliminacion) return { state: "invalida" as const };
   const state = invitationState(row);
   return {
     state,
+    organizationPublicId: row.organizacion.UIdentificadorPublico,
     organizationName: row.organizacion.SNombre,
     roleLabel: roleLabel(row.rol.SClave),
     invitedBy: fullName(row.usuarioInvitador),
     email: row.SCorreo,
-    matchesUser: row.SCorreo === normalizeEmail(user.email),
+    matchesUser: user !== null && row.SCorreo === normalizeEmail(user.email),
   };
+}
+
+export type InvitationDescription = Awaited<ReturnType<typeof describeInvitation>>;
+
+/**
+ * Joins an account that signed up from an invitation, once its email is proven
+ * to be its own (verified, or Google's): the pending invitation of that firm to
+ * that email, the latest one if it was resent meanwhile. Null when there is
+ * none left (expired, cancelled, the inviter no longer administers the team):
+ * the account keeps its own space and the confirmation never fails over it.
+ */
+export async function joinInvitedTeam(userId: number, organizationPublicId: string) {
+  const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: userId }, select: { SCorreo: true, BCorreoVerificado: true } });
+  if (!user.BCorreoVerificado) return null;
+  const row = await prisma.invitacionOrganizacion.findFirst({
+    where: {
+      SCorreo: normalizeEmail(user.SCorreo),
+      DFechaAceptacion: null,
+      DFechaRevocacion: null,
+      DFechaExpiracion: { gt: new Date() },
+      organizacion: { UIdentificadorPublico: organizationPublicId, BActivo: true, DFechaEliminacion: null },
+    },
+    include: { ...invitationInclude, organizacion: { select: { SNombre: true } } },
+    orderBy: { DFechaCreacion: "desc" },
+  });
+  if (!row) return null;
+  try {
+    await claimInvitation(userId, row);
+  } catch (error) {
+    if (error instanceof TeamError) return null;
+    throw error;
+  }
+  return { organizationId: row.IdOrganizacion, organizationName: row.organizacion.SNombre, roleLabel: roleLabel(row.rol.SClave) };
+}
+
+/** Uses a pending invitation up and makes the person a member with its role. */
+async function claimInvitation(
+  userId: number,
+  row: { IdInvitacionOrganizacion: bigint; UIdentificadorPublico: string; IdOrganizacion: number; IdUsuarioInvitador: number; IdRol: number },
+) {
+  // An invitation carries the inviter's authority: it lapses if they no longer administer the team.
+  const inviterStillAdmin = await prisma.miembroOrganizacion.findFirst({
+    where: {
+      IdOrganizacion: row.IdOrganizacion,
+      IdUsuario: row.IdUsuarioInvitador,
+      BActivo: true,
+      usuario: { BActivo: true },
+      rol: { permisos: { some: { permiso: { SClave: "USUARIO_ADMINISTRAR", BActivo: true } } } },
+    },
+  });
+  if (!inviterStillAdmin) {
+    throw new TeamError("Quien te invitó ya no administra el equipo. Pide una invitación nueva.", 410);
+  }
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.invitacionOrganizacion.updateMany({
+      where: { IdInvitacionOrganizacion: row.IdInvitacionOrganizacion, DFechaAceptacion: null, DFechaRevocacion: null },
+      data: { DFechaAceptacion: new Date(), IdUsuarioAceptante: userId },
+    });
+    if (claimed.count !== 1) throw new TeamError("La invitación ya no está pendiente.", 409);
+    await tx.miembroOrganizacion.upsert({
+      where: { IdOrganizacion_IdUsuario: { IdOrganizacion: row.IdOrganizacion, IdUsuario: userId } },
+      create: { IdOrganizacion: row.IdOrganizacion, IdUsuario: userId, IdRol: row.IdRol },
+      update: { IdRol: row.IdRol, BActivo: true, DFechaIngreso: new Date() },
+    });
+  });
+  await recordAuditEvent({
+    typeKey: "MODIFICACION",
+    organizationId: row.IdOrganizacion,
+    userId,
+    entity: "InvitacionOrganizacion",
+    entityId: row.UIdentificadorPublico,
+    action: "TEAM_INVITE_ACCEPT",
+    result: "EXITOSO",
+  });
 }
 
 /**
@@ -470,40 +546,7 @@ export async function acceptInvitation(
   if (state === "cancelada") throw new TeamError("La invitación fue cancelada.", 410);
 
   if (state === "pendiente") {
-    // An invitation carries the inviter's authority: it lapses if they no longer administer the team.
-    const inviterStillAdmin = await prisma.miembroOrganizacion.findFirst({
-      where: {
-        IdOrganizacion: row.IdOrganizacion,
-        IdUsuario: row.IdUsuarioInvitador,
-        BActivo: true,
-        usuario: { BActivo: true },
-        rol: { permisos: { some: { permiso: { SClave: "USUARIO_ADMINISTRAR", BActivo: true } } } },
-      },
-    });
-    if (!inviterStillAdmin) {
-      throw new TeamError("Quien te invitó ya no administra el equipo. Pide una invitación nueva.", 410);
-    }
-    await prisma.$transaction(async (tx) => {
-      const claimed = await tx.invitacionOrganizacion.updateMany({
-        where: { IdInvitacionOrganizacion: row.IdInvitacionOrganizacion, DFechaAceptacion: null, DFechaRevocacion: null },
-        data: { DFechaAceptacion: new Date(), IdUsuarioAceptante: user.id },
-      });
-      if (claimed.count !== 1) throw new TeamError("La invitación ya no está pendiente.", 409);
-      await tx.miembroOrganizacion.upsert({
-        where: { IdOrganizacion_IdUsuario: { IdOrganizacion: row.IdOrganizacion, IdUsuario: user.id } },
-        create: { IdOrganizacion: row.IdOrganizacion, IdUsuario: user.id, IdRol: row.IdRol },
-        update: { IdRol: row.IdRol, BActivo: true, DFechaIngreso: new Date() },
-      });
-    });
-    await recordAuditEvent({
-      typeKey: "MODIFICACION",
-      organizationId: row.IdOrganizacion,
-      userId: user.id,
-      entity: "InvitacionOrganizacion",
-      entityId: row.UIdentificadorPublico,
-      action: "TEAM_INVITE_ACCEPT",
-      result: "EXITOSO",
-    });
+    await claimInvitation(user.id, row);
     joined = true;
   } else if (row.IdUsuarioAceptante !== user.id) {
     throw new TeamError("La invitación ya fue usada.", 409);

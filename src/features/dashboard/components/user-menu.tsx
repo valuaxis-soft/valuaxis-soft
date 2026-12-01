@@ -12,6 +12,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { forgetLocalDrafts } from "@/features/valuations/components/workspace/model/local-draft";
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { openCommandPalette } from "@/features/dashboard/components/command-palette";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
@@ -129,7 +130,7 @@ export function UserMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <form ref={logoutForm} action={logoutAction} hidden />
+      <form ref={logoutForm} action={logoutAction} onSubmit={forgetLocalDrafts} hidden />
     </>
   );
 }

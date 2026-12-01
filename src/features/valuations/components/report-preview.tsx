@@ -27,8 +27,11 @@ import { TerrenoPreview, terrenoFlowItems } from "./terreno-preview";
 import { isTerrenoSection } from "@/features/valuations/sections/terreno";
 import { ConstruccionPreview, construccionFlowItemsInFlow, isConstruccionSection } from "./construccion-preview";
 import { usePrintVersion } from "./print-version-context";
-import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
-import { documentBlockFlowItems, inPhotoGrid, type ApartadoHead } from "./document-block-renderer";
+import { CURRENT_PRINT_VERSION, printsWith } from "@/features/valuations/services/print-version";
+import { isJointSignature, signatureSignerOf } from "@/features/valuations/services/document-signers";
+import { withSignatureIds } from "@/features/valuations/services/valuation-signatures";
+import { DocumentSignaturesProvider } from "./document-signatures-context";
+import { documentBlockFlowItems, inPhotoGrid, inTableHalves, type ApartadoHead } from "./document-block-renderer";
 import { DocumentPreviewHeader } from "./document-preview-header";
 import {
   AutoPaginatedDocumentFlow,
@@ -227,6 +230,7 @@ export function SectionDocument({
 
   if (section.id === "caratula") {
     return (
+      <DocumentSignaturesProvider signatures={caratula.firmas}>
       <DocumentThemeProvider variant="caratula">
         <DocumentRoot>
           <CaratulaPreview
@@ -238,10 +242,12 @@ export function SectionDocument({
           />
         </DocumentRoot>
       </DocumentThemeProvider>
+      </DocumentSignaturesProvider>
     );
   }
 
   return (
+    <DocumentSignaturesProvider signatures={caratula.firmas}>
     <DocumentThemeProvider variant="standard">
       <DocumentRoot>
         {isDatosGenerales ? (
@@ -260,6 +266,7 @@ export function SectionDocument({
         )}
       </DocumentRoot>
     </DocumentThemeProvider>
+    </DocumentSignaturesProvider>
   );
 }
 
@@ -291,10 +298,13 @@ function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, car
     reportBlockFlowItems(block, applyConceptLayout, options);
   const key = getCanonicalSectionKey(section.id);
   const conclusion = key === "CONCLUSIONES";
-  return section.blocks
+  // Video 8.16, 18:55: the long, narrow tables of the alternative methods go in two halves side by side.
+  const halved = key === "METODOS_ALTERNATIVOS";
+  const items = section.blocks
     .filter((block) => block.enabled)
     // FAL-11: the photographs of the subject and of the comparables, two per row with their captions.
     .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block)), photoGridOf(block).perRow) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
+  return halved ? inTableHalves(items) : items;
 }
 
 const NOTICE_SECTIONS: ReadonlySet<string> = new Set(NOTICE_SECTION_KEYS);
@@ -328,19 +338,35 @@ export function ContinuousSectionsDocument({
 }: Omit<SectionDocumentProps, "section" | "principalCoverImage"> & { sections: AppSection[] }) {
   const header = <DocumentPreviewHeader caratula={caratula} letterhead={letterhead} headerImage={documentHeaderImage} propertyKind={meta.propertyKind} />;
   return (
+    <DocumentSignaturesProvider signatures={caratula.firmas}>
     <DocumentThemeProvider variant="standard">
       <DocumentRoot>
         <ContinuousSectionsFlow caratula={caratula} header={header} sections={sections} />
       </DocumentRoot>
     </DocumentThemeProvider>
+    </DocumentSignaturesProvider>
   );
+}
+
+/**
+ * «Continuar donde terminó la sección anterior» is what the section's start
+ * says: the page break of its first block, or the first thing it prints, does
+ * not send it to a page of its own (video 8.16, 00:41: section III kept
+ * starting on a new page). The breaks of the rest of it stay.
+ */
+export function startingWhereThePreviousEnded(items: DocumentFlowItem[]): DocumentFlowItem[] {
+  const [first, ...rest] = items;
+  return first?.startOnNewPage ? [{ ...first, startOnNewPage: false }, ...rest] : items;
 }
 
 function ContinuousSectionsFlow({ caratula, header, sections }: { caratula: CaratulaFormData; header: ReactNode; sections: AppSection[] }) {
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
   const printVersion = usePrintVersion();
-  const items = sections.flatMap((section) => sectionFlowItems(section, unaccreditedNotice, caratula, printVersion));
+  const items = sections.flatMap((section, index) => {
+    const own = sectionFlowItems(section, unaccreditedNotice, caratula, printVersion);
+    return index > 0 && printsWith(printVersion, 2) ? startingWhereThePreviousEnded(own) : own;
+  });
   const contentLayoutKey = useMemo(() => sections.map(computeDocumentLayoutKey).join(":"), [sections]);
   return (
     <AutoPaginatedDocumentFlow
@@ -361,6 +387,22 @@ function ContinuousSectionsFlow({ caratula, header, sections }: { caratula: Cara
  */
 const CARATULA_MIN_SCALE = 0.75;
 
+/**
+ * The signatures the carátula prints at its end: those without a signature
+ * concept of their own in one of its blocks («Agregar → Firma»), so nobody
+ * signs twice. Null when they all have one.
+ */
+function signaturesLeft(caratula: Pick<CaratulaFormData, "firmas">, blocks: Block[]) {
+  const placedConcepts = blocks
+    .flatMap((block) => [...block.concepts, ...block.apartados.filter((apartado) => apartado.enabled !== false).flatMap((apartado) => apartado.concepts)])
+    .filter((concept) => concept.enabled !== false);
+  if (placedConcepts.some(isJointSignature)) return null;
+  const placed = new Set(placedConcepts.flatMap((concept) => signatureSignerOf(concept) ?? []));
+  if (!placed.size) return caratula.firmas;
+  const left = withSignatureIds(caratula.firmas).filter((signature) => !placed.has(signature.id));
+  return left.length ? left : null;
+}
+
 function CaratulaPreview({
   caratula,
   meta,
@@ -376,6 +418,7 @@ function CaratulaPreview({
 }) {
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
+  const printVersion = usePrintVersion();
   const visibleBlocks = section.blocks.filter(
     (block) => block.enabled && block.id !== COMPANY_HEADER_BLOCK_ID,
   );
@@ -421,14 +464,15 @@ function CaratulaPreview({
     ...blockItems,
     // With its conclusion hidden, the commercial value still prints, as it always did.
     ...(valueConclusionId ? [] : [{ id: "caratula-conclusion", node: <CaratulaConclusionModule blocks={[]} caratula={caratula} meta={meta} valueTitle={valueTitle} /> }]),
-    // Matrix 1.7: only when the appraiser adds it in «Configuración del avalúo», right before who signs.
-    ...(section.aiToolsLegend ? [{ id: "caratula-ai-tools-legend", node: <AiToolsLegend /> }] : []),
+    // Print rule 2: the legend goes with the declarations and limiting conditions; a carátula concluded before keeps it here.
+    ...(section.aiToolsLegend && !printsWith(printVersion, 2) ? [{ id: "caratula-ai-tools-legend", node: <AiToolsLegend /> }] : []),
   ];
-  const items: DocumentFlowItem[] = [
+  const signatures = signaturesLeft(caratula, visibleBlocks);
+  const items: DocumentFlowItem[] = !signatures ? contentItems : [
     // What prints last goes with the signatures to a next page, so they never print there alone (24 Nov 2026).
     ...contentItems.map((item, index) => (index === contentItems.length - 1 ? { ...item, keepWithNext: true } : item)),
     // Fixed: Signatures, their own item so many of them can move to the next page
-    { id: "caratula-signatures", node: <CaratulaSignaturesModule caratula={caratula} /> },
+    { id: "caratula-signatures", node: <CaratulaSignaturesModule caratula={{ firmas: signatures }} /> },
   ];
 
   const contentLayoutKey = useMemo(() => computeDocumentLayoutKey(section), [section]);

@@ -3,6 +3,7 @@
  * identity of a comparable across sources and versions, relevance and the
  * note that says where an added comparable came from.
  */
+import { parseComparableId } from "../calculation/comparable-card";
 import type { ComparableSearchHit, ComparableSearchQuery, FoundComparable } from "./types";
 
 /** Letters or digits a search needs, at least. */
@@ -85,6 +86,35 @@ export function relevance(text: string, comparable: FoundComparable) {
   return score;
 }
 
+/** What a search for a listing looks for: its page or its number in the portal. */
+export type ListingSearch =
+  /** `page`: the address without its parameters; `params`: those that say which listing it is. */
+  | { kind: "url"; page: string; params: string[] }
+  | { kind: "id"; id: string };
+
+/** Parameters portals add to share or measure a link; they do not say which listing it is. */
+const TRACKING_PARAM = /^(utm_\w+|fbclid|gclid|msclkid|igshid|mc_\w+|ref|referrer|source|from|share\w*|tracking\w*|n_src|n_pg|n_pills|navigationhistory\w*|searchid|position|polycard_client)=/;
+const MAX_PARAMS = 5;
+
+/**
+ * A search written as the address of a listing or its number in a portal
+ * (FAL-38: «3906277», «MLM-2093847561»); null when it is words. A number is
+ * looked for as it is written, with its letters.
+ */
+export function listingSearch(text: string): ListingSearch | null {
+  const typed = text.trim();
+  if (!typed || /\s/.test(typed)) return null;
+  if (/^https?:\/\//i.test(typed) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\/./i.test(typed)) {
+    const [page, query = ""] = (urlKey(typed) ?? "").split("?");
+    // The site alone is not a listing.
+    if (!page.replace(/\/+$/, "").includes("/") && !query) return null;
+    return { kind: "url", page: page.replace(/\/+$/, ""), params: query.split("&").filter((param) => param && !TRACKING_PARAM.test(param)).slice(0, MAX_PARAMS) };
+  }
+  // A short number alone is a street number or a lot; with letters («EB-KX207») it is the portal's.
+  const id = /^\d+$/.test(typed) ? /^\d{5,20}$/.test(typed) : /^[a-z0-9][a-z0-9._-]{3,119}$/i.test(typed) && /\d{3}/.test(typed);
+  return id ? { kind: "id", id: typed.toLowerCase() } : null;
+}
+
 type Identity = Pick<FoundComparable, "location" | "area" | "price" | "url">;
 
 export const urlKey = (url: string | null) =>
@@ -116,7 +146,11 @@ export function withinRanges(query: Pick<ComparableSearchQuery, "areaMin" | "are
  */
 export function rankAndDeduplicate(text: string, hits: ComparableSearchHit[], existing: Identity[] = []) {
   const seen = new Set(existing.flatMap(identityKeys));
-  const scored = hits.map((hit, index) => ({ hit, index, score: relevance(text, hit.comparable) }));
+  const wantedFolio = parseComparableId(text);
+  // The comparable whose number was searched goes before the ones that only mention it.
+  const scored = hits.map((hit, index) => ({
+    hit, index, score: wantedFolio !== null && hit.folio === wantedFolio ? Number.MAX_SAFE_INTEGER : relevance(text, hit.comparable),
+  }));
   scored.sort((a, b) =>
     b.score - a.score
     || (b.hit.capturedOn ?? "").localeCompare(a.hit.capturedOn ?? "")

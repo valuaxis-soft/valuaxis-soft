@@ -44,7 +44,7 @@ test("a real estate valuation prints the same fixed wordings as before", () => {
   assert.match(renderToStaticMarkup(createElement(DocumentPreviewHeader, { caratula, letterhead })), />\s*DICTAMEN VALUATORIO\s*<\/div>/);
   assert.deepEqual(
     getInitialSectionTemplate("CONCLUSIONES", "casa")?.blocks[0].apartados.flatMap((apartado) => apartado.concepts.map((concept) => concept.label)),
-    ["Valor por enfoque de costos", "Valor por enfoque de mercado", "Valor por enfoque de ingresos", "Cómo se concluye", "Observaciones finales", "Valor concluido", "Valor concluido con letra", "Valuador", "Cédula profesional", "Registro", "Firma"],
+    ["Valor por enfoque de costos", "Valor por enfoque de mercado", "Valor por enfoque de ingresos", "Cómo se concluye", "Observaciones finales", "Valor concluido", "Valor concluido con letra", "Firma", "Registro"],
   );
   assert.deepEqual(getInitialSectionTemplate("CONCLUSIONES", "casa"), getInitialSectionTemplate("CONCLUSIONES"));
 });

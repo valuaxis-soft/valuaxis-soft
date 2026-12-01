@@ -47,7 +47,7 @@ export function ReportPrintChoicesControl({
         />
         <span className="grid gap-0.5">
           <span>{AI_TOOLS_LEGEND_LABEL}</span>
-          <span className="text-xs text-muted-foreground">Se imprime en la carátula, antes de las firmas: «{AI_TOOLS_LEGEND}»</span>
+          <span className="text-xs text-muted-foreground">Se imprime como un punto más de «Declaraciones, supuestos y condiciones limitantes» (o de «Comentarios generales, supuestos y condiciones limitantes», si el avalúo no tiene ese apartado en la conclusión), no en la carátula: «{AI_TOOLS_LEGEND}»</span>
         </span>
       </label>
     </section>

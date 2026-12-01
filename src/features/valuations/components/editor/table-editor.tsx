@@ -62,6 +62,7 @@ import {
   canGroupTableHeaders,
   headerGroupChoice,
   headerGroupEdge,
+  columnDropSide,
   moveColumnIntoHeaderGroup,
   moveColumnOutOfHeaderGroup,
   moveHeaderGroupBy,
@@ -89,6 +90,7 @@ import {
   cellReferenceText,
   columnLetter,
   compileFormula,
+  unreadFormulaReason,
   formulaToText,
   isFormulaText,
 } from "../../services/formula-references";
@@ -104,7 +106,9 @@ import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
+import { useCellLists } from "./cell-list-context";
 import { CellSelectionBar, selectionLabel } from "./cell-selection-bar";
+import { ROW_ACTIONS_COLUMN, useCaptureColumnWidths } from "./use-capture-column-widths";
 import { useCellSelection, type CellSelectionApi } from "./use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint } from "../../services/cell-selection";
 import {
@@ -145,6 +149,7 @@ import {
   calculatedCellReasons,
   calculatedColumnReasons,
   calculatedRowReasons,
+  isCalculatedCell,
   lockedCellReason,
   useCalculatedTable,
 } from "./calculated-table-context";
@@ -182,6 +187,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
@@ -270,6 +276,8 @@ const EDITOR_HEADER_CHROME_PX = 22;
 const EDITOR_ROW_CHROME_PX = 56;
 /** The end of the rows when the capture puts its actions there (the handle and «Ver ficha» and «Eliminar»). */
 const ROW_ACTIONS_PX = 330;
+/** The arrow of a list beside what a cell holds. */
+const CELL_LIST_PX = 24;
 
 /** Enters the cell at a row and column of a table as shown, when there is one: Enter goes down, Shift+Enter up. */
 function focusTableCell(tableId: string, rowIndex: number, columnIndex: number) {
@@ -455,19 +463,21 @@ const GROUP_DRAG_PREFIX = "header-group:";
 
 type DropSide = "before" | "after";
 
-/** Where the pointer is: where it was pressed plus how far it went. */
-function pointerX(event: DragOverEvent | DragEndEvent): number | null {
-  const pressed = event.activatorEvent as PointerEvent | MouseEvent | null;
-  return pressed && typeof pressed.clientX === "number" ? pressed.clientX + event.delta.x : null;
+/**
+ * Whether the pointer is past the middle of the header it is over, as the
+ * collision measured it: in the window, so a table that scrolls while a
+ * column is dragged does not throw it off.
+ */
+function pastMiddle(event: DragMoveEvent | DragOverEvent | DragEndEvent): boolean {
+  return event.collisions?.[0]?.data?.pastMiddle === true;
 }
 
-/** The half of the header under the pointer: its left half drops before it, its right half after it. */
-function dropSide(event: DragOverEvent | DragEndEvent): DropSide {
-  const x = pointerX(event);
-  const over = event.over?.rect;
-  if (x === null || !over) return "before";
-  return x > over.left + over.width / 2 ? "after" : "before";
-}
+/**
+ * A wide table scrolls sideways only at its very edge while a column is
+ * dragged: with the library's fifth of its width on each side, in the split view
+ * the columns ran away from the pointer before it was dropped (video 8.17).
+ */
+const TABLE_AUTO_SCROLL = { canScroll: editorCanScroll, threshold: { x: 0.05, y: 0.2 } };
 
 /** Headers in two rows do not slide aside while a column is dragged: the header it lands on is outlined instead. */
 const NO_SHIFT: SortingStrategy = () => null;
@@ -485,7 +495,9 @@ function headerUnderPointer(
     const distance = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
     if (!best || distance < best.distance) best = { container, distance };
   }
-  return best ? [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance } }] : [];
+  if (!best) return [];
+  const rect = rects.get(best.container.id)!;
+  return [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance, pastMiddle: x > rect.left + rect.width / 2 } }];
 }
 
 /**
@@ -856,6 +868,7 @@ function EditableTableCell({
   const formulaText = cell?.kind === "formula" ? `=${formulaToText(cell.formula, { index, table: tableV2 })}` : null;
   // What was typed as a formula and could not be read as one stays as written, to be corrected.
   const unreadFormula = cell?.kind === "value" && isFormulaText(cell.value);
+  const unreadReason = unreadFormula ? unreadFormulaReason(cell.value, { index, table: tableV2 }) : null;
   const isFormulaTarget = formulaMode?.targetRowId === row.id && formulaMode?.targetColumnId === column.id;
   const isFormulaSource = formulaMode?.sources.some((s) => s.rowId === row.id && s.columnId === column.id);
   // A factor of a homologation shows two decimals; it is written and computed with all of them.
@@ -883,7 +896,8 @@ function EditableTableCell({
   const capturedByPlace = useCaptureDeclared(addressByPlace);
   const captured = capturedById || capturedByPlace;
   const captureAddress = capturedById ? addressById : addressByPlace;
-  const locked = !captured && Boolean(calculatedTable?.row(row.id) && calculatedTable.column(column.id));
+  const list = useCellLists()?.of(row.id, column.id) ?? null;
+  const locked = !captured && isCalculatedCell(calculatedTable, row.id, column.id);
   // A figure the calculation cannot give yet («—») in a table captured in place: marked from the start, in every row (video 8.7, 5:39).
   const missingData = locked && Boolean(calculatedTable?.inPlace) && cell?.kind === "value" && cell.value.trim() === MISSING_FIGURE;
 
@@ -953,7 +967,7 @@ function EditableTableCell({
   const title = missingData ? MISSING_DATA_HINT
     : result && !result.ok
     ? `${formulaErrorMessage(result.error)} En el dictamen se imprime «—». ${formulaText ?? ""}`
-    : unreadFormula ? "Esta fórmula no se pudo leer: corrígela o bórrala."
+    : unreadReason ? `Esta fórmula no se pudo leer: ${unreadReason} En el dictamen se imprime «—».`
     : numericProblem ? `${numericProblem}: lo escrito no entra en los cálculos.`
     : formulaText ?? (hidden ? "Oculta en el dictamen" : undefined);
   // The color of the reference that names this cell, in the formula being written anywhere.
@@ -1017,7 +1031,11 @@ function EditableTableCell({
     // Found when the menu acts, by the place the capture declared: the cell and its field are the panel's.
     const ownCell = document.querySelector(`[data-capture-slot="${window.CSS.escape(captureSlotKey(captureAddress))}"]`)?.closest("td") ?? null;
     const field = captureMenuField(ownCell);
-    if (!field) return;
+    if (!field) {
+      // A rating is a mark, not a field: «Borrar contenido» takes it off.
+      if (action === "clear" || action === "cut") ownCell?.querySelector<HTMLButtonElement>('[data-capture-slot] button[aria-pressed="true"]')?.click();
+      return;
+    }
     const text = captureFieldText(field);
     const shown = field instanceof HTMLSelectElement ? field.selectedOptions[0]?.textContent?.trim() ?? "" : field.value;
     const fields = (along: "row" | "column") => {
@@ -1258,8 +1276,10 @@ function EditableTableCell({
                   numericProblem && draftText === null && "border border-destructive ring-1 ring-destructive/40 text-destructive dark:text-red-400",
                   locked && "cursor-default rounded-sm bg-muted/70 tabular-nums",
                   missingData && "ring-1 ring-destructive/60 text-destructive dark:text-red-400",
+                  list?.warning && cn(LIVE_WARNING_CLASS, "rounded-sm"),
                 )}
-                title={locked ? (missingData ? MISSING_DATA_HINT : calculatedTable?.capture ? CAPTURE_CELL_HINT : calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT) : title}
+                data-cell-warning={list?.warning ?? undefined}
+                title={list?.warning ? list.warning : locked ? (missingData ? MISSING_DATA_HINT : calculatedTable?.capture ? CAPTURE_CELL_HINT : calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT) : title}
                 // Bold, italic, underline and alignment chosen on a selection, as the dictamen prints them.
                 style={cellStyleCss(cellStyle)}
               />
@@ -1271,11 +1291,15 @@ function EditableTableCell({
                 </span>
               ) : null}
             </div>
+            {list && !formulaMode && !writingFormula ? list.control : null}
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
             )}
           </div>
           )}
+          {unreadReason && draftText === null && !formulaMode ? (
+            <p className="px-1 pb-0.5 text-left text-[10px] leading-tight whitespace-normal text-destructive dark:text-red-400" data-unread-formula="">{unreadReason.replace(/(?<=\.) .*$/, "")}</p>
+          ) : null}
           {suggestions.length > 0 && anchor && focused ? createPortal(
             <ul
               className="fixed z-50 max-h-48 overflow-y-auto rounded-md border bg-popover py-1 text-xs text-popover-foreground shadow-md"
@@ -1582,11 +1606,17 @@ export function TableEditorItem({
 
   const handleDragOver = useCallback((event: DragOverEvent) => {
     const overId = event.over ? String(event.over.id) : null;
-    if (isColumnDrag(String(event.active.id))) {
-      setOverColId(overId);
-      setOverSide(dropSide(event));
-    } else setOverRowId(overId);
+    if (isColumnDrag(String(event.active.id))) setOverColId(overId);
+    else setOverRowId(overId);
   }, [isColumnDrag]);
+
+  // The side follows the pointer within a header too, so the rule shows where the column will land.
+  const handleDragMove = useCallback((event: DragMoveEvent) => {
+    const activeId = String(event.active.id);
+    const overId = event.over ? String(event.over.id) : null;
+    if (!overId || overId === activeId || !columnIdSet.has(activeId) || !columnIdSet.has(overId)) return;
+    setOverSide(columnDropSide(tableV2, activeId, overId, pastMiddle(event)));
+  }, [columnIdSet, tableV2]);
 
   const handleDragCancel = useCallback(() => {
     setActiveColId(null);
@@ -1627,8 +1657,8 @@ export function TableEditorItem({
       return;
     }
     if (columnIdSet.has(activeId)) {
-      // The column goes before or after the one it is dropped on, by the half under the pointer, and takes its zone.
-      const side = dropSide(event);
+      // The column goes before or after the one it is dropped on (columnDropSide), and takes its zone.
+      const side = columnDropSide(tableV2, activeId, overId, pastMiddle(event));
       onUpdate(table.id, v2Updater((v2) => moveTableColumnBeside(v2, activeId, overId, side)));
       // Left at the edge of a double header, in or out of it: the other choice is offered, without dragging again.
       offerHeaderGroupEdge(moveTableColumnBeside(tableV2, activeId, overId, side), activeId);
@@ -1792,14 +1822,20 @@ export function TableEditorItem({
     noWrap: tableV2.schema?.columnPresentation?.[column.id]?.noWrap,
   }))), [displayColumns, formulaResults, presentation, tableV2]);
   // Each column also holds its handle, its letter and its menu beside the header; a width given by hand wins.
-  const columnPixels = displayColumns.map((column, index) =>
-    columnWidthOf(tableV2, column.id) ?? Math.max(columnChars[index], EDITOR_MIN_COLUMN_CHARS) * EDITOR_CHAR_PX + EDITOR_HEADER_CHROME_PX);
+  // What a calculation captures in a column (a field with its list, a percentage with its sign) always has its room.
+  const captureWidths = useCaptureColumnWidths(table.id, Boolean(calculated?.inPlace));
+  const cellLists = useCellLists();
+  const columnPixels = displayColumns.map((column, index) => Math.max(
+    columnWidthOf(tableV2, column.id) ?? Math.max(columnChars[index], EDITOR_MIN_COLUMN_CHARS) * EDITOR_CHAR_PX + EDITOR_HEADER_CHROME_PX,
+    captureWidths[index] ?? 0,
+  ) + (cellLists?.columns.has(column.id) ? CELL_LIST_PX : 0));
   const totalPixels = columnPixels.reduce((total, pixels) => total + pixels, 0) || 1;
   const widthOf = new Map(displayColumns.map((column, index) => [column.id, columnPixels[index]]));
   const getColumnWidth = (columnId: string): CSSProperties => ({ width: `${((widthOf.get(columnId) ?? 0) / totalPixels) * 100}%` });
   // A capture that puts actions at the end of each row («Ver ficha», «Eliminar») gets their room there.
   const rowActions = useCaptureRowSlots(table.id);
-  const tableMinWidth = totalPixels + EDITOR_ROW_CHROME_PX + (rowActions ? ROW_ACTIONS_PX - 32 : 0);
+  const rowActionsPx = captureWidths[ROW_ACTIONS_COLUMN] ?? ROW_ACTIONS_PX;
+  const tableMinWidth = totalPixels + EDITOR_ROW_CHROME_PX + (rowActions ? rowActionsPx - 32 : 0);
 
   const headerProps = (columnId: string) => ({
     column: tableV2.columns.find((c) => c.id === columnId)!,
@@ -1846,12 +1882,24 @@ export function TableEditorItem({
   // A figure the calculation writes (or that comes linked from it) is not cleared here: it would come back at once (video 8.6, 0:50).
   const lockedPoint = (point: GridPoint) => {
     const { rowId, columnId } = cellAt(point);
-    return Boolean(calculated?.row(rowId) && calculated.column(columnId));
+    return isCalculatedCell(calculated, rowId, columnId);
+  };
+  /** What empties a cell the calculation captures: its field, or the mark of its rating; null for any other cell. */
+  const captureCleaner = (point: GridPoint): (() => void) | null => {
+    const cell = document.querySelector(`[data-table-editor="${window.CSS.escape(table.id)}"] td[data-grid-row="${point.row}"][data-grid-col="${point.col}"]`);
+    const field = captureMenuField(cell);
+    if (field && !field.disabled && !(field instanceof HTMLSelectElement)) return captureFieldText(field).trim() ? () => writeCaptureCell(field, "") : null;
+    const mark = cell?.querySelector<HTMLButtonElement>('[data-capture-slot] button[aria-pressed="true"]') ?? null;
+    return mark && !mark.disabled ? () => mark.click() : null;
   };
   const clearPoints = (points: GridPoint[]) => {
+    const captured = points.filter((point) => point.row >= 0).flatMap((point) => captureCleaner(point) ?? []);
     const withContent = points.filter((point) => point.row >= 0 && hasContent(point));
     const filled = withContent.filter((point) => !lockedPoint(point));
-    if (withContent.length > filled.length) {
+    // What the calculation captures in those cells is emptied in its own fields, as typing over it does.
+    captured.forEach((clear) => clear());
+    if (!filled.length && captured.length) return;
+    if (withContent.length > filled.length && !captured.length) {
       toast.info(filled.length ? "Las cifras en gris no se borraron." : "Esta cifra no se borra aquí.", { description: lockedCellReason(calculated), duration: 10_000 });
     }
     if (!filled.length) return;
@@ -1932,6 +1980,8 @@ export function TableEditorItem({
       return false;
     },
   };
+  const removal = calculated?.tableRemoval?.() ?? null;
+  const lockedTable = Boolean(calculated) && !removal;
   const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat };
   const titleStyle = tableCellStyle(tableV2, TITLE_STYLE_KEY);
 
@@ -1984,8 +2034,21 @@ export function TableEditorItem({
           </Button>
           <TableFormatControl table={tableV2} readOnly={readOnly} generated={Boolean(calculated) && !calculated?.capture} onChange={(updater) => onUpdate(table.id, v2Updater(updater))} open={formatOpen} onOpenChange={setFormatOpen} />
           {/* A disabled button takes no pointer events: the reason hangs from what wraps it. */}
-          <span title={calculated ? (calculated.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Quitar tabla"} className="inline-flex">
-            <Button type="button" size="icon" variant="ghost" aria-label={`Quitar ${tableV2.title}`} disabled={readOnly || Boolean(calculated)} aria-description={calculated ? (calculated.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : undefined} data-remove-table={table.id} onClick={() => requestTableRemoval(confirmDelete, { id: table.id, title: tableV2.title }, onRemove)}>
+          <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Quitar tabla"} className="inline-flex">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={`Quitar ${tableV2.title}`}
+              disabled={readOnly || lockedTable}
+              aria-description={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : undefined}
+              data-remove-table={table.id}
+              onClick={() => {
+                // A table whose calculation lets it be taken out (the indirects): what it holds leaves the calculation, asked first.
+                if (removal) confirmDelete({ title: removal.title, description: removal.description, confirmLabel: removal.confirmLabel, onConfirm: removal.run });
+                else requestTableRemoval(confirmDelete, { id: table.id, title: tableV2.title }, onRemove);
+              }}
+            >
               <Trash2 />
             </Button>
           </span>
@@ -2052,8 +2115,9 @@ export function TableEditorItem({
         <DndContext
           sensors={sensors}
           collisionDetection={collisionDetection}
-          autoScroll={{ canScroll: editorCanScroll }}
+          autoScroll={TABLE_AUTO_SCROLL}
           onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
@@ -2069,7 +2133,7 @@ export function TableEditorItem({
                 {displayColumns.map((col) => (
                   <col key={col.id} style={getColumnWidth(col.id)} />
                 ))}
-                <col className={rowActions ? undefined : "w-8"} style={rowActions ? { width: ROW_ACTIONS_PX } : undefined} />
+                <col className={rowActions ? undefined : "w-8"} style={rowActions ? { width: rowActionsPx } : undefined} />
               </colgroup>
               <TableHeader>
                 {/* Every column header moves among all the others, in either header row. */}

@@ -17,7 +17,7 @@ import {
   unlinkConcept,
   type ExistingConceptRelationMode,
 } from "@/features/valuations/concept-links";
-import { withManualConclusionEdit } from "@/features/valuations/calculation/conclusion-document";
+import { isSummaryConcept, withManualConclusionEdit } from "@/features/valuations/calculation/conclusion-document";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { normalizeBlockFlowV2, isBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { isContentLayout, resolveContentLayout } from "@/features/valuations/services/content-layout";
@@ -137,7 +137,10 @@ export function useBlockMutations({
 
   const updateConceptEverywhere = (conceptId: string, patch: Partial<Pick<Concept, "label" | "value">>) => {
     applyLinkedConcepts(
-      (concepts) => applyConceptUpdateEverywhere(concepts, conceptId, patch),
+      (concepts) => applyConceptUpdateEverywhere(concepts, conceptId, patch)
+        // Written by hand, a concept the calculation fills stops following it, also when it shares its datum with another.
+        .map((concept, index) => (concept.id === conceptId && patch.value !== undefined && concepts[index].value !== patch.value
+          && (concept.calculationKey || isSummaryConcept(concept)) && !concept.calculationUnlinked ? { ...concept, calculationUnlinked: true } : concept)),
       { groupKey: textEditGroupKey(`linked-concept:${conceptId}`, patch) },
     );
   };

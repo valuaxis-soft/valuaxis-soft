@@ -5,7 +5,12 @@ import type {
   MarketCalculationDto,
   MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import { keepsAlive } from "./page-leaving";
 import { trackMutation } from "./pending-mutations";
+import { TAB_ID, askSaveConflict, inSaveOrder, saveMark, setSaveMark } from "./save-marks-client";
+import {
+  DOCUMENT_SAVE_KEY, SAVE_BASE_HEADER, SAVE_MARK_HEADER, SAVE_TAB_HEADER, STALE_SAVE_CODE, type SaveConflict,
+} from "@/features/valuations/services/save-marks";
 import type { ComparableImportPreview, ImportBaseCounts } from "@/features/valuations/calculation/comparable-import";
 import type { ImportDestination } from "@/features/valuations/calculation/comparable-master";
 import type { ComparableCardDto, DuplicateMatchDto, ReviewRowDto } from "@/features/valuations/calculation/comparable-card.service";
@@ -55,6 +60,7 @@ import type { CriterionScope, SavedConservationCriterion } from "@/features/firm
 import type { DraftInput } from "@/features/ai/draft-writing";
 import type { ListingProposal } from "@/features/ai/listing-extraction";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
+import type { ValuationSearchHit } from "@/features/valuations/repositories/valuation-list.repository";
 import type { AppSection } from "@/features/valuations/model";
 import type { ValuationHistory } from "@/features/valuations/services/valuation-history";
 import type { CroquisKind, CroquisSettings } from "@/features/maps/croquis";
@@ -220,21 +226,51 @@ export function failedRequestMessage(status: number) {
   return `No se pudo completar la solicitud (error ${status}); inténtalo de nuevo.`;
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    ...options,
-  }));
-
-  if (res.status === 401) throw new SessionExpiredError();
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({}));
-    throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status);
+/** Not saved: another tab or person saved it since, and the appraiser did not choose to write over it. */
+export class SaveConflictError extends ApiError {
+  constructor(message: string, readonly conflict: SaveConflict) {
+    super(message, null, 409);
+    this.name = "SaveConflictError";
   }
-  if (res.status === 204) return undefined as T;
+}
 
-  const json = await res.json();
-  return json.data as T;
+/** A part of a valuation saved whole, with the mark of what this tab read (services/save-marks.ts). */
+type MarkedPart = { id: ApiId; part: string; read?: "panel" | "first" };
+
+async function request<T>(url: string, options?: RequestInit, marked?: MarkedPart): Promise<T> {
+  const saves = Boolean(marked) && options?.method === "PUT";
+  const send = async (): Promise<T> => {
+    const base = marked && saves ? saveMark(marked.id, marked.part) : null;
+    const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
+      ...(keepsAlive(options?.body) ? { keepalive: true } : {}),
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...(saves ? { [SAVE_TAB_HEADER]: TAB_ID, ...(base === null ? {} : { [SAVE_BASE_HEADER]: String(base) }) } : {}),
+      },
+    }), url);
+
+    if (res.status === 401) throw new SessionExpiredError();
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      if (marked && saves && error.code === STALE_SAVE_CODE) {
+        const conflict = error.conflict as SaveConflict;
+        if (await askSaveConflict(conflict) !== "mine") throw new SaveConflictError(String(error.error), conflict);
+        // Over what he was told about; saved again meanwhile, he is asked again.
+        setSaveMark(marked.id, marked.part, conflict.mark);
+        return send();
+      }
+      throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status);
+    }
+    const mark = marked ? res.headers.get(SAVE_MARK_HEADER) : null;
+    if (marked && mark !== null) setSaveMark(marked.id, marked.part, Number.parseInt(mark, 10), { onlyFirst: !saves && marked.read !== "panel" });
+    if (res.status === 204) return undefined as T;
+
+    const json = await res.json();
+    return json.data as T;
+  };
+  return marked && saves ? inSaveOrder(marked.id, marked.part, send) : send();
 }
 
 async function uploadForm<T>(url: string, fields: Record<string, string | Blob | undefined>): Promise<T> {
@@ -242,7 +278,7 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) formData.append(key, value);
   }
-  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", body: formData }));
+  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", body: formData }), url);
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
@@ -254,6 +290,8 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
 
 export const api = {
   valuations: {
+    /** The valuations of the firm that match a folio, a title, a client or an address (command palette). */
+    search: (text: string) => request<ValuationSearchHit[]>(`/buscar/avaluos?q=${encodeURIComponent(text)}`),
     update: (id: ApiId, data: JsonRecord) =>
       request<JsonRecord>(`/avaluos/${id}`, {
         method: "PUT",
@@ -282,7 +320,7 @@ export const api = {
       request<JsonRecord>(`/avaluos/${id}/full`, {
         method: "PUT",
         body: JSON.stringify(data),
-      }),
+      }, { id, part: DOCUMENT_SAVE_KEY }),
     coverImage: {
       get: (id: ApiId) =>
         request<PrincipalCoverImageResponse | null>(`/avaluos/${id}/caratula/imagen-principal`),
@@ -359,10 +397,11 @@ export const api = {
     valuations: () => request<ValuationPinDto[]>("/mapas/avaluos"),
   },
   market: {
-    get: (id: ApiId, type: ComparableType) =>
-      request<MarketCalculationDto>(`/avaluos/${id}/mercado?tipo=${type}`),
+    /** `read`: «panel» when the one that reads it will save it, with what it read. */
+    get: (id: ApiId, type: ComparableType, read: MarkedPart["read"] = "first") =>
+      request<MarketCalculationDto>(`/avaluos/${id}/mercado?tipo=${type}`, undefined, { id, part: `MERCADO:${type}`, read }),
     saveSettings: (id: ApiId, settings: MarketSettingsDto) =>
-      request<MarketCalculationDto>(`/avaluos/${id}/mercado`, { method: "PUT", body: JSON.stringify(settings) }),
+      request<MarketCalculationDto>(`/avaluos/${id}/mercado`, { method: "PUT", body: JSON.stringify(settings) }, { id, part: `MERCADO:${settings.comparableType}` }),
     /** Takes an empty market out of the valuation, with its settings. */
     /** "Quitar este mercado": its comparables wait aside; `restoreMarket` brings them back. */
     deleteMarket: (id: ApiId, type: ComparableType) =>
@@ -540,31 +579,31 @@ export const api = {
       request<ConstructionTypesDto>(`/avaluos/${id}/construcciones`, { method: "PUT", body: JSON.stringify(input) }),
   },
   costs: {
-    get: (id: ApiId) => request<CostCalculationDto>(`/avaluos/${id}/costos`),
+    get: (id: ApiId, read: MarkedPart["read"] = "first") => request<CostCalculationDto>(`/avaluos/${id}/costos`, undefined, { id, part: "COSTOS", read }),
     save: (id: ApiId, input: CostInputDto) =>
-      request<CostCalculationDto>(`/avaluos/${id}/costos`, { method: "PUT", body: JSON.stringify(input) }),
+      request<CostCalculationDto>(`/avaluos/${id}/costos`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "COSTOS" }),
   },
   income: {
-    get: (id: ApiId) => request<IncomeCalculationDto>(`/avaluos/${id}/ingresos`),
+    get: (id: ApiId, read: MarkedPart["read"] = "first") => request<IncomeCalculationDto>(`/avaluos/${id}/ingresos`, undefined, { id, part: "INGRESOS", read }),
     save: (id: ApiId, input: IncomeInputDto) =>
-      request<IncomeCalculationDto>(`/avaluos/${id}/ingresos`, { method: "PUT", body: JSON.stringify(input) }),
+      request<IncomeCalculationDto>(`/avaluos/${id}/ingresos`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "INGRESOS" }),
   },
   machinery: {
-    get: (id: ApiId) => request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`),
+    get: (id: ApiId, read: MarkedPart["read"] = "first") => request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, undefined, { id, part: "MAQUINARIA", read }),
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
-      request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }),
+      request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
   },
   statistical: {
-    get: (id: ApiId, type: ComparableType) => request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico?tipo=${type}`),
+    get: (id: ApiId, type: ComparableType, read: MarkedPart["read"] = "first") => request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico?tipo=${type}`, undefined, { id, part: `ESTADISTICO:${type}`, read }),
     /** Saves the apartado as a whole: comparables, criteria, scales and methods. */
     save: (id: ApiId, input: Pick<StatisticalCalculationDto, "settings" | "comparables">) =>
-      request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico`, { method: "PUT", body: JSON.stringify(input) }),
+      request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico`, { method: "PUT", body: JSON.stringify(input) }, { id, part: `ESTADISTICO:${input.settings.comparableType}` }),
   },
   conclusion: {
-    get: (id: ApiId) => request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`),
+    get: (id: ApiId, read: MarkedPart["read"] = "first") => request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, undefined, { id, part: "CONCLUSION", read }),
     save: (id: ApiId, settings: ConclusionSettingsDto) =>
-      request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, { method: "PUT", body: JSON.stringify(settings) }),
+      request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, { method: "PUT", body: JSON.stringify(settings) }, { id, part: "CONCLUSION" }),
   },
   session: {
     /** Renews an active session; throws SessionExpiredError when it is gone. */
@@ -704,7 +743,7 @@ export const api = {
     list: () => request<ValuationTemplateSummary[]>(`/plantillas`),
     get: (id: ApiId) => request<ValuationTemplateDetail>(`/plantillas/${id}`),
     /** Answers 409 (ApiError.status) under a name already in use, unless `replace`. */
-    create: (input: { name: string; description?: string | null; valuationId: ApiId; includeData: boolean; includeImages: boolean; replace?: boolean }) =>
+    create: (input: { name: string; description?: string | null; valuationId: ApiId; includeData: boolean; includeImages: boolean; texts?: string[]; replace?: boolean }) =>
       request<ValuationTemplateSummary>(`/plantillas`, { method: "POST", body: JSON.stringify(input) }),
     /** «Nueva plantilla»: answers the template, to open it in the editor. */
     createBlank: (input: { name: string; description?: string | null; appraisalTypeId: number; propertyTypeId: number | null }) =>
@@ -714,7 +753,7 @@ export const api = {
     duplicate: (id: ApiId, name: string) =>
       request<ValuationTemplateSummary>(`/plantillas/${id}/duplicar`, { method: "POST", body: JSON.stringify({ name }) }),
     /** «Editar plantilla»: answers 409 when someone else saved another version meanwhile. */
-    saveDocument: (id: ApiId, input: { sections: AppSection[]; version: number; sameSession: boolean }) =>
+    saveDocument: (id: ApiId, input: { sections: AppSection[]; version: number; sameSession: boolean; texts?: string[] }) =>
       request<ValuationTemplateSummary>(`/plantillas/${id}/documento`, { method: "PUT", body: JSON.stringify(input) }),
     remove: (id: ApiId) => request<void>(`/plantillas/${id}`, { method: "DELETE" }),
     valuations: () => request<ValuationListItem[]>(`/avaluos`),

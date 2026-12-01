@@ -26,6 +26,7 @@ import {
   initialSectionsFor,
   initialSectionsFromDocument,
 } from "../model/initial-hydration";
+import { withOpeningSigners } from "@/features/valuations/calculation/conclusion-document";
 import { withCaratulaFreeBlockOrder } from "@/features/valuations/services/caratula-blocks";
 import { normalizeEditorSections } from "../model/section-numbering";
 import { headerDatesOf, withHeaderDates } from "@/features/valuations/services/header-dates";
@@ -49,7 +50,7 @@ export function useEditorState({
   const [meta, setMeta] = useState<ValuationMeta>(initialMetaFor(initialValuation));
   const [sections, setSections] = useState<AppSection[]>(() => (initialDocument
     ? initialSectionsFromDocument(initialDocument.map(withCaratulaFreeBlockOrder))
-    : initialSectionsFor(initialValuation)));
+    : withOpeningSigners(initialSectionsFor(initialValuation), canEdit ? initialValuation?.caratula?.firmas ?? [] : [])));
   const [caratula, setCaratula] = useState<CaratulaFormData>(() =>
     caratulaFromValuation(
       initialValuation,
@@ -186,6 +187,9 @@ export function useEditorState({
     savedSnapshotRef.current = { caratula, meta, sections };
   }, [valuationId, caratula, meta, sections]);
 
+  /** The whole document, put back from a draft kept in the browser: one step of «Deshacer», to be saved. */
+  const replaceDocument = (snapshot: EditorSnapshot) => updateEditorState(() => snapshot);
+
   const updateMeta = (patch: Partial<ValuationMeta>) => {
     updateEditorState((current) => ({
       ...current,
@@ -270,6 +274,7 @@ export function useEditorState({
     caratula,
     meta,
     redoEditorChange,
+    replaceDocument,
     saveStatus,
     savedSnapshotRef,
     sections,

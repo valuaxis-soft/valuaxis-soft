@@ -323,9 +323,28 @@ article[data-document-page] .light,
   margin: 0;
 }
 
+/*
+ * The calculation memory flows on pages of its own, with margins. Here and not
+ * in a <style> of the document: the CSP drops one without the nonce, so in
+ * production the memory printed to the edge of the paper.
+ */
+@page memory {
+  size: letter;
+  margin: 8mm 4mm 12mm;
+}
+
 @media print {
   article[data-page-orientation="landscape"] {
     page: landscape;
+  }
+
+  /* Not a memory issued before print rules 2, which stays as it was. The whole body: what follows the memory on another page name would print a blank page at its end. */
+  body:has([data-memory-layout="columns"]) {
+    page: memory;
+  }
+
+  [data-print-memory] thead.memory-page-header {
+    display: table-header-group;
   }
 }
 

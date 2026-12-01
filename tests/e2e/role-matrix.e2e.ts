@@ -105,6 +105,7 @@ async function concluded(valuation: string) {
 
 const valuationCases: Case[] = [
   { name: "list valuations", method: "GET", path: () => "/api/avaluos", expected: all(200) },
+  { name: "search the valuations of the command palette", method: "GET", path: () => "/api/buscar/avaluos?q=matriz", expected: all(200) },
   {
     name: "create a valuation",
     method: "POST",

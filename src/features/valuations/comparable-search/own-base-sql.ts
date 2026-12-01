@@ -5,9 +5,10 @@
  */
 import { Prisma } from "@prisma/client";
 
+import { isExplicitComparableId, parseComparableId } from "../calculation/comparable-card";
 import type { ComparableClass } from "../calculation/comparable-classes";
 import { LEGACY_KIND_PATTERNS } from "../calculation/comparable-kinds";
-import { FUZZY_SIMILARITY, FUZZY_TOKEN_MIN, searchTokens, tokenSpellings } from "./normalize";
+import { FUZZY_SIMILARITY, FUZZY_TOKEN_MIN, listingSearch, searchTokens, tokenSpellings } from "./normalize";
 import { APPROXIMATE_CACHE_FIELD_KEY, APPROXIMATE_TTL_DAYS } from "../comparable-base/comparable-location.service";
 
 /**
@@ -48,10 +49,31 @@ export const HAYSTACK = Prisma.sql`unaccent(lower(concat_ws(' ',
   COALESCE(c."JDireccionSnapshot"->>'location', p."SNombre"),
   c."JDireccionSnapshot"->>'street', c."JDireccionSnapshot"->>'neighborhood', c."JDireccionSnapshot"->>'subdivision',
   c."JDireccionSnapshot"->>'municipality',
-  c."JDireccionSnapshot"->>'state',
+  c."JDireccionSnapshot"->>'state', c."JDireccionSnapshot"->>'number', c."JDireccionSnapshot"->>'postalCode',
   c."JPropiedadSnapshot"->>'landUse', c."JPropiedadSnapshot"->>'landUseKey', c."JPropiedadSnapshot"->>'zone',
   c."JPropiedadSnapshot"->>'services', c."JPropiedadSnapshot"->>'notes', c."JPropiedadSnapshot"->>'constructionType',
   c."JPublicacionSnapshot"->>'sourceName', c."JPublicacionSnapshot"->>'contactName')))`;
+
+/** The address of the listing, as it is compared (normalize.urlKey). */
+const LISTING_URL = Prisma.sql`regexp_replace(regexp_replace(lower(btrim(COALESCE(c."JPublicacionSnapshot"->>'url', ''))), '^https?://(www\\.)?', ''), '#.*$', '')`;
+
+/**
+ * The comparable of a listing, by its address or its number in the portal
+ * (FAL-38): the number captured in its card («ID de publicación»), or the one
+ * its address carries. Null when the text is neither.
+ */
+export function listingCondition(text: string): Prisma.Sql | null {
+  const wanted = listingSearch(text);
+  if (!wanted) return null;
+  if (wanted.kind === "url") {
+    return Prisma.sql`(${Prisma.join([
+      Prisma.sql`regexp_replace(split_part(${LISTING_URL}, '?', 1), '/+$', '') = ${wanted.page}`,
+      ...wanted.params.map((param) => Prisma.sql`${LISTING_URL} LIKE ${likePattern(param)}`),
+    ], " AND ")})`;
+  }
+  const inUrl = `(^|[^a-z0-9])${wanted.id.replace(/[.]/g, "\\.")}([^a-z0-9]|$)`;
+  return Prisma.sql`(lower(btrim(COALESCE(c."JPublicacionSnapshot"->'details'->>'publicationId', ''))) = ${wanted.id} OR ${LISTING_URL} ~ ${inUrl})`;
+}
 
 /** The area of the comparable's type: land, built or rentable. */
 export const AREA = Prisma.sql`COALESCE(c."NSuperficieTerrenoCapturada", c."NSuperficieConstruccionCapturada", c."NSuperficieRentableCapturada")`;
@@ -90,13 +112,39 @@ export const CONSULTED = Prisma.sql`COALESCE(c."JPublicacionSnapshot"->>'consult
  */
 export function tokenCondition(expression: Prisma.Sql, token: string): Prisma.Sql {
   const spellings = tokenSpellings(token).map((spelling) => Prisma.sql`${expression} LIKE ${likePattern(spelling)}`);
-  const similar = token.length >= FUZZY_TOKEN_MIN ? [Prisma.sql`word_similarity(${token}, ${expression}) >= ${FUZZY_SIMILARITY}`] : [];
+  // A number is not misspelled: «47180» is not «47181».
+  const similar = token.length >= FUZZY_TOKEN_MIN && !/^\d+$/.test(token) ? [Prisma.sql`word_similarity(${token}, ${expression}) >= ${FUZZY_SIMILARITY}`] : [];
   return Prisma.sql`(${Prisma.join([...spellings, ...similar], " OR ")})`;
 }
 
 /** Every word of `value` in `expression` (already without accents or case), each approximately. */
 export const wordsIn = (expression: Prisma.Sql, value: string | undefined) =>
   value ? searchTokens(value).map((token) => tokenCondition(expression, token)) : [];
+
+/**
+ * The free text of a search, over the location and the texts of `c` and the
+ * number of `p`. «C-00123» is that comparable of the base. A number alone
+ * («47180», «155») is that comparable and also whatever has it written: a
+ * postal code, a street number or a lot (it used to find only the comparable
+ * numbered so, and nothing when there was none).
+ */
+export function searchTextConditions(value: string): Prisma.Sql[] {
+  const folio = parseComparableId(value);
+  const numbered = folio === null ? null : Prisma.sql`p."IFolioComparable" = ${folio}`;
+  if (numbered && isExplicitComparableId(value)) return [numbered];
+  const words = wordsIn(HAYSTACK, value);
+  // The address of a listing or its number in the portal finds it too (FAL-38).
+  const listing = listingCondition(value);
+  if (!numbered && !listing) return words;
+  const ways = [numbered, listing, words.length ? Prisma.sql`(${Prisma.join(words, " AND ")})` : null].filter((way) => way !== null);
+  return [Prisma.sql`(${Prisma.join(ways, " OR ")})`];
+}
+
+/** Puts the comparable whose number was searched before the ones that only mention it; nothing for other texts. */
+export function searchedNumberFirst(value: string): Prisma.Sql {
+  const folio = parseComparableId(value);
+  return folio === null ? Prisma.empty : Prisma.sql`(p."IFolioComparable" IS NOT DISTINCT FROM ${folio}) DESC,`;
+}
 
 /**
  * The parts of the address a place filter looks in: «Colonia» and

@@ -215,6 +215,12 @@ export function printedTable(table: TableContent) {
     normalized.title,
     normalized.schema?.hideCaption ?? false,
     normalized.schema?.plain ?? false,
+    // How its rows print: the shaded ones, tight, whole on a page. A document saved before them takes them.
+    normalized.schema?.shadedRows ?? null,
+    normalized.schema?.compact ?? false,
+    normalized.schema?.keepTogether ?? false,
+    normalized.schema?.editableText ?? null,
+    normalized.schema?.captionWhenNamed ?? false,
     (normalized.schema?.notes ?? []).map((note) => [
       note.position, note.label ?? null, note.text, note.heading ?? false, note.small ?? false, note.justification ?? false, note.fromApproach ?? false,
     ]),

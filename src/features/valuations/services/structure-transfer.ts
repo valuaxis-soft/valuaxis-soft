@@ -49,7 +49,8 @@ import { contentMoveRulesForSection } from "./content-move-rules";
 import { getCaratulaBlockKind } from "./caratula-blocks";
 import { COMPANY_HEADER_BLOCK_ID } from "./caratula-company-header";
 import { isRelationManagedImageSection } from "./image-source";
-import { isPersonalDataTitle, withoutContactData } from "./personal-data";
+import { followsSigners } from "./document-signers";
+import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
 import type { FormulaExpression, FormulaOperand, TableFormula, TableRow, TableSchema } from "./table";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
 
@@ -397,6 +398,8 @@ export type CopyOptions = {
    * from another valuation. Copies inside the valuation keep everything.
    */
   withoutPersonalData?: boolean;
+  /** With `withoutPersonalData`, the people of the source (applicant, owner, client): their names leave every text (personal-data.ts). */
+  personalNames?: readonly string[];
 };
 
 type CopyContext = {
@@ -406,11 +409,13 @@ type CopyContext = {
   /** Link keys shared with concepts outside the copy: the copy stays linked to them. */
   externalKeys: ReadonlySet<string>;
   options: Required<CopyOptions>;
+  /** The concepts and tables of the document the copy goes into: a formula may read them. */
+  destination: ReadonlySet<string>;
   /** Every id stays: the same content without its data, for a document of its own (a template). */
   keepIds: boolean;
 };
 
-const COPY_ALL: Required<CopyOptions> = { includeData: true, includeImages: true, withoutPersonalData: false };
+const COPY_ALL: Required<CopyOptions> = { includeData: true, includeImages: true, withoutPersonalData: false, personalNames: [] };
 
 function containersOf(item: Block | Apartado): Array<Block | Apartado> {
   return "apartados" in item ? [item, ...item.apartados] : [item];
@@ -445,7 +450,10 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
     tables,
     keys: new Map(),
     externalKeys: keepIds ? new Set() : keysOutside(sections, new Set(concepts.keys())),
-    options: { ...COPY_ALL, ...options },
+    options: { ...COPY_ALL, ...options, personalNames: options.personalNames ?? [] },
+    destination: new Set(sections.flatMap((section) => section.blocks.flatMap((block) => containersOf(block).flatMap((container) => [
+      ...container.concepts.map((concept) => concept.id), ...container.tables.map((table) => table.id),
+    ])))),
     keepIds,
   };
 }
@@ -489,6 +497,53 @@ function remapFormula(formula: TableFormula, context: IdMaps): TableFormula {
   return { ...formula, expression: remapExpression(formula.expression, context) };
 }
 
+/** The concepts and tables a formula reads, by id; its own table's cells have none. `reads` is whether it reads anything at all. */
+function formulaReferences(expression: FormulaExpression): { reads: boolean; ids: string[] } {
+  const ids: string[] = [];
+  let reads = false;
+  const visit = (node: FormulaExpression) => {
+    if (node.type === "operand") {
+      const { operand } = node;
+      if (operand.type !== "constant") reads = true;
+      if (operand.type === "concept") ids.push(operand.conceptId);
+      else if ((operand.type === "cell" || operand.type === "span") && operand.tableId) ids.push(operand.tableId);
+    } else if (node.type === "binary" || node.type === "compare") {
+      visit(node.left);
+      visit(node.right);
+    } else if (node.type === "function") {
+      node.args.forEach(visit);
+    }
+  };
+  visit(expression);
+  return { reads, ids };
+}
+
+/**
+ * Whether a copy keeps the formula. Without data, one that reads nothing
+ * («=1345*235») is a captured figure, and goes with them. From another
+ * valuation or a template, one that reads something that does not come with
+ * it would read another valuation's: with the data its figure comes instead;
+ * without them it stays only when this valuation has what it reads.
+ */
+function keepsFormula(formula: TableFormula, context: CopyContext): boolean {
+  const { reads, ids } = formulaReferences(formula.expression);
+  if (!context.options.includeData && !reads) return false;
+  if (context.keepIds || !context.options.withoutPersonalData) return true;
+  const inside = (id: string) => context.concepts.has(id) || context.tables.has(id);
+  return ids.every((id) => inside(id) || (!context.options.includeData && context.destination.has(id)));
+}
+
+/** A text of the source as the copy takes it: none without the data, and without names, phones or emails when the people's data stay. */
+function copiedText(text: string, context: CopyContext): string {
+  if (!context.options.includeData) return "";
+  return context.options.withoutPersonalData ? withoutPersonalText(text, context) : text;
+}
+
+const withoutPersonalText = (text: string, context: CopyContext) => withoutContactData(withoutNames(text, context.options.personalNames));
+
+/** A title that names a person's datum, or a concept filled with who signs: its value is personal. */
+const isPersonalConcept = (concept: Concept) => isPersonalDataTitle(concept.label) || followsSigners(concept);
+
 function copyConcept(concept: Concept, context: CopyContext): Concept {
   const copy: Concept = {
     ...concept,
@@ -496,9 +551,11 @@ function copyConcept(concept: Concept, context: CopyContext): Concept {
     labelKey: copyKey(concept.labelKey, context),
     valueKey: copyKey(concept.valueKey, context),
   };
-  if (concept.formula) copy.formula = remapFormula(concept.formula, context);
-  if (!context.options.includeData) copy.value = "";
-  else if (context.options.withoutPersonalData) copy.value = isPersonalDataTitle(concept.label) ? "" : withoutContactData(concept.value);
+  if (concept.formula) {
+    if (keepsFormula(concept.formula, context)) copy.formula = remapFormula(concept.formula, context);
+    else delete copy.formula;
+  }
+  copy.value = context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
   if (!copy.labelKey) delete copy.labelKey;
   if (!copy.valueKey) delete copy.valueKey;
   return copy;
@@ -515,41 +572,95 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
     const blankColumns = new Set(personal ? table.columns.flatMap((title, index) => (isPersonalDataTitle(title) ? [index] : [])) : []);
     const rows = !context.options.includeData
       ? table.rows.slice(0, 1).map((row) => row.map(() => ""))
-      : personal ? table.rows.map((row) => row.map((cell, index) => (blankColumns.has(index) ? "" : withoutContactData(cell)))) : table.rows;
+      : personal
+        ? table.rows.map((row) => row.map((cell, index) =>
+            blankColumns.has(index) || (index > 0 && isPersonalDataTitle(row[0] ?? "")) ? "" : withoutPersonalText(cell, context)))
+        : table.rows;
     return { ...table, id, rows };
   }
   const blankColumns = new Set(personal
     ? ((table as unknown as { columns?: Array<{ id: string; name?: string }> }).columns ?? []).filter((column) => isPersonalDataTitle(column.name ?? "")).map((column) => column.id)
     : []);
-  const keptValue = (columnId: string, value: string) => (!personal ? value : blankColumns.has(columnId) ? "" : withoutContactData(value));
   const rows = table.rows as unknown as TableRow[];
+  // The row of a person's datum («Propietario | …») is told by its first column's text.
+  const firstColumn = (table as unknown as { columns?: Array<{ id: string }> }).columns?.[0]?.id;
+  const personalRow = (row: TableRow) => {
+    const first = firstColumn ? row.cells?.[firstColumn] : undefined;
+    return personal && first?.kind === "value" && isPersonalDataTitle(first.value);
+  };
+  const keptValue = (row: TableRow, columnId: string, value: string) =>
+    blankColumns.has(columnId) || (columnId !== firstColumn && personalRow(row)) ? "" : copiedText(value, context);
+  const results = (table as unknown as { formulaResults?: Record<string, { ok: boolean; value?: unknown }> }).formulaResults;
+  /** The figure a formula gave in the source, when the formula itself does not come. */
+  const figureOf = (row: TableRow, columnId: string) => {
+    const result = results?.[`${row.id}:${columnId}`];
+    return result?.ok && (typeof result.value === "number" || typeof result.value === "string") ? String(result.value) : "";
+  };
   const remapped = rows.map((row) => ({
     ...row,
     cells: Object.fromEntries(Object.entries(row.cells ?? {}).map(([columnId, cell]) => [
       columnId,
-      cell.kind === "formula"
+      cell.kind === "formula" && keepsFormula(cell.formula, context)
         ? { ...cell, formula: remapFormula(cell.formula, context) }
-        : context.options.includeData ? { ...cell, value: keptValue(columnId, cell.value) } : { ...cell, value: "" },
+        : {
+            kind: "value" as const,
+            value: keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
+            ...(cell.format ? { format: cell.format } : {}),
+          },
     ])),
   }));
   // Without data the table keeps its headers, its formula rows and one empty row to start from.
   const kept = context.options.includeData ? remapped : remapped.filter(rowHasFormula);
   const finalRows = kept.length || !remapped.length ? kept : [remapped[0]];
-  const schema = table.schema as TableSchema | undefined;
+  const stored = table.schema as TableSchema | undefined;
+  const schema = context.options.includeData && !personal ? stored : stored && schemaWithoutData(stored, context);
   const copiedSchema = schema?.resultGroups
     ? {
         ...schema,
         resultGroups: schema.resultGroups.map((group) => ({
           ...group,
-          items: group.items.map((item) => (item.formula ? { ...item, formula: remapFormula(item.formula, context) } : item)),
+          items: group.items.map((item) => {
+            if (!item.formula) return item;
+            if (keepsFormula(item.formula, context)) return { ...item, formula: remapFormula(item.formula, context) };
+            const { formula: _figure, ...rest } = item;
+            return rest;
+          }),
         })),
       }
     : schema;
+  const { formulaResults: _derived, ...content } = table as TableContent & { formulaResults?: unknown };
   return {
-    ...table,
+    ...content,
     id,
     rows: finalRows as unknown as TableContent["rows"],
     ...(copiedSchema ? { schema: copiedSchema } : {}),
+  };
+}
+
+/**
+ * The table's settings without what was written in them: its notes and the
+ * figures of its boxes are texts like its cells, and a table of a calculation
+ * keeps its former cells in `generated`.
+ */
+function schemaWithoutData(schema: TableSchema, context: CopyContext): TableSchema {
+  const { generated: _cells, notes, summaryBoxes, ...rest } = schema;
+  return {
+    ...rest,
+    ...(notes && context.options.includeData ? { notes: notes.map((note) => ({ ...note, text: copiedText(note.text, context) })) } : {}),
+    ...(summaryBoxes ? { summaryBoxes: summaryBoxes.map((box) => ({ ...box, rows: box.rows.map((row) => ({ ...row, value: isPersonalDataTitle(row.label) ? "" : copiedText(row.value, context) })) })) } : {}),
+  };
+}
+
+/** An image with its captions and name without the people's data, when those stay. */
+function copyImage(image: ImageContent, id: string, context: CopyContext): ImageContent {
+  // A croquis known by its old fixed id stays a croquis under its new id.
+  const copy = { ...withLegacyCroquisMarker(image), id };
+  if (!context.options.withoutPersonalData) return copy;
+  return {
+    ...copy,
+    title: withoutPersonalText(copy.title, context),
+    ...(copy.captionText ? { captionText: withoutPersonalText(copy.captionText, context) } : {}),
+    ...(copy.captions ? { captions: copy.captions.map((caption) => ({ ...caption, text: withoutPersonalText(caption.text, context) })) } : {}),
   };
 }
 
@@ -559,8 +670,7 @@ function copyContent<T extends Block | Apartado>(container: T, context: CopyCont
     ? container.images.map((image) => {
         const id = context.keepIds ? image.id : newId();
         images.set(image.id, id);
-        // A croquis known by its old fixed id stays a croquis under its new id.
-        return { ...withLegacyCroquisMarker(image), id };
+        return copyImage(image, id, context);
       })
     : [];
   const refId = (type: "concept" | "image" | "table", id: string) =>
@@ -596,6 +706,10 @@ function copyContent<T extends Block | Apartado>(container: T, context: CopyCont
     tables: container.tables.map((table) => copyTable(table, context)),
     images: keptImages,
     ...(contentLayout ? { contentLayout } : {}),
+    // The extra data of the carátula's header: their names stay, what was written in them is data.
+    ...("headerFields" in container && container.headerFields
+      ? { headerFields: container.headerFields.map((field) => ({ ...field, value: context.options.withoutPersonalData && isPersonalDataTitle(field.label) ? "" : copiedText(field.value, context) })) }
+      : {}),
   };
 }
 
