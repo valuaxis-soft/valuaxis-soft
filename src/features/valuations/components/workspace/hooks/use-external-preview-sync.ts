@@ -44,6 +44,9 @@ export function useExternalPreviewSync({
   const externalPreviewChannelRef = useRef<BroadcastChannel | null>(null);
   const externalPreviewPayloadRef = useRef<ExternalPreviewPayload | null>(null);
   const externalPreviewChangedAtRef = useRef(0);
+  // Which editor tab this is, and when the appraiser was last in it: with the valuation open in two, the window shows that one.
+  const editorIdRef = useRef<string | null>(null);
+  const activeAtRef = useRef(0);
   const externalPreviewWindowRef = useRef<Window | null>(null);
   // Whether the layout was external, so leaving it (not a reload) clears the stored choice.
   const wasExternalRef = useRef(false);
@@ -53,11 +56,14 @@ export function useExternalPreviewSync({
   const postExternalPreviewState = useCallback(() => {
     const payload = externalPreviewPayloadRef.current;
     if (!payload) return;
+    editorIdRef.current ??= crypto.randomUUID();
 
     externalPreviewChannelRef.current?.postMessage({
       type: "preview-state",
       payload,
       changedAt: externalPreviewChangedAtRef.current,
+      editorId: editorIdRef.current,
+      activeAt: activeAtRef.current,
     } satisfies ExternalPreviewMessage);
   }, []);
 
@@ -86,6 +92,24 @@ export function useExternalPreviewSync({
     try { localStorage.setItem("valuoExternalPreview", "1"); } catch {}
     postExternalPreviewState();
   }, [postExternalPreviewState, valuationId]);
+
+  // Before the first state is sent: a tab opened (or reloaded) in front is the one the appraiser is in.
+  useEffect(() => {
+    if (document.hasFocus()) activeAtRef.current = Date.now();
+    const here = () => { activeAtRef.current = Date.now(); };
+    const back = () => {
+      here();
+      postExternalPreviewState();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("pointerdown", here, true);
+    document.addEventListener("keydown", here, true);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("pointerdown", here, true);
+      document.removeEventListener("keydown", here, true);
+    };
+  }, [postExternalPreviewState]);
 
   useEffect(() => {
     externalPreviewPayloadRef.current = externalPreviewPayload;
@@ -118,7 +142,7 @@ export function useExternalPreviewSync({
       if (event.data?.type === "preview-ready" || event.data?.type === "main-ready") {
         postExternalPreviewState();
       }
-      const asked = externalPreviewNavigation(event.data);
+      const asked = externalPreviewNavigation(event.data, editorIdRef.current ?? undefined);
       if (asked) navigate(asked.direction, asked.from);
     };
 
@@ -146,7 +170,7 @@ export function useExternalPreviewSync({
     if (typeof BroadcastChannel === "undefined") return;
     const announceClosed = () => {
       const channel = new BroadcastChannel(externalPreviewChannelName);
-      channel.postMessage({ type: "main-closed" } satisfies ExternalPreviewMessage);
+      channel.postMessage({ type: "main-closed", ...(editorIdRef.current ? { editorId: editorIdRef.current } : {}) } satisfies ExternalPreviewMessage);
       channel.close();
     };
     window.addEventListener("pagehide", announceClosed);

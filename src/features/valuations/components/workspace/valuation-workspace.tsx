@@ -111,7 +111,7 @@ import { useTableMutations } from "./hooks/use-table-mutations";
 import { useDeliverablesAfterConclude, useValuationLifecycle } from "./hooks/use-valuation-lifecycle";
 import { useValuationSave } from "./hooks/use-valuation-save";
 import { useMarginWheel } from "./hooks/use-margin-wheel";
-import { usePreviewFollow } from "./hooks/use-preview-follow";
+import { usePreviewFollow, usePreviewReturn } from "./hooks/use-preview-follow";
 import { previewGroupIds } from "./model/preview-follow";
 import { exitDialogDescription } from "./model/navigation-guard";
 import { autosaveDelayMs, DEFAULT_AUTOSAVE_SECONDS, describeAutosave, type AutosaveSeconds } from "@/features/account/user-preferences";
@@ -353,6 +353,7 @@ export function ValuationWorkspace({
     previewSectionId: previewSection.id,
     sectionStartBlockId: previewStartBlockId,
   });
+  usePreviewReturn({ section: rawActiveSection, browsedAway: rawPreviewSection.id !== rawActiveSection.id, onReturn: () => setPreviewSectionId(null) });
   const browsePreview = (direction: -1 | 1, from = previewSection.id) => {
     const next = adjacentPreviewSectionId(enabledSections, from, direction);
     if (next) setPreviewSectionId(next);

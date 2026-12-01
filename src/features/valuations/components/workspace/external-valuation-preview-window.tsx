@@ -27,6 +27,7 @@ import {
   previewWindowUrl,
   type ExternalPreviewMessage,
   type ExternalPreviewPayload,
+  type ShownEditor,
   type OpenPreviewDirectory,
   type OpenPreviewWindow,
   type PreviewDirectoryMessage,
@@ -151,6 +152,8 @@ function useFollowEditor(payload: ExternalPreviewPayload | null) {
 
 export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: string | null }) {
   const [payload, setPayload] = useState<ExternalPreviewPayload | null>(null);
+  // The editor tab shown: only it browses when the window asks for another section.
+  const shownEditorRef = useRef<ShownEditor | null>(null);
   useFollowEditor(payload);
   const folio = payload?.meta.folio || payload?.caratula.folio || "";
   const title = payload?.caratula.tituloInmueble || payload?.meta.location || "";
@@ -163,7 +166,8 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
   const navigate = (direction: -1 | 1, from?: string) => {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(getExternalPreviewChannelName(valuationId));
-    channel.postMessage({ type: "preview-navigate", direction, ...(from ? { from } : {}) } satisfies ExternalPreviewMessage);
+    const to = shownEditorRef.current?.editorId;
+    channel.postMessage({ type: "preview-navigate", direction, ...(from ? { from } : {}), ...(to ? { to } : {}) } satisfies ExternalPreviewMessage);
     channel.close();
   };
   const navigation = payload?.navigation
@@ -192,12 +196,10 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
         closeTimer = null;
       }
     };
-    // When the editor shown last changed what it shows: another editor tab with an older state does not take its place.
-    let shownAt: number | null = null;
     channel.onmessage = (event: MessageEvent<unknown>) => {
-      const action = externalPreviewWindowAction(event.data, windowId, shownAt);
+      const action = externalPreviewWindowAction(event.data, windowId, shownEditorRef.current);
       if (action.kind === "show") {
-        shownAt = action.changedAt;
+        shownEditorRef.current = action.shown;
         setPayload(action.payload);
         stopRetrying();
         keepOpen();
@@ -210,7 +212,7 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
       // The editor tab closed: so does this window, unless another editor of the valuation is still open (it answers).
       if (action.kind === "close-unless-answered" && closeTimer === null) {
         // Whichever answers is shown, however old: the one that was shown is gone.
-        shownAt = null;
+        shownEditorRef.current = null;
         closeTimer = setTimeout(() => window.close(), MAIN_CLOSED_GRACE_MS);
         channel.postMessage({ type: "preview-ready" } satisfies ExternalPreviewMessage);
       }
@@ -227,7 +229,16 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
       channel.postMessage({ type: "preview-ready" } satisfies ExternalPreviewMessage);
     }, 2000);
 
+    // A window left behind others may have missed what was sent meanwhile (the browser freezes it): back in view, it asks again.
+    const askAgain = () => {
+      if (document.visibilityState === "visible") channel.postMessage({ type: "preview-ready" } satisfies ExternalPreviewMessage);
+    };
+    window.addEventListener("focus", askAgain);
+    document.addEventListener("visibilitychange", askAgain);
+
     return () => {
+      window.removeEventListener("focus", askAgain);
+      document.removeEventListener("visibilitychange", askAgain);
       stopRetrying();
       keepOpen();
       channel.close();
