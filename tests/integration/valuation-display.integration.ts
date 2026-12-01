@@ -134,7 +134,7 @@ test("names: the firm's combination and a name of its own, in the list, the sear
   const someone = await createValuationFixture();
   await notifyValuationEvent("concluido", fixture.publicId, { id: someone.user.id, name: "Ana Inventada", organizationId: fixture.organizationId });
   const notice = await prisma.notificacion.findFirstOrThrow({ where: { IdOrganizacion: fixture.organizationId }, orderBy: { IdNotificacion: "desc" } });
-  assert.match(notice.STexto, /«La buena»/);
+  assert.match(notice.STexto ?? "", /«La buena»/);
   // Emptied, it goes back to the firm's.
   await call(admin, putName, { name: "" }, fixture.publicId);
   assert.equal((await first()).name, "Constructora Inventada · Casa Los Fresnos");
