@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, TriangleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import {
   DOCUMENT_PALETTE_PRESETS,
   documentPalettePreset,
@@ -12,12 +13,15 @@ import {
   documentPaletteWarnings,
   type DocumentPalette,
 } from "@/features/valuations/services/document-palette";
-import { cn } from "@/lib/utils";
+
+/** The option of the appraiser's own two colours. */
+const OWN_PALETTE = "personalizada";
+const OWN_PALETTE_NAME = "Personalizada";
 
 /** The two colours of a palette side by side: the swatch of its option. The colours are the document's, not the interface's. */
 function Swatch({ palette }: { palette: DocumentPalette }) {
   return (
-    <span className="flex h-6 w-10 shrink-0 overflow-hidden rounded-sm border border-border" aria-hidden="true">
+    <span className="flex h-5 w-9 shrink-0 overflow-hidden rounded-sm border border-border" aria-hidden="true">
       <span className="flex-1" style={{ backgroundColor: palette.strong }} />
       <span className="flex-1" style={{ backgroundColor: palette.pastel }} />
     </span>
@@ -106,17 +110,22 @@ function Sample({ palette }: { palette: DocumentPalette }) {
 }
 
 /**
- * The colours of the dictamen: the palettes offered, or two colours of the
+ * The colours of the dictamen in one row: a list of the palettes offered,
+ * beside how the chosen one prints and what it colours (video 9.1, 01:45: the
+ * eleven cards took too much room). Or two colours of the
  * appraiser's own. A palette that reads poorly is told, never refused: the
  * system warns, the appraiser decides.
  */
 export function DocumentPalettePicker({
   value,
   disabled = false,
+  heading,
   onChange,
 }: {
   value: DocumentPalette;
   disabled?: boolean;
+  /** What names the list, over it: the row keeps one line of height. */
+  heading?: ReactNode;
   onChange: (palette: DocumentPalette) => void;
 }) {
   const preset = documentPalettePreset(value);
@@ -124,74 +133,60 @@ export function DocumentPalettePicker({
   const [customOpen, setCustomOpen] = useState(false);
   const custom = customOpen || !preset;
   const warnings = documentPaletteWarnings(value);
-  const option = (selected: boolean) =>
-    cn(
-      "flex min-h-11 items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
-      selected ? "border-brand ring-2 ring-brand/25" : "border-border",
-    );
+  const choose = (key: string | null) => {
+    const item = DOCUMENT_PALETTE_PRESETS.find((candidate) => candidate.key === key);
+    setCustomOpen(!item);
+    if (item) onChange({ strong: item.strong, pastel: item.pastel });
+  };
+  const chosen = custom ? OWN_PALETTE : preset.key;
   return (
-    <div className="grid gap-3" data-document-palette="">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="radiogroup" aria-label="Paleta de colores del dictamen">
-        {DOCUMENT_PALETTE_PRESETS.map((item) => {
-          const selected = !custom && preset?.key === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={disabled}
-              className={option(selected)}
-              data-palette-option={item.key}
-              onClick={() => {
-                setCustomOpen(false);
-                onChange({ strong: item.strong, pastel: item.pastel });
-              }}
-            >
-              <Swatch palette={item} />
-              <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              {selected ? <Check className="size-4 shrink-0 text-brand" aria-hidden="true" /> : null}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={custom}
-          disabled={disabled}
-          className={option(custom)}
-          data-palette-option="personalizada"
-          onClick={() => setCustomOpen(true)}
-        >
-          <Swatch palette={value} />
-          <span className="min-w-0 flex-1 truncate">Personalizada</span>
-          {custom ? <Check className="size-4 shrink-0 text-brand" aria-hidden="true" /> : null}
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-start">
-        {custom ? (
-          <div className="grid gap-3 sm:grid-cols-2" data-palette-custom="">
-            <ColorField
-              label="Color fuerte"
-              description="Títulos, barras, marcos y el recuadro del valor."
-              value={value.strong}
-              disabled={disabled}
-              onChange={(strong) => onChange({ ...value, strong })}
-            />
-            <ColorField
-              label="Color pastel"
-              description="Encabezados y renglones sombreados de las tablas."
-              value={value.pastel}
-              disabled={disabled}
-              onChange={(pastel) => onChange({ ...value, pastel })}
-            />
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            El color fuerte va en títulos, barras, marcos y el recuadro del valor; el pastel, en los encabezados y renglones sombreados de las tablas.
-            Con «Personalizada» eliges tus dos colores.
-          </p>
-        )}
+    <div className="@container grid gap-2" data-document-palette={chosen}>
+      <div className="grid items-center gap-3 @xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid min-w-0 gap-1.5">
+          {heading}
+          <Select value={chosen} disabled={disabled} onValueChange={(key) => choose(key as string | null)}>
+            <SelectTrigger className="w-full max-w-72" aria-label="Paleta de colores del dictamen" data-palette-select="">
+              <span className="flex min-w-0 items-center gap-2">
+                <Swatch palette={value} />
+                <span className="truncate">{custom ? OWN_PALETTE_NAME : preset.name}</span>
+              </span>
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} align="start">
+              {DOCUMENT_PALETTE_PRESETS.map((item) => (
+                <SelectItem key={item.key} value={item.key} data-palette-option={item.key}>
+                  <Swatch palette={item} />
+                  <span>{item.name}</span>
+                </SelectItem>
+              ))}
+              <SelectItem value={OWN_PALETTE} data-palette-option={OWN_PALETTE}>
+                <Swatch palette={value} />
+                <span>{OWN_PALETTE_NAME}</span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          {custom ? (
+            <div className="grid gap-3 @md:grid-cols-2" data-palette-custom="">
+              <ColorField
+                label="Color fuerte"
+                description="Títulos, barras, marcos y el recuadro del valor."
+                value={value.strong}
+                disabled={disabled}
+                onChange={(strong) => onChange({ ...value, strong })}
+              />
+              <ColorField
+                label="Color pastel"
+                description="Encabezados y renglones sombreados de las tablas."
+                value={value.pastel}
+                disabled={disabled}
+                onChange={(pastel) => onChange({ ...value, pastel })}
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              El color fuerte va en títulos, barras y marcos; el pastel, en las tablas. Con «Personalizada» eliges los tuyos.
+            </p>
+          )}
+        </div>
         <Sample palette={value} />
       </div>
       {warnings.length ? (

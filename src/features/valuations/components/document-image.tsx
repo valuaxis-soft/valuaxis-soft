@@ -156,11 +156,11 @@ function CaptionRoom({ below = false }: { below?: boolean }) {
   return <div aria-hidden="true" className={cn(below ? "mt-1" : "mb-1", "invisible text-[9px] font-semibold")} data-caption-room="">&nbsp;</div>;
 }
 
-function ImageCaptionLine({ caption, below = false }: { caption: ImageCaption; below?: boolean }) {
+export function ImageCaptionLine({ caption, below = false, as: Line = "figcaption" }: { caption: ImageCaption; below?: boolean; as?: "figcaption" | "p" }) {
   return (
-    <figcaption className={cn(below ? "mt-1" : "mb-1", "text-[9px] font-semibold text-slate-600", CAPTION_ALIGN_CLASS[caption.align])}>
+    <Line className={cn(below ? "mt-1" : "mb-1", "text-[9px] font-semibold text-slate-600", CAPTION_ALIGN_CLASS[caption.align])}>
       {caption.text.trim()}
-    </figcaption>
+    </Line>
   );
 }
 

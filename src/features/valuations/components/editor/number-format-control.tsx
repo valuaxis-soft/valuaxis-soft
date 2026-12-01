@@ -1,9 +1,9 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import type { AppSection } from "@/features/valuations/model";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
+import { ConfigHint } from "./editor-config-panel";
 
 /**
  * The document's choice of thousands separator, kept on its carátula section:
@@ -20,21 +20,17 @@ export function DocumentNumberFormatControl({
 }) {
   const { thousandsSeparator } = documentNumberPresentation([section]);
   return (
-    <section className="rounded-md border bg-background p-3">
-      <Field orientation="horizontal">
+    <div className="flex items-center gap-1.5 text-sm">
+      <label className="flex items-center gap-2">
         <Checkbox
           id="document-thousands-separator"
           checked={thousandsSeparator}
           disabled={readOnly}
           onCheckedChange={(checked) => onUpdateSection(section.id, { thousandsSeparator: checked === true })}
         />
-        <div className="grid gap-1">
-          <FieldLabel htmlFor="document-thousands-separator">Separador de miles</FieldLabel>
-          <FieldDescription>
-            Los números del documento se escriben {thousandsSeparator ? "con separador (40,000)" : "sin separador (40000)"}. Los importes en pesos conservan su formato.
-          </FieldDescription>
-        </div>
-      </Field>
-    </section>
+        Separador de miles ({thousandsSeparator ? "40,000" : "40000"})
+      </label>
+      <ConfigHint label="Qué cambia el separador de miles">Los números del documento se escriben con separador (40,000) o sin él (40000). Los importes en pesos conservan su formato.</ConfigHint>
+    </div>
   );
 }

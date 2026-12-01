@@ -17,6 +17,7 @@
 
 import { isGeneratedBlock } from "../calculation/market-document";
 import type { AppSection, Concept } from "../model";
+import { blockDisplayName } from "./cover-lines";
 import { normalizeConceptTitle } from "./concept-title";
 import { stripTextMarks } from "./text-marks";
 
@@ -29,7 +30,11 @@ export function linkableConcepts(sections: AppSection[]): LinkableConcept[] {
     return section.blocks.filter((block) => !isGeneratedBlock(block)).flatMap((block) => {
       const blockPlace = [sectionTitle, block.title].filter((part) => part?.trim()).join(" › ");
       return [
-        ...block.concepts.map((concept) => ({ concept, sectionId: section.id, location: blockPlace })),
+        ...block.concepts.map((concept) => ({
+          concept,
+          sectionId: section.id,
+          location: [sectionTitle, blockDisplayName(section, block, concept)].filter((part) => part?.trim()).join(" › "),
+        })),
         ...block.apartados.flatMap((apartado) => apartado.concepts.map((concept) => ({
           concept,
           sectionId: section.id,

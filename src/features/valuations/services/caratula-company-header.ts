@@ -1,4 +1,5 @@
 import type { AppSection, Block, CaratulaFormData, Concept, HeaderExtraField } from "@/features/valuations/model";
+import { stripTextMarks, withMarkedText } from "./text-marks";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "./cover-image-focus";
 
 export const COMPANY_HEADER_BLOCK_ID = "caratula-company-header";
@@ -8,8 +9,11 @@ export const MAX_HEADER_EXTRA_FIELDS = 3;
 export const HEADER_EXTRA_LABEL_MAX = 40;
 export const HEADER_EXTRA_VALUE_MAX = 120;
 
+/** The concept that keeps the title of the property. */
+export const PROPERTY_TITLE_CONCEPT_ID = "caratula-titulo-inmueble";
+
 const companyHeaderFields = [
-  { key: "tituloInmueble", id: "caratula-titulo-inmueble", label: "Título del inmueble" },
+  { key: "tituloInmueble", id: PROPERTY_TITLE_CONCEPT_ID, label: "Título del inmueble" },
   { key: "direccionEmpresa", id: "caratula-company-header-direccion", label: "Dirección de empresa" },
   { key: "telefonoEmpresa", id: "caratula-company-header-telefono", label: "Teléfono de empresa" },
   { key: "correoEmpresa", id: "caratula-company-header-correo", label: "Correo de empresa" },
@@ -80,7 +84,8 @@ export function readCompanyHeaderFields(sections: AppSection[]): CompanyHeaderDa
   return companyHeaderFields.reduce<CompanyHeaderData>(
     (data, field) => ({
       ...data,
-      [field.key]: findFieldConcept(block.concepts, field.id, field.label)?.value ?? "",
+      // A field of the carátula is plain text; the concept may be linked to one with bold.
+      [field.key]: stripTextMarks(findFieldConcept(block.concepts, field.id, field.label)?.value ?? ""),
     }),
     {
       ...emptyCompanyHeader,
@@ -119,6 +124,52 @@ export function updateCompanyHeaderFields(
       }),
     };
   });
+}
+
+type HeaderState = { caratula: CaratulaFormData; sections: AppSection[] };
+
+/** The concepts of the header block that keep a field of the carátula, by the field. */
+function headerConcepts(sections: AppSection[]) {
+  const block = sections.find((section) => section.id === "caratula")?.blocks.find((item) => item.id === COMPANY_HEADER_BLOCK_ID);
+  return companyHeaderFields.flatMap((field) => {
+    const concept = block?.concepts.find((item) => item.id === field.id);
+    return concept ? [{ key: field.key, concept }] : [];
+  });
+}
+
+/**
+ * What was written in a field of the carátula, on every concept linked to its
+ * datum (a concept linked with «Título del inmueble»), keeping the bold of
+ * what is left of it. Writing over a formula takes it away, as in any concept.
+ */
+export function withHeaderFieldsLinked(previous: HeaderState, next: HeaderState): AppSection[] {
+  if (previous.caratula === next.caratula) return next.sections;
+  const before = new Map(headerConcepts(previous.sections).map(({ key, concept }) => [key, concept.value]));
+  const written = new Map(headerConcepts(next.sections).flatMap(({ key, concept }) =>
+    concept.valueKey && previous.caratula[key] !== next.caratula[key] ? [[concept.valueKey, withMarkedText(before.get(key) ?? "", next.caratula[key])] as const] : []));
+  if (!written.size) return next.sections;
+  const linked = <T extends { concepts: Concept[] }>(container: T): T => {
+    if (!container.concepts.some((concept) => written.has(concept.valueKey ?? ""))) return container;
+    return {
+      ...container,
+      concepts: container.concepts.map((concept) => {
+        const value = written.get(concept.valueKey ?? "");
+        return value === undefined ? concept : { ...concept, value, formula: undefined };
+      }),
+    };
+  };
+  return next.sections.map((section) => ({ ...section, blocks: section.blocks.map((block) => ({ ...linked(block), apartados: block.apartados.map(linked) })) }));
+}
+
+/** The carátula with what was written in a concept linked to one of its fields, as plain text: the field and the concept are one datum. */
+export function withLinkedHeaderFields(previous: HeaderState, next: HeaderState): CaratulaFormData {
+  if (previous.sections === next.sections) return next.caratula;
+  const before = new Map(headerConcepts(previous.sections).map(({ key, concept }) => [key, concept.value]));
+  const patch = Object.fromEntries(headerConcepts(next.sections).flatMap(({ key, concept }) => {
+    const value = stripTextMarks(concept.value);
+    return concept.valueKey && value !== next.caratula[key] && before.has(key) && before.get(key) !== concept.value ? [[key, value]] : [];
+  }));
+  return Object.keys(patch).length ? { ...next.caratula, ...patch } : next.caratula;
 }
 
 export function createCompanyHeaderBlock(): Block {

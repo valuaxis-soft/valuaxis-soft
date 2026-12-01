@@ -11,6 +11,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
+import type { BlockTitleStyle } from "../services/block-title";
 import { usePagePresentation } from "./page-presentation-context";
 
 /* ── Variant type ──────────────────────────────────────────────── */
@@ -77,11 +78,13 @@ const CARATULA_THEME: DocumentThemeTokens = {
   pagePadding: "px-5 pb-7 pt-3 sm:px-8",
 };
 
+/** A fine bar, thinner than the document's title band in the header. */
+const STANDARD_SECTION_TITLE =
+  "mb-1 bg-[var(--caratula-dark-blue,#00285A)] px-3 py-0.5 text-center text-[11px] font-bold uppercase leading-tight text-[color:var(--doc-on-strong,#fff)]";
+
 /* ── Standard variant ──────────────────────────────────────────── */
 const STANDARD_THEME: DocumentThemeTokens = {
-  // A fine bar, thinner than the document's title band in the header.
-  sectionTitle:
-    "mb-1 bg-[var(--caratula-dark-blue,#00285A)] px-3 py-0.5 text-center text-[11px] font-bold uppercase leading-tight text-[color:var(--doc-on-strong,#fff)]",
+  sectionTitle: STANDARD_SECTION_TITLE,
   apartadoTitle: APARTADO_TITLE,
   conceptLabel:
     "min-w-0 text-[11px] font-semibold text-[#1a1a1a] leading-snug",
@@ -104,6 +107,16 @@ const STANDARD_THEME: DocumentThemeTokens = {
  */
 const OUTLINE_SECTION_TITLE =
   "mb-1 border border-[var(--caratula-dark-blue,#00285A)] bg-white px-3 py-0.5 text-center text-[11px] font-bold uppercase leading-tight text-[color:var(--caratula-dark-blue,#00285A)]";
+
+/**
+ * The title of a block in the style the appraiser chose for it («Estilo del
+ * título»), whatever the document's own.
+ */
+export const STYLED_SECTION_TITLE: Record<BlockTitleStyle, string> = {
+  subblock: APARTADO_TITLE,
+  filled: STANDARD_SECTION_TITLE,
+  outline: OUTLINE_SECTION_TITLE,
+};
 
 /* ── Theme map ─────────────────────────────────────────────────── */
 const THEMES: Record<DocumentThemeVariant, DocumentThemeTokens> = {

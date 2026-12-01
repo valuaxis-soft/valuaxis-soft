@@ -3,6 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import type { AppSection } from "@/features/valuations/model";
 import { AI_TOOLS_LEGEND } from "@/features/valuations/legal-notices";
+import { ConfigHint } from "./editor-config-panel";
 import { ADVERTISER_DATA_HINT, ADVERTISER_DATA_LABEL } from "@/features/valuations/services/advertiser-data";
 
 export const AI_TOOLS_LEGEND_LABEL = "Imprimir la leyenda de uso de herramientas e inteligencia artificial";
@@ -22,34 +23,34 @@ export function ReportPrintChoicesControl({
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
   return (
-    <section className="grid gap-3 rounded-md border bg-background p-3" data-report-print-choices="">
+    <div className="grid gap-2 border-t pt-3" data-report-print-choices="">
       <h4 className="text-sm font-medium">Qué más imprime el reporte</h4>
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox
-          className="mt-0.5"
-          checked={section.advertiserData === true}
-          disabled={readOnly}
-          onCheckedChange={(checked) => onUpdateSection(section.id, { advertiserData: checked === true ? true : undefined })}
-          data-advertiser-data-toggle=""
-        />
-        <span className="grid gap-0.5">
-          <span>{ADVERTISER_DATA_LABEL}</span>
-          <span className="text-xs text-muted-foreground">{ADVERTISER_DATA_HINT}</span>
-        </span>
-      </label>
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox
-          className="mt-0.5"
-          checked={section.aiToolsLegend === true}
-          disabled={readOnly}
-          onCheckedChange={(checked) => onUpdateSection(section.id, { aiToolsLegend: checked === true ? true : undefined })}
-          data-ai-tools-legend-toggle=""
-        />
-        <span className="grid gap-0.5">
-          <span>{AI_TOOLS_LEGEND_LABEL}</span>
-          <span className="text-xs text-muted-foreground">Se imprime como un punto más de «Declaraciones, supuestos y condiciones limitantes» (o de «Comentarios generales, supuestos y condiciones limitantes», si el avalúo no tiene ese apartado en la conclusión), no en la carátula: «{AI_TOOLS_LEGEND}»</span>
-        </span>
-      </label>
-    </section>
+      <div className="flex items-center gap-1.5 text-sm">
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={section.advertiserData === true}
+            disabled={readOnly}
+            onCheckedChange={(checked) => onUpdateSection(section.id, { advertiserData: checked === true ? true : undefined })}
+            data-advertiser-data-toggle=""
+          />
+          {ADVERTISER_DATA_LABEL}
+        </label>
+        <ConfigHint label="Qué imprimen los datos del anunciante">{ADVERTISER_DATA_HINT}</ConfigHint>
+      </div>
+      <div className="flex items-center gap-1.5 text-sm">
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={section.aiToolsLegend === true}
+            disabled={readOnly}
+            onCheckedChange={(checked) => onUpdateSection(section.id, { aiToolsLegend: checked === true ? true : undefined })}
+            data-ai-tools-legend-toggle=""
+          />
+          {AI_TOOLS_LEGEND_LABEL}
+        </label>
+        <ConfigHint label="Qué dice la leyenda y dónde se imprime">
+          Se imprime como un punto más de «Declaraciones, supuestos y condiciones limitantes» (o de «Comentarios generales, supuestos y condiciones limitantes», si el avalúo no tiene ese apartado en la conclusión), no en la carátula: «{AI_TOOLS_LEGEND}»
+        </ConfigHint>
+      </div>
+    </div>
   );
 }

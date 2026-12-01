@@ -121,6 +121,7 @@ import { useEditorViewport } from "./hooks/use-editor-viewport";
 import { StructureTransferProvider } from "./structure-transfer-context";
 import { SaveAsTemplateDialog } from "./template-dialogs";
 import { InheritedTextsNotice, TemplateTextsDialog } from "./template-texts-picker";
+import { removedCoverImage, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { withTextsReviewed } from "@/features/valuations/services/template-texts";
 import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } from "./template-editing";
 import { useNoAutofill } from "../editor/no-autofill";
@@ -385,9 +386,10 @@ export function ValuationWorkspace({
       bindingMargin: pagePresentationChoice.bindingMargin,
       titleBars: pagePresentationChoice.titleBars,
       titleBand: pagePresentationChoice.titleBand,
+      ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, paletteStrong, palettePastel],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -786,6 +788,7 @@ export function ValuationWorkspace({
             onDocumentHeaderImageUpload={images.handleDocumentHeaderImageUpload}
             principalCoverImage={principalCoverImage}
             principalCoverImageAvailable={Boolean(valuationId)}
+            editingTemplate={Boolean(template)}
             principalCoverImageUploading={images.uploadingCoverImage}
             onPrincipalCoverImageUpload={images.handlePrincipalCoverImageUpload}
             valuationId={valuationId}
@@ -988,8 +991,8 @@ export function ValuationWorkspace({
         hasUnsavedChanges={hasUnsavedChanges}
         valuationId={valuationId ?? undefined}
         excluded={excludedApproaches}
-        coverImagePending={!principalCoverImage}
-        images={() => documentImageRefs(sections, { cover: principalCoverImage, header: documentHeaderImage ?? (letterhead.logoUrl ? { title: "Logotipo", src: letterhead.logoUrl } : null) })}
+        coverImagePending={!principalCoverImage && !removedCoverImage(sections)}
+        images={() => documentImageRefs(sections, { cover: shownCoverImage(principalCoverImage, removedCoverImage(sections)), header: documentHeaderImage ?? (letterhead.logoUrl ? { title: "Logotipo", src: letterhead.logoUrl } : null) })}
         warnings={mismatches.length ? <ConclusionMismatchList {...mismatchActions} /> : null}
       />
       <ConclusionMismatchDialog

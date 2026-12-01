@@ -8,13 +8,18 @@ import { cn } from "@/lib/utils";
 import type { Block, CaratulaFormData, PrincipalCoverImage } from "../model";
 import type { ValuationMeta } from "../model";
 import { DocumentConceptValue } from "./document-concept-value";
+import { ImageCaptionLine } from "./document-image";
+import { printedImageCaptions } from "@/features/valuations/services/image-captions";
+import { conceptSpacingStyle } from "./document-paragraph";
+import { formatConceptTitleWithColon } from "@/features/valuations/services/concept-title";
+import { printedCoverLines, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { isConclusionNarrativeConcept } from "@/features/valuations/services/caratula-blocks";
 import type { ValuationSignature } from "@/features/valuations/services/valuation-signatures";
 import { UNAVAILABLE_IMAGE_TEXT } from "@/features/valuations/services/missing-images";
 import { formatNumericValue } from "@/features/valuations/services/concept-value-format";
 import { coverImageLayout, normalizeCoverImageSize } from "@/features/valuations/services/cover-image-focus";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
-import { titlePrints } from "@/features/valuations/services/block-title";
+import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { AI_TOOLS_LEGEND } from "@/features/valuations/legal-notices";
 import { printsWith } from "@/features/valuations/services/print-version";
 import { useDocumentTheme } from "./document-theme";
@@ -25,12 +30,20 @@ import { usePrintVersion } from "./print-version-context";
 export function CaratulaCoverModule({
   caratula,
   meta,
-  principalImage,
+  principalImage: storedImage,
+  headerBlock,
 }: {
   caratula: CaratulaFormData;
   meta: ValuationMeta;
   principalImage: PrincipalCoverImage | null;
+  /** The company header block: it keeps the appraiser's own lines under the location. */
+  headerBlock?: Block;
 }) {
+  const lines = printedCoverLines(headerBlock);
+  const principalImage = shownCoverImage(storedImage, headerBlock?.coverImageRemoved);
+  // Taken out by the appraiser it leaves no frame; one he has not given yet prints as pending.
+  const takenOut = !principalImage && Boolean(headerBlock?.coverImageRemoved);
+  const captions = { captions: takenOut ? [] : headerBlock?.coverImageCaptions ?? [] };
   const wording = appraisedGoodWording(meta.propertyKind);
   const size = normalizeCoverImageSize(caratula.tamanoImagenPrincipal);
   const coverLayout = coverImageLayout(caratula.enfoqueImagenPrincipal, size);
@@ -41,9 +54,20 @@ export function CaratulaCoverModule({
           {caratula.tituloInmueble || wording.pendingTitle}
         </h1>
         <p className="text-sm font-semibold leading-tight text-slate-600">{meta.location || "Ubicación pendiente"}</p>
+        {lines.map((row) => (
+          <div className="flex flex-wrap justify-center gap-x-6" key={row[0].id} data-cover-line>
+            {row.map((concept) => (
+              <p className="min-w-0 whitespace-pre-wrap break-words text-[11px] leading-snug text-slate-700" key={concept.id} style={conceptSpacingStyle(concept)}>
+                {concept.type !== "paragraph" && concept.label.trim() ? <strong>{formatConceptTitleWithColon(concept.label)} </strong> : null}
+                <DocumentConceptValue concept={concept} />
+              </p>
+            ))}
+          </div>
+        ))}
       </section>
 
-      {principalImage?.url ? (
+      {printedImageCaptions(captions, "top").map((caption) => <ImageCaptionLine as="p" caption={caption} key={caption.id} />)}
+      {takenOut ? null : principalImage?.url ? (
         // The box follows the image: white, with nothing showing around it, and
         // as tall as the image, so a smaller image lets the page below move up.
         <figure
@@ -68,6 +92,7 @@ export function CaratulaCoverModule({
           </div>
         </figure>
       )}
+      {printedImageCaptions(captions, "bottom").map((caption) => <ImageCaptionLine as="p" caption={caption} key={caption.id} below />)}
     </>
   );
 }
@@ -84,11 +109,15 @@ const CARATULA_HEADING_CLASS = {
  * as the titles of every other section: the bar of the strong colour, or its
  * letters inside a thin frame when «Títulos de las secciones» says so (24 Nov
  * 2026: «CONCLUSIÓN» printed hollow while every other title was filled). An
- * empty title, or one with «Imprimir título» off, prints nothing.
+ * empty title, or one with «Imprimir título» off, prints nothing. A block with
+ * its own «Estilo del título» prints it in that style.
  */
-export function CaratulaBlockHeading({ title, hidden = false }: { title: string; hidden?: boolean }) {
-  const { titleBars } = usePagePresentation();
+export function CaratulaBlockHeading({ title, hidden = false, titleStyle }: { title: string; hidden?: boolean; titleStyle?: BlockTitleStyle }) {
+  const { titleBars: documentStyle } = usePagePresentation();
+  const theme = useDocumentTheme();
   if (!titlePrints({ title, titleHidden: hidden })) return null;
+  if (titleStyle === "subblock") return <h3 className={theme.apartadoTitle} data-title-style="subblock" data-caratula-block-title>{title}</h3>;
+  const titleBars = titleStyle ?? documentStyle;
   return (
     <h2 className={`px-2 py-0.5 text-center text-[12px] font-black uppercase leading-tight ${CARATULA_HEADING_CLASS[titleBars]}`} data-title-style={titleBars} data-caratula-block-title>
       {title}
@@ -99,13 +128,12 @@ export function CaratulaBlockHeading({ title, hidden = false }: { title: string;
 /**
  * «CONCLUSIÓN» as the carátula's Excel prints it (video 8.16, 00:00–00:35):
  * a subbloque's title, as «CARACTERÍSTICAS» and «DATOS DEL AVALÚO» there,
- * letters with their rule and no fill. A carátula concluded before keeps its bar.
+ * letters with their rule and no fill. A carátula concluded before keeps its
+ * bar, and the appraiser may choose another style (video 9.1, 06:24).
  */
-function CaratulaConclusionHeading({ title, hidden }: { title: string; hidden?: boolean }) {
-  const theme = useDocumentTheme();
-  if (!printsWith(usePrintVersion(), 2)) return <CaratulaBlockHeading title={title} hidden={hidden} />;
-  if (!titlePrints({ title, titleHidden: hidden })) return null;
-  return <h3 className={theme.apartadoTitle} data-title-style="subblock" data-caratula-block-title>{title}</h3>;
+function CaratulaConclusionHeading({ title, hidden, titleStyle }: { title: string; hidden?: boolean; titleStyle?: BlockTitleStyle }) {
+  const automatic = printsWith(usePrintVersion(), 2) ? "subblock" : undefined;
+  return <CaratulaBlockHeading title={title} hidden={hidden} titleStyle={titleStyle ?? automatic} />;
 }
 
 /**
@@ -141,7 +169,7 @@ export function CaratulaAssumptionsModule({
     <>
       {blocks.map((block) => (
         <section className="mt-3" key={block.id}>
-          <CaratulaBlockHeading title={block.title} hidden={block.titleHidden} />
+          <CaratulaBlockHeading title={block.title} hidden={block.titleHidden} titleStyle={block.titleStyle} />
           <div className="min-h-8 space-y-1 pt-1 text-justify text-[10.5px] leading-snug text-slate-700">
             {block.concepts.map((concept) => (
               <p className="whitespace-pre-wrap" key={concept.id}>
@@ -178,7 +206,7 @@ export function CaratulaConclusionModule({
   return (
     <section className="mt-4">
       {/* Without its block (the value printed at the end), it is still the conclusion. */}
-      <CaratulaConclusionHeading title={conclusionTitle(blocks[0]?.title ?? "CONCLUSION")} hidden={blocks[0]?.titleHidden} />
+      <CaratulaConclusionHeading title={conclusionTitle(blocks[0]?.title ?? "CONCLUSION")} hidden={blocks[0]?.titleHidden} titleStyle={blocks[0]?.titleStyle} />
       {narrativeConcepts.length ? (
         <div className="space-y-1 pt-1 text-justify text-[11px] leading-snug text-slate-700">
           {narrativeConcepts.map((concept) => (

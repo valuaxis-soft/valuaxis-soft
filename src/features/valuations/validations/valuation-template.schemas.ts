@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
 
 /** The database keeps a template's name in 180 characters. */
 const templateName = z.string().trim().min(1, "Escribe el nombre de la plantilla.").max(120);
@@ -59,7 +60,7 @@ const block = node.extend({
 
 /** «Editar plantilla»: the editor's sections, the version it opened and whether this session already saved one. */
 export const saveTemplateDocumentSchema = z.object({
-  sections: z.array(node.extend({ title: z.string().max(500), blocks: z.array(block).max(500) })).min(1).max(100),
+  sections: z.array(node.extend({ title: z.string().max(500), documentTitle: z.string().max(DOCUMENT_TITLE_MAX).optional(), blocks: z.array(block).max(500) })).min(1).max(100),
   version: z.number().int().positive(),
   sameSession: z.boolean().default(false),
   /** The texts that travel, when they were chosen in this save. */

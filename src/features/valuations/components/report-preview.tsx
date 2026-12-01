@@ -509,7 +509,7 @@ function CaratulaPreview({
   const caratulaTitleOptions = {
     // A title that only repeats the section's name («CARATULA») prints no bar.
     renderBlockTitle: (block: Block) => (caratulaBlockPrinting(block, section).title
-      ? <div className="mt-3"><CaratulaBlockHeading title={block.title} hidden={block.titleHidden} /></div>
+      ? <div className="mt-3"><CaratulaBlockHeading title={block.title} hidden={block.titleHidden} titleStyle={block.titleStyle} /></div>
       : null),
     renderApartadoTitle: (_block: Block, subBlock: Apartado) => (
       titlePrints(subBlock) ? <h3 className={theme.apartadoTitle}>{subBlock.title}</h3> : null
@@ -538,7 +538,7 @@ function CaratulaPreview({
   // Build all items: fixed modules + editable blocks, paginated as one flow.
   const contentItems: DocumentFlowItem[] = [
     // Fixed: Cover
-    { id: "caratula-cover", node: <CaratulaCoverModule caratula={caratula} meta={meta} principalImage={principalImage} /> },
+    { id: "caratula-cover", node: <CaratulaCoverModule caratula={caratula} meta={meta} principalImage={principalImage} headerBlock={section.blocks.find((block) => block.id === COMPANY_HEADER_BLOCK_ID)} /> },
     // Fixed, for an unaccredited issuer: on the cover, under the principal image
     ...(unaccreditedNotice ? [{ id: "caratula-unaccredited-notice", node: <UnaccreditedNotice location="caratula" /> }] : []),
     ...blockItems,

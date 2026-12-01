@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { useRefusedDraft } from "./refused-draft";
+import { upperCaseTyped } from "./upper-case-field";
 import { cn } from "@/lib/utils";
 
 
@@ -63,6 +64,11 @@ export function BlockEditorHeader({
     onChange: (value: string) => void;
     /** Why a title is refused (a concluded value named after intangibles); refused, it is not written. */
     refusal?: (value: string) => string | null;
+    /** What it prints while it is empty. */
+    placeholder?: string;
+    maxLength?: number;
+    onFocus?: () => void;
+    onBlur?: () => void;
   };
   /** The right-click menu of the title (a ContextMenuContent), given the title's field to enter it and rename it. */
   titleContextMenu?: (controls: { titleRef: RefObject<HTMLInputElement | null> }) => ReactNode;
@@ -76,10 +82,14 @@ export function BlockEditorHeader({
       aria-invalid={draft.reason ? true : undefined}
       title={draft.reason ?? undefined}
       className="h-8 min-w-0 flex-1 border-transparent bg-transparent px-1 text-sm font-bold uppercase leading-tight tracking-wide text-[color:var(--doc-on-pastel-soft,#00285A)] shadow-none hover:bg-background/70 focus-visible:border-ring focus-visible:bg-background"
+      autoComplete="off"
       disabled={titleEdit.disabled}
       value={draft.draft ?? titleEdit.value}
-      onChange={(event) => draft.change(event.target.value, titleEdit.onChange)}
-      onBlur={() => draft.leave()}
+      onChange={(event) => draft.change(upperCaseTyped(event), titleEdit.onChange)}
+      placeholder={titleEdit.placeholder}
+      maxLength={titleEdit.maxLength}
+      onFocus={titleEdit.onFocus}
+      onBlur={() => { draft.leave(); titleEdit.onBlur?.(); }}
     />
   ) : (
     <span className="min-w-0 flex-1 text-sm font-bold uppercase leading-tight tracking-wide text-[color:var(--doc-on-pastel-soft,#00285A)]">
@@ -89,8 +99,9 @@ export function BlockEditorHeader({
   return (
     // The band of the block's title in the valuation's palette, as the dictamen prints its titles (video 8.12, 25:50):
     // green and white when the appraiser chose green. Without a palette, the blue of always.
-    <CardHeader className="items-center border-b border-[color:var(--doc-rule,#C9D6E6)] bg-[var(--doc-pastel-soft,#E7EEF7)] py-2 [.border-b]:pb-2" data-block-title-band="">
-      <CardTitle className="flex min-w-0 items-center gap-2">
+    <CardHeader className="flex flex-wrap items-center gap-x-2 border-b border-[color:var(--doc-rule,#C9D6E6)] bg-[var(--doc-pastel-soft,#E7EEF7)] py-2 [.border-b]:pb-2" data-block-title-band="">
+      {/* In a narrow editor or a phone the title keeps its line and the controls go under it: it disappeared, its handle under the ⋯. */}
+      <CardTitle className="flex min-w-0 flex-1 basis-28 items-center gap-2">
         {dragHandle}
         {badge ? <Badge>{badge}</Badge> : null}
         {titleContextMenu ? (
@@ -100,7 +111,7 @@ export function BlockEditorHeader({
           </ContextMenu>
         ) : heading}
       </CardTitle>
-      <CardAction className="flex shrink-0 items-center gap-1.5 self-center">
+      <CardAction className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 self-center">
         {children}
       </CardAction>
     </CardHeader>

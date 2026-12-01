@@ -27,6 +27,8 @@ export type PagePresentation = {
   bindingMargin: BindingMargin;
   titleBars: TitleBarStyle;
   titleBand: TitleBandStyle;
+  /** The name the appraiser gave the document; absent, the one of the kind of property. */
+  documentTitle?: string;
   /** The colours the document chose; absent while it prints with the ones it always had. */
   palette?: DocumentPalette;
 };
@@ -41,14 +43,25 @@ export const isBindingMargin = (value: unknown): value is BindingMargin => value
 export const isTitleBarStyle = (value: unknown): value is TitleBarStyle => value === "filled" || value === "outline";
 export const isTitleBandStyle = (value: unknown): value is TitleBandStyle => value === "filled" || value === "outline";
 
+/** The longest name of a document: it goes in one band, on one or two lines. */
+export const DOCUMENT_TITLE_MAX = 120;
+
+/** The name of the document as stored and printed: one trimmed line; undefined when there is none. */
+export function readDocumentTitle(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return value.replace(/\s+/g, " ").trim().slice(0, DOCUMENT_TITLE_MAX).trim() || undefined;
+}
+
 /** The page presentation a document chose, read from its carátula section; the default for what it did not choose. */
-export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "palette">>): PagePresentation {
+export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "documentTitle" | "palette">>): PagePresentation {
   const cover = sections.find((section) => section.id === DOCUMENT_SETTINGS_SECTION_ID) ?? sections[0];
   const palette = readDocumentPalette(cover?.palette);
+  const documentTitle = readDocumentTitle(cover?.documentTitle);
   return {
     bindingMargin: isBindingMargin(cover?.bindingMargin) ? cover.bindingMargin : DEFAULT_PAGE_PRESENTATION.bindingMargin,
     titleBars: isTitleBarStyle(cover?.titleBars) ? cover.titleBars : DEFAULT_PAGE_PRESENTATION.titleBars,
     titleBand: isTitleBandStyle(cover?.titleBand) ? cover.titleBand : DEFAULT_PAGE_PRESENTATION.titleBand,
+    ...(documentTitle ? { documentTitle } : {}),
     ...(palette && !sameDocumentPalette(palette, DEFAULT_DOCUMENT_PALETTE) ? { palette } : {}),
   };
 }

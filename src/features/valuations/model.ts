@@ -150,6 +150,12 @@ export type Concept = {
   calculationKey?: string;
   /** A date of the body linked to the header's (video 7.3): it follows the valuation date or the validity. */
   headerDate?: "valuation" | "validity";
+  /**
+   * Only in the carátula's company header block: a line of the appraiser's
+   * own of «Dictamen valuatorio», printed centred under the location (video
+   * 9.1). What else that block holds (the firm's data) is not printed there.
+   */
+  coverLine?: boolean;
 };
 
 export type TableContent = {
@@ -344,6 +350,8 @@ export type Block = {
   title: string;
   /** «Imprimir título: no»: the title stays in the editor and the dictamen prints none, nor its number (video 7.1). */
   titleHidden?: boolean;
+  /** «Estilo del título»: as a subbloque's, in a bar or on white in a frame; absent («Automático»), as the document's. */
+  titleStyle?: import("./services/block-title").BlockTitleStyle;
   sectionLabel: string;
   enabled: boolean;
   required: boolean;
@@ -377,6 +385,10 @@ export type Block = {
   valueTitle?: string;
   /** Only the carátula's company header block: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
+  /** Only the carátula's company header block: the stored file of the principal image the appraiser took out of it (cover-lines.ts). */
+  coverImageRemoved?: string;
+  /** Only the carátula's company header block: the captions of the principal image. */
+  coverImageCaptions?: ImageCaption[];
   /**
    * Only a block the calculation writes: the ids of its subbloques the
    * appraiser deleted (video 8.14, 01:47: «ocultar sí, pero eliminar no»).
@@ -424,6 +436,12 @@ export type AppSection = {
   titleBars?: "filled" | "outline";
   /** The document's title band under the page header, blue or white with a line. Carátula section only; absent means "filled". */
   titleBand?: "filled" | "outline";
+  /**
+   * The name of the document, in the band under the header of every page.
+   * Carátula section only; absent, the one of the kind of property
+   * («DICTAMEN VALUATORIO»).
+   */
+  documentTitle?: string;
   /**
    * The colours of the dictamen: a strong one for titles and bars and a pastel
    * one for its tables ("#RRGGBB"). Carátula section only; absent means the

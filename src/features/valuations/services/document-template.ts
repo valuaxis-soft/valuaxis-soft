@@ -185,7 +185,7 @@ export function stripClientDataFromSections(sections: AppSection[], options: Pic
   const isOwn: OwnText = (section, concept) => !fromValuation?.has(textKey(section, concept));
   return sections.map((section) => ({
     ...section,
-    blocks: section.blocks.filter((block) => !isGeneratedBlock(block)).map((block) => stripClientData(section, block, options, isOwn)),
+    blocks: withoutCoverData(section).blocks.filter((block) => !isGeneratedBlock(block)).map((block) => stripClientData(section, block, options, isOwn)),
   }));
 }
 
@@ -243,12 +243,20 @@ function templateBlock(section: AppSection, block: Block, options: TemplateOptio
   return { ...durable(kept), apartados: kept.apartados.map(durable) };
 }
 
+/** The carátula without what it says of its principal image: that it was taken out, and its captions. They are of that valuation. */
+function withoutCoverData<T extends Pick<AppSection, "id" | "blocks">>(section: T): T {
+  if (section.id !== "caratula" || !section.blocks.some((block) => block.coverImageRemoved || block.coverImageCaptions)) return section;
+  return { ...section, blocks: section.blocks.map(({ coverImageRemoved: _removed, coverImageCaptions: _captions, ...block }) => block) };
+}
+
 /** The template of a valuation's document: without the client's data, or with the property's but no personal data. */
 export function buildDocumentTemplate(sections: AppSection[], options: TemplateOptions): DocumentTemplateContent {
   // What a valuation made with another template still has to review is not of this one.
-  const kept = sections.map(({ inheritedTexts: _toReview, ...section }) => ({
+  // Nor the name a valuation gave its document, which may tell its client: only the one written in the template's editor is the template's.
+  const kept = sections.map(({ inheritedTexts: _toReview, documentTitle, ...section }) => ({
     ...section,
-    blocks: section.blocks
+    ...(options.ownTexts && documentTitle !== undefined ? { documentTitle } : {}),
+    blocks: withoutCoverData(section).blocks
       .filter((block) => !isGeneratedBlock(block))
       .map((block) => templateBlock(section, block, options)),
   }));

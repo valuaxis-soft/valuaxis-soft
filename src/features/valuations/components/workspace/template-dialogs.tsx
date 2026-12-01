@@ -163,6 +163,7 @@ export function SaveAsTemplateDialog({
             Guarda las secciones, bloques y subbloques de este avalúo, con los títulos, tipos y formatos de sus conceptos, los
             encabezados y fórmulas de sus tablas, los textos de Consideraciones y, de tus demás textos, los que elijas abajo. Los datos del inmueble se guardan solo si los
             incluyes; los nombres de personas, teléfonos y correos nunca, y lo que escribe el cálculo tampoco.
+            El nombre del dictamen no se lleva; puedes ponerlo en el editor de la plantilla.
           </DialogDescription>
         </DialogHeader>
         <form

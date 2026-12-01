@@ -14,6 +14,7 @@ import type { ConceptPresentation } from "@/features/valuations/services/concept
 
 import { StructuralActions } from "./structural-actions";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
+import { upperCaseTyped } from "./upper-case-field";
 import type { PrintTitleChoice } from "./structure-transfer-actions";
 
 import type { EditorCapabilities } from "./editor-capabilities";
@@ -86,9 +87,7 @@ export function ApartadoEditor({
       placeholder="Sin título"
       title={printTitle && !printTitle.printed ? "Este título no se imprime en el dictamen («Imprimir título» está apagado)." : undefined}
       value={subBlock.title}
-      onChange={(event) =>
-        onTitleChange(event.target.value.toUpperCase())
-      }
+      onChange={(event) => onTitleChange(upperCaseTyped(event))}
     />
   );
 

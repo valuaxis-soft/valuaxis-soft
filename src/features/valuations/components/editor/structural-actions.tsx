@@ -15,7 +15,7 @@ const PAGE_BREAK_ICONS = { auto: SeparatorHorizontal, "new-page": FilePlus2, con
  * A control that does not apply to this item is shown disabled and says why
  * (the reason is its tooltip), so every toolbar offers the same controls.
  */
-export type StructuralActionLocks = Partial<Record<"move" | "visibility" | "pageBreak" | "alignment" | "delete", string>>;
+export type StructuralActionLocks = Partial<Record<"move" | "visibility" | "pageBreak" | "pageOrientation" | "alignment" | "delete", string>>;
 
 const PAGE_BREAK_HINTS: Record<PageBreakMode, string> = {
   auto: "Sigue al anterior; si su título y su primer contenido no caben, pasan juntos a la siguiente página.",
@@ -30,11 +30,13 @@ const PAGE_BREAK_HINTS: Record<PageBreakMode, string> = {
 function PageOrientationControl({
   disabled = false,
   itemLabel = "bloque",
+  lock,
   onChange,
   value,
 }: {
   disabled?: boolean;
   itemLabel?: string;
+  lock?: string;
   onChange: (value: PageOrientation) => void;
   value: PageOrientation;
 }) {
@@ -49,8 +51,8 @@ function PageOrientationControl({
             size="icon-sm"
             variant="outline"
             aria-label={label}
-            title={label}
-            disabled={disabled}
+            title={lock ?? label}
+            disabled={disabled || Boolean(lock)}
             className={cn(value === "landscape" && "border-primary/50 bg-primary/10 text-primary")}
             data-page-orientation={value}
           >
@@ -480,6 +482,7 @@ export function StructuralActions({
           value={pageOrientation.value}
           disabled={disabled}
           itemLabel={itemLabel}
+          lock={locks.pageOrientation}
           onChange={pageOrientation.onChange}
         />
       ) : null}

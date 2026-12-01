@@ -1,44 +1,67 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { api } from "@/lib/api-client";
 import type { AppSection } from "@/features/valuations/model";
 import type { CalculationPrecision } from "@/features/valuations/calculation/calculation-precision";
 import { CalculationPrecisionControl } from "../calculation/calculation-precision-control";
 import { DocumentPaletteControl } from "./document-palette-control";
-import { EditorConfigPanel } from "./editor-config-panel";
+import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
+import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
+import { ConfigFold, EditorConfigPanel } from "./editor-config-panel";
 import { DocumentNumberFormatControl } from "./number-format-control";
 import { DocumentPageFormatControl } from "./page-format-control";
 import { ReportPrintChoicesControl } from "./report-print-choices-control";
 
 /**
- * "Configuración del avalúo", at the top of the carátula: the choices that
- * shape the whole document (thousands separator, binding margin, title bars
- * and band, colours) and the precision of the calculation, set apart from the
- * carátula's content, which prints.
+ * "Configuración del avalúo", at the top of the carátula: what is appraised,
+ * the header of the pages, the choices that shape the whole document
+ * (thousands separator, binding margin, title bars and band, colours) and the
+ * precision of the calculation, set apart from the carátula's content, which
+ * prints. Short (video 9.1, 01:25: «abarca mucho espacio»): what is seldom
+ * touched folds, and the long explanations are behind their «?».
  */
 export function ValuationSettingsPanel({
   section,
   readOnly,
   valuationId,
+  subject,
+  header,
   onUpdateSection,
 }: {
   section: AppSection;
   readOnly: boolean;
   valuationId?: string | null;
+  /** «Clase de avalúo», «¿Qué se está valuando?», «Tipo de avalúo» and «Tipo de operación». */
+  subject?: ReactNode;
+  /** «Encabezado del documento». */
+  header?: ReactNode;
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
+  const { thousandsSeparator } = documentNumberPresentation([section]);
+  const { bindingMargin, titleBars, titleBand } = documentPagePresentation([section]);
+  const summary = [
+    thousandsSeparator ? "Con separador de miles" : "Sin separador de miles",
+    bindingMargin === "wide" ? "Margen amplio" : "Margen normal",
+    titleBars === "outline" ? "Títulos con marco" : "Títulos en barra",
+    titleBand === "outline" ? "Banda sin relleno" : "Banda en barra",
+  ].join(" · ");
   return (
-    <EditorConfigPanel
-      title="Configuración del avalúo"
-      description="Se aplica a todo el documento. Lo que capturas abajo, en la carátula, es lo que se imprime."
-    >
-      <DocumentNumberFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
-      <DocumentPageFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
-      <DocumentPaletteControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
-      {valuationId ? <ReportPrintChoicesControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} /> : null}
-      {valuationId ? <PrecisionAccess valuationId={valuationId} readOnly={readOnly} /> : null}
+    <EditorConfigPanel title="Configuración del avalúo" badge="Se aplica a todo el documento">
+      <div className="@container grid gap-2">
+        {subject ? <div className="grid gap-3 rounded-md border bg-background px-3 py-2 @md:grid-cols-2 @3xl:grid-cols-4" data-appraisal-subject="">{subject}</div> : null}
+        {header}
+        <ConfigFold id="formato" title="Formato del documento" summary={summary}>
+          <div className="grid gap-3">
+            <DocumentNumberFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
+            <DocumentPageFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
+            {valuationId ? <ReportPrintChoicesControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} /> : null}
+          </div>
+        </ConfigFold>
+        <DocumentPaletteControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
+        {valuationId ? <PrecisionAccess valuationId={valuationId} readOnly={readOnly} /> : null}
+      </div>
     </EditorConfigPanel>
   );
 }

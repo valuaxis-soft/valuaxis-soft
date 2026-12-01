@@ -536,12 +536,13 @@ function AutoPaginatedDocumentFlowRun({
   // was not laid out yet (fonts, images). The measuring copy mounts only
   // after hydration (isClient), and its mount is a change to measure too:
   // without it a hydrated page kept the provisional split.
-  const { bindingMargin, titleBars } = usePagePresentation();
+  // The name of the document may take two lines of the header of every page.
+  const { bindingMargin, titleBars, titleBand, documentTitle } = usePagePresentation();
   const isClient = useIsClient();
   useLayoutEffect(() => {
     measureAndPaginate();
     requestPagination();
-  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, repeatsTitles, isClient, measureAndPaginate, requestPagination]);
+  }, [itemLayoutSignature, contentLayoutKey, bindingMargin, titleBars, titleBand, documentTitle, repeatsTitles, isClient, measureAndPaginate, requestPagination]);
 
   // Window/container resize and web fonts that finish loading: schedule measurement
   useEffect(() => {

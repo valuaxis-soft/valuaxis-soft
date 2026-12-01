@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api-client";
+import { ConfigHint } from "../editor/editor-config-panel";
 import {
   DISPLAY_DECIMALS,
   LEGACY_PRECISION,
@@ -128,7 +129,7 @@ export function CalculationPrecisionControl(props: {
     }
   };
   return (
-    <div className="grid gap-1.5 rounded-md border bg-background p-3 text-sm" data-calculation-precision="">
+    <div className="grid gap-1.5 rounded-md border bg-background px-3 py-2 text-sm" data-calculation-precision="">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="font-medium">Precisión del cálculo (todo el avalúo)</span>
         <label className="flex items-center gap-1.5">
@@ -151,9 +152,9 @@ export function CalculationPrecisionControl(props: {
           />
           Calcular con la precisión mostrada
         </label>
+        <ConfigHint label="Qué cambia la precisión del cálculo">{PRECISION_NOTE}</ConfigHint>
         {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Recalculando" /> : null}
       </div>
-      <p className="text-xs text-muted-foreground">{PRECISION_NOTE}</p>
     </div>
   );
 }

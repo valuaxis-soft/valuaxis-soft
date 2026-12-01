@@ -14,6 +14,7 @@
  * Pure: no React, no side effects.
  */
 import type { AppSection } from "../model";
+import { blockDisplayName } from "./cover-lines";
 import { writtenTexts } from "./document-template";
 import { isPersonalNameTitle, mentions, withoutContactData } from "./personal-data";
 import { stripTextMarks } from "./text-marks";
@@ -93,7 +94,7 @@ export function templateTexts(sections: readonly AppSection[], facts: ClientFact
   for (const section of sections) {
     const name = section.title || section.label || section.id;
     for (const block of section.blocks) {
-      for (const concept of block.concepts) places.set(`${section.id}/${concept.id}`, `${name} › ${block.title || "Bloque"}`);
+      for (const concept of block.concepts) places.set(`${section.id}/${concept.id}`, `${name} › ${blockDisplayName(section, block, concept) || "Bloque"}`);
       for (const apartado of block.apartados) for (const concept of apartado.concepts) places.set(`${section.id}/${concept.id}`, `${name} › ${apartado.title || block.title || "Subbloque"}`);
     }
   }

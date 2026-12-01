@@ -6,6 +6,8 @@
  */
 import { z } from "zod";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
+import { BLOCK_TITLE_STYLES } from "@/features/valuations/services/block-title";
+import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
 import { APPRAISAL_CLASSES, MAX_ESSENCE_LENGTH } from "@/features/valuations/services/appraisal-subject";
 
 const id = z.string().trim().min(1).max(200);
@@ -89,6 +91,7 @@ const blockSchema = z.looseObject({
   id: id.optional(),
   title: z.string().max(1_000).optional(),
   label: z.string().max(250).optional(),
+  titleStyle: z.enum(BLOCK_TITLE_STYLES).optional(),
   ...contentShape,
   subBlocks: z.array(apartadoSchema).max(100).optional(),
 });
@@ -98,6 +101,8 @@ const sectionSchema = z.looseObject({
   label: z.string().max(250).optional(),
   title: z.string().max(250).optional(),
   blocks: z.array(blockSchema).max(200).optional(),
+  /** The name of the document, in the band of every page. */
+  documentTitle: z.string().max(DOCUMENT_TITLE_MAX).optional(),
   // The document's colours end up in its style: only "#RRGGBB".
   palette: documentPaletteSchema.optional(),
 });

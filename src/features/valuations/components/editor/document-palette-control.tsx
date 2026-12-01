@@ -11,6 +11,7 @@ import {
   type DocumentPalette,
 } from "@/features/valuations/services/document-palette";
 import { api } from "@/lib/api-client";
+import { ConfigHint } from "./editor-config-panel";
 import { DocumentPalettePicker } from "./document-palette-picker";
 
 /**
@@ -38,21 +39,25 @@ export function DocumentPaletteControl({
   }, []);
   const set = (next: DocumentPalette) => onUpdateSection(section.id, { palette: next });
   return (
-    <section className="grid gap-2 rounded-md border bg-background p-3" data-document-palette-control="">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid gap-0.5">
-          <h4 className="text-sm font-medium">Colores del dictamen</h4>
-          <p className="text-xs text-muted-foreground">
-            Se aplican a todo el documento: vista previa, dictamen, PDF y memoria de cálculo. Las tablas de captura los siguen en modo claro.
-          </p>
-        </div>
-        {firmPalette && !sameDocumentPalette(firmPalette, palette) && !readOnly ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => set(firmPalette)}>
-            Usar los del despacho
-          </Button>
-        ) : null}
-      </div>
-      <DocumentPalettePicker value={palette} disabled={readOnly} onChange={set} />
+    <section className="rounded-md border bg-background px-3 py-2" data-document-palette-control="">
+      <DocumentPalettePicker
+        value={palette}
+        disabled={readOnly}
+        onChange={set}
+        heading={
+          <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+            <h4 className="text-sm font-medium">Colores del dictamen</h4>
+            <ConfigHint label="A qué se aplican los colores del dictamen">
+              Se aplican a todo el documento: vista previa, dictamen, PDF y memoria de cálculo. Las tablas de captura los siguen.
+            </ConfigHint>
+            {firmPalette && !sameDocumentPalette(firmPalette, palette) && !readOnly ? (
+              <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => set(firmPalette)}>
+                Usar los del despacho
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
     </section>
   );
 }
