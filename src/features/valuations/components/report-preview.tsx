@@ -48,10 +48,11 @@ import {
   CaratulaSignaturesModule,
 } from "./caratula-preview-modules";
 import { conclusionBlockFlowItems } from "./conclusion-preview-modules";
-import { useDocumentPaletteStyle } from "./page-presentation-context";
+import { useDocumentPaletteStyle, usePagePresentation } from "./page-presentation-context";
 import { UnaccreditedNotice, useUnaccreditedNotice } from "@/features/accreditation/components/unaccredited-notice";
 import { NOTICE_SECTION_KEYS } from "@/features/accreditation/accreditation-notice";
 import { titlePrints } from "@/features/valuations/services/block-title";
+import { textScaleOf } from "@/features/valuations/services/document-typography";
 import { isPhotoBlock, photoGridBlock, photoGridOf } from "@/features/valuations/services/photo-layout";
 
 /** The root of a document: always light, with the colours of its palette as CSS variables. */
@@ -506,6 +507,7 @@ function CaratulaPreview({
   principalImage: PrincipalCoverImage | null;
   header: ReactNode;
 }) {
+  const { typography } = usePagePresentation();
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
   const printVersion = usePrintVersion();
@@ -574,7 +576,8 @@ function CaratulaPreview({
       header={header}
       items={items}
       pageKeyPrefix="caratula"
-      fitOnOnePage={CARATULA_MIN_SCALE}
+      // A larger letter may be reduced as much more to stay on the page.
+      fitOnOnePage={CARATULA_MIN_SCALE / Math.max(1, textScaleOf(typography))}
     />
   );
 }

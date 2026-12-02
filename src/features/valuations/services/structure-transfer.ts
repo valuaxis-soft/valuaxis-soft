@@ -50,6 +50,7 @@ import { getCaratulaBlockKind } from "./caratula-blocks";
 import { COMPANY_HEADER_BLOCK_ID } from "./caratula-company-header";
 import { isRelationManagedImageSection } from "./image-source";
 import { followsSigners } from "./document-signers";
+import type { FormulaDisplay } from "./formula-notation";
 import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
 import { withBoxCells } from "../calculation/conclusion-boxes";
 import type { FormulaExpression, FormulaOperand, TableBoxes, TableFormula, TableRow, TableSchema } from "./table";
@@ -565,6 +566,9 @@ function copiedText(text: string, context: CopyContext): string {
 
 const withoutPersonalText = (text: string, context: CopyContext) => withoutContactData(withoutNames(text, context.options.personalNames));
 
+const withoutPeople = (display: FormulaDisplay, context: CopyContext): FormulaDisplay =>
+  display.legend && context.options.withoutPersonalData ? { ...display, legend: withoutPersonalText(display.legend, context) } : display;
+
 /** A title that names a person's datum, or a concept filled with who signs: its value is personal. */
 const isPersonalConcept = (concept: Concept) => isPersonalDataTitle(concept.label) || followsSigners(concept);
 
@@ -586,7 +590,10 @@ function keepsOwnValue(concept: Concept, value: string, context: CopyContext): b
 }
 
 function copyConcept(concept: Concept, context: CopyContext): Concept {
-  const value = context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
+  // A formula shown is the method's, not a datum of the property: it comes with every copy, without names like any text.
+  const shown = concept.formulaDisplay ? withoutPeople(concept.formulaDisplay, context) : undefined;
+  const value = shown ? concept.value
+    : context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
   const own = keepsOwnValue(concept, value, context);
   const copy: Concept = {
     ...concept,
@@ -594,6 +601,7 @@ function copyConcept(concept: Concept, context: CopyContext): Concept {
     labelKey: copyKey(concept.labelKey, context, own),
     valueKey: copyKey(concept.valueKey, context, own),
     value: blankOrTheirs(concept, value, context),
+    ...(shown ? { formulaDisplay: shown } : {}),
   };
   if (concept.formula) {
     if (keepsFormula(concept.formula, context)) copy.formula = remapFormula(concept.formula, context);

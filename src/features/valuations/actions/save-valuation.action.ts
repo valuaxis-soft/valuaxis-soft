@@ -13,6 +13,7 @@ import {
 } from "@/features/valuations/services/valuation-workflow.service";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
+import { applyFirmDocumentTypography } from "@/features/firm/document-typography.service";
 import { applyFirmDocumentPalette } from "@/features/firm/document-palette.service";
 import { withCurrentLayout } from "@/features/valuations/services/layout-refresh";
 import { stampCurrentLayoutVersion } from "@/features/valuations/services/layout-refresh.service";
@@ -323,6 +324,8 @@ export async function saveValuation(input: SaveValuationInput) {
       }
       // The firm's colours, unless the template brought its own.
       await applyFirmDocumentPalette(tx, versionId, user.organizationId);
+      // And its letter, the same.
+      await applyFirmDocumentTypography(tx, versionId, user.organizationId);
       // Made now, it is in the current format: «Actualizar formato» is not offered for changes made before it.
       await stampCurrentLayoutVersion(tx, versionId);
       await saveOwnKindNames(tx, created.IdAvaluo, user.organizationId, tipoInmueble.IdTipoInmueble, {

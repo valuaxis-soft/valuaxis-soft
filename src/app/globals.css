@@ -311,6 +311,35 @@ article[data-document-page] .light,
   }
 }
 
+/*
+ * "Tamaño de la letra" of a document (services/document-typography.ts): every
+ * size of text a page prints, in the proportion chosen. Only under the
+ * attribute a document with a size of its own carries, so any other prints as
+ * always. Each text-[Npx] a printed component uses is listed here
+ * (tests/valuation-document-typography.test.tsx checks it).
+ */
+[data-document-text-scale] {
+  font-size: calc(1rem * var(--doc-text-scale, 1));
+  --text-xs: calc(0.75rem * var(--doc-text-scale, 1));
+  --text-sm: calc(0.875rem * var(--doc-text-scale, 1));
+  --text-base: calc(1rem * var(--doc-text-scale, 1));
+  --text-lg: calc(1.125rem * var(--doc-text-scale, 1));
+  --text-xl: calc(1.25rem * var(--doc-text-scale, 1));
+  --text-2xl: calc(1.5rem * var(--doc-text-scale, 1));
+  --text-3xl: calc(1.875rem * var(--doc-text-scale, 1));
+
+  .text-\[8px\] { font-size: calc(8px * var(--doc-text-scale, 1)); }
+  .text-\[8\.5px\] { font-size: calc(8.5px * var(--doc-text-scale, 1)); }
+  .text-\[9px\] { font-size: calc(9px * var(--doc-text-scale, 1)); }
+  .text-\[9\.5px\] { font-size: calc(9.5px * var(--doc-text-scale, 1)); }
+  .text-\[10px\] { font-size: calc(10px * var(--doc-text-scale, 1)); }
+  .text-\[10\.5px\] { font-size: calc(10.5px * var(--doc-text-scale, 1)); }
+  .text-\[11px\] { font-size: calc(11px * var(--doc-text-scale, 1)); }
+  .text-\[11\.5px\] { font-size: calc(11.5px * var(--doc-text-scale, 1)); }
+  .text-\[12px\] { font-size: calc(12px * var(--doc-text-scale, 1)); }
+  .text-\[13px\] { font-size: calc(13px * var(--doc-text-scale, 1)); }
+}
+
 /* Document pages are 816 × 1056 px: US Letter at 96 dpi, printed edge to edge. */
 @page {
   size: letter;

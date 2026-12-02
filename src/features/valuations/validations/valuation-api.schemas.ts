@@ -5,6 +5,7 @@
  * that is stored as-is in JConfiguracion, so unknown keys are kept.
  */
 import { z } from "zod";
+import { documentTypographySchema } from "@/features/valuations/services/document-typography";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
 import { BLOCK_TITLE_STYLES } from "@/features/valuations/services/block-title";
 import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
@@ -105,6 +106,8 @@ const sectionSchema = z.looseObject({
   documentTitle: z.string().max(DOCUMENT_TITLE_MAX).optional(),
   // The document's colours end up in its style: only "#RRGGBB".
   palette: documentPaletteSchema.optional(),
+  // Its letter too: only one of the ones offered.
+  typography: documentTypographySchema.optional(),
 });
 
 export const saveFullValuationSchema = z.object({

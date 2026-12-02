@@ -8,6 +8,7 @@
  */
 import type { AppSection } from "../model";
 import { DEFAULT_DOCUMENT_PALETTE, readDocumentPalette, sameDocumentPalette, type DocumentPalette } from "./document-palette";
+import { readDocumentTypography, type DocumentTypography } from "./document-typography";
 import { DOCUMENT_SETTINGS_SECTION_ID } from "./number-presentation";
 
 /** "normal" keeps the page as always; "wide" leaves 1.5 cm more on the left for binding. */
@@ -31,6 +32,8 @@ export type PagePresentation = {
   documentTitle?: string;
   /** The colours the document chose; absent while it prints with the ones it always had. */
   palette?: DocumentPalette;
+  /** The letter the document chose and its size; absent while it prints with the format's. */
+  typography?: DocumentTypography;
 };
 
 /** What a document prints until the appraiser chooses: as documents always printed. */
@@ -53,9 +56,10 @@ export function readDocumentTitle(value: unknown): string | undefined {
 }
 
 /** The page presentation a document chose, read from its carátula section; the default for what it did not choose. */
-export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "documentTitle" | "palette">>): PagePresentation {
+export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "documentTitle" | "palette" | "typography">>): PagePresentation {
   const cover = sections.find((section) => section.id === DOCUMENT_SETTINGS_SECTION_ID) ?? sections[0];
   const palette = readDocumentPalette(cover?.palette);
+  const typography = readDocumentTypography(cover?.typography);
   const documentTitle = readDocumentTitle(cover?.documentTitle);
   return {
     bindingMargin: isBindingMargin(cover?.bindingMargin) ? cover.bindingMargin : DEFAULT_PAGE_PRESENTATION.bindingMargin,
@@ -63,5 +67,6 @@ export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection
     titleBand: isTitleBandStyle(cover?.titleBand) ? cover.titleBand : DEFAULT_PAGE_PRESENTATION.titleBand,
     ...(documentTitle ? { documentTitle } : {}),
     ...(palette && !sameDocumentPalette(palette, DEFAULT_DOCUMENT_PALETTE) ? { palette } : {}),
+    ...(typography ? { typography } : {}),
   };
 }

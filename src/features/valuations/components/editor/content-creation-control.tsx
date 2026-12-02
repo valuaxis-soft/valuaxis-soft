@@ -9,12 +9,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-import { Columns3, MapPinned, Plus, Rows3, SquareCheckBig } from "lucide-react";
+import { Columns3, MapPinned, Plus, Rows3, Sigma, SquareCheckBig } from "lucide-react";
 
 import type { NewTableKind } from "../workspace/model/content-factories";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { AddSignatureItems } from "./document-signers-context";
 import type { EditorCapabilities } from "./editor-capabilities";
+import { openNextFormula } from "./formula-concept-field";
 import { UploadButton } from "./image-upload-control";
 import { usePopoverDragGuard } from "./popover-drag-guard";
 import { DOCUMENT_IMAGE_ACCEPT } from "@/features/valuations/services/document-image-upload";
@@ -27,6 +28,7 @@ export function ContentCreationControl({
   croquisLock,
   lock,
   onAddCroquis,
+  onAddFormula,
   onAddImage,
   onAddTable,
   readOnly,
@@ -44,6 +46,8 @@ export function ContentCreationControl({
   lock?: string;
   /** «Croquis de localización»: opens the croquis generator for this block or subbloque (V5.7-01). */
   onAddCroquis?: () => void;
+  /** «Fórmula»: one to show, set as in a book; it does not calculate (video 9.2). */
+  onAddFormula?: () => void;
   onAddImage?: (event: ChangeEvent<HTMLInputElement>) => void;
   onAddTable?: (kind?: NewTableKind) => void;
   readOnly: boolean;
@@ -86,6 +90,25 @@ export function ContentCreationControl({
         {/* Larger than a menu: the options are read at a glance. */}
         <div className="flex flex-col gap-1">
           {canAddConcept ? conceptControl : null}
+          {canAddConcept && onAddFormula ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-10 justify-start text-sm"
+              disabled={readOnly}
+              title="Una fórmula para mostrar, con fracciones, potencias y corchetes; no calcula"
+              data-content-creation-formula=""
+              onClick={() => {
+                setOpen(false);
+                openNextFormula();
+                onAddFormula();
+              }}
+            >
+              <Sigma data-icon="inline-start" />
+              Fórmula
+            </Button>
+          ) : null}
           {canAddConcept && signatureAddress ? <AddSignatureItems address={signatureAddress} readOnly={readOnly} onAdded={() => setOpen(false)} /> : null}
           {canAddImage && onAddImage ? (
             <UploadButton
@@ -173,6 +196,7 @@ export function ActionStrip({
   croquisLock,
   locks = {},
   onAddCroquis,
+  onAddFormula,
   onAddImage,
   onAddApartado,
   onAddTable,
@@ -185,6 +209,7 @@ export function ActionStrip({
   croquisLock?: string | null;
   locks?: { add?: string; subblock?: string };
   onAddCroquis?: () => void;
+  onAddFormula?: () => void;
   onAddImage: (event: ChangeEvent<HTMLInputElement>) => void;
   onAddApartado: () => void;
   onAddTable: (kind?: NewTableKind) => void;
@@ -202,6 +227,7 @@ export function ActionStrip({
         signatureAddress={signatureAddress}
         croquisLock={croquisLock}
         onAddCroquis={onAddCroquis}
+        onAddFormula={onAddFormula}
         readOnly={readOnly}
         onAddImage={onAddImage}
         onAddTable={onAddTable}

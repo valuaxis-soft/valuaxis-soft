@@ -222,6 +222,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.titleBand ? { titleBand: section.titleBand } : {}),
     ...(section.documentTitle ? { documentTitle: section.documentTitle } : {}),
     ...(section.palette ? { palette: section.palette } : {}),
+    ...(section.typography ? { typography: section.typography } : {}),
     ...(section.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(section.advertiserData ? { advertiserData: true } : {}),
     ...(section.aiToolsLegend ? { aiToolsLegend: true } : {}),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
@@ -95,6 +95,8 @@ import { useBlockMutations } from "./hooks/use-block-mutations";
 import { useCalculationDocumentSync } from "./hooks/use-calculation-document-sync";
 import { ConclusionSourcesScope } from "../editor/concept-editor";
 import { DocumentSignersProvider } from "../editor/document-signers-context";
+import { TableFormatScopeProvider } from "../editor/table-format-scope-context";
+import { withTableLineFormat } from "@/features/valuations/services/table-format-scope";
 import { openValuationPlace } from "../calculation/calculation-precision-control";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
 import { conclusionExpectedValues, conclusionMismatches, type ConclusionMismatch } from "@/features/valuations/services/conclusion-mismatches";
@@ -381,6 +383,8 @@ export function ValuationWorkspace({
   const pagePresentationChoice = documentPagePresentation(sections);
   const paletteStrong = pagePresentationChoice.palette?.strong;
   const palettePastel = pagePresentationChoice.palette?.pastel;
+  const typeface = pagePresentationChoice.typography?.typeface;
+  const textScale = pagePresentationChoice.typography?.textScale;
   // Kept by value: a new object on every edit would repaint every page of the preview.
   const pagePresentation = useMemo(
     () => ({
@@ -389,8 +393,9 @@ export function ValuationWorkspace({
       titleBand: pagePresentationChoice.titleBand,
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
+      ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -593,6 +598,12 @@ export function ValuationWorkspace({
       updateSections((current) => withConceptChanged(current, conceptId, (concept) => linkedToSigner(concept, key, caratula.firmas)));
     },
     openSignatures: () => openValuationPlace({ sectionKey: "CARATULA", selector: "[data-signatures-editor]" }),
+  };
+
+  // «Aplicar a la sección / a todo el documento» of «Formato de la tabla».
+  const tableFormatScope: ComponentProps<typeof TableFormatScopeProvider>["value"] = {
+    sections,
+    apply: (tableId, scope, format) => updateSections((current) => withTableLineFormat(current, tableId, scope, format)),
   };
 
   // A template is made from what is saved, so pending changes are saved first.
@@ -816,6 +827,7 @@ export function ValuationWorkspace({
     <AiAssistProvider enabled={aiEnabled && canEdit} valuationId={valuationId}>
     <UnaccreditedNoticeProvider show={unaccreditedNotice !== null}>
     <DocumentSignersProvider value={documentSigners}>
+    <TableFormatScopeProvider value={tableFormatScope}>
     <FormulaEditingProvider sections={sections}>
     <NumberPresentationProvider presentation={numberPresentation}>
     <PagePresentationProvider presentation={pagePresentation}>
@@ -1070,6 +1082,7 @@ export function ValuationWorkspace({
     </PagePresentationProvider>
     </NumberPresentationProvider>
     </FormulaEditingProvider>
+    </TableFormatScopeProvider>
     </DocumentSignersProvider>
     </UnaccreditedNoticeProvider>
     </AiAssistProvider>

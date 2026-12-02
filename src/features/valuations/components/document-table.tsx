@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   TableBody,
   TableCaption,
@@ -16,6 +16,7 @@ import {
   getTableHeaderLayout,
   headerLineChars,
   printableColumns,
+  printsTightRows,
   printableRows,
   tablePrintLayout,
   type TableColumn,
@@ -25,15 +26,18 @@ import {
   type FormulaResult,
   type TableV2,
 } from "../services/table";
+import { bodyCellHeight, frameBorder, headerCellHeight, ruleWidth } from "../services/table-line-format";
 import { evaluateTableFormulas, getCellPrintedValue } from "../services/table-formula-engine";
 import { TITLE_STYLE_KEY, cellStyleCss, cellStyleKey, headerStyleKey, tableCellStyle } from "../services/table-cell-style";
 import type { DocumentTableFragment } from "../services/table-pagination";
 import { HALVES_GAP_PX, halvesLineCount, halvesRows, planTableHalves, type TableHalvesFit } from "../services/table-halves";
-import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns, type TablePrintFit } from "../services/table-print-fit";
+import { TABLE_FIT_STEPS, canvasTextMeasure, planTablePrintFit, printFitColumns, textWidthEm, type TablePrintFit } from "../services/table-print-fit";
 import { useLayoutInvalidation } from "./document-preview-page";
 import { TABLE_HEADER_BAND, TABLE_HEADER_RULE, TABLE_TEXT_SIZE } from "./document-theme";
 import type { NumberPresentation } from "../services/number-presentation";
 import { printsWith } from "../services/print-version";
+import { textScaleOf } from "../services/document-typography";
+import { usePagePresentation } from "./page-presentation-context";
 import { useNumberPresentation } from "./number-presentation-context";
 import { usePrintVersion } from "./print-version-context";
 
@@ -99,9 +103,10 @@ function renderSchemaHeader(
   const columnMap = new Map(columns.map((c) => [c.id, c]));
   // White rules between the headers, as thick as the rule under the apartado titles (video 5.4).
   // A table narrowed to the page breaks a word only when it cannot fit whole.
-  const cell = cn(TABLE_HEADER_RULE, compact ? "px-1.5 py-px leading-[1.15]" : "px-1.5 py-1", "text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
+  const height = headerCellHeight(tablePrintLayout(tableV2).headerHeight, compact);
+  const cell = cn(TABLE_HEADER_RULE, "px-1.5", height.className, "text-center align-middle text-wrap font-bold break-words", fit && !fit.fits && "[overflow-wrap:anywhere]");
   const lastOfRow = "last:border-r-0";
-  const padding = fit ? { paddingLeft: fit.paddingPx, paddingRight: fit.paddingPx } : undefined;
+  const padding = { ...(fit ? { paddingLeft: fit.paddingPx, paddingRight: fit.paddingPx } : {}), ...(height.minHeight ? { height: height.minHeight } : {}) };
   // Bold, italic, underline and alignment chosen on a selection of the headers.
   const headerCss = (columnId: string) => ({ ...cellStyleCss(tableCellStyle(tableV2, headerStyleKey(columnId))), ...padding });
 
@@ -284,7 +289,7 @@ function SummaryBoxes({ tableV2, position }: { tableV2: TableV2; position: Table
   const lines = summaryLines(tableV2.schema?.summaryBoxes ?? [], position);
   if (!lines.length) return null;
   // The boxes of a table printed tight are tight too.
-  const compact = tableV2.schema?.compact === true;
+  const compact = printsTightRows(tableV2);
 
   return (
     <div className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? (compact ? "mb-1" : "mb-1.5") : compact ? "mt-1" : "mt-1.5")} data-table-summary={position}>
@@ -347,7 +352,7 @@ function TableNotes({ tableV2, position }: { tableV2: TableV2; position: TableNo
     else runs.push({ justification, notes: [note] });
   }
   return (
-    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : tableV2.schema?.compact ? "mt-0.5" : "mt-1.5")} data-table-notes={position}>
+    <div className={cn("leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, position === "top" ? "mb-1.5" : printsTightRows(tableV2) ? "mt-0.5" : "mt-1.5")} data-table-notes={position}>
       {runs.map((run, runIndex) => (run.justification ? (
         <FactorJustificationNotes notes={run.notes} key={runIndex} />
       ) : run.notes.map((note, index) => (note.heading ? (
@@ -499,6 +504,9 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
   const presentation = useNumberPresentation();
   const displayColumns = printableColumns(tableV2);
   const columns = displayColumns.length ? displayColumns : [{ id: "__empty", name: "" }];
+  const print = tablePrintLayout(tableV2);
+  const body = bodyCellHeight(print.rowHeight, false, false);
+  const rules = ruleWidth(print.rules);
 
   return (
     <figure>
@@ -506,7 +514,7 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
         {tableV2.title.trim() || EMPTY_VALUE}
       </figcaption>
       {boxed ? <ConclusionBoxes tableV2={tableV2} position="top" formulaResults={formulaResults} /> : <SummaryBoxes tableV2={tableV2} position="top" />}
-      <div className="overflow-hidden border border-[var(--caratula-blue)]">
+      <div className="overflow-hidden border border-[var(--caratula-blue)]" style={print.frame ? { border: frameBorder(print.frame) } : undefined}>
         <table className="w-full border-collapse table-fixed text-left text-[11px] leading-tight">
           <colgroup>
             {columns.map((column) => (
@@ -516,11 +524,11 @@ function DefaultDocumentTable({ table }: { table: TableContent }) {
           {renderSchemaHeader(tableV2, columns, { fixed: true })}
           <tbody>
             {printableRows(tableV2).length ? printableRows(tableV2).map((row) => (
-              <tr className="border-t border-slate-300 odd:bg-[var(--doc-zebra,#F8FAFC)]" key={row.id}>
+              <tr className="border-t border-slate-300 odd:bg-[var(--doc-zebra,#F8FAFC)]" style={rules === undefined ? undefined : { borderTopWidth: rules }} key={row.id}>
                 {columns.map((column) => {
                   const displayValue = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
                   return (
-                    <td className="border-r border-slate-300 px-1.5 py-1 align-top text-wrap break-words last:border-r-0" style={cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id)))} key={column.id}>
+                    <td className={cn("border-r border-slate-300 px-1.5 align-top text-wrap break-words last:border-r-0", body.className)} style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...(body.minHeight ? { height: body.minHeight } : {}) }} key={column.id}>
                       {displayValue || EMPTY_VALUE}
                     </td>
                   );
@@ -551,8 +559,8 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const caption = tableV2.schema?.hideCaption || title === DEFAULT_TABLE_TITLE ? "" : title;
   // A grid of labels and marks: printed as written, to the left, without header, rules or shading.
   const plain = tableV2.schema?.plain === true;
-  // A long table printed with tight rows, its shaded ones thinner still, to fit its page.
-  const compact = tableV2.schema?.compact === true;
+  // A long table printed with tight rows, its shaded ones thinner still, to fit its page; or one the appraiser asked to be so.
+  const compact = printsTightRows(tableV2);
   const shaded = tableV2.schema?.shadedRows ? new Set(tableV2.schema.shadedRows) : null;
   // A table that breaks across pages prints some of its rows on each: what
   // opens it goes with the first ones, what closes it with the last, and the
@@ -567,6 +575,10 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const columnWidths = !fragment?.halves && fragment?.columnWidths.length === columns.length ? fragment.columnWidths : null;
   // "Formato de la tabla": room before (with what opens it) and after (with what closes it), indent and alignment.
   const print = tablePrintLayout(tableV2);
+  // Its heights, frame and lines (video 9.3): only what was chosen; the header follows its own choice.
+  const tightHeader = print.headerHeight === undefined && tableV2.schema?.compact === true;
+  const rules = ruleWidth(print.rules);
+  const tightLines = compact || typeof print.rowHeight === "number";
   const contentWidth = tableV2.schema?.widthMode === "content";
   const many = columns.length > 7;
   // Never wider than the page: a table that does not fit takes its columns by content, then a smaller letter.
@@ -579,6 +591,8 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   // Print rules, entry 3: the boxes as the editor arranges them, and every table closed by a frame around its rows.
   const boxed = printsWith(printVersion, 3);
   const framed = boxed && !plain;
+  // The frame chosen in «Formato de la tabla» goes where every table's does: around its rows.
+  const frame = frameBorder(print.frame) ?? DEFAULT_FRAME;
   const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
   const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
   // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
@@ -587,12 +601,13 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const cellPadding: CSSProperties | undefined = fitted ? { paddingLeft: fitted.paddingPx, paddingRight: fitted.paddingPx } : undefined;
   const fittedWidths = !columnWidths && fitted ? fitted.widths : null;
   const cellsOf = (row: TableV2["rows"][number], first = false, last = false) => columns.map((column, index) => {
+    const height = bodyCellHeight(print.rowHeight, compact, Boolean(shaded?.has(row.id)));
     const value = getCellPrintedValue(tableV2, row.id, column.id, formulaResults, presentation);
     return (
       <TableCell
-        className={cn(framed && halves && halfFrame(index, columns.length, first, last), many ? "px-1.5" : "px-2", !compact ? "py-1" : shaded?.has(row.id) ? "py-0" : "py-[0.5px]", cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
+        className={cn(many ? "px-1.5" : "px-2", height.className, cellPresentation(tableV2, column.id, row.id, fitted?.fits === false), !plain && isMarkedCell(value) && MARKED)}
         // Bold, italic, underline and alignment chosen on a selection of cells (video 5.7).
-        style={{ ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding }}
+        style={{ ...(framed && halves ? halfFrame(frame, rules, index, columns.length, first, last) : {}), ...cellStyleCss(tableCellStyle(tableV2, cellStyleKey(row.id, column.id))), ...cellPadding, ...(height.minHeight ? { height: height.minHeight } : {}) }}
         key={`${row.id}:${column.id}`}
       >
         {value}
@@ -655,12 +670,12 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           (plain || (contentWidth && !fitted)) && print.align === "right" && "ml-auto",
           (columnWidths || fitted) && "table-fixed",
           tableV2.schema?.keepTogether && "break-inside-avoid",
-          framed && !halves && TABLE_FRAME,
+          framed && !halves && print.frame === undefined && TABLE_FRAME,
         )}
-        data-table-frame={framed ? "" : undefined}
         // Only this table takes the smaller letter it needs to fit the page.
         style={fitted ? { fontSize: `${fitted.fontPx}px` } : undefined}
         data-split-table=""
+        data-table-frame={framed ? print.frame ?? "" : undefined}
         // Kept whole on one page when it fits: the pagination moves it, and the print engine does not break it either.
         data-keep-together={tableV2.schema?.keepTogether ? "" : undefined}
         data-table-width={tableV2.schema?.widthMode === "content" ? "content" : undefined}
@@ -674,13 +689,13 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           {halves ? columnTags("right-") : null}
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
-        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact, halves: Boolean(halves) })}
-        <TableBody>
+        {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact: tightHeader, halves: Boolean(halves) })}
+        <TableBody style={framed && !halves && print.frame !== undefined ? { border: frame } : undefined}>
           {lines.map(({ row, right }, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
             // A table that names its shaded rows (the «calificación» rows of the rate table) shades only those.
-            <TableRow className={cn(plain || (framed && halves) ? "border-0" : "border-slate-300", compact && "leading-[1.15]", compact && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
+            <TableRow className={cn(plain || (framed && halves) ? "border-0" : "border-slate-300", tightLines && "leading-[1.15]", tightLines && shaded?.has(row.id) && "text-[0.86em] leading-[1.1]", !plain && (shaded ? shaded.has(row.id) : (firstRow + index) % 2 === 0) && "bg-[var(--doc-zebra,#F1F5F9)]")} style={rules !== undefined && !(framed && halves) && index < lines.length - 1 ? { borderBottomWidth: rules } : undefined} data-split-table-row="" data-shaded-row={shaded?.has(row.id) ? "" : undefined} key={row.id}>
               {cellsOf(row, index === 0, index === lines.length - 1)}
               {halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} /> : null}
               {right ? cellsOf(right, index === 0, !lines[index + 1]?.right) : halves ? <td aria-hidden="true" className={framed ? FRAMED_GAP : HALVES_GAP} colSpan={columns.length} /> : null}
@@ -702,14 +717,14 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
 const TABLE_FRAME = "[&>tbody]:border-[1.5px] [&>tbody]:border-[var(--doc-rule,#A9BCD6)]";
 /** Between two framed halves: white; the rules of the rows are of their cells, so none crosses it. */
 const FRAMED_GAP = "border-0 bg-white p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
-/** The frame of one half, on its outer cells. */
-const halfFrame = (column: number, columns: number, first: boolean, last: boolean) => cn(
-  "border-[var(--doc-rule,#A9BCD6)]",
-  column === 0 && "border-l-[1.5px]",
-  column === columns - 1 && "border-r-[1.5px]",
-  first && "border-t-[1.5px]",
-  last ? "border-b-[1.5px]" : "border-b border-b-slate-300",
-);
+const DEFAULT_FRAME = "1.5px solid var(--doc-rule, #A9BCD6)";
+/** The frame of one half, on its outer cells, and the lines between its rows. */
+const halfFrame = (frame: string, rules: number | undefined, column: number, columns: number, first: boolean, last: boolean): CSSProperties => ({
+  ...(column === 0 ? { borderLeft: frame } : {}),
+  ...(column === columns - 1 ? { borderRight: frame } : {}),
+  ...(first ? { borderTop: frame } : {}),
+  borderBottom: last ? frame : `${rules ?? 1}px solid var(--color-slate-300)`,
+});
 
 /** The lines of a table in two halves that a page prints: the row of the left half and, beside it, the one of the right. */
 function halvedLines<T>(rows: T[], fragment?: DocumentTableFragment): Array<{ row: T; right: T | undefined }> {
@@ -735,6 +750,18 @@ function useContentBox(ref: RefObject<HTMLElement | null>): { width: number; fon
     return () => observer.disconnect();
   }, [ref]);
   return box;
+}
+
+/** How many times the browser finished bringing letters, while `watch`; 0 otherwise. */
+function useLoadedFonts(watch: boolean): number {
+  const [loaded, setLoaded] = useState(0);
+  useEffect(() => {
+    if (!watch || typeof document === "undefined" || !document.fonts) return;
+    const bump = () => setLoaded((current) => current + 1);
+    document.fonts.addEventListener("loadingdone", bump);
+    return () => document.fonts.removeEventListener("loadingdone", bump);
+  }, [watch]);
+  return loaded;
 }
 
 /**
@@ -769,9 +796,13 @@ function usePrintFit({
   const width = box?.width ?? null;
   // Measured with the document's own letter.
   const fontFamily = box?.fontFamily ?? "";
-  const measure = useMemo(() => canvasTextMeasure(fontFamily), [fontFamily]);
+  // A letter the document chose may arrive after the first layout: measured again with it.
+  const { typography } = usePagePresentation();
+  const fonts = useLoadedFonts(Boolean(typography?.typeface));
+  const measure = useMemo(() => (fonts >= 0 ? canvasTextMeasure(fontFamily) : textWidthEm), [fontFamily, fonts]);
   const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation), [tableV2, formulaResults, presentation]);
-  const key = `${width}|${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
+  const textScale = textScaleOf(typography);
+  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
   // Steps taken after layout, for this content and width only.
   const [overflow, setOverflow] = useState<{ key: string; fromStep: number }>({ key: "", fromStep: 0 });
   const measured = fragment?.fitStep;
@@ -780,13 +811,13 @@ function usePrintFit({
   const halvesFromStep = measured !== undefined ? measured + 1 : overflow.key === halvesKey ? overflow.fromStep : 1;
   const tryHalves = halvable && (fragment ? fragment.halves === true : overflow.key !== key);
   const halves = useMemo(
-    () => (tryHalves && width !== null ? planTableHalves(columns, rowCount, width, { fromStep: halvesFromStep, measure }) : null),
-    [columns, halvesFromStep, measure, rowCount, tryHalves, width],
+    () => (tryHalves && width !== null ? planTableHalves(columns, rowCount, width, { fromStep: halvesFromStep, measure, textScale }) : null),
+    [columns, halvesFromStep, measure, rowCount, textScale, tryHalves, width],
   );
   const fromStep = measured !== undefined ? measured + 1 : overflow.key === key ? overflow.fromStep : 0;
   const fit = useMemo<TablePrintFit>(
-    () => (plain || width === null ? { kind: "natural" } : halves ? { kind: "fit", fits: true, ...halves } : planTablePrintFit(columns, width, { fromStep, measure })),
-    [columns, fromStep, halves, measure, plain, width],
+    () => (plain || width === null ? { kind: "natural" } : halves ? { kind: "fit", fits: true, ...halves } : planTablePrintFit(columns, width, { fromStep, measure, textScale })),
+    [columns, fromStep, halves, measure, plain, textScale, width],
   );
   const step = fit.kind === "fit" ? fit.step : -1;
   const squeezed = fit.kind === "fit" && !fit.fits;
@@ -799,10 +830,10 @@ function usePrintFit({
     const cells = Array.from(grid.querySelectorAll<HTMLElement>("th, td"));
     const overflows = grid.offsetWidth > width + 1 || cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
     // No step left for its halves: one column, as any table, which then takes its own steps.
-    const moreHalves = halves && planTableHalves(columns, rowCount, width, { fromStep: step + 2, measure });
+    const moreHalves = halves && planTableHalves(columns, rowCount, width, { fromStep: step + 2, measure, textScale });
     const next = { key: moreHalves ? halvesKey : key, fromStep: halves && !moreHalves ? 0 : step + 2 };
     if (overflows) setOverflow(next);
-  }, [columns, halves, halvesKey, key, measure, measured, plain, rowCount, squeezed, step, tableRef, width]);
+  }, [columns, halves, halvesKey, key, measure, measured, plain, rowCount, squeezed, step, tableRef, textScale, width]);
 
   // The pages are measured again once the table changed its letter.
   useLayoutEffect(() => {

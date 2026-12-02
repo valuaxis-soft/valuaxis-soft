@@ -1,4 +1,5 @@
 import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
+import type { FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { Prisma } from "@prisma/client";
 import {
@@ -106,6 +107,8 @@ export type ValuationSectionDto = {
   documentTitle?: string;
   /** The document's colours, on the carátula section. */
   palette?: SectionMetadata["palette"];
+  /** The document's letter and size, on the carátula section. */
+  typography?: SectionMetadata["typography"];
   freeBlockOrder?: boolean;
   /** The carátula's choices of what prints: the advertisers' data and the legend of AI tools. */
   advertiserData?: boolean;
@@ -194,6 +197,8 @@ export type ValuationConceptDto = {
   calculationKey?: string;
   headerDate?: "valuation" | "validity";
   coverLine?: boolean;
+  /** A formula shown: how it prints. */
+  formulaDisplay?: FormulaDisplay;
 };
 
 export type ValuationTableDto = {
@@ -732,6 +737,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.titleBand ? { titleBand: sectionMetadata.titleBand } : {}),
     ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
+    ...(sectionMetadata.typography ? { typography: sectionMetadata.typography } : {}),
     ...(sectionMetadata.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),

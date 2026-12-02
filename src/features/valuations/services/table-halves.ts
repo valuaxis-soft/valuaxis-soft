@@ -46,12 +46,12 @@ export function planTableHalves(
   columns: PrintFitColumn[],
   rowCount: number,
   available: number,
-  options: { fromStep?: number; measure?: TextMeasure } = {},
+  options: { fromStep?: number; measure?: TextMeasure; textScale?: number } = {},
 ): TableHalvesFit | null {
   if (rowCount < MIN_ROWS_FOR_HALVES || !columns.length) return null;
   const fromStep = Math.max(1, options.fromStep ?? 1);
   if (fromStep > TABLE_FIT_STEPS.length) return null;
-  const fit = planTablePrintFit(columns, (available - HALVES_GAP_PX) / 2, { fromStep, measure: options.measure });
+  const fit = planTablePrintFit(columns, (available - HALVES_GAP_PX) / 2, { fromStep, measure: options.measure, textScale: options.textScale });
   if (fit.kind !== "fit" || !fit.fits) return null;
   return { fontPx: fit.fontPx, paddingPx: fit.paddingPx, widths: fit.widths, step: fit.step };
 }

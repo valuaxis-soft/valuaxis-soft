@@ -8,6 +8,7 @@ import type { PageOrientation } from "@/features/valuations/services/document-st
 import { BINDING_MARGIN_EXTRA_PX } from "@/features/valuations/services/page-presentation";
 import type { FormulaResult, TableV2 } from "@/features/valuations/services/table";
 import { canvasTextMeasure, pageContentWidth, planTablePrintFit, printFitColumns } from "@/features/valuations/services/table-print-fit";
+import { textScaleOf, typefaceOf, type DocumentTypography } from "@/features/valuations/services/document-typography";
 import { useNumberPresentation } from "../number-presentation-context";
 import { usePagePresentation } from "../page-presentation-context";
 
@@ -26,8 +27,9 @@ const subscribeNever = () => () => {};
 const useIsClient = () => useSyncExternalStore(subscribeNever, () => true, () => false);
 
 /** The document's letter, to measure the table as it prints; empty outside the browser. */
-function documentFontFamily() {
+function documentFontFamily(typography: DocumentTypography | undefined) {
   if (typeof document === "undefined") return "";
+  if (typography?.typeface) return typefaceOf(typography).family;
   const geist = window.getComputedStyle(document.documentElement).getPropertyValue("--font-geist-sans").trim();
   return geist ? `${geist}, Arial, sans-serif` : "Arial, sans-serif";
 }
@@ -41,15 +43,15 @@ function documentFontFamily() {
 export function TablePageFitNotice({ table, formulaResults, readOnly }: { table: TableV2; formulaResults: Map<string, FormulaResult>; readOnly: boolean }) {
   const orientation = useContext(BlockPageOrientationContext);
   const presentation = useNumberPresentation();
-  const { bindingMargin } = usePagePresentation();
+  const { bindingMargin, typography } = usePagePresentation();
   const landscape = orientation?.value === "landscape";
   const isClient = useIsClient();
   const fits = useMemo(() => {
     if (!isClient || table.schema?.plain) return true;
     const width = pageContentWidth(landscape ? "landscape" : "portrait", BINDING_MARGIN_EXTRA_PX[bindingMargin]);
-    const fit = planTablePrintFit(printFitColumns(table, formulaResults, presentation), width, { measure: canvasTextMeasure(documentFontFamily()) });
+    const fit = planTablePrintFit(printFitColumns(table, formulaResults, presentation), width, { measure: canvasTextMeasure(documentFontFamily(typography)), textScale: textScaleOf(typography) });
     return fit.kind === "natural" || fit.fits;
-  }, [bindingMargin, formulaResults, isClient, landscape, presentation, table]);
+  }, [bindingMargin, formulaResults, isClient, landscape, presentation, table, typography]);
   if (fits) return null;
 
   return (
