@@ -73,9 +73,8 @@ export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">):
   return table.columns.length === 2 && !table.schema?.hiddenColumns?.length && !table.schema?.headerGroups?.length;
 }
 
-/** How thick the frame of a table's boxes is: the appraiser's choice, or the 1.5 px they always had. */
+/** How thick the frame of a table's boxes is when the appraiser chose it; otherwise the 1.5 px they always had. */
 export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { thin: 1, medium: 2, thick: 3 };
-export const DEFAULT_BOX_FRAME_PX = 1.5;
 
 export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
   const frame = boxLayoutOf(table).boxFrame;

@@ -463,11 +463,11 @@ export function resolveLiveFormula(text: string, index: FormulaIndex, owner?: Li
     const shown = referenceText(reference, index, inPages ? home?.tableId : undefined);
     // What it read is gone (#REF!): as in a spreadsheet the formula gives no number until it is corrected.
     // The tag keeps where it pointed, so undoing the deletion brings the value back. Only where the
-    // deletion is certain: in the field's own pages, or a cell of a table the document still has (its
-    // column or row was taken out); a concept or a table not found keeps its last number, since a
-    // document still loading has none of them either.
+    // deletion is certain: a cell of a table the document still has (its column or row was taken out);
+    // a concept or a table not found keeps its last number, since a document still loading has none
+    // of them either.
     const broken = () => {
-      const certain = inPages || (reference?.kind === "cell" && index.tableById.has(reference.tableId));
+      const certain = reference?.kind === "cell" && index.tableById.has(reference.tableId);
       problems.push({ kind: "broken", reference: shown, last: certain ? null : last });
       if (!certain || last === null) return tag;
       changed = true;
