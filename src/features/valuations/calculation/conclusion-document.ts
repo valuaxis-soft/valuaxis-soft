@@ -189,10 +189,15 @@ export function withSectionSigners(section: AppSection, signatures: readonly Val
 /**
  * The document as it opens, with each signer's signature in its place: a new
  * valuation of a firm with signers opened with «Cambios pendientes» (the
- * template's signature stands for all of them) though nobody touched it.
+ * template's signature stands for all of them) though nobody touched it. So
+ * did one without signers made from a template, whose signature came blank
+ * and the editor then wrote «Firma pendiente» in it (QA of videos 9.2 and 9.3):
+ * the same as the editor keeps it, with or without signers.
  */
-export const withOpeningSigners = (sections: AppSection[], signatures: readonly ValuationSignature[]): AppSection[] =>
-  (signatures.length ? sections.map((section) => withSectionSigners(section, signatures)) : sections);
+export function withOpeningSigners(sections: AppSection[], signatures: readonly ValuationSignature[]): AppSection[] {
+  const next = sections.map((section) => withSectionSigners(section, signatures));
+  return next.every((section, index) => section === sections[index]) ? sections : next;
+}
 
 /** The concepts of a block or of one of its subbloques, by the container's id. */
 type ConceptContainer = { id: string; concepts: Concept[] };

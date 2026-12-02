@@ -394,8 +394,10 @@ test("each row with its format: bold, italic, underline and shade of the palette
 
 test("«+ Agregar → Recuadro de conclusión»: boxes alone in any block, that print what is written in them", () => {
   const table = createConclusionBoxes();
-  assert.equal(tablePrints(table), true);
+  // Nothing written in it yet: no empty frame in the dictamen (QA of videos 9.2 and 9.3, A6).
+  assert.equal(tablePrints(table), false);
   const written = withOwnTableBoxes(v2(table), (layout) => withOwnBoxRowChange(layout, "recuadro-1.propio-1", { label: "Valor de reposición:", value: "$ 9.00" }));
+  assert.equal(tablePrints(written as unknown as TableContent), true);
   const html = print(written);
   assert.match(html, /data-boxes-only="">[\s\S]*Valor de reposición:[\s\S]*\$ 9\.00/);
   assert.doesNotMatch(html, /<thead|Observación/);

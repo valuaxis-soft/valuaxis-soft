@@ -101,6 +101,11 @@ test("a template without data keeps the formulas, the methods and the letter", a
   assert.equal(method.apartados[0].concepts[0].value.startsWith("VAN = "), true);
   assert.deepEqual(tableLineFormat(ensureTableV2(method.apartados.at(-1)!.tables[0])), { headerHeight: "compact", rowHeight: "compact" });
   assert.deepEqual(documentPagePresentation(sections).typography, LETTER);
+  // Its weights are the method's, not the property's: they travel, saved and read back (QA of videos 9.2 and 9.3, A2b).
+  const van = ensureTableV2(method.apartados.at(-1)!.tables[0]);
+  const weights = [5, 6, 7].map((column) => van.rows[0].cells[van.columns[column].id]);
+  assert.deepEqual(weights.map((cell) => (cell.kind === "value" ? cell.value : "")), ["40%", "40%", "20%"]);
+  assert.deepEqual(method.apartados[1].tables.map((table) => ensureTableV2(table).rows.length), [5, 5], "the tables of Fc and Fo");
 });
 
 async function signIn(fixture: Fixture, roleKey: string) {

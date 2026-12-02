@@ -223,7 +223,8 @@ const ROW_SHADE = {
  */
 function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: TableV2; position: TableSummaryBox["position"]; formulaResults: Map<string, FormulaResult> }) {
   const presentation = useNumberPresentation();
-  const lines = printedBoxLines(arrangeBoxes(tableV2), position);
+  const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
+  const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
@@ -237,12 +238,12 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
     >
       {lines.map((line) => (line.boxes.length === 1 ? (
         <div className="flex" data-box-line="1" key={line.id}>
-          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} frameWidth={frameWidth} alone />
+          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} frameWidth={frameWidth} alone />
         </div>
       ) : (
         <div className="grid items-start gap-x-2.5" style={{ gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }} data-box-line={line.boxes.length} key={line.id}>
           {line.boxes.map((box) => (
-            <ConclusionBox box={box} className="min-w-0" textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} frameWidth={frameWidth} key={box.id} />
+            <ConclusionBox box={box} className="min-w-0" textOf={textOf} frameWidth={frameWidth} key={box.id} />
           ))}
         </div>
       )))}
@@ -636,7 +637,7 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
       >
         <TableNotes tableV2={tableV2} position="top" />
         {summary("top")}
-        {printedBoxLines(arrangeBoxes(tableV2), "top").length ? <div className="h-1.5" aria-hidden="true" /> : null}
+        {printedBoxLines(arrangeBoxes(tableV2), "top", (row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)).length ? <div className="h-1.5" aria-hidden="true" /> : null}
         <TableNotes tableV2={tableV2} position="table" />
         {summary("bottom")}
         <TableNotes tableV2={tableV2} position="bottom" />

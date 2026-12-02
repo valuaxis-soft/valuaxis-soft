@@ -94,12 +94,21 @@ export function propertyTypeIdFor(catalog: ReadonlyArray<{ id: number; key?: str
 
 const EMPTY_FIRM_LISTS: FirmLists = { essences: { INMUEBLE: [], MAQUINARIA: [], AGROPECUARIO: [] }, appraisalKinds: [] };
 
+/** The responsible user proposed: who creates the valuation, not the first of the list (the administrator, by name); the first when he is not in it. */
+export function defaultResponsibleUserId(users: ReadonlyArray<Pick<ValuationCreationCatalogs["responsibleUsers"][number], "id">>, currentUserId: number | null): string {
+  const own = currentUserId === null ? undefined : users.find((user) => user.id === currentUserId);
+  return (own ?? users[0])?.id?.toString() ?? "";
+}
+
 export function CreateValuationForm({
   catalogs,
   preselectedTemplate = null,
   phoneRequired = null,
   identityParts = DEFAULT_IDENTITY,
+  currentUserId = null,
 }: {
+  /** Who creates it: proposed as its responsible user when he is one of the firm's. */
+  currentUserId?: number | null;
   /** What names the firm's valuations in its lists. */
   identityParts?: readonly IdentityPart[];
   catalogs: ValuationCreationCatalogs;
@@ -127,7 +136,7 @@ export function CreateValuationForm({
       propertyTypeId: catalogs.propertyTypes[0]?.id?.toString() ?? "",
       operationTypeId: catalogs.operationTypes[0]?.id?.toString() ?? "",
       templateId: preselected ?? defaultTemplateId(catalogs.templates, catalogs.appraisalTypes[0]?.id?.toString() ?? ""),
-      responsibleUserId: catalogs.responsibleUsers[0]?.id?.toString() ?? "",
+      responsibleUserId: defaultResponsibleUserId(catalogs.responsibleUsers, currentUserId),
       appraisalTypeOther: "",
       operationTypeOther: "",
       appraisalClass: subject.appraisalClass as AppraisalClass,

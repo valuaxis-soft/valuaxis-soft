@@ -774,6 +774,9 @@ export function getCellDisplayValue(
   const result = formulaResults.get(formulaCellKey(rowId, columnId));
   if (!result) return "#PENDING";
   if (!result.ok) return formulaErrorLabel(result.error);
+  // Nothing it reads is captured yet: blank, not «$0.00» (print rule 3; a dictamen concluded before has no blank marks).
+  // An error stays one (FAL-07: «=A1/B1» with B1 empty says #DIV/0!).
+  if (result.blank) return "";
   // The resultant factor and any factor computed by a formula show two decimals unless the cell was given a format.
   if (factor && !cell.format && !result.money) return formatFactor(result.value, presentation, decimals);
   // The table's decimals apply to every result without a format of its own.

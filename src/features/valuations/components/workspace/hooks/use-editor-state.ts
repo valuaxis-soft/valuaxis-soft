@@ -50,7 +50,8 @@ export function useEditorState({
   const [meta, setMeta] = useState<ValuationMeta>(initialMetaFor(initialValuation));
   const [sections, setSections] = useState<AppSection[]>(() => (initialDocument
     ? initialSectionsFromDocument(initialDocument.map(withCaratulaFreeBlockOrder))
-    : withOpeningSigners(initialSectionsFor(initialValuation), canEdit ? initialValuation?.caratula?.firmas ?? [] : [])));
+    // Read only, it shows what was saved.
+    : canEdit ? withOpeningSigners(initialSectionsFor(initialValuation), initialValuation?.caratula?.firmas ?? []) : initialSectionsFor(initialValuation)));
   const [caratula, setCaratula] = useState<CaratulaFormData>(() =>
     caratulaFromValuation(
       initialValuation,

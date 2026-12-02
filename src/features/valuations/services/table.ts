@@ -434,6 +434,13 @@ export type TableSchema = {
   summaryBoxes?: TableSummaryBox[];
   /** The boxes the appraiser added to a table of his own. */
   ownBoxes?: TableBoxes;
+  /**
+   * The columns of a method's settings (the weights A, B and C of the
+   * mexican method, its exponent, a residual value, a table of factors): their
+   * values are the method's, not the property's, and a template without data
+   * keeps them as it keeps the formulas (structure-transfer.ts).
+   */
+  settingColumns?: string[];
   /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
   boxesOnly?: boolean;
   /** The title names the table in the editor and is not printed above it. */

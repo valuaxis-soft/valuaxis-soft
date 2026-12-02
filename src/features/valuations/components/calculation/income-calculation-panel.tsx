@@ -238,6 +238,24 @@ function resultFormulas(result: IncomeApproachResult | null, concluded: boolean)
   };
 }
 
+/**
+ * The figure of each row of «Determinación del valor» as the dictamen prints
+ * it (income-document.ts): the rate a percentage, the rest money; null while
+ * it cannot be worked out. Each by its key: the unrounded value is money, not
+ * the rate (QA of videos 9.2 and 9.3: it showed «10.0000 %»).
+ */
+export function resultFigure(key: string, result: IncomeApproachResult | null, gross: number | null): string | null {
+  switch (key) {
+    case "bruta": return gross === null ? null : money(gross);
+    case "deducciones": return result ? percent(result.deductionsRate) : null;
+    case "neta-mensual": return result ? money(result.netMonthlyRent) : null;
+    case "neta-anual": return result ? money(result.netAnnualRent) : null;
+    case "tasa": return result ? percent(result.appliedRate, 4) : null;
+    case "sin-redondeo": return result ? money(result.unroundedValue) : null;
+    default: return null;
+  }
+}
+
 /** The formula of each rate of «Tasa a utilizar» the system works out; the market and weighted rates are the appraiser's. */
 const RATE_TO_USE_FORMULAS: Record<string, string> = {
   resultante: "= TASA RESULTANTE de «Resultado del cálculo de tasa»",
@@ -935,11 +953,7 @@ export function IncomeCalculationPanel(props: {
       )) : null}
       {/* «Determinación del valor»: each figure with its formula on hover, and the value with its rounding as an option of its own (video 8.14, 05:20). */}
       {method !== "mercado" ? (Object.entries(formulas) as [Parameters<typeof INCOME_CAPTURE.result.row>[0], string][]).map(([key, formula]) => {
-        const figure = key === "bruta" ? (gross === null ? null : money(gross))
-          : key === "deducciones" ? (result ? percent(result.deductionsRate) : null)
-            : key === "neta-mensual" ? (result ? money(result.netMonthlyRent) : null)
-              : key === "neta-anual" ? (result ? money(result.netAnnualRent) : null)
-                : result ? percent(result.appliedRate, 4) : null;
+        const figure = resultFigure(key, result, gross);
         return figure === null ? null : (
           <CaptureSlot key={key} at={{ table: INCOME_CAPTURE.result.table, row: INCOME_CAPTURE.result.row(key), column: INCOME_CAPTURE.result.column }}>
             <ComputedFigure formula={formula}>{figure}</ComputedFigure>

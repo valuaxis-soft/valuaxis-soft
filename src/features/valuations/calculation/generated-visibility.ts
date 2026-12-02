@@ -118,6 +118,17 @@ const PENDING_FIELDS = [
   "removedApartados", "hiddenApartados", "removedTables", "hiddenTables",
 ] as const satisfies ReadonlyArray<keyof PendingBlockSettings>;
 
+/**
+ * A change that is only settings a pending block keeps (its titles, what it
+ * hides, how it prints), with the subbloques and tables it shows for them;
+ * anything else takes it into the document (`withTakenBlock`).
+ */
+export function isPendingSettingsPatch(patch: Partial<Block>): boolean {
+  const fields = Object.keys(patch);
+  const setting = (field: string) => (PENDING_FIELDS as readonly string[]).includes(field);
+  return fields.some(setting) && fields.every((field) => setting(field) || field === "apartados" || field === "tables");
+}
+
 /** The settings of a pending block with a change made to it; undefined once nothing is set. Its contents are the calculation's: not kept. */
 export function withPendingSettings(pending: PendingBlocks | undefined, blockId: string, patch: Partial<Block>): PendingBlocks | undefined {
   const { [key(blockId)]: before, ...others } = pending ?? {};

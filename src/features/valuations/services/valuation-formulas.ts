@@ -133,6 +133,21 @@ function sameResults(current: Record<string, FormulaResult> | undefined, next: M
   return true;
 }
 
+/**
+ * The results as a dictamen concluded before print rule 3 reads them: a
+ * formula of empty cells is the zero it was then, not blank (getCellDisplayValue).
+ */
+function withoutBlankMarks(results: ReturnType<typeof evaluateFormulaWorld>, blankAsEmpty: boolean): ReturnType<typeof evaluateFormulaWorld> {
+  if (blankAsEmpty) return results;
+  const plain = (result: FormulaResult): FormulaResult => {
+    if (!result.blank) return result;
+    const { blank: _blank, ...rest } = result;
+    return rest as FormulaResult;
+  };
+  const plainMap = <K,>(map: Map<K, FormulaResult>) => new Map([...map].map(([key, result]) => [key, plain(result)] as const));
+  return { cells: new Map([...results.cells].map(([table, cells]) => [table, plainMap(cells)] as const)), concepts: plainMap(results.concepts) };
+}
+
 /** Concepts that share a value are one value: the key of the group a concept belongs to. */
 const valueGroupKey = (concept: Concept) => (concept.valueKey ? `value:${concept.valueKey}` : `id:${referenceKey(concept.id)}`);
 
@@ -195,7 +210,7 @@ export function applyValuationFormulas(sections: AppSection[], options: { blankA
     }
   }
 
-  const results = evaluateFormulaWorld({ tables, concepts });
+  const results = withoutBlankMarks(evaluateFormulaWorld({ tables, concepts }), blankAsEmpty);
   const boxResultsOf = (table: TableV2) => new Map(boxFormulaRows(table).flatMap(({ key }) => {
     const result = results.concepts.get(boxRowReferenceId(table.id, key));
     return result ? [[key, result] as [string, FormulaResult]] : [];

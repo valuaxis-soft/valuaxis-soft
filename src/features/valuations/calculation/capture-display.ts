@@ -13,10 +13,10 @@
  *
  * Pure: no React, no side effects.
  */
-import type { Apartado, Block, TableContent } from "../model";
+import type { Apartado, AppSection, Block, TableContent } from "../model";
 import type { TableCellV2, TableV2 } from "../services/table";
 import { withKeptApartados } from "./generated-block-layout";
-import { isGeneratedOut, pendingBlock, withGeneratedVisibility, type PendingBlocks } from "./generated-visibility";
+import { isGeneratedOut, pendingBlock, withGeneratedVisibility, withoutPending, type PendingBlocks } from "./generated-visibility";
 import { applyTableLayout, carriedLayout, expressionOnColumns, layoutOf, sourceOf } from "./generated-table-layout";
 
 /** The pages of a calculation as its capture holds them, for the editor. */
@@ -179,3 +179,34 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
   return shown;
 }
 
+
+/**
+ * The section with a block the dictamen does not have yet taken into the
+ * document, where the editor shows it: the appraiser moved it or added
+ * something of his to it (QA of videos 9.2 and 9.3: «no se puede mover ni
+ * agregarle cosas»). It is kept as he leaves it and prints nothing
+ * (`awaitingCalculation`) until its calculation writes it, which keeps what he
+ * set; its settings of before are in it already. Null when it is in the
+ * document or is not one of the pending ones.
+ */
+export function withTakenBlock(
+  section: Pick<AppSection, "blocks" | "pendingBlocks">,
+  display: readonly CaptureDisplayBlock[],
+  blockId: string,
+): Pick<AppSection, "blocks" | "pendingBlocks"> | null {
+  if (section.blocks.some((block) => key(block.id) === key(blockId))) return null;
+  const at = display.findIndex((item) => item.pending && key(item.block.id) === key(blockId));
+  if (at === -1) return null;
+  const saved = new Set(section.blocks.map((block) => key(block.id)));
+  // After the block of the document it follows on screen; with none before it, before the first one after it.
+  const before = display.slice(0, at).reverse().find((item) => !item.placeholder && saved.has(key(item.block.id)));
+  const after = display.slice(at + 1).find((item) => !item.placeholder && saved.has(key(item.block.id)));
+  const index = before
+    ? section.blocks.findIndex((block) => key(block.id) === key(before.block.id)) + 1
+    : after ? section.blocks.findIndex((block) => key(block.id) === key(after.block.id)) : section.blocks.length;
+  const taken: Block = { ...display[at].block, awaitingCalculation: true };
+  return {
+    blocks: [...section.blocks.slice(0, index), taken, ...section.blocks.slice(index)],
+    pendingBlocks: withoutPending(section.pendingBlocks, [taken]),
+  };
+}

@@ -20,8 +20,10 @@ import { ensureTableV2, type TableCellFormat, type TableCellV2, type TableFormul
 
 export type MethodTemplate = { key: string; name: string; build: (newId: () => string) => Block };
 
-type Column = { name: string; format?: TableCellFormat; align?: "left" | "center" | "right"; width?: number };
-type TableInput = { title: string; printsTitle?: boolean; narrow?: boolean; columns: Column[]; rows: string[][] };
+/** `setting`: the method's, not the property's (a weight, an exponent, a residual value): a template keeps it. */
+type Column = { name: string; format?: TableCellFormat; align?: "left" | "center" | "right"; width?: number; setting?: true };
+/** `settings`: a table of the method's factors, every column its setting. */
+type TableInput = { title: string; printsTitle?: boolean; narrow?: boolean; settings?: true; columns: Column[]; rows: string[][] };
 /** `tablesPerRow`: its tables side by side, as the workbook sets the factors. */
 type PartInput = { title: string; formula?: string; text?: string; tables?: TableInput[]; tablesPerRow?: 1 | 2; result?: { label: string; formula: string } };
 
@@ -32,6 +34,7 @@ const number = (precision: number): TableCellFormat => ({ type: "number", precis
 function tableOf(input: TableInput, newId: () => string): TableContent {
   const id = newId();
   const columns = input.columns.map((column, index) => ({ id: `${id}-c${index + 1}`, name: column.name, ...(column.format ? { format: column.format } : {}) }));
+  const settingColumns = columns.filter((_, index) => input.settings || input.columns[index].setting).map((column) => column.id);
   const table: TableV2 = {
     id,
     title: input.title,
@@ -49,6 +52,7 @@ function tableOf(input: TableInput, newId: () => string): TableContent {
       rowHeight: "compact",
       ...(input.printsTitle ? {} : { hideCaption: true }),
       ...(input.narrow ? { widthMode: "content" as const } : {}),
+      ...(settingColumns.length ? { settingColumns } : {}),
       columnPresentation: Object.fromEntries(columns.map((column, at) => [column.id, { align: input.columns[at].align ?? "center", ...(input.columns[at].width ? { width: input.columns[at].width } : {}) }])),
     },
   };
@@ -158,16 +162,16 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         tables: [{
           title: "Costo-capacidad",
           columns: [
-            { name: "Ref.", width: 44 },
+            { name: "Ref.", width: 44, setting: true },
             { name: "Descripción", align: "left" },
             { name: "Marca" },
             { name: "Modelo" },
             { name: "Año" },
             { name: "Capacidad", format: number(2) },
             { name: "Valor de oferta", format: MONEY, align: "right" },
-            { name: "n", format: number(2) },
+            { name: "n", format: number(2), setting: true },
             { name: "Costo-capacidad (V.R.N.)", format: MONEY, align: "right" },
-            { name: "F. depreciación sujeto", format: number(4) },
+            { name: "F. depreciación sujeto", format: number(4), setting: true },
             { name: "Ajustado del sujeto (V.N.R.)", format: MONEY, align: "right" },
           ],
           rows: [
@@ -196,12 +200,14 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         tables: [
           {
             title: "Fc = Factor de conservación (apariencia física)",
+            settings: true,
             printsTitle: true,
             columns: [{ name: "Condición del equipo" }, { name: "Ponderación Fc", format: number(2) }],
             rows: [["Nuevo", "0.05"], ["Muy bueno", "0.15"], ["Bueno", "0.35"], ["Regular", "0.55"], ["Malo", "0.90"]],
           },
           {
             title: "Fo = Factor de obsolescencia",
+            settings: true,
             printsTitle: true,
             columns: [{ name: "Vida consumida" }, { name: "Ponderación Fo", format: number(2) }],
             rows: [["1 a 6 años", "0.15"], ["7 a 12 años", "0.30"], ["13 a 18 años", "0.45"], ["19 a 24 años", "0.60"], ["25 a 30 años", "0.75"]],
@@ -216,7 +222,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
           columns: [
             { name: "Cr", format: MONEY, align: "right" }, { name: "E (años)", format: number(0) }, { name: "T (años)", format: number(0) },
             { name: "Fc", format: number(2) }, { name: "Fo", format: number(2) },
-            { name: "A", format: PERCENT }, { name: "B", format: PERCENT }, { name: "C", format: PERCENT },
+            { name: "A", format: PERCENT, setting: true }, { name: "B", format: PERCENT, setting: true }, { name: "C", format: PERCENT, setting: true },
             { name: "VAN", format: MONEY, align: "right" },
           ],
           rows: [["", "", "", "", "", "40%", "40%", "20%", "=SI.ERROR(A1*(1-((B1/C1)*F1+D1*G1+E1*H1)),0)"]],
@@ -236,18 +242,21 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         tables: [
           {
             title: "Dman = Depreciación por mantenimiento",
+            settings: true,
             printsTitle: true,
             columns: [{ name: "Estado aparente" }, { name: "Símbolo" }, { name: "Fact. ajuste", format: PERCENT }],
             rows: [["Excelente", "E", "100%"], ["Bueno", "B", "95%"], ["Regular", "R", "85%"], ["Malo", "M", "75%"], ["Deplorable", "D", "65%"]],
           },
           {
             title: "Dtec = Depreciación por tecnología (se aplica como 1 menos la ponderación)",
+            settings: true,
             printsTitle: true,
             columns: [{ name: "Tecnología", align: "left" }, { name: "Ponderación", format: number(2) }],
             rows: [["Misma tecnología", "0.15"], ["Algunos cambios sensibles", "0.30"], ["Cambios importantes, vigente en producción", "0.45"], ["Cambios de tecnología, vigente en producción", "0.60"], ["Cambios de tecnología, no vigente en producción", "0.75"]],
           },
           {
             title: "Dmerc = Depreciación por mercado",
+            settings: true,
             printsTitle: true,
             narrow: true,
             columns: [{ name: "Mercado" }, { name: "Factor", format: number(2) }],
@@ -261,7 +270,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         tables: [{
           title: "Valor actual neto de Ross",
           columns: [
-            { name: "Cr", format: MONEY, align: "right" }, { name: "Vr (%)", format: PERCENT }, { name: "n (años)", format: number(0) }, { name: "T (años)", format: number(0) },
+            { name: "Cr", format: MONEY, align: "right" }, { name: "Vr (%)", format: PERCENT, setting: true }, { name: "n (años)", format: number(0) }, { name: "T (años)", format: number(0) },
             { name: "Dman", format: number(2) }, { name: "Dtec", format: number(2) }, { name: "Dmerc", format: number(2) },
             { name: "Dn", format: MONEY, align: "right" }, { name: "VAN", format: MONEY, align: "right" },
           ],
@@ -282,7 +291,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         tables: [{
           title: "Valor actual de Marston y Agg",
           columns: [
-            { name: "VR", format: MONEY, align: "right" }, { name: "Vr (%)", format: PERCENT }, { name: "Vu (años)", format: number(0) }, { name: "i", format: PERCENT }, { name: "e (años)", format: number(0) },
+            { name: "VR", format: MONEY, align: "right" }, { name: "Vr (%)", format: PERCENT, setting: true }, { name: "Vu (años)", format: number(0) }, { name: "i", format: PERCENT, setting: true }, { name: "e (años)", format: number(0) },
             { name: "VA", format: MONEY, align: "right" },
           ],
           rows: [["", "10%", "", "8%", "", "=SI.ERROR(A1*((1-B1)*((1+D1)^C1-(1+D1)^E1)/((1+D1)^C1-1)+B1),0)"]],
@@ -300,6 +309,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
         title: "Factor φ según el mantenimiento (μ) y el trabajo (τ)",
         tables: [{
           title: "Factor φ (μ, τ)",
+            settings: true,
           columns: [{ name: "Mantenimiento (μ)" }, { name: "τ = 0" }, { name: "τ = 5" }, { name: "τ = 10" }, { name: "τ = 15" }, { name: "τ = 20" }],
           rows: [
             ["Nulo (0)", "0.8531", "1.1946", "1.6729", "2.3428", "3.2808"],
@@ -317,7 +327,7 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
           title: "Valor actual de Helio de Caires",
           columns: [
             { name: "Cr", format: MONEY, align: "right" }, { name: "E (años)", format: number(0) }, { name: "φ", format: number(4) }, { name: "t = φ × E", format: number(3) },
-            { name: "D (μ, τ)", format: number(5) }, { name: "r", format: PERCENT }, { name: "VA", format: MONEY, align: "right" },
+            { name: "D (μ, τ)", format: number(5) }, { name: "r", format: PERCENT, setting: true }, { name: "VA", format: MONEY, align: "right" },
           ],
           rows: [["", "", "", "=C1*B1", "", "20%", "=((1-F1)*E1+F1)*A1"]],
         }],

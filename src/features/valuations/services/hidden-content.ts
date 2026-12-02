@@ -87,9 +87,12 @@ export function apartadoPrintsNothing(apartado: Pick<Apartado, "concepts" | "ima
  * What a block holds prints nothing, hidden or only empty tables (the
  * INDIRECTOS template, FAL-17): it prints no title and takes no number
  * (section-numbering.ts), so the editor's numerals are the dictamen's (FAL-18).
- * A block with no content at all still prints its title.
+ * A block with no content at all still prints its title. A block of the
+ * calculation waiting for its first result prints nothing either, though the
+ * appraiser already arranged or added to it (model.ts, `awaitingCalculation`).
  */
-export function blockPrintsNothing(block: Pick<Block, "concepts" | "images" | "tables" | "apartados">): boolean {
+export function blockPrintsNothing(block: Pick<Block, "concepts" | "images" | "tables" | "apartados"> & Partial<Pick<Block, "awaitingCalculation">>): boolean {
+  if (block.awaitingCalculation) return true;
   if (block.concepts.length + block.images.length + block.tables.length + block.apartados.length === 0) return false;
   return !block.concepts.some(shown) && !block.images.some(shown) && !block.tables.some(tablePrints)
     && block.apartados.every((apartado) => apartado.enabled === false || apartadoPrintsNothing(apartado));

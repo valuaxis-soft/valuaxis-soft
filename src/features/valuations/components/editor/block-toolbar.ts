@@ -56,8 +56,8 @@ export const CARATULA_CONCLUSION_DELETE_REASON =
  */
 export const CARATULA_LONG_TEXT_SELECTION_REASON =
   "El texto de este bloque se escribe en su recuadro. Los conceptos de cada subbloque se eligen con «Seleccionar conceptos» del subbloque.";
-/** Why a block the dictamen does not have yet is not moved nor added to: it is captured, named and hidden meanwhile. */
-export const PENDING_BLOCK_REASON = "Se activa cuando el cálculo tenga resultado y el dictamen imprima este bloque.";
+/** Why a subbloque of a printed block the dictamen does not have yet is not moved nor added to: it is captured, named and hidden meanwhile. */
+export const PENDING_BLOCK_REASON = "Se activa cuando el cálculo tenga resultado y el dictamen imprima este subbloque.";
 export const READ_ONLY_REASON = "El avalúo es de solo lectura.";
 
 const enabled = (): BlockToolbarControlState => ({ enabled: true });
@@ -74,10 +74,8 @@ export function blockToolbarState(input: {
   readOnly?: boolean;
   transferLock?: string | null;
   deleteLock?: string | null;
-  /** A block of a calculation the dictamen does not have yet. */
-  pending?: boolean;
 }): BlockToolbarState {
-  const { kind, readOnly = false, transferLock = null, deleteLock = null, pending = false } = input;
+  const { kind, readOnly = false, transferLock = null, deleteLock = null } = input;
   const transfer = transferLock ? locked(transferLock) : enabled();
   const state: BlockToolbarState = (() => {
     switch (kind) {
@@ -106,14 +104,15 @@ export function blockToolbarState(input: {
       case "generated":
         return {
           transfer: locked(transferLock ?? GENERATED_BLOCK_REASON),
-          move: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
+          // One the dictamen does not have yet too: moved or added to, it is kept and prints with its first result (QA of videos 9.2 and 9.3).
+          move: enabled(),
           visibility: enabled(),
           pageBreak: enabled(),
           alignment: enabled(),
           // A table of the appraiser's own beside the calculation's (24 nov 2026: «no me deja agregar otra tabla»); it prints and is kept when the calculation writes the block again.
-          add: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
+          add: enabled(),
           // And subbloques of his own, with their concepts and tables (video 8.14, 09:05: «no puedo agregar subbloque»), kept the same way.
-          subblock: pending ? locked(PENDING_BLOCK_REASON) : enabled(),
+          subblock: enabled(),
           delete: locked(GENERATED_BLOCK_DELETE_REASON),
         };
     }
