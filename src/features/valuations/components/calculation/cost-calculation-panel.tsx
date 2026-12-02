@@ -1416,6 +1416,8 @@ export function CostCalculationPanel(props: {
     return (
       <Control
         {...(numeric && grouping ? { grouping: true } : {})}
+        // A factor's formula shows its result with the factors' decimals, as the system's figure beside it.
+        {...(numeric && (key === "ageFactor" || key === "otherFactor") ? { decimals } : {})}
         aria-label={label}
         className={cn(cell, missing && MISSING_CELL)}
         disabled={readOnly}
@@ -1527,6 +1529,7 @@ export function CostCalculationPanel(props: {
           <CaptureSlot key={position} at={cellAt(columns.extraFactors[position])}>
             <FormulaInput
               aria-label={name.trim() || `Factor ${position + 1}`}
+              decimals={decimals}
               className={cell}
               disabled={readOnly}
               value={row.extraFactors[position] ?? ""}
@@ -1540,6 +1543,7 @@ export function CostCalculationPanel(props: {
         <CaptureSlot at={cellAt(columns.resultantFactor)}>
           <FormulaInput
             aria-label="Factor resultante FRe = Cons. × Edad × Otro"
+            decimals={decimals}
             data-no-fill="computed"
             className={resultCell}
             disabled={readOnly}
@@ -1834,6 +1838,7 @@ export function CostCalculationPanel(props: {
             <FormulaInput
               id="cost-factor-surface" autoComplete="off"
               aria-label="Factor de superficie (Sup.)"
+              decimals={decimals}
               data-no-fill="computed"
               data-cost-cell="land.surfaceFactor"
               className={cell}
@@ -1845,7 +1850,7 @@ export function CostCalculationPanel(props: {
             />
           ) : (
             <FormulaInput
-              id={`cost-factor-${factor.key}`} autoComplete="off" aria-label={factor.label} className={cell} disabled={readOnly}
+              id={`cost-factor-${factor.key}`} autoComplete="off" aria-label={factor.label} decimals={decimals} className={cell} disabled={readOnly}
               data-cost-cell={`land.factors.${factor.key}`}
               value={draft.land.factors[factor.key]} onChange={setFactor(factor.key)}
             />
@@ -1856,6 +1861,7 @@ export function CostCalculationPanel(props: {
         <FormulaInput
           id="cost-factor-resultant" autoComplete="off"
           aria-label="Factor resultante del terreno (FRe)"
+          decimals={decimals}
           data-no-fill="computed"
           data-cost-cell="land.resultantFactor"
           className={resultCell}

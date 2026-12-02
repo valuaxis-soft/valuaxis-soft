@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
 import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
-import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
+import { editCellAtEnd, enterCellOnClick, useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
 import { isFormulaText, MISSING_REFERENCE_TEXT } from "@/features/valuations/services/formula-references";
 import { isWaiting, liveFormulaText, readableFormulaText, systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
@@ -74,6 +74,7 @@ export function CommitCell(props: {
     systemFormulaText: withFormulas ? system : null,
     overridden: props.value.trim() !== "",
     label: home ? cellLabel(home, index) ?? props.ariaLabel : props.ariaLabel,
+    valueText: () => (withFormulas ? props.value : ""),
     onCommit: (text) => {
       setEditing(null);
       if (!isFormulaText(text)) {
@@ -150,6 +151,7 @@ export function CommitCell(props: {
       cancelled.current = true;
       event.currentTarget.blur();
     }
+    formula.onPlainKeyDown(event);
   };
 
   const live = useLiveCell({
@@ -207,7 +209,8 @@ export function CommitCell(props: {
         if (withFormulas && formula.change(text)) return;
         setEditing(text);
       }}
-      onMouseDown={withFormulas ? formula.onMouseDown : undefined}
+      onMouseDown={withFormulas ? formula.onMouseDown : enterCellOnClick}
+      onDoubleClick={editCellAtEnd}
       onBlur={finish}
       onKeyDown={onKeyDown}
     />

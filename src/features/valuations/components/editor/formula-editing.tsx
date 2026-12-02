@@ -262,7 +262,9 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
                 <span className="min-w-0 flex-1 text-xs">
                   {session.system && !session.overridden
                     ? "Fórmula del sistema: cámbiala o escribe un valor; lo tuyo entra al cálculo."
-                    : session.viewing && !barActive ? "Escribe para cambiarla." : "Haz clic en una celda o en un concepto para usarlo; otro clic sin operador lo cambia."}
+                    : session.system && draftText !== null && !isFormulaText(draftText)
+                      ? `Valor escrito sobre la fórmula del sistema (${session.system}): cámbialo, o regresa a ella con «Fórmula del sistema».`
+                      : session.viewing && !barActive ? "Escribe para cambiarla." : "Haz clic en una celda o en un concepto para usarlo; otro clic sin operador lo cambia."}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => openPicker("number")}>
@@ -424,6 +426,7 @@ export function useFormulaField({
   systemFormulaText = null,
   overridden = false,
   label,
+  valueText,
   onCommit,
 }: {
   fieldKey: string;
@@ -436,6 +439,12 @@ export function useFormulaField({
   overridden?: boolean;
   /** What the field is, in the bar. */
   label?: string;
+  /**
+   * The value the field holds as typed. With a value typed over the system's
+   * formula, entering the field shows it in the bar, with «Fórmula del
+   * sistema» to go back to the formula (video 9.3).
+   */
+  valueText?: () => string;
   /** What was written, when it differs from what the field showed on entering. */
   onCommit: (text: string) => void;
 }) {
@@ -452,8 +461,10 @@ export function useFormulaField({
   /** The reference the last click wrote, while nothing was typed after it. */
   const lastReferenceRef = useRef<InsertedReference | null>(null);
   const writingFormula = draft !== null && isFormulaText(draft.text);
+  // A value typed over the system's formula: the bar shows it and leads back to the formula.
+  const valueOverSystem = systemFormulaText !== null && overridden && valueText !== undefined;
   // The bar stays while what is written stands in place of a formula (a number typed over it, or nothing).
-  const inBar = draft !== null && (writingFormula || isFormulaText(draft.initial));
+  const inBar = draft !== null && (writingFormula || isFormulaText(draft.initial) || valueOverSystem);
   const viewing = draft !== null && !editMode && draft.text === draft.initial && draft.initial.trim() !== "=";
 
   // What the bar's buttons and the clicks on other fields act on: the field as it is now.
@@ -574,6 +585,11 @@ export function useFormulaField({
     change: (text: string) => {
       // Typing ends the reference a click wrote: the next click adds another.
       lastReferenceRef.current = null;
+      // The value over the system's formula is changed in its bar, as a formula is: applied on Enter or on leaving.
+      if (draft && valueOverSystem && !isFormulaText(draft.initial)) {
+        setDraft({ ...draft, text });
+        return true;
+      }
       const next = typedFormulaDraft(draft, text, draft ? null : shownFormulaText());
       setDraft(next);
       return next !== null;
@@ -582,12 +598,20 @@ export function useFormulaField({
       // A right click opens the field's menu without entering the field: the menu
       // gives the focus back to where it was, and a formula must not start being written by that.
       if (event.button === 2 && document.activeElement !== event.currentTarget) event.preventDefault();
+      enterCellOnClick(event);
     },
+    onDoubleClick: editCellAtEnd,
     onFocus: (_event?: FocusEvent<HTMLInputElement>) => {
       editing.resume();
       if (draft) return;
       const stored = shownFormulaText();
-      if (stored === null) return;
+      if (stored === null) {
+        const typed = valueOverSystem ? valueText?.().trim() ?? "" : "";
+        if (!typed) return;
+        setDraft({ text: typed, initial: typed });
+        selectRef.current = true;
+        return;
+      }
       setDraft({ text: stored, initial: stored });
       // Entered, the whole formula is selected: typing replaces it, as in a spreadsheet; another click places the caret in it.
       selectRef.current = true;
@@ -614,6 +638,12 @@ export function useFormulaField({
         inputRef.current?.setSelectionRange(end, end);
       }
     },
+    /** F2 on a cell that shows its own value: the caret goes to its end, to change it, as in a spreadsheet. */
+    onPlainKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== "F2") return;
+      event.preventDefault();
+      editCellAtEnd(event);
+    },
     /** Ends the writing with `text` in its place (a value picked from a list), applied as typed, and leaves the field. */
     put: (text: string) => {
       const apply = latestRef.current.onCommit;
@@ -632,6 +662,45 @@ export function useFormulaField({
       caretRef.current = Math.max(input.value.length, (shownFormulaText() ?? "=").length) + 1;
     },
   };
+}
+
+/**
+ * A cell entered with a click takes what is typed in place of what it holds,
+ * as in a spreadsheet (typing «1» over «3» leaves «1»): it is entered with
+ * all of it selected. Once in it, a click places the caret; a double click
+ * or F2 goes to the end of it (`editCellAtEnd`).
+ */
+const FIGURE_OR_FORMULA = /^\s*(=.*|[-+$(]?\s*\$?\s*[\d.,\s]*%?\)?)$/;
+
+export function enterCellOnClick(event: MouseEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || input.disabled || input.readOnly || document.activeElement === input) return;
+  // A cell of text keeps the caret where it is clicked: only a figure (or a formula) is replaced by what is typed.
+  if (input.inputMode !== "decimal" && !FIGURE_OR_FORMULA.test(input.value)) return;
+  // The click itself is left alone (the table's selection of cells starts with it); the caret it places is not kept.
+  const keep = (up: globalThis.MouseEvent) => up.preventDefault();
+  input.addEventListener("mouseup", keep, { once: true });
+  window.setTimeout(() => input.removeEventListener("mouseup", keep), 600);
+  // Once the cell is entered and shows what it holds (a formula, the number without its thousands separator).
+  const select = () => {
+    if (document.activeElement === input && !editedAtEnd.has(input)) input.select();
+  };
+  window.requestAnimationFrame(() => {
+    select();
+    window.requestAnimationFrame(select);
+  });
+}
+
+/** Cells just sent to the end of their text by a double click: the selection of the click before it does not come back. */
+const editedAtEnd = new WeakSet<HTMLInputElement>();
+
+/** The caret at the end of the cell's text, to change it from there. */
+export function editCellAtEnd(event: { currentTarget: HTMLInputElement }) {
+  const input = event.currentTarget;
+  const end = input.value.length;
+  input.setSelectionRange(end, end);
+  editedAtEnd.add(input);
+  window.setTimeout(() => editedAtEnd.delete(input), 700);
 }
 
 /** The colors references take turns with, in the text of the formula and on the cells they name. */

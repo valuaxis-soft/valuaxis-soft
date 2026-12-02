@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formulaOfText } from "@/features/valuations/calculation/captured-formulas";
 import { numericFieldProblem, parseDecimal, percentAsNumberText, percentUnitsText } from "@/features/valuations/calculation/free-formula";
+import { excelRound } from "@/features/valuations/engine/rounding";
 import { focusCaptureCell } from "./calc-table-context-menu";
 import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
 import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
@@ -28,6 +29,9 @@ import {
 
 /** A formula's result as the field shows it: the number without the noise of the arithmetic. */
 const resultText = (value: number) => String(Number(value.toPrecision(12)));
+
+/** A formula's result with the decimals of its cell, rounded as the calculation rounds (half away from zero). */
+export const roundedResultText = (value: number, decimals: number) => excelRound(value, decimals).toFixed(decimals);
 
 /** What a formula gives, as the field shows it out of it; nothing while it does not compute. */
 function resultOf(text: string) {
@@ -81,10 +85,16 @@ const UNREAD_FORMULA_MESSAGE = "Esta fórmula no se pudo calcular: corrígela o 
  * receives what the field keeps, as from a typed change.
  */
 export function FormulaInput({
-  value, className, title, onFocus, onBlur, onChange, onKeyDown, grouping = false, percentUnits = false, pending = true, ...props
+  value, className, title, onFocus, onBlur, onChange, onKeyDown, grouping = false, percentUnits = false, pending = true, decimals, ...props
 }: ComponentProps<typeof Input> & {
   value: string;
   grouping?: boolean;
+  /**
+   * The decimals a formula's result is shown with, as the system's figure of
+   * the same cell (a factor: 0.88, not 0.8835): what is shown is what the
+   * calculation takes when it calculates with the precision shown.
+   */
+  decimals?: number;
   /** The field is written in percent ("3" for 3 %): "3 %" keeps the 3, not the 0.03 of a plain field. */
   percentUnits?: boolean;
   /** Its panel keeps a formula that waits for an empty cell. */
@@ -113,13 +123,14 @@ export function FormulaInput({
   const fixed = Boolean(props.disabled || props.readOnly);
   const overridden = value.trim() !== "";
   // Destructured so the compiler does not treat the field's handlers as refs.
-  const { inputRef, draftText, writingFormula, change, onMouseDown, ...field } = useFormulaField({
+  const { inputRef, draftText, writingFormula, change, onMouseDown, onDoubleClick, onPlainKeyDown, ...field } = useFormulaField({
     fieldKey: `formula-input:${fieldId}`,
     homeTableId: home?.tableId,
     storedFormulaText: () => (isFormulaText(value) ? readableFormulaText(value.trim(), index, home) : null),
     systemFormulaText: system,
     overridden,
     label: home ? cellLabel(home, index) ?? props["aria-label"] : props["aria-label"],
+    valueText: () => value,
     onCommit: (text) => {
       if (!isFormulaText(text)) {
         // A formula erased or written over with a number (video 7.3, 4:13: «Frente del sujeto» came back):
@@ -164,7 +175,7 @@ export function FormulaInput({
   const stored = writing || editing ? null : formulaOfText(followed);
   const result = stored === null ? null : parseDecimal(stored);
   // Waiting for a cell, the field shows what counts meanwhile (the system's, as its placeholder); the mark says why.
-  const shown = draftText ?? (missing ? MISSING_REFERENCE_TEXT : waiting ? "" : result === null ? followed : resultText(result));
+  const shown = draftText ?? (missing ? MISSING_REFERENCE_TEXT : waiting ? "" : result === null ? followed : decimals === undefined ? resultText(result) : roundedResultText(result, decimals));
   const problem = writing || editing || waiting ? null : isFormulaText(followed) && stored === null ? UNREAD_FORMULA_MESSAGE : numericFieldProblem(followed);
   const readable = (stored || waiting) && hasLiveReferences(followed) ? readableFormulaText(followed.trim(), index, home) : stored;
   const formulaText = readable !== stored && !waiting ? `${readable} (con los valores ${formulaWithLastValues(stored ?? "")})` : readable;
@@ -213,6 +224,7 @@ export function FormulaInput({
         onChange?.(event);
       }}
       onMouseDown={onMouseDown}
+      onDoubleClick={onDoubleClick}
       onKeyDown={(event) => {
         if (writing) {
           field.onKeyDown(event);
@@ -220,6 +232,7 @@ export function FormulaInput({
           if (event.key === "Enter" && home && !event.altKey && !event.ctrlKey && !event.metaKey) focusCaptureCell(event.currentTarget, event.shiftKey ? -1 : 1);
           return;
         }
+        onPlainKeyDown(event);
         onKeyDown?.(event);
       }}
       onBlur={(event) => {

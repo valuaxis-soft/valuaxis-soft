@@ -101,6 +101,7 @@ import {
   shiftedFormulaText,
 } from "../../services/formula-references";
 import {
+  editCellAtEnd,
   FormulaReferenceText,
   formulaReferenceCellStyle,
   useFormulaEditing,
@@ -1197,6 +1198,16 @@ function EditableTableCell({
       styleActions.clearFormat();
       return;
     }
+    // Rows and columns are the table's, also on a cell of the capture: as the header's menus and the buttons above the table do.
+    switch (action) {
+      case "insert-row-above": structure.insertRowAbove(row.id); return;
+      case "insert-row-below": structure.insertRowBelow(row.id); return;
+      case "delete-row": structure.deleteRow(row.id); return;
+      case "insert-column-left": structure.insertColumnLeft(column.id); return;
+      case "insert-column-right": structure.insertColumnRight(column.id); return;
+      case "delete-column": structure.deleteColumn(column.id); return;
+      default: break;
+    }
     if (captured) {
       await runCaptureAction(action);
       return;
@@ -1229,12 +1240,6 @@ function EditableTableCell({
         else setValue(action === "paste-values" ? pasteValuesText(pasted.text) ?? pasted.text : pasted.text);
         return;
       }
-      case "insert-row-above": structure.insertRowAbove(row.id); return;
-      case "insert-row-below": structure.insertRowBelow(row.id); return;
-      case "delete-row": structure.deleteRow(row.id); return;
-      case "insert-column-left": structure.insertColumnLeft(column.id); return;
-      case "insert-column-right": structure.insertColumnRight(column.id); return;
-      case "delete-column": structure.deleteColumn(column.id); return;
       case "edit-formula": enterCell(); return;
       case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id))); return;
       case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id))); return;
@@ -1373,7 +1378,7 @@ function EditableTableCell({
                 }}
                 onKeyDown={locked ? undefined : handleKeyDown}
                 // Trying to write in a gray cell says why it is not written here (video 8.6, 0:10).
-                onDoubleClick={locked ? () => toast.info(missingData ? MISSING_DATA_HINT : lockedCellReason(calculatedTable), { id: "locked-cell", duration: 10_000 }) : undefined}
+                onDoubleClick={locked ? () => toast.info(missingData ? MISSING_DATA_HINT : lockedCellReason(calculatedTable), { id: "locked-cell", duration: 10_000 }) : editCellAtEnd}
                 onMouseDown={locked ? undefined : onMouseDown}
                 onScroll={(event) => {
                   // The colored text follows the field when a long formula scrolls in it.
