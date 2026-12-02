@@ -89,6 +89,7 @@ import { RoundingSelect } from "./calculation-controls";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_SECTION_HEADING, calcPart } from "./calculation-table-style";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
+import { ComputedFigure } from "./computed-figure";
 import { FormulaInput } from "./formula-input";
 import { useSerializedSave } from "./use-serialized-save";
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
@@ -224,14 +225,21 @@ function TextField(props: { id: string; label: string; value: string; numeric?: 
   );
 }
 
-function Computed(props: { label: string; value: string; strong?: boolean }) {
+function Computed(props: { label: string; value: string; strong?: boolean; formula?: string }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{props.label}</dt>
-      <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>{props.value}</dd>
+      <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>
+        {/* Entered, its formula is read in the bar (video 9.3: «FEd… ¿y la fórmula?»). */}
+        {props.formula ? <ComputedFigure formula={props.formula} note={COST_FORMULA_NOTE}>{props.value}</ComputedFigure> : props.value}
+      </dd>
     </div>
   );
 }
+
+const COST_FORMULA_NOTE = "La calcula el sistema con los datos del bien y sus factores.";
+/** FEd as the book works it out, with the life of age + 1 once the age reaches the useful life. */
+const AGE_FACTOR_FORMULA = "= (1 − (Edad / Vida útil total)^1.4) × Factor de la calificación de conservación";
 
 /** Conservation rating of the book's table, 1 to 10. */
 function RatingSelect(props: { id?: string; label: string; value: string; compact?: boolean; onChange: (value: string) => void }) {
@@ -273,7 +281,7 @@ function CaptureTable<Row extends Record<string, string>>(props: {
   minWidth: string;
   columns: Column<Row>[];
   rows: Row[];
-  computed?: { label: string; value: (row: Row) => string }[];
+  computed?: { label: string; value: (row: Row) => string; formula?: string }[];
   readOnly: boolean;
   onChange: (index: number, key: keyof Row & string, value: string) => void;
   onRemove?: (index: number) => void;
@@ -318,7 +326,9 @@ function CaptureTable<Row extends Record<string, string>>(props: {
                 </td>
               ))}
               {props.computed?.map((column) => (
-                <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">{column.value(row)}</td>
+                <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">
+                  {column.formula ? <ComputedFigure formula={column.formula} note={COST_FORMULA_NOTE}>{column.value(row)}</ComputedFigure> : column.value(row)}
+                </td>
               ))}
               {props.onRemove ? (
                 <td className="p-1">
@@ -535,9 +545,9 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
             {extendedLife ? ` La edad alcanza la vida útil: se calcula con una vida útil de ${(age ?? 0) + 1} años (edad + 1).` : ""}
           </p>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-            <Computed label="Factor de edad FEd" value={factor(result?.item.ageFactor)} />
-            <Computed label="Factor resultante FRe" value={factor(result?.item.resultantFactor)} />
-            <Computed label="V.N.R. del bien" value={amount(result?.item.value)} />
+            <Computed label="Factor de edad FEd" value={factor(result?.item.ageFactor)} formula={AGE_FACTOR_FORMULA} />
+            <Computed label="Factor resultante FRe" value={factor(result?.item.resultantFactor)} formula={conservationTwice ? "= FEd × FCo × FMt × FOt × FOe" : "= FEd × FMt × FOt × FOe"} />
+            <Computed label="V.N.R. del bien" value={amount(result?.item.value)} formula="= V.R.N. instalado × FRe" />
           </dl>
         </div>
 
@@ -552,10 +562,10 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
             onChange={setAttachment}
             onRemove={(index) => change({ ...draft, attachments: draft.attachments.filter((_, rowIndex) => rowIndex !== index) })}
             computed={[
-              { label: "V.R.N. instalado", value: (row) => amount(computed.get(row.ref)?.installedValue) },
-              { label: "FEd", value: (row) => factor(computed.get(row.ref)?.ageFactor) },
-              { label: "FRe", value: (row) => factor(computed.get(row.ref)?.resultantFactor) },
-              { label: "V.N.R.", value: (row) => amount(computed.get(row.ref)?.value) },
+              { label: "V.R.N. instalado", value: (row) => amount(computed.get(row.ref)?.installedValue), formula: "= Cotización MXN × (1 + F.E.E.S. + G. ing. + G. instal.)" },
+              { label: "FEd", value: (row) => factor(computed.get(row.ref)?.ageFactor), formula: "= (VUT − Edad) / VUT; con la edad en la vida útil, VUT = edad + 1" },
+              { label: "FRe", value: (row) => factor(computed.get(row.ref)?.resultantFactor), formula: "= FEd × FCo × FMt × FOt × FOe" },
+              { label: "V.N.R.", value: (row) => amount(computed.get(row.ref)?.value), formula: "= V.R.N. instalado × FRe" },
             ]}
           />
           {!readOnly ? (

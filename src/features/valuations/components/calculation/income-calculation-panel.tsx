@@ -1,7 +1,7 @@
 "use client";
 
 import { Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
-import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api } from "@/lib/api-client";
-import { useFormulaEditing } from "../editor/formula-editing";
+import { ComputedFigure } from "./computed-figure";
 import {
   DEDUCTIONS_BY_METHOD,
   DEFAULT_DEDUCTIONS,
@@ -214,32 +214,6 @@ const savedInputOf = (calculation: IncomeCalculationDto): IncomeInputDto => ({
 const SALE_PRICE_COLUMNS: CaptureHeadColumn[] = [{ key: "comparable", label: "Comparable" }, { key: "precio", label: "Precio de venta ($)" }];
 const DEDUCTION_COLUMNS: CaptureHeadColumn[] = [{ key: "numero", label: "#", fixed: true }, { key: "concepto", label: "Concepto" }, { key: "porcentaje", label: "Porcentaje (%)" }];
 
-/** A figure the system calculates, as the gray cells of the tables, with its formula on hover (video 8.14, 17:40: «si tú pones el cursor que te diga la fórmula»). */
-function ComputedFigure({ formula, children }: { formula: string; children: ReactNode }) {
-  const { begin, end } = useFormulaEditing();
-  const id = useId();
-  return (
-    // Entered (a click, Tab), its formula is read in the bar, as a cell of a spreadsheet's.
-    <span
-      className="block w-full rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      title={formula}
-      data-computed-formula={formula}
-      tabIndex={0}
-      onFocus={(event) => {
-        const field = event.currentTarget;
-        begin({ fieldKey: id, label: "Cifra calculada", readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
-          insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
-        });
-      }}
-      onBlur={(event) => {
-        if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(id);
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** The formulas of the figures of the boxes of the income approach, by the id of their row. */
 const INCOME_BOX_FORMULAS: Record<string, string> = {
   bruta: "= Σ superficie rentable × renta unitaria de cada superficie",
@@ -258,8 +232,15 @@ function resultFormulas(result: IncomeApproachResult | null, concluded: boolean)
     "neta-mensual": `= Ingreso bruto mensual − Ingreso bruto mensual × Total de deducciones${result ? ` = ${money(result.grossMonthlyRent)} − ${money(result.grossMonthlyRent)} × ${percent(result.deductionsRate)}` : ""}`,
     "neta-anual": `= Renta neta mensual × 12${shown(result?.netMonthlyRent, (value) => `${money(value)} × 12`)}`,
     tasa: "= IV) Tasa aplicada de «Tasa a utilizar»; vacía, la tasa resultante con todos sus decimales",
+    "sin-redondeo": `= Renta neta anual / Tasa de capitalización${result ? ` = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : ""}`,
   };
 }
+
+/** The formula of each rate of «Tasa a utilizar» the system works out; the market and weighted rates are the appraiser's. */
+const RATE_TO_USE_FORMULAS: Record<string, string> = {
+  resultante: "= TASA RESULTANTE de «Resultado del cálculo de tasa»",
+  aplicada: "= La tasa que escribes; vacía, I) Tasa resultante con todos sus decimales",
+};
 
 /** The rows of the tables of the income approach the appraiser takes out or adds. */
 type IncomeTableRows = {
@@ -416,7 +397,21 @@ export function IncomeCalculationPanel(props: {
   const [rows] = useState(() => new CaptureRowActions<IncomeTableRows>());
   const managers = useMemo(() => incomeTableManagers(rows.get), [rows]);
   // The figures of their boxes say their formula when entered, as a cell of the calculation (video 9.3, 25:08).
-  const boxFormula = (rowKey: string) => INCOME_BOX_FORMULAS[rowKey.split(".").pop() ?? ""] ?? null;
+  // «Tasa a utilizar» and «Determinación del valor» print as boxes: their rows are those of the table, by key (`r-<table>-k-<key>`).
+  const boxFormula = (rowKey: string) => {
+    const tableRow = /^[^.]+\.r-(.+)-k-([^.]+)$/.exec(rowKey);
+    if (tableRow?.[1] === INCOME_CAPTURE.rateToUse.table) return RATE_TO_USE_FORMULAS[tableRow[2]] ?? null;
+    if (tableRow?.[1] === INCOME_CAPTURE.result.table) {
+      if (!calculation || !draft) return null;
+      // Asked on entering the figure, with the capture as it is then.
+      const input = inputOf(draft);
+      const engineInput = toIncomeEngineInput({ ...input, rentMarket: calculation.rentMarket });
+      const result = engineInput.ok ? computeIncomeApproach(engineInput.input, incomeEngineConfig(calculation)) : null;
+      const concluded = concludedMonthlyRentFor({ rentableUnits: input.rentableUnits, rentMarket: calculation.rentMarket }) !== null;
+      return (resultFormulas(result, concluded) as Record<string, string | undefined>)[tableRow[2]] || null;
+    }
+    return INCOME_BOX_FORMULAS[rowKey.split(".").pop() ?? ""] ?? null;
+  };
   useCaptureColumns(INCOME_CAPTURE.units.table, { ...managers.units, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], { ...managers.deductions, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], { ...managers.deductions, boxFormula });
