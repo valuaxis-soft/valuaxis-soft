@@ -4,6 +4,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireSession } from "@/security/guards/require-session";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
+import { listLatestPosts } from "@/features/blog/blog.repository";
+import { LatestPostsCard } from "@/features/blog/components/latest-posts";
 import { greetingFor } from "@/features/dashboard/attention";
 import { ActivityFeed } from "@/features/dashboard/components/activity-feed";
 import { AttentionPanel } from "@/features/dashboard/components/attention-panel";
@@ -34,7 +36,7 @@ function summarySentence(active: number, toConclude: number, total: number) {
 
 export default async function DashboardPage() {
   const user = await requireSession("/dashboard");
-  const [summary, invitations, priceNotice] = await Promise.all([getDashboardSummary(user), listMyInvitations(user), getActivePriceNotice()]);
+  const [summary, invitations, priceNotice, latestPosts] = await Promise.all([getDashboardSummary(user), listMyInvitations(user), getActivePriceNotice(), listLatestPosts()]);
   const canCreate = hasPermission(user, AUTH_PERMISSIONS.createValuations);
   const canView = hasPermission(user, AUTH_PERMISSIONS.viewValuations);
   const firstName = user.name.split(" ")[0];
@@ -97,6 +99,7 @@ export default async function DashboardPage() {
               canEditValuations={hasPermission(user, AUTH_PERMISSIONS.editValuations)}
             />
             {canView ? <ActivityFeed items={summary.activity} now={now} /> : null}
+            <LatestPostsCard posts={latestPosts} />
           </div>
         </div>
       </PageContainer>

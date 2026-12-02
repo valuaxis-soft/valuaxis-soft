@@ -12,6 +12,7 @@ Fuente de verdad del esquema: `prisma/schema.prisma` y `prisma/migrations/`. Las
 | avalúos | `Avaluo`, `VersionAvaluo`, `EstadoAvaluo`, `EstadoVersionAvaluo`, `EstadoAvaluoHistorial`, `ReaperturaAvaluo`, `SerieFolioOrganizacion`, `PlantillaAvaluo`, `CaratulaAvaluo` |
 | documento del avalúo | `SeccionDocumento`, `NodoDocumento`, `ValorNodoDocumento`, `TablaDocumento`, `ColumnaTablaDocumento`, `FilaTablaDocumento`, `CeldaTablaDocumento` |
 | archivos | `Archivo`, `RelacionArchivo`, `CargaArchivo`, `TipoArchivo`, `TipoRelacionArchivo` |
+| blog del sitio ([BLOG.md](BLOG.md)) | `PublicacionBlog`, `Archivo` |
 | comparables | `ComparableAvaluo`, `Propiedad`, `DireccionPropiedad`, solo lectura |
 
 El contenido del avalúo vive casi todo en el árbol genérico `SeccionDocumento` → `NodoDocumento` → `ValorNodoDocumento`, con la presentación en columnas JSON `JConfiguracion`.

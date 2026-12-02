@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, Bell, Bug, ChevronDown, Keyboard, LifeBuoy, LogOut, RotateCw, Timer, UsersRound } from "lucide-react";
+import { BadgeCheck, Bell, Bug, ChevronDown, Keyboard, LifeBuoy, LogOut, Newspaper, RotateCw, Timer, UsersRound } from "lucide-react";
 import { useRef } from "react";
 
 import {
@@ -15,6 +15,7 @@ import {
 import { forgetLocalDrafts } from "@/features/valuations/components/workspace/model/local-draft";
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { openCommandPalette } from "@/features/dashboard/components/command-palette";
+import { OPERATOR_BLOG_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function Avatar({ initials, className }: { initials: string; className?: 
 
 /**
  * The account menu: who is signed in, "Mi cuenta", the editor's autosave, the notifications to receive, "Ayuda y soporte", the shortcuts, "Recargar página", the theme and "Cerrar sesión".
- * The platform operator (OPERATOR_EMAILS) also gets "Usuarios de la plataforma" and "Reportes de fallas"; the pages check it again on the server.
+ * The platform operator (OPERATOR_EMAILS) also gets "Usuarios de la plataforma", "Reportes de fallas" and "Blog del sitio"; the pages check it again on the server.
  */
 export function UserMenu({
   name,
@@ -107,6 +108,12 @@ export function UserMenu({
             <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={OPERATOR_FAILURE_REPORTS_HREF} />}>
               <Bug />
               Reportes de fallas
+            </DropdownMenuItem>
+          ) : null}
+          {operator ? (
+            <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={OPERATOR_BLOG_HREF} />}>
+              <Newspaper />
+              Blog del sitio
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={SUPPORT_HREF} />}>

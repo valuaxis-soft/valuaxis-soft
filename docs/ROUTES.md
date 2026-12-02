@@ -5,6 +5,9 @@
 | Ruta | Uso |
 |---|---|
 | `/` | Landing pública; con sesión redirige a `/dashboard` |
+| `/blog?categoria=&q=&page=` | Blog del sitio ([BLOG.md](BLOG.md)): lo publicado, con categorías, búsqueda y 9 por página. Pública, también con sesión |
+| `/blog/<slug>` | Una publicación, con su fuente o los datos de su evento y JSON-LD. 404 si no está publicada (borrador, programada, despublicada o en la papelera). Pública |
+| `/blog/rss.xml` | RSS de las 30 más recientes. Pública |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | SEO y PWA (`src/app/robots.ts`, `sitemap.ts`, `manifest.ts`) |
 | `/opengraph-image`, `/twitter-image` | Imagen para redes sociales (1200 × 630), generada en la compilación (`src/app/opengraph-image.tsx`). Públicas: el proxy las deja pasar sin sesión |
 | `/iniciar-sesion` | Inicio de sesión |
@@ -45,6 +48,8 @@
 | `/soporte` | «Ayuda y soporte» (matriz 1.9): el correo y el WhatsApp de soporte (`features/support/support-contact.ts`; «Por publicar» mientras estén vacíos), «Reportar una falla» (avalúo opcional de su despacho, fecha, descripción y captura opcional; `?avaluo=<uuid>` lo deja elegido) y «Mis reportes» con su estado y las respuestas. Cualquier usuario; en el menú de la cuenta |
 
 | `/operador/cuentas` | «Bajas y suspensiones», solo para el operador (`OPERATOR_EMAILS`; a cualquier otra persona, 404): las bajas (con el botón o pedidas por correo), los avisos de inactividad y de suspensión con su causa y su límite para aclarar, las cuentas inhabilitadas o suspendidas, la respuesta de la persona y las fechas de aviso, inicio y fin. Acciones: «Registrar la baja» (pedida por correo), «Enviar el aviso» o «Suspender y avisar» (urgente), «Aplicar suspensión» (vencidos los cinco días hábiles), «Registrar respuesta», «Levantar» o «Retirar aviso», y «Reactivar». Ninguna toca el saldo. Cada vista queda en la auditoría (`OPERATOR_ACCOUNTS_VIEW`). Ver [CUENTAS.md](CUENTAS.md) |
+| `/operador/blog`, `?ver=papelera` | «Blog del sitio», solo para el operador (`OPERATOR_EMAILS`; a cualquier otra persona, 404): las publicaciones con su estado, «Nueva publicación» y la papelera ([BLOG.md](BLOG.md)) |
+| `/operador/blog/<id>`, `/operador/blog/<id>/vista-previa` | Editor de una publicación y su página como saldrá al sitio, en cualquier estado. Solo el operador; a cualquier otra persona, 404 |
 
 En la app instalada (PWA, sin barra del navegador) cada página privada muestra «Recargar» abajo a la izquierda; en el navegador está en el menú de la cuenta como «Recargar página».
 
@@ -103,6 +108,11 @@ En toda el área privada, "Buscar o ir a…" (Ctrl/⌘ K) abre las páginas perm
 | POST | `/api/soporte/fallas` | «Reportar una falla» (`multipart`): `valuationId` (opcional, de su despacho; de otro, 404), `happenedOn` (AAAA-MM-DD, no posterior a hoy), `description` (10 a 4,000 caracteres) y `screenshot` (imagen opcional, hasta 10 MB, guardada en el almacenamiento del despacho). Se guarda en la auditoría (`SUPPORT_FAILURE_REPORT`) y avisa por correo a `OPERATOR_EMAILS`. 10 por hora por persona. Cualquier usuario |
 
 | POST | `/api/operador/cuentas` | Acciones del operador en `/operador/cuentas`: `{ action: "baja-por-correo", email }`, `{ action: "aviso", email, cause: "SUPLANTACION" \| "PRESTAMO" \| "USO_ILICITO" \| "CONTRACARGO", detail?, urgent, blockAccess }` (bloquear el acceso solo con suplantación), `{ action: "aplicar" \| "reactivar" \| "levantar", id }` y `{ action: "respuesta", id, response }`. 404 sin cuenta con ese correo o registro; 409 si ya hay un aviso abierto, si todavía corre el plazo para aclarar o si el registro ya terminó. Solo el operador; cualquier otra persona, 404. Cada acción queda en la auditoría (`ACCOUNT_*`) y cada correo en `devpware_avisos_correo` |
+| POST | `/api/operador/blog` | Borrador nuevo del blog: `{ title, category }`. Solo el operador (las cuatro de `/api/operador/blog`); a cualquier otra persona, 404. 60 escrituras por minuto |
+| PUT, DELETE | `/api/operador/blog/<id>` | Guarda la publicación completa (409 si se guardó después de `base`); la manda a la papelera |
+| POST | `/api/operador/blog/<id>/estado` | `{ action: "publicar" \| "despublicar" \| "restaurar" }` o `{ action: "programar", at: "AAAA-MM-DDTHH:MM" }` (hora del centro de México) |
+| POST, DELETE | `/api/operador/blog/<id>/portada` | Sube (`file`: JPG, PNG o WebP) o quita la portada |
+| GET | `/api/blog/portadas/<id>` | Portada: redirección a la URL firmada. Pública solo mientras una publicación visible la usa; la de un borrador, solo para el operador |
 | POST | `/api/avaluos/[id]/restaurar` | «Restaurar» desde la papelera (o «Deshacer» al eliminar): vuelve a la lista tal como estaba. 404 si ya no está en la papelera; 409 si otro avalúo tomó su folio. `AVALUO_EDITAR` |
 | DELETE | `/api/avaluos/[id]/definitivo` | «Eliminar definitivamente» desde la papelera: `{ folio }` escrito por la persona como confirmación (409 si no coincide). Ya no se restaura ni aparece; el renglón se conserva por los créditos y la auditoría (`DFechaEliminacionDefinitiva`, migración 059). `AVALUO_ELIMINAR_DEFINITIVO` (solo ADMINISTRADOR) |
 | POST | `/api/avaluos/[id]/revision` | Revisión: `{ action: "enviar" \| "aprobar" \| "regresar", note? }`. «Enviar a revisión» (de Nuevo o En edición; `AVALUO_EDITAR`, nota opcional) lo pasa a «En revisión»; «Aprobar» (`AVALUO_REVISAR`, nota opcional) lo deja «En revisión» aprobado, listo para concluir (`DFechaRevisionAprobada`, migración 059); «Regresar a edición» (`AVALUO_REVISAR`, motivo obligatorio, 400 sin él) lo vuelve a «En edición». Cada paso es un renglón del historial de estados. No impide editar ni concluir; 409 en avalúo concluido |

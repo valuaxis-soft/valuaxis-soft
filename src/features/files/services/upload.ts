@@ -25,6 +25,8 @@ export type SaveUploadOptions = {
   allowedMimeTypes?: string[];
   generateDownloadUrl?: boolean;
   key?: string;
+  /** The longest side it is stored with, in pixels (1920 by default). */
+  maxSide?: number;
 };
 
 export class UploadError extends Error {
@@ -88,7 +90,7 @@ export async function saveUpload(file: File, options: SaveUploadOptions = {}): P
           // Re-encoding drops the EXIF data, orientation included: turn the
           // pixels first, so a portrait photo from a phone stays upright.
           .rotate()
-          .resize(1920, 1920, { fit: "inside", withoutEnlargement: true })
+          .resize(options.maxSide ?? 1920, options.maxSide ?? 1920, { fit: "inside", withoutEnlargement: true })
           // JPEG has no transparency: without a white background, transparent logos turn black.
           .flatten({ background: "#ffffff" })
           .jpeg({ quality: 85 })

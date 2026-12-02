@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/features/auth/session";
+import { listLatestPosts } from "@/features/blog/blog.repository";
+import { LatestPostsStrip } from "@/features/blog/components/latest-posts";
 import { AiMockup } from "@/features/marketing/components/ai-mockup";
 import { APPROACH_VISUALS, RegressionVisual } from "@/features/marketing/components/approach-visuals";
 import { ContourLines } from "@/components/brand/contour-lines";
@@ -74,7 +76,8 @@ export default async function Home() {
   const user = await getCurrentUser();
   if (user) redirect("/dashboard");
 
-  const nonce = nonceFromContentSecurityPolicy((await headers()).get("content-security-policy"));
+  const [requestHeaders, latestPosts] = await Promise.all([headers(), listLatestPosts()]);
+  const nonce = nonceFromContentSecurityPolicy(requestHeaders.get("content-security-policy"));
   const structuredData = landingStructuredData({ name: SITE_NAME, description: SITE_DESCRIPTION, url: getSiteUrl() });
 
   return (
@@ -491,6 +494,8 @@ export default async function Home() {
             </div>
           </div>
         </section>
+
+        <LatestPostsStrip posts={latestPosts} />
 
         {/* Final call to action */}
         <section aria-labelledby="cta-title" className="px-4 pb-20 sm:px-6 lg:pb-28">

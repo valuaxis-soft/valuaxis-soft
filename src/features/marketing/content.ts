@@ -17,6 +17,12 @@ export const NAV_LINKS = [
   { href: "#preguntas", label: "Preguntas" },
 ] as const;
 
+/** The pages of the site outside the landing, for the header of those pages. */
+export const SITE_LINKS = [
+  { href: "/", label: "Inicio" },
+  { href: "/blog", label: "Blog" },
+] as const;
+
 export const PROOF_POINTS = [
   { value: "3", label: "enfoques de valor: mercado, costos e ingresos" },
   { value: "12", label: "variables por regresión lineal múltiple" },

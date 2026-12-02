@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { ContourLines } from "@/components/brand/contour-lines";
 import { cn } from "@/lib/utils";
+import { SITE_LINKS } from "@/features/marketing/content";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 
 const highlights = [
@@ -76,6 +77,13 @@ export function AuthShell({ children, wide = false }: { children: ReactNode; wid
             <p className="text-sm text-muted-foreground">Software de valuación de bienes</p>
           </div>
           {children}
+          <nav aria-label="Sitio" className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+            {SITE_LINKS.map((link) => (
+              <Link key={link.href} href={link.href} className="inline-flex min-h-8 items-center hover:text-foreground hover:underline">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
           <nav aria-label="Legal" data-legal-footer="" className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {LEGAL_FOOTER_LINKS.map((link) => (
               <Link key={link.href} href={link.href} className="py-1 hover:text-foreground">
