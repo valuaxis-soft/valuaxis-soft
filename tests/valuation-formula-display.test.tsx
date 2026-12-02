@@ -172,7 +172,7 @@ test("a method is an ordinary block with its formula, blank until it is filled i
     const own = method.build(randomUUID);
     const [done] = applyValuationFormulas([section([own])]);
     const value = done.blocks[0].apartados.at(-1)!.concepts[0];
-    assert.equal(value.value, "0", method.name);
+    assert.equal(value.value, "", `${method.name}: empty until filled in, no «CERO PESOS» (video 9.2)`);
     assert.ok(own.apartados[0].concepts[0].formulaDisplay, method.name);
     assert.equal(own.id.startsWith("motor-"), false);
     // Two of the same method never share an id.

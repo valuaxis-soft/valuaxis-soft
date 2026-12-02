@@ -620,9 +620,12 @@ export function readStoredFormula(value: unknown): TableFormula | undefined {
 
 export type FormulaResult =
   /** `money`: the value is an amount of money, as far as its sources tell. */
-  | { ok: true; value: number; money?: boolean }
+  /** `blank`: every cell and concept it reads is empty; it prints nothing where an empty value prints nothing (print rule 3). */
+  | { ok: true; value: number; money?: boolean; blank?: boolean }
   | {
       ok: false;
+      /** Only because what it reads is empty. */
+      blank?: boolean;
       error:
         | "DIVIDE_BY_ZERO"
         | "INVALID_NUMBER"

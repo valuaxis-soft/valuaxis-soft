@@ -102,6 +102,8 @@ export type CaptureHeaderRename = {
   boxRowRemove?: (rowKey: string) => { message: string; undo: () => void } | null;
   /** A row of a box whose printing is a choice of the calculation (the additional amount); null for the rest, which are hidden in the box. */
   boxRowShown?: (rowKey: string) => { shown: boolean; set: (shown: boolean) => void } | null;
+  /** The formula of a figure of the calculation in a box, by `summaryRowKey`, to be read in the bar as a cell's (video 9.3, 25:08). */
+  boxFormula?: (rowKey: string) => string | null;
   /** The data of the card the table may show as a column, and whether each already is one («Dato de la ficha»). */
   linkable?: () => Array<{ key: string; label: string; linked: boolean }>;
   link?: (key: string) => void;
@@ -280,6 +282,7 @@ export function useCaptureColumns(table: string, columns: CaptureHeaderRename) {
     boxRowRename: (rowKey, label) => latest.current.boxRowRename?.(rowKey, label) ?? false,
     boxRowRemove: (rowKey) => latest.current.boxRowRemove?.(rowKey) ?? null,
     boxRowShown: (rowKey) => latest.current.boxRowShown?.(rowKey) ?? null,
+    boxFormula: (rowKey) => latest.current.boxFormula?.(rowKey) ?? null,
     linkable: latest.current.linkable ? () => latest.current.linkable?.() ?? [] : undefined,
     link: (key) => latest.current.link?.(key),
     rowRemovable: (rowId) => latest.current.rowRemovable?.(rowId) ?? false,

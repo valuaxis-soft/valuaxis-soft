@@ -139,8 +139,11 @@ function tableOf(ctx: Context, tableId: string | undefined) {
 function readResult(result: FormulaResult | undefined): Read {
   // A formula is computed after the ones it reads; one that is not there yet is part of a cycle.
   if (!result) return errorRead("CIRCULAR_REFERENCE");
+  // A formula of empty cells is empty for the formulas that read it too.
+  if (result.blank) return BLANK;
   return result.ok ? { kind: "number", value: result.value, money: result.money === true } : { kind: "error", failure: result };
 }
+
 
 function readCell(ctx: Context, tableId: string | undefined, rowId: string, columnId: string): Read {
   const table = tableOf(ctx, tableId);
@@ -219,7 +222,7 @@ function listValues(ctx: Context, operand: FormulaOperand): Value[] | FormulaFai
 function scalar(read: Read): FormulaResult {
   if (read.kind === "error") return read.failure;
   if (read.kind === "text") return failure("INVALID_NUMBER");
-  if (read.kind === "blank") return { ok: true, value: 0 };
+  if (read.kind === "blank") return { ok: true, value: 0, blank: true };
   return number(read.value, read.money);
 }
 
@@ -286,7 +289,13 @@ function evaluateBinary(
   if (!r.ok) return r;
   const lMoney = l.money === true;
   const rMoney = r.money === true;
+  // Empty in, empty out: a product with an empty factor, a sum of empties (a method not filled in prints nothing).
+  const blank = operator === "ADD" || operator === "SUBTRACT" ? Boolean(l.blank && r.blank) : Boolean(l.blank || r.blank);
+  const result = binaryResult(operator, l, r, lMoney, rMoney);
+  return blank ? { ...result, blank: true } : result;
+}
 
+function binaryResult(operator: FormulaBinaryOp, l: Extract<FormulaResult, { ok: true }>, r: Extract<FormulaResult, { ok: true }>, lMoney: boolean, rMoney: boolean): FormulaResult {
   switch (operator) {
     case "ADD": return number(l.value + r.value, lMoney || rMoney);
     case "SUBTRACT": return number(l.value - r.value, lMoney || rMoney);
@@ -425,12 +434,15 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
       const total = met.reduce((sum, item) => sum + item.value, 0);
       const money = met.some((item) => item.money);
       if (name === "SUMIF") return number(total, money);
-      return met.length ? number(total / met.length, money) : failure("DIVIDE_BY_ZERO", "AVERAGEIF met nothing");
+      return met.length ? number(total / met.length, money) : { ...failure("DIVIDE_BY_ZERO", "AVERAGEIF met nothing"), ...(values.length ? {} : { blank: true }) };
     }
     case "IFERROR": {
       if (args.length !== 2) return failure("INVALID_OPERATION", "IFERROR needs 2 args (expression, fallback)");
       const result = evaluate(args[0]);
-      return result.ok ? result : evaluate(args[1]);
+      if (result.ok) return result;
+      // An error only because nothing is captured yet stays empty, whatever it falls back to.
+      const fallback = evaluate(args[1]);
+      return result.blank && fallback.ok ? { ...fallback, blank: true } : fallback;
     }
     case "AND":
     case "OR": {
@@ -461,19 +473,32 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
   if (!fn) return failure("UNKNOWN_FUNCTION", `Function ${rawName} not found`);
 
   const values: Value[] = [];
+  // Empty when what it reads is: every range without a number and every value read empty (of ROUND, its first argument only).
+  let blank = true;
+  let readsSomething = false;
   for (const [index, arg] of args.entries()) {
+    const counts = index === 0 || !MONEY_OF_FIRST.has(name);
     if (arg?.type === "operand" && arg.operand && isList(arg.operand)) {
       const list = listValues(ctx, arg.operand);
       if (!Array.isArray(list)) return list;
+      if (counts) {
+        readsSomething = true;
+        if (list.length) blank = false;
+      }
       if (index === 0 || !MONEY_OF_FIRST.has(name)) values.push(...list);
       else values.push(...list.map((item) => ({ ...item, money: false })));
       continue;
     }
     const result = evaluate(arg);
     if (!result.ok) return result;
+    if (counts && readsReference(arg)) {
+      readsSomething = true;
+      if (!result.blank) blank = false;
+    }
     values.push({ value: result.value, money: result.money === true && (index === 0 || !MONEY_OF_FIRST.has(name)) });
   }
-  return number(fn(values.map((item) => item.value)), KEEPS_MONEY.has(name) && values.some((item) => item.money));
+  const result = number(fn(values.map((item) => item.value)), KEEPS_MONEY.has(name) && values.some((item) => item.money));
+  return readsSomething && blank ? { ...result, blank: true } : result;
 }
 
 /* ================================================================== */
@@ -839,5 +864,17 @@ export function formatFormulaNumber(value: number, format: TableCellFormat | und
       return value !== 0 ? "Sí" : "No";
     default:
       return String(value);
+  }
+}
+
+/** Whether an expression reads a cell, a range or a concept, not only numbers written in it. */
+function readsReference(expression: FormulaExpression | undefined): boolean {
+  if (!expression || typeof expression !== "object") return false;
+  switch (expression.type) {
+    case "operand": return Boolean(expression.operand) && expression.operand.type !== "constant";
+    case "binary":
+    case "compare": return readsReference(expression.left) || readsReference(expression.right);
+    case "function": return Array.isArray(expression.args) && expression.args.some(readsReference);
+    default: return false;
   }
 }

@@ -331,3 +331,19 @@ test("a free characteristic carries one value per offer, and a capture saved bef
     { label: "Km", subject: "1", values: ["a", "b", "c"] },
   ]);
 });
+
+test("clicking FEd and FRe of the item shows how they are calculated, from the cells of its row (video 9.3)", () => {
+  const [block] = machineryCostBlocks(workbookCost, costResult(workbookCost));
+  const table = ensureTableV2(block.apartados.flatMap((apartado) => apartado.tables).find((item) => item.id === "motor-maquinaria-costos-tabla-vnr")!);
+  const [row] = table.rows;
+  const columnOf = (name: string) => table.columns.find((column) => column.name === name)!.id;
+  const readColumns = (name: string) => {
+    const cell = row.cells[columnOf(name)];
+    assert.ok(cell?.kind === "value" && cell.calc?.formula, name);
+    return [...JSON.stringify(cell.calc.formula.expression).matchAll(/"columnId":"([^"]+)"/g)].map((match) => match[1]);
+  };
+  assert.deepEqual(readColumns("Factor Edad FEd"), [columnOf("Edad"), columnOf("Vida Útil Total")]);
+  assert.deepEqual(readColumns("FRe"), ["Factor Edad FEd", "Conservación FCo", "Mantenimiento FMt", "Obsolescencia Tecnofuncional FOt", "Obsolescencia Económica FOe"].map(columnOf));
+  // The dictamen prints the same text as before.
+  assert.deepEqual(tableOf(block, "motor-maquinaria-costos-tabla-vnr").rows[0].slice(3, 9), ["0.64", "0.98", "0.95", "1.00", "1.00", "0.59"]);
+});

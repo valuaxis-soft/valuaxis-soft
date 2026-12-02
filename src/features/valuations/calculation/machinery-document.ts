@@ -73,6 +73,12 @@ const mark = (marked: boolean) => (marked ? "( X )" : "(   )");
 /** An expense rate: "9%" as the book prints it, with decimals only when it has them. */
 const rate = (value: number) => percent(value, Number.isInteger(Math.round(value * 1e6) / 1e4) ? 0 : 2);
 
+/** FEd of the item, by the cells of its row: (1 − (Edad / Vida útil)^1.4) · Fcal; past its life, the life of age + 1. */
+function costAgeFormula(age: number, usefulLife: number, ratingFactor: number) {
+  const life = effectiveUsefulLife(age, usefulLife, true);
+  return `=(1-(B#/${life === usefulLife ? "C#" : life})^1.4)*${ratingFactor}`;
+}
+
 /** The value that closes a page, with its amount in words under it, as the book prints it. */
 const closingBox = (label: string, value: number): TableSummaryBox => ({
   id: "valor",
@@ -161,7 +167,10 @@ export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCos
         ],
         [[
           cell(item.maintenanceKind), figure(item.age, 0), figure(item.usefulLife, 0),
-          figure(result.item.ageFactor), ...itemFactors.map((factor) => figure(item[factor.key])), figure(result.item.resultantFactor),
+          // The editor shows the formula of each factor on clicking it (video 9.3); the dictamen prints the same text.
+          { text: figure(result.item.ageFactor), value: result.item.ageFactor, formula: costAgeFormula(item.age ?? 0, item.usefulLife ?? 0, result.item.ratingFactor) },
+          ...itemFactors.map((factor) => figure(item[factor.key])),
+          { text: figure(result.item.resultantFactor), value: result.item.resultantFactor, formula: `=${["D", ...itemFactors.map((_, index) => String.fromCharCode(69 + index))].map((column) => `${column}#`).join("*")}` },
           money(result.item.value),
         ]],
         { summaryBoxes: [{ id: "vnr", position: "bottom", align: "end", rows: [{ label: "Valor Neto de Reposición del Bien (V.N.R.):", value: money(result.item.value), emphasis: "strong" }] }] })],

@@ -119,7 +119,12 @@ export function withAppraiserLayout(block: Block, previous: Block | undefined): 
     const stored = before.get(apartado.id.toLowerCase());
     const ownIds = new Set(apartado.tables.map((table) => table.id.toLowerCase()));
     const ownTables = (stored?.tables ?? []).filter((table) => isOwnTable(table) && !ownIds.has(table.id.toLowerCase()));
-    const withTables = ownTables.length ? { ...apartado, tables: [...apartado.tables, ...ownTables] } : apartado;
+    // And his concepts and images (a note, a formula, a photo): the calculation writes none in a subbloque (video 9.3, uniformity of «Agregar»).
+    const ownConcepts = (stored?.concepts ?? []).filter((concept) => !apartado.concepts.some((item) => item.id.toLowerCase() === concept.id.toLowerCase()));
+    const ownImages = (stored?.images ?? []).filter((image) => !apartado.images.some((item) => item.id.toLowerCase() === image.id.toLowerCase()));
+    const withTables = ownTables.length || ownConcepts.length || ownImages.length
+      ? { ...apartado, tables: [...apartado.tables, ...ownTables], concepts: [...apartado.concepts, ...ownConcepts], images: [...apartado.images, ...ownImages] }
+      : apartado;
     const kept = stored?.contentLayout;
     const presented = stored ? withApartadoPresentation(withTables, stored) : withTables;
     return isContentLayout(kept) ? { ...presented, contentLayout: keptContentLayout(presented, kept) } : presented;

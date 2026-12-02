@@ -35,6 +35,8 @@
  *      and the format of each row; the closing tables of the income approach
  *      print as boxes (calculation/conclusion-boxes.ts).
  *    - A frame closes the rows of every table, not its title nor its headers.
+ *    - A formula whose every cell and concept is empty prints nothing, not a
+ *      zero nor «CERO PESOS» (valuation-formulas.ts).
  *    - The calculation memory says when the valuation was started and when it
  *      was concluded, and by whom.
  */

@@ -752,8 +752,33 @@ function RowValue({ row, name, shaded }: { row: BoxRowView; name: string; shaded
   if (captured && declared) return <CaptureSlotTarget address={address} className={cn("flex items-center justify-end font-[inherit]", tone)} />;
   const text = boxRowText(table, row, results, presentation);
   if (row.own) return <OwnValue row={row} name={name} text={text} readOnly={readOnly} />;
+  return <CalculatedBoxFigure table={table.id} rowKey={row.key} name={name} text={text} shaded={shaded} />;
+}
+
+/** A figure the calculation writes in a box: entered, its formula is read in the bar, as a calculated cell's. */
+function CalculatedBoxFigure({ table, rowKey, name, text, shaded }: { table: string; rowKey: string; name: string; text: string; shaded: boolean }) {
+  const managed = useCaptureColumnsOf(table);
+  const formula = managed?.boxFormula?.(rowKey) ?? null;
+  const { begin, end } = useFormulaEditing();
+  const fieldKey = `recuadro-calculado:${table}:${rowKey}`;
   return (
-    <span className={cn("max-w-64 rounded-sm px-1.5 py-0.5 text-right tabular-nums", !shaded && "bg-muted/70")} title={CALCULATED_CELL_HINT}>{text}</span>
+    <span
+      className={cn("max-w-64 rounded-sm px-1.5 py-0.5 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50", !shaded && "bg-muted/70")}
+      title={formula ?? CALCULATED_CELL_HINT}
+      tabIndex={formula ? 0 : undefined}
+      data-box-formula={formula ?? undefined}
+      onFocus={formula ? (event) => {
+        const field = event.currentTarget;
+        begin({ fieldKey, label: name || "Cifra calculada", readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
+          insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
+        });
+      } : undefined}
+      onBlur={formula ? (event) => {
+        if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
+      } : undefined}
+    >
+      {text}
+    </span>
   );
 }
 

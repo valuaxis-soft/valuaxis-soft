@@ -82,8 +82,10 @@ function plainNumber(value: number, decimals: number) {
  * for money), and the number as read for a concept without one. An error is
  * stored as the spreadsheet mark it shows (#REF!, #DIV/0!…).
  */
-export function conceptFormulaValue(concept: Concept, result: FormulaResult): string {
+export function conceptFormulaValue(concept: Concept, result: FormulaResult, blankAsEmpty = false): string {
   if (!result.ok) return formulaErrorLabel(result.error);
+  // Nothing captured yet: no figure and no words («CERO PESOS» of a method not filled in, video 9.2).
+  if (blankAsEmpty && result.blank) return "";
   if (!isNumericConcept(concept)) return formatFormulaNumber(result.value, undefined, result.money === true);
   const format = resolveConceptValueFormat(concept);
   if (format === "mxn") return roundDecimal(result.value, 2).toFixed(2);
@@ -119,7 +121,7 @@ function tableHasFormulas(table: TableV2) {
 
 function sameResult(left: FormulaResult | undefined, right: FormulaResult) {
   if (!left || left.ok !== right.ok) return false;
-  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money);
+  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money) && Boolean(left.blank) === Boolean(right.blank);
   return !left.ok && !right.ok && left.error === right.error;
 }
 
@@ -141,7 +143,8 @@ const valueGroupKey = (concept: Concept) => (concept.valueKey ? `value:${concept
  * when nothing did, so it can run on every edit. Applying it twice changes
  * nothing.
  */
-export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
+export function applyValuationFormulas(sections: AppSection[], options: { blankAsEmpty?: boolean } = {}): AppSection[] {
+  const blankAsEmpty = options.blankAsEmpty ?? true;
   const tables = new Map<string, TableV2>();
   const groups = new Map<string, Concept[]>();
   let anyFormula = false;
@@ -202,7 +205,7 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
     const key = formulaKeyOf.get(concept);
     const result = key === undefined ? undefined : results.concepts.get(key);
     if (!result) return concept;
-    const value = conceptFormulaValue(concept, result);
+    const value = conceptFormulaValue(concept, result, blankAsEmpty);
     return value === concept.value ? concept : { ...concept, value };
   };
   const computedTable = (table: TableContent): TableContent => {

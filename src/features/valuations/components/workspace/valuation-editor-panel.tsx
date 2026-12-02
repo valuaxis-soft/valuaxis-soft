@@ -124,6 +124,7 @@ import type {
   Concept,
   ConceptCreationKind,
   ConceptValueFormat,
+  ContentLayout,
   ImageContent,
   PrincipalCoverImage,
   Apartado,
@@ -1831,6 +1832,7 @@ function GeneratedBlockEditor({
               onVisibleChange={(visible) => setOut("apartado", apartado.id, "hidden", !visible)}
               onRemove={() => removeContent(apartado) ?? confirmDelete({ ...calculatedSubblockDeletion(apartado.title), onConfirm: () => deleteFromDictamen("apartado", apartado.id, apartado.title) })}
               onAddTable={(kind) => onAddTable(apartado.id, kind)}
+              ownContent={pending || isPendingApartado(apartado) ? undefined : { editor, allSections, conceptSearch, onConceptSearchChange: setConceptSearch }}
             >
               {/* A plain grid (the offer level) is not a table to edit: only the place of what its calculation sets for it. */}
               {capture ? apartado.tables.filter((table) => ensureTableV2(table).schema?.plain).map((table) => (
@@ -1866,7 +1868,7 @@ function GeneratedBlockEditor({
  */
 function GeneratedApartadoCard({
   apartado, block, section, displayLabel, siblingIndex, readOnly, lock, unprinted, original, canMoveUp, canMoveDown,
-  onMove, onRename, onChange, onVisibleChange, onRemove, onAddTable, children,
+  onMove, onRename, onChange, onVisibleChange, onRemove, onAddTable, ownContent, children,
 }: {
   apartado: Apartado;
   block: Block;
@@ -1887,16 +1889,49 @@ function GeneratedApartadoCard({
   onVisibleChange: (visible: boolean) => void;
   onRemove: () => void;
   onAddTable: (kind?: NewTableKind) => void;
+  /** What adds and edits concepts and images of his own in it, as in any subbloque; absent while the dictamen does not have it. */
+  ownContent?: { editor: ApartadoEditorCallbacks; allSections: AppSection[]; conceptSearch: string; onConceptSearchChange: (search: string) => void };
   children: ReactNode;
 }) {
   const hidden = isGeneratedOut(block, "apartado", "hidden", apartado.id);
+  const croquisGenerator = useCroquisGenerator();
+  const editor = ownContent?.editor;
+  const own = apartado.concepts.length + apartado.images.length > 0;
+  // «Agregar» offers what any subbloque's does (videos 9.2 and 9.3: «todo lo quiero igual»); they stay when the calculation writes it again.
+  const addControl = editor && ownContent ? (
+    <ContentCreationControl
+      capabilities={{ concepts: true, images: true, tables: true }}
+      signatureAddress={{ sectionId: section.id, blockId: block.id, apartadoId: apartado.id }}
+      conceptControl={
+        <ConceptCreationControl
+          conceptReferences={searchedConceptReferences(ownContent.allSections, block.id, ownContent.conceptSearch)}
+          conceptSearch={ownContent.conceptSearch}
+          readOnly={readOnly}
+          triggerClassName="h-10 w-full justify-start text-sm"
+          triggerVariant="ghost"
+          onAddConcept={(type) => editor.onAddSubConcept(section.id, block.id, apartado.id, type)}
+          onAddConceptFromExisting={(concept, mode) => editor.onAddConceptFromExisting(section.id, block.id, concept, mode, apartado.id)}
+          onConceptSearchChange={ownContent.onConceptSearchChange}
+        />
+      }
+      readOnly={readOnly}
+      onAddImage={(event) => editor.onAddImage(section.id, block.id, event, apartado.id)}
+      onAddCroquis={croquisGenerator ? () => croquisGenerator.openInsert({ sectionId: section.id, blockId: block.id, apartadoId: apartado.id }) : undefined}
+      croquisLock={croquisInsertLock(section.id)}
+      onAddTable={onAddTable}
+    />
+  ) : <ContentCreationControl capabilities={{ tables: true }} lock={lock} readOnly={readOnly} onAddTable={onAddTable} />;
+  const allConcepts = ownContent ? workspaceConcepts(ownContent.allSections) : [];
+  const ownIds = new Set([...apartado.concepts, ...apartado.images].map((item) => item.id.toLowerCase()));
+  const ownLayout = resolveContentLayout(apartado);
+  const ownRows: ContentLayout = { version: 2, rows: ownLayout.rows.filter((row) => row.columns.some((column) => column.items.some((item) => ownIds.has(item.id.toLowerCase())))) };
   const printTitle = { printed: !apartado.titleHidden, onChange: (printed: boolean) => onChange({ titleHidden: printed ? undefined : true }) };
   return (
     <ApartadoEditor
       calculatedTitle={{ original, refusal: conclusiveLabelRefusal }}
       extraActions={
         <>
-          <ContentCreationControl capabilities={{ tables: true }} lock={lock} readOnly={readOnly} onAddTable={onAddTable} />
+          {addControl}
           <ApartadoTransferMenu section={section} block={block} apartado={apartado} label={`el ${SUBBLOCK_TERM}`} printTitle={lock ? undefined : printTitle} lock={GENERATED_BLOCK_REASON} />
         </>
       }
@@ -1908,7 +1943,7 @@ function GeneratedApartadoCard({
       subBlockTerm={SUBBLOCK_TERM}
       siblingIndex={siblingIndex}
       capabilities={getApartadoEditorCapabilities()}
-      locks={{ move: lock, pageBreak: lock, alignment: GENERATED_APARTADO_CONCEPTS_REASON, design: GENERATED_APARTADO_CONCEPTS_REASON }}
+      locks={{ move: lock, pageBreak: lock, ...(own ? {} : { alignment: GENERATED_APARTADO_CONCEPTS_REASON, design: GENERATED_APARTADO_CONCEPTS_REASON }) }}
       notice={
         !apartado.enabled ? (
           <p className="mb-3 text-xs font-medium text-highlight-strong" data-apartado-hidden="">
@@ -1918,8 +1953,8 @@ function GeneratedApartadoCard({
           : unprinted ? <UnprintedNotice>{unprinted}</UnprintedNotice> : null
       }
       conceptPresentation={apartado.conceptPresentation}
-      onConceptPresentationChange={() => undefined}
-      onPresentationModeChange={() => undefined}
+      onConceptPresentationChange={(next) => onChange({ conceptPresentation: next })}
+      onPresentationModeChange={(next) => onChange({ presentationMode: next })}
       onRemove={onRemove}
       onTitleChange={onRename}
       onVisibleChange={onVisibleChange}
@@ -1931,6 +1966,35 @@ function GeneratedApartadoCard({
       deletesAtOnce
     >
       {children}
+      {/* His concepts and images, edited as in any subbloque, under the calculation's tables. */}
+      {editor && own ? (
+        <EditableContentLayout
+          container={{ ...apartado, tables: [], contentLayout: ownRows }}
+          allConcepts={allConcepts}
+          allContainers={[apartado]}
+          conceptCallbacks={{
+            onRemove: (conceptId) => editor.onRemoveSubConcept(section.id, block.id, apartado.id, conceptId),
+            onUpdate: (conceptId, patch) => editor.onUpdateSubConcept(section.id, block.id, apartado.id, conceptId, patch),
+            onDuplicate: (conceptId) => editor.onDuplicateConcepts(section.id, block.id, [conceptId], apartado.id),
+            moveSource: { sectionId: section.id, blockId: block.id, apartadoId: apartado.id },
+            onUpdateEverywhere: editor.onUpdateConceptEverywhere,
+            onChangeRelation: editor.onChangeConceptRelation,
+            onUnlink: editor.onUnlinkConcept,
+          }}
+          imageCallbacks={{
+            onRemove: (imageId) => editor.onRemoveImage(section.id, block.id, imageId, apartado.id),
+            onUpdate: (imageId, patch) => editor.onUpdateImage(section.id, block.id, imageId, patch, apartado.id),
+          }}
+          tableCallbacks={{ onAddColumn: () => undefined, onAddRow: () => undefined, onRemove: () => undefined, onUpdate: () => undefined }}
+          readOnly={readOnly}
+          enableLayoutControls
+          layout="caratulaGrid"
+          // The rows of the calculation's tables stay first; his rows follow as he arranges them.
+          onContentLayoutChange={(next) => onChange({ contentLayout: { version: 2, rows: [...ownLayout.rows.filter((row) => !ownRows.rows.includes(row)), ...next.rows] } })}
+          dndContextMode="standalone"
+          containerRef={{ kind: "apartado", blockId: block.id, apartadoId: apartado.id }}
+        />
+      ) : null}
     </ApartadoEditor>
   );
 }

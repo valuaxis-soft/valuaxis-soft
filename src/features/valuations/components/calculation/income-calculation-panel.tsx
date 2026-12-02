@@ -240,6 +240,15 @@ function ComputedFigure({ formula, children }: { formula: string; children: Reac
   );
 }
 
+/** The formulas of the figures of the boxes of the income approach, by the id of their row. */
+const INCOME_BOX_FORMULAS: Record<string, string> = {
+  bruta: "= Σ superficie rentable × renta unitaria de cada superficie",
+  porcentaje: "= Σ porcentajes de las deducciones (las de todas sus tablas)",
+  importe: "= Renta bruta mensual × Total de deducciones",
+  resultante: "= Σ tasas parciales / 100; tasa parcial = suma de calificaciones × capitalización; capitalización = tasa / número de criterios × 100",
+  valor: "= Renta neta anual / Tasa de capitalización, con el redondeo elegido",
+};
+
 /** The formula of each figure of «Determinación del valor», as the books work it out. */
 function resultFormulas(result: IncomeApproachResult | null, concluded: boolean): Partial<Record<Parameters<typeof INCOME_CAPTURE.result.row>[0], string>> {
   const shown = (value: number | null | undefined, as: (value: number) => string) => (value === null || value === undefined ? "" : ` = ${as(value)}`);
@@ -406,13 +415,15 @@ export function IncomeCalculationPanel(props: {
   // The rows of its tables are taken out and added as in any table (video 8.16, 24:36, 26:25): what the panel does with them, as it renders now.
   const [rows] = useState(() => new CaptureRowActions<IncomeTableRows>());
   const managers = useMemo(() => incomeTableManagers(rows.get), [rows]);
-  useCaptureColumns(INCOME_CAPTURE.units.table, managers.units);
-  useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], managers.deductions);
-  useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], managers.deductions);
+  // The figures of their boxes say their formula when entered, as a cell of the calculation (video 9.3, 25:08).
+  const boxFormula = (rowKey: string) => INCOME_BOX_FORMULAS[rowKey.split(".").pop() ?? ""] ?? null;
+  useCaptureColumns(INCOME_CAPTURE.units.table, { ...managers.units, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], { ...managers.deductions, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], { ...managers.deductions, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.rating.table, managers.rating);
-  useCaptureColumns(INCOME_CAPTURE.rateResult.table, managers.printed);
-  useCaptureColumns(INCOME_CAPTURE.rateToUse.table, managers.printed);
-  useCaptureColumns(INCOME_CAPTURE.result.table, managers.printed);
+  useCaptureColumns(INCOME_CAPTURE.rateResult.table, { ...managers.printed, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.rateToUse.table, { ...managers.printed, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.result.table, { ...managers.printed, boxFormula });
   useEffect(() => {
     if (!draft || readOnly) {
       rows.set(null);
