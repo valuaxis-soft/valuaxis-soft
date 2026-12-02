@@ -1047,6 +1047,11 @@ function MarketTypePanel(props: {
   const captureAt = marketCaptureColumns({ settings: liveSettings, comparables });
   // The value's bar under the table of the adopted value: «Valor comparativo» with its rounding as an option of its own.
   const valueAt = { table: captureAt.adopted.table, box: "valor.valor" };
+  // Its formula, read in the bar when it is entered (video 9.3, 25:08), from the market as it shows now.
+  const valueTrace = new Trace();
+  const valueInput = toMarketEngineInput({ settings: liveSettings, comparables });
+  if (valueInput.ok) computeMarketApproach(valueInput.input, marketEngineConfig(liveSettings, calculation.precision), valueTrace);
+  const valueFormula = marketBoxFormula("valor.valor", valueInput.ok ? valueTrace : null, marketPageLabels(liveSettings.comparableType));
   const valueWithRounding = (
     <RoundingMenu
       label="valor de mercado"
@@ -1054,7 +1059,7 @@ function MarketTypePanel(props: {
       readOnly={readOnly}
       onChange={(rounding) => patchSettings({ rounding })}
     >
-      <FormulaFigure formula={marketBoxRows.boxFormula?.("valor.valor") ?? null} label={marketPageLabels(liveSettings.comparableType).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
+      <FormulaFigure formula={valueFormula} label={marketPageLabels(liveSettings.comparableType).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
     </RoundingMenu>
   );
   // Factors rated from the catalog, whose subject rating is chosen once for all comparables.
