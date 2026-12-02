@@ -677,14 +677,17 @@ export function enterCellOnClick(event: MouseEvent<HTMLInputElement>) {
   if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || input.disabled || input.readOnly || document.activeElement === input) return;
   // A cell of text keeps the caret where it is clicked: only a figure (or a formula) is replaced by what is typed.
   if (input.inputMode !== "decimal" && !FIGURE_OR_FORMULA.test(input.value)) return;
-  // The click itself is left alone (the table's selection of cells starts with it); the caret it places is not kept.
-  const keep = (up: globalThis.MouseEvent) => up.preventDefault();
-  input.addEventListener("mouseup", keep, { once: true });
-  window.setTimeout(() => input.removeEventListener("mouseup", keep), 600);
   // Once the cell is entered and shows what it holds (a formula, the number without its thousands separator).
   const select = () => {
     if (document.activeElement === input && !editedAtEnd.has(input)) input.select();
   };
+  // The click itself is left alone (the table's selection of cells starts with it); the caret it places is not kept.
+  const keep = (up: globalThis.MouseEvent) => {
+    up.preventDefault();
+    select();
+  };
+  input.addEventListener("mouseup", keep, { once: true });
+  window.setTimeout(() => input.removeEventListener("mouseup", keep), 600);
   window.requestAnimationFrame(() => {
     select();
     window.requestAnimationFrame(select);
