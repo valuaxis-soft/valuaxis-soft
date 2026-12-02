@@ -154,6 +154,7 @@ const view: BlogPostView = {
   seoTitle: null,
   seoDescription: null,
   tags: ["valuación"],
+  ai: null,
 };
 
 test("JSON-LD of a post: the article, its author, dates, source and event, and it can never close its script", () => {

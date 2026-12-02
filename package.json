@@ -42,7 +42,8 @@
     "maps:regenerate-croquis": "tsx --env-file-if-exists=.env scripts/ops/regenerar-croquis.ts",
     "legal:publish": "tsx --env-file-if-exists=.env scripts/ops/publicar-legal.ts",
     "accounts:inactivity": "tsx --env-file-if-exists=.env scripts/ops/inactividad-cuentas.ts",
-    "valuations:retention": "tsx --env-file-if-exists=.env scripts/ops/guarda-avaluos.ts"
+    "valuations:retention": "tsx --env-file-if-exists=.env scripts/ops/guarda-avaluos.ts",
+    "blog:drafts": "tsx --env-file-if-exists=.env scripts/ops/borradores-blog.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.131.0",

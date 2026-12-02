@@ -108,6 +108,8 @@ export const blogPostSaveSchema = z
     seoTitle: text(BLOG_LIMITS.seoTitle),
     seoDescription: text(BLOG_LIMITS.seoDescription),
     tags: z.array(text(BLOG_LIMITS.tag).min(1)).max(BLOG_LIMITS.tags),
+    /** A draft written with AI: whether the reader sees the notice that says so. Ignored on a post written by hand. */
+    aiNotice: z.boolean().optional(),
     /** `updatedAt` as the editor read it: a save over someone else's newer one is refused. */
     base: z.string().max(40),
   })

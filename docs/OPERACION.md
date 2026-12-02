@@ -605,3 +605,44 @@ docker exec valuos-app node --import tsx scripts/ops/revisar-copias.ts --org <id
 En local: `pnpm valuations:review-copies`. **Solo lee** (su transacción es de solo lectura y no hay `--apply`) e imprime folios y conteos, sin datos del cliente. Primero salen las copias que pueden dar otro valor, con la marca `CONCLUIDO` en las que ya se emitieron; después, las que dan el mismo valor pero les falta algo. «Sin volver a guardar en costos» significa que el valor guardado sigue siendo el del original, pero el panel y el próximo guardado ya calculan sin esos factores. Se compara cada copia con su original como están hoy, así que un cambio hecho a propósito después de copiar también puede salir.
 
 Qué hacer con cada una: avisar al valuador con el folio del original y el de la copia. En un borrador captura de nuevo lo que falta, o duplica otra vez el original. Un avalúo concluido no cambia: lo decide el valuador. Nada se corrige solo.
+
+## 23. Borradores del blog con IA e indicadores (`BANXICO_TOKEN`, `INEGI_TOKEN`, `pnpm blog:drafts`)
+
+Lo que hace está en [BLOG.md](BLOG.md#borradores-con-ia). Todo queda como **borrador**: nada se publica solo. Usa `ANTHROPIC_API_KEY` (la misma de la asistencia con IA) y la búsqueda web del proveedor, que debe estar permitida en la consola de Anthropic (como en §13).
+
+1. **Tokens de los indicadores** (gratuitos; los pide una persona con su correo):
+   - Banco de México: https://www.banxico.org.mx/SieAPIRest/service/v1/token (64 caracteres). Límites del API: 200 consultas cada 5 minutos y 10,000 al día; una tanda hace **una** consulta.
+   - INEGI: registro en https://www.inegi.org.mx/servicios/api-indicadores/ (un UUID). Una tanda hace una consulta por serie (3).
+   Se ponen en `production.env` (nunca en el repositorio), `pnpm env:check` y recrear la app:
+
+   ```
+   BANXICO_TOKEN=...
+   INEGI_TOKEN=...
+   ```
+
+   Sin uno de ellos, sus series se saltan y el resto funciona igual.
+2. **Primera vez: confirmar las series.** Las claves de Banxico se revisaron contra su catálogo; las del INEGI (INPC 628194, IGAE 737121, PIB 735879) no se pudieron consultar sin token. Correr una vez:
+
+   ```bash
+   docker exec -it valuos-app node --import tsx scripts/ops/borradores-blog.ts --indicators-only
+   ```
+
+   Imprime cada serie con cuántos valores trajo, el último periodo y, en las de Banxico, el título que da la fuente. Si una serie del INEGI sale en «No se pudieron leer» o con un periodo raro, comparar su clave en el Banco de Indicadores y corregirla en `src/features/blog/indicators/indicator-series.ts`. El INPP de construcción no está: falta su clave (pendiente en BLOG.md).
+3. **Cron** (lo instala una persona): los indicadores cada día a las 7:15 (sin costo de IA) y los borradores los lunes a las 7:30 (cuesta; ver BLOG.md, «Costo»):
+
+   ```bash
+   echo '15 7 * * * root docker exec valuos-app node --import tsx scripts/ops/borradores-blog.ts --indicators-only >> /var/log/valuos-blog.log 2>&1' > /etc/cron.d/valuos-blog-indicadores
+   echo '30 7 * * 1 root docker exec valuos-app node --import tsx scripts/ops/borradores-blog.ts >> /var/log/valuos-blog.log 2>&1' > /etc/cron.d/valuos-blog-borradores
+   ```
+
+   El servidor está en UTC: `15 7` es la 1:15 del centro de México; ajústalo si se quiere otra hora. Al terminar una tanda con borradores llega «Hay N borradores para revisar» a cada correo de `BLOG_PUBLISHER_EMAILS`.
+4. **Revisar el log** las primeras semanas: «Borradores nuevos», las notas (temas repetidos, búsqueda que no respondió, borradores descartados) y el costo aproximado. El detalle de cada tanda queda en la auditoría:
+
+   ```sql
+   select a."DFechaEvento", a."SAccion", a."JMetadatos"
+   from devpware_auditorias a
+   where a."SAccion" in ('BLOG_AI_BATCH', 'BLOG_AI_DRAFT') order by a."DFechaEvento" desc limit 30;
+   ```
+
+Para apagarlo: quitar las dos líneas de `/etc/cron.d/`. El botón «Generar borradores» se apaga con la IA (`ANTHROPIC_API_KEY` vacía).
+

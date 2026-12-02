@@ -8,6 +8,7 @@
 | `/blog?categoria=&q=&page=` | Blog del sitio ([BLOG.md](BLOG.md)): lo publicado, con categorías, búsqueda y 9 por página. Pública, también con sesión |
 | `/blog/<slug>` | Una publicación, con su fuente o los datos de su evento y JSON-LD. 404 si no está publicada (borrador, programada, despublicada o en la papelera). Pública |
 | `/blog/rss.xml` | RSS de las 30 más recientes. Pública |
+| `/blog/<slug>/portada` | Portada dibujada (PNG, 1280 × 720) de una publicación redactada con IA sin imagen propia: su categoría, su título y la línea de su primera serie ([BLOG.md](BLOG.md#borradores-con-ia)). Pública mientras la publicación lo es; antes, solo para quien publica; 404 para lo escrito a mano |
 | `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` | SEO y PWA (`src/app/robots.ts`, `sitemap.ts`, `manifest.ts`) |
 | `/opengraph-image`, `/twitter-image` | Imagen para redes sociales (1200 × 630), generada en la compilación (`src/app/opengraph-image.tsx`). Públicas: el proxy las deja pasar sin sesión |
 | `/iniciar-sesion` | Inicio de sesión |
@@ -48,7 +49,7 @@
 | `/soporte` | «Ayuda y soporte» (matriz 1.9): el correo y el WhatsApp de soporte (`features/support/support-contact.ts`; «Por publicar» mientras estén vacíos), «Reportar una falla» (avalúo opcional de su despacho, fecha, descripción y captura opcional; `?avaluo=<uuid>` lo deja elegido) y «Mis reportes» con su estado y las respuestas. Cualquier usuario; en el menú de la cuenta |
 
 | `/operador/cuentas` | «Bajas y suspensiones», solo para el operador (`OPERATOR_EMAILS`; a cualquier otra persona, 404): las bajas (con el botón o pedidas por correo), los avisos de inactividad y de suspensión con su causa y su límite para aclarar, las cuentas inhabilitadas o suspendidas, la respuesta de la persona y las fechas de aviso, inicio y fin. Acciones: «Registrar la baja» (pedida por correo), «Enviar el aviso» o «Suspender y avisar» (urgente), «Aplicar suspensión» (vencidos los cinco días hábiles), «Registrar respuesta», «Levantar» o «Retirar aviso», y «Reactivar». Ninguna toca el saldo. Cada vista queda en la auditoría (`OPERATOR_ACCOUNTS_VIEW`). Ver [CUENTAS.md](CUENTAS.md) |
-| `/publicaciones`, `?ver=papelera` | «Blog del sitio», solo para quien publica (`BLOG_PUBLISHER_EMAILS`; a cualquier otra persona, el operador incluido, 404; sin sesión, a iniciar sesión): las publicaciones con su estado, «Nueva publicación» y la papelera ([BLOG.md](BLOG.md)) |
+| `/publicaciones`, `?ver=papelera` | «Blog del sitio», solo para quien publica (`BLOG_PUBLISHER_EMAILS`; a cualquier otra persona, el operador incluido, 404; sin sesión, a iniciar sesión): las publicaciones con su estado (las redactadas con IA, marcadas), «Nueva publicación», «Generar borradores» y la papelera ([BLOG.md](BLOG.md)) |
 | `/publicaciones/<id>`, `/publicaciones/<id>/vista-previa` | Editor de una publicación y su página como saldrá al sitio, en cualquier estado. Solo quien publica; a cualquier otra persona, 404 |
 
 En la app instalada (PWA, sin barra del navegador) cada página privada muestra «Recargar» abajo a la izquierda; en el navegador está en el menú de la cuenta como «Recargar página».
@@ -112,6 +113,7 @@ En toda el área privada, "Buscar o ir a…" (Ctrl/⌘ K) abre las páginas perm
 | PUT, DELETE | `/api/publicaciones/<id>` | Guarda la publicación completa (409 si se guardó después de `base`); la manda a la papelera |
 | POST | `/api/publicaciones/<id>/estado` | `{ action: "publicar" \| "despublicar" \| "restaurar" }` o `{ action: "programar", at: "AAAA-MM-DDTHH:MM" }` (hora del centro de México) |
 | POST, DELETE | `/api/publicaciones/<id>/portada` | Sube (`file`: JPG, PNG o WebP) o quita la portada |
+| POST, GET | `/api/publicaciones/borradores-ia` | «Generar borradores»: POST empieza una tanda de borradores con IA en el servidor y responde 202 con su avance (409 si ya hay una, 503 sin IA; 3 por hora por persona); GET dice cómo va la última. Solo quien publica; a cualquier otra persona, 404 |
 | GET | `/api/blog/portadas/<id>` | Portada: redirección a la URL firmada. Pública solo mientras una publicación visible la usa; la de un borrador, solo para quien publica |
 | POST | `/api/avaluos/[id]/restaurar` | «Restaurar» desde la papelera (o «Deshacer» al eliminar): vuelve a la lista tal como estaba. 404 si ya no está en la papelera; 409 si otro avalúo tomó su folio. `AVALUO_EDITAR` |
 | DELETE | `/api/avaluos/[id]/definitivo` | «Eliminar definitivamente» desde la papelera: `{ folio }` escrito por la persona como confirmación (409 si no coincide). Ya no se restaura ni aparece; el renglón se conserva por los créditos y la auditoría (`DFechaEliminacionDefinitiva`, migración 059). `AVALUO_ELIMINAR_DEFINITIVO` (solo ADMINISTRADOR) |

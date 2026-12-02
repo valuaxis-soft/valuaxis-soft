@@ -8,6 +8,7 @@ import type {
 import { EDIT_LOCKED_CODE, EDIT_TAB_HEADER, type EditLockHolder } from "@/features/edit-lock/edit-lock";
 import { isEditPaused, notifyEditRefused } from "@/features/edit-lock/edit-lock-client";
 import type { BlogPostDraft } from "@/features/blog/blog-admin.service";
+import type { BlogDraftsJob } from "@/features/blog/ai-drafts/blog-drafts.service";
 import type { BlogCategoryKey } from "@/features/blog/blog-categories";
 import type { BlogPostAction, BlogPostInput } from "@/features/blog/blog-rules";
 import { keepsAlive } from "./page-leaving";
@@ -765,6 +766,9 @@ export const api = {
     remove: (id: string) => request<void>(`/publicaciones/${id}`, { method: "DELETE" }),
     uploadCover: (id: string, file: File) => uploadForm<BlogPostDraft>(`/publicaciones/${id}/portada`, { file }),
     removeCover: (id: string) => request<BlogPostDraft>(`/publicaciones/${id}/portada`, { method: "DELETE" }),
+    /** «Generar borradores»: a batch of AI drafts, run in the server (docs/BLOG.md). */
+    startAiDrafts: () => request<BlogDraftsJob>(`/publicaciones/borradores-ia`, { method: "POST" }),
+    aiDraftsStatus: () => request<BlogDraftsJob | null>(`/publicaciones/borradores-ia`),
   },
   /** The signed-in user's own preferences, such as the editor's autosave interval. */
   preferences: {

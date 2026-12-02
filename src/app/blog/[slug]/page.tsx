@@ -63,7 +63,8 @@ export default async function BlogPostPage({ params }: Props) {
       {related.length ? (
         <section aria-labelledby="sigue-leyendo" className="grid gap-6 border-t pt-10">
           <h2 id="sigue-leyendo" className="font-display text-2xl font-semibold text-primary sm:text-3xl">Sigue leyendo</h2>
-          <BlogCardGrid posts={related} headingLevel="h3" />
+          {/* At the foot of a long article: lazy, they were not asked for until the reader got there and showed only the panel. */}
+          <BlogCardGrid posts={related} headingLevel="h3" eager />
         </section>
       ) : null}
       <BlogCallToAction />

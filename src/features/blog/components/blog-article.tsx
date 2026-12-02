@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { blogCategory, blogListHref } from "../blog-categories";
 import { formatBlogDate, readingMinutes } from "../blog-rules";
 import type { BlogPostView } from "../blog.repository";
+import { BlogAiContent } from "./blog-ai-content";
 import { BlogContent } from "./blog-content";
 import { BlogCover, BlogEventFacts } from "./blog-card";
 
@@ -45,9 +46,10 @@ export function BlogArticle({ post }: { post: BlogPostView }) {
         </section>
       ) : null}
 
-      <BlogContent source={post.content} />
+      {post.ai ? <BlogAiContent source={post.content} ai={post.ai} /> : <BlogContent source={post.content} />}
 
-      {post.sourceName || post.sourceUrl ? (
+      {/* An AI post lists all its sources at its end. */}
+      {!post.ai && (post.sourceName || post.sourceUrl) ? (
         <section aria-label="Fuente" data-blog-source="" className="grid gap-1 rounded-2xl bg-muted/70 p-5 text-sm">
           <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">Fuente</p>
           {post.sourceUrl ? (

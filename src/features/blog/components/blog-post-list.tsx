@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import type { BlogPostListItem } from "../blog-admin.service";
 import { BLOG_CATEGORIES, BLOG_ADMIN_HREF, blogCategory, blogPostHref, type BlogCategoryKey } from "../blog-categories";
 import { BLOG_LIMITS, formatBlogDateTime } from "../blog-rules";
+import { AiDraftBadge } from "./blog-ai-drafts-button";
 import { BlogStatusBadge } from "./blog-status-badge";
 
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : "No se pudo completar la acción.");
@@ -136,6 +137,7 @@ export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListIte
                   <Link href={`${BLOG_ADMIN_HREF}/${post.id}`} className="font-medium break-words text-primary underline-offset-4 hover:underline">{post.title}</Link>
                 )}
                 <p className="text-xs break-all text-muted-foreground">{blogPostHref(post.slug)}</p>
+                {post.ai ? <div className="mt-1"><AiDraftBadge /></div> : null}
               </TableCell>
               <TableCell className="whitespace-nowrap">{blogCategory(post.category)?.label}</TableCell>
               <TableCell><BlogStatusBadge status={post.status} /></TableCell>

@@ -89,6 +89,11 @@ export interface AiGateway {
   /** A short text. */
   write(prompt: AiPrompt): Promise<{ text: string; usage: AiUsage }>;
   /**
+   * A long piece written by the drafting model, answered in the shape of the
+   * schema: the blog's drafts (docs/BLOG.md). Slower and longer than `write`.
+   */
+  compose<T>(prompt: AiPrompt, schema: z.ZodType<T>): Promise<{ data: T; usage: AiUsage }>;
+  /**
    * A search of the web run by the provider, answered in the shape of the
    * schema. `resultUrls` are the addresses the provider's search returned,
    * so the caller can tell a page that was found from one that was written.

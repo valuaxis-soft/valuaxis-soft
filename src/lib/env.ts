@@ -111,6 +111,17 @@ const envObject = z.object({
       message: "BLOG_PUBLISHER_EMAILS debe ser una lista de correos separados por comas",
     }),
   /**
+   * Token of the Banco de México SIE API (64 characters; free, asked at banxico.org.mx/SieAPIRest/service/v1/token):
+   * the exchange rate, rates and UDI of the blog's monitor and AI drafts (docs/BLOG.md). Optional: without it those series are skipped.
+   */
+  BANXICO_TOKEN: z.string().optional(),
+  /** Token of INEGI's Banco de Indicadores API (free, asked at inegi.org.mx): INPC, IGAE and PIB. Optional, like BANXICO_TOKEN. */
+  INEGI_TOKEN: z.string().optional(),
+  /** Tests and local checks only: fakes of the Banxico and INEGI APIs and of the DOF summary feed. Empty uses the real ones. */
+  BANXICO_API_BASE_URL: z.string().url().optional().or(z.literal("")),
+  INEGI_API_BASE_URL: z.string().url().optional().or(z.literal("")),
+  DOF_FEED_URL: z.string().url().optional().or(z.literal("")),
+  /**
    * Phone verification with Twilio Verify (docs/OPERACION.md, section 15). Optional: without the
    * three values «Mi cuenta» says it is not enabled yet and nothing asks for the phone.
    */

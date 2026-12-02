@@ -1,6 +1,7 @@
 import type {
   BillingNoticeInput,
   AccountNoticeEmailInput,
+  BlogDraftsNoticeInput,
   DictamenEmailInput,
   EmailService,
   InvoiceEmailInput,
@@ -78,6 +79,12 @@ export class DevelopmentEmailService implements EmailService {
         invoice: input.invoiceLabel,
         attachments: [`${input.pdf.filename} (${input.pdf.content.length} bytes)`, `${input.xml.filename} (${input.xml.content.length} bytes)`],
       });
+    }
+  }
+
+  async sendBlogDraftsNotice(input: BlogDraftsNoticeInput) {
+    if (process.env.NODE_ENV !== "production") {
+      console.info("Development blog drafts notice prepared", { to: input.to, drafts: input.titles.length });
     }
   }
 

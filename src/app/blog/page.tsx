@@ -11,6 +11,8 @@ import { BLOG_LIMITS } from "@/features/blog/blog-rules";
 import { BLOG_PAGE_SIZE, listPublicPosts } from "@/features/blog/blog.repository";
 import { BlogCallToAction } from "@/features/blog/components/blog-call-to-action";
 import { BlogCardGrid } from "@/features/blog/components/blog-card";
+import { EconomicMonitor } from "@/features/blog/components/economic-monitor";
+import { readIndicatorSnapshotsSafely } from "@/features/blog/indicators/indicators.service";
 import { EmptyState } from "@/features/dashboard/components/empty-state";
 import { cn } from "@/lib/utils";
 import { clientIp, rateLimits } from "@/security/rate-limit/rate-limiter";
@@ -44,6 +46,9 @@ export default async function BlogPage({ searchParams }: Props) {
   const pages = Math.max(1, Math.ceil(total / BLOG_PAGE_SIZE));
   const href = (page: number) => blogListHref({ category: category?.slug, q: params.q, page });
   if (total > 0 && params.page > pages) redirect(href(pages));
+  // The monitor opens the blog and its economy section, not a search or a later page.
+  const showMonitor = !params.q && params.page === 1 && (!category || category.key === "ECONOMIA");
+  const snapshots = showMonitor ? await readIndicatorSnapshotsSafely() : [];
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
@@ -90,6 +95,8 @@ export default async function BlogPage({ searchParams }: Props) {
           RSS
         </a>
       </nav>
+
+      <EconomicMonitor snapshots={snapshots} />
 
       {params.q && !limited ? (
         <p className="text-sm text-muted-foreground" role="status">
