@@ -11,10 +11,11 @@ import { focusCaptureCell } from "./calc-table-context-menu";
 import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
 import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
-import { cellAddress, isFormulaText, type FormulaIndex } from "@/features/valuations/services/formula-references";
+import { cellAddress, isFormulaText, MISSING_REFERENCE_TEXT, type FormulaIndex } from "@/features/valuations/services/formula-references";
 import {
   formulaWithLastValues,
   hasLiveReferences,
+  isMissingReference,
   isWaiting,
   liveFormulaText,
   liveFormulaWarning,
@@ -158,10 +159,12 @@ export function FormulaInput({
   });
   const warning = live && !writing && !editing ? liveFormulaWarning(live.problems) : null;
   const waiting = !writing && !editing && isWaiting(followed);
+  // It reads a column or a row deleted: the cell shows #REF!, as a spreadsheet, and gives nothing.
+  const missing = !writing && !editing && Boolean(live?.problems.some(isMissingReference));
   const stored = writing || editing ? null : formulaOfText(followed);
   const result = stored === null ? null : parseDecimal(stored);
   // Waiting for a cell, the field shows what counts meanwhile (the system's, as its placeholder); the mark says why.
-  const shown = draftText ?? (waiting ? "" : result === null ? followed : resultText(result));
+  const shown = draftText ?? (missing ? MISSING_REFERENCE_TEXT : waiting ? "" : result === null ? followed : resultText(result));
   const problem = writing || editing || waiting ? null : isFormulaText(followed) && stored === null ? UNREAD_FORMULA_MESSAGE : numericFieldProblem(followed);
   const readable = (stored || waiting) && hasLiveReferences(followed) ? readableFormulaText(followed.trim(), index, home) : stored;
   const formulaText = readable !== stored && !waiting ? `${readable} (con los valores ${formulaWithLastValues(stored ?? "")})` : readable;
@@ -194,6 +197,7 @@ export function FormulaInput({
         className,
         stored && "text-blue-700 dark:text-blue-300",
         (warning || waiting) && "bg-amber-50 text-amber-800 ring-1 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-300",
+        missing && "font-semibold text-destructive dark:text-red-400",
         problem && "text-destructive dark:text-red-400",
         // Room for the mark of the notice.
         notice && "pl-4",

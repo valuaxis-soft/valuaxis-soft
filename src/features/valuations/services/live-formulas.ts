@@ -17,9 +17,13 @@
  * it is.
  *
  * Resolving reads every reference again against the document. A reference
- * to something deleted, to a value without a number, or to a figure that the
- * field feeds (a circular reference: the cost approach reading the concluded
- * value) keeps the last number and says why; nothing is blocked.
+ * to a column or a row deleted gives no number, as a spreadsheet's #REF!
+ * (video 9.3, 11:16): the tag drops the number it read and the field counts
+ * as empty until the formula is corrected or the deletion undone. A concept
+ * or a whole table not found, a value without a
+ * number, or a figure that the field feeds (a circular reference: the cost
+ * approach reading the concluded value), keeps the last number and says why;
+ * nothing is blocked.
  *
  * A field that sits in a cell of its calculation's pages (`FormulaCellPlace`)
  * reads the other cells of those pages as a spreadsheet does (video 9.3,
@@ -457,14 +461,20 @@ export function resolveLiveFormula(text: string, index: FormulaIndex, owner?: Li
     const reference = referenceOfTag(kind, ref, home);
     const last = parseDecimal(lastText);
     const shown = referenceText(reference, index, inPages ? home?.tableId : undefined);
-    if (!reference) {
-      problems.push({ kind: "broken", reference: shown, last });
-      return tag;
-    }
-    if (inPages && currentValue(reference, index, owners) === undefined) {
-      problems.push({ kind: "broken", reference: shown, last });
-      return tag;
-    }
+    // What it read is gone (#REF!): as in a spreadsheet the formula gives no number until it is corrected.
+    // The tag keeps where it pointed, so undoing the deletion brings the value back. Only where the
+    // deletion is certain: in the field's own pages, or a cell of a table the document still has (its
+    // column or row was taken out); a concept or a table not found keeps its last number, since a
+    // document still loading has none of them either.
+    const broken = () => {
+      const certain = inPages || (reference?.kind === "cell" && index.tableById.has(reference.tableId));
+      problems.push({ kind: "broken", reference: shown, last: certain ? null : last });
+      if (!certain || last === null) return tag;
+      changed = true;
+      return tag.replace(/\|[^{}|]*\}$/, "|}");
+    };
+    if (!reference) return broken();
+    if (inPages && currentValue(reference, index, owners) === undefined) return broken();
     const circular = fed && (inPages ? comesFromCell(reference, home!, index, owners, fed) : [...producersOf(reference, index)].some((producer) => fed.has(producer)));
     if (circular) {
       problems.push({ kind: "circular", reference: shown, last });
@@ -472,10 +482,7 @@ export function resolveLiveFormula(text: string, index: FormulaIndex, owner?: Li
     }
     const own = ownFigure(reference, index, owners) !== undefined;
     const value = currentValue(reference, index, owners);
-    if (value === undefined) {
-      problems.push({ kind: "broken", reference: shown, last });
-      return tag;
-    }
+    if (value === undefined) return broken();
     if (value === null) {
       // A cell of a range, or one it was already waiting for.
       if (kind === "b") {
@@ -517,6 +524,9 @@ export function withReferencesMoved(text: string, to: (cell: FormulaCellPlace) =
   });
 }
 
+/** A reference to a column or a row deleted, that gives no number (#REF!). */
+export const isMissingReference = (problem: LiveFormulaProblem) => problem.kind === "broken" && problem.last === null;
+
 /** What a formula gives while it waits for an empty cell is nothing. */
 export const isWaiting = (text: string | null | undefined) => isPendingFormula(text);
 
@@ -530,7 +540,9 @@ export function liveFormulaWarning(problems: LiveFormulaProblem[]): string | nul
     }
     if (problem.kind === "pending") return `${problem.reference} está vacía: la fórmula se queda escrita y se calcula en cuanto tenga su número; mientras tanto cuenta la del sistema.`;
     if (problem.kind === "empty") return `${problem.reference} ya no tiene un número.${kept(problem)}`;
-    return `La fórmula lee algo que ya no existe (#REF!): se borró la columna, el dato o su tabla.${kept(problem)} Corrígela, o bórrala para quitarla.`;
+    if (problem.last !== null) return `La fórmula lee algo que ya no existe (#REF!): se borró la columna, el dato o su tabla.${kept(problem)} Corrígela, o bórrala para quitarla.`;
+    return "La fórmula lee algo que ya no existe (#REF!): se borró la columna, el dato o su tabla. No da ningún valor y no entra en el cálculo"
+      + " (mientras tanto cuenta como vacía: la del sistema, si la tiene). Corrígela, o bórrala para quitarla; Ctrl+Z regresa lo borrado.";
   }).join(" ");
 }
 

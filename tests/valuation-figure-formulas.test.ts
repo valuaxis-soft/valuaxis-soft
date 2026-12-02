@@ -242,11 +242,17 @@ test("FRe =Cons*Edad*Otro*Columna15 is no circular reference: it waits for the e
   const second = calculated(calculation).trace.find("costos.instalaciones.2.factorResultante")!.value;
   assert.ok(Math.abs(parseDecimal(copy.text)! - second * 0.5) < 1e-11);
 
-  // The column deleted: it says so, keeps the last number and can be corrected.
+  // The column deleted (video 9.3, 11:16): #REF!, as Excel; the cell gives no value to the calculation until it is corrected.
   const without = filled.saved.map((block) => ({ ...block, apartados: block.apartados.map((apartado) => ({ ...apartado, tables: apartado.tables.map((table) => (table.id === at.installations.table ? editGeneratedTable(table, (current) => removeTableColumn(ensureTableV2(current), filled.ownId) as unknown as TableContent) : table)) })) }));
   const broken = resolveLiveFormula(resolved.text, indexOf(without, calculated(calculation).blocks), "COSTOS", home(0));
-  assert.deepEqual(broken.problems.map((problem) => problem.kind), ["broken"]);
-  assert.match(liveFormulaWarning(broken.problems)!, /#REF!.*se borró la columna.*Se conserva el último valor \(2\).*bórrala/);
+  assert.deepEqual(broken.problems.map((problem) => [problem.kind, problem.last]), [["broken", null]]);
+  assert.equal(parseDecimal(broken.text), null, "no number is kept");
+  assert.ok(isPendingFormula(broken.text), "the field counts as empty: the FRe of the system enters the calculation");
+  assert.match(liveFormulaWarning(broken.problems)!, /#REF!.*se borró la columna.*No da ningún valor.*bórrala/);
+  // Undone, the column is read again with its number.
+  const undone = resolveLiveFormula(broken.text, filledIndex, "COSTOS", home(0));
+  assert.deepEqual([undone.changed, undone.problems], [true, []]);
+  assert.ok(Math.abs(parseDecimal(undone.text)! - fre * 2) < 1e-11);
 });
 
 test("only what is calculated with the cell is circular: itself, what comes after it, and a column of his own that reads it", () => {

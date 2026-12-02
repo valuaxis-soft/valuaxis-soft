@@ -6,6 +6,7 @@ import { useFormulaEditing } from "@/features/valuations/components/editor/formu
 import {
   formulaWithLastValues,
   hasLiveReferences,
+  isMissingReference,
   liveFormulaWarning,
   readableFormulaText,
   resolveLiveFormula,
@@ -56,6 +57,8 @@ export function useLiveCell(props: {
     /** The formula as the appraiser reads and corrects it, "=[Superficie]*2"; null without references. */
     readable,
     warning,
+    /** It reads a column or a row deleted: the cell shows #REF! and gives nothing. */
+    missing: Boolean(live && !props.busy && live.problems.some(isMissingReference)),
     /** What the tooltip says of the formula and its references. */
     title: formulaTitle ? `${formulaTitle}${warning ? `. ${warning}` : ""}` : null,
   };

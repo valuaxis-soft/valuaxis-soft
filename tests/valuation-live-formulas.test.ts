@@ -132,14 +132,25 @@ test("a deleted reference keeps the last value and says so, without blocking", (
   assert.equal(readableFormulaText(text, index), "=#REF!*2");
 });
 
-test("a cell that lost its number, or a deleted row, keep the last value", () => {
+test("a cell that lost its number keeps the last value; a deleted row gives #REF! and no number until it comes back", () => {
   const text = tagged("=[Lotes]!B2*3");
   const emptied = resolveLiveFormula(text, buildFormulaIndex(valuation({ lots: [["A", "600"], ["B", ""]] })), "COSTOS");
   assert.deepEqual(emptied.problems.map((problem) => problem.kind), ["empty"]);
   assert.equal(parseDecimal(emptied.text), 1950);
+  // Video 9.3, 11:16: as Excel, what reads a deleted row is #REF! and gives no value to the calculation.
   const removed = resolveLiveFormula(text, buildFormulaIndex(valuation({ lots: [["A", "600"]] })), "COSTOS");
-  assert.deepEqual(removed.problems.map((problem) => problem.kind), ["broken"]);
-  assert.equal(parseDecimal(removed.text), 1950);
+  assert.deepEqual(removed.problems.map((problem) => [problem.kind, problem.last]), [["broken", null]]);
+  assert.equal(removed.changed, true);
+  assert.equal(parseDecimal(removed.text), null);
+  assert.equal(readableFormulaText(removed.text, buildFormulaIndex(valuation({ lots: [["A", "600"]] }))), "=#REF!*3");
+  assert.match(liveFormulaWarning(removed.problems) ?? "", /#REF!.*No da ningún valor y no entra en el cálculo/);
+  // A capture's field takes nothing (the calculation counts it as empty), and its formula is kept.
+  const capture = resolveCaptureFormulas({ "land.unitValue": text }, buildFormulaIndex(valuation({ lots: [["A", "600"]] })), "COSTOS");
+  assert.deepEqual(capture.values, { "land.unitValue": null });
+  assert.equal(capture.formulas["land.unitValue"], removed.text);
+  // The row back (Ctrl+Z): the formula reads it again.
+  const back = resolveLiveFormula(removed.text, buildFormulaIndex(valuation({ lots: [["A", "600"], ["B", "650"]] })), "COSTOS");
+  assert.deepEqual([back.changed, back.problems, parseDecimal(back.text)], [true, [], 1950]);
 });
 
 test("a field that reads what its own calculation produces is circular: it keeps its value and warns", () => {

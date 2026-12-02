@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useFormulaCell } from "@/features/valuations/components/editor/capture-host";
 import { CellNotice } from "@/features/valuations/components/editor/cell-notice";
 import { useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
-import { isFormulaText } from "@/features/valuations/services/formula-references";
+import { isFormulaText, MISSING_REFERENCE_TEXT } from "@/features/valuations/services/formula-references";
 import { isWaiting, liveFormulaText, readableFormulaText, systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
 import { cn } from "@/lib/utils";
@@ -165,7 +165,7 @@ export function CommitCell(props: {
   // Letters in a numeric cell: marked in red, and left out of the calculation (a warning only).
   const problem = props.numeric && editing === null && formula.draftText === null ? numericFieldProblem(props.value) : null;
   const notice = problem ? `${problem}: lo escrito no entra en los cálculos.` : live.warning;
-  const shown = withFormulas && formula.draftText !== null ? formula.draftText : editing ?? props.display ?? props.value;
+  const shown = withFormulas && formula.draftText !== null ? formula.draftText : editing ?? (live.missing ? MISSING_REFERENCE_TEXT : props.display ?? props.value);
   const input = (
     <input
       ref={fieldRef}
