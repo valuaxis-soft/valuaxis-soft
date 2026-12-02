@@ -300,14 +300,22 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
               className="w-full rounded-md border border-blue-200 bg-background px-3 py-1.5 font-mono text-base text-foreground outline-none focus:ring-2 focus:ring-blue-500 dark:border-blue-500/40"
               data-formula-text=""
               value={session.readOnly?.text ?? draftText ?? ""}
-              onFocus={() => setBarActive(true)}
+              // Reached with Tab it would leave the formula open to the next click: only a click enters it.
+              tabIndex={-1}
+              // Entering the bar is not changing the formula: typing in it is (a click elsewhere then writes a reference; before, it only leaves).
+              onKeyDownCapture={(event) => {
+                if (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete") setBarActive(true);
+              }}
               // A clicked reference is written where the caret of the bar is, not where the cell's was.
               onSelect={(event) => {
                 const field = handlersRef.current?.input();
                 const { selectionStart, selectionEnd, value } = event.currentTarget;
                 if (field instanceof HTMLInputElement && field.value === value) field.setSelectionRange(selectionStart, selectionEnd);
               }}
-              onChange={(event) => editInBar(event.target.value)}
+              onChange={(event) => {
+                setBarActive(true);
+                editInBar(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== "Escape") return;
                 event.preventDefault();
