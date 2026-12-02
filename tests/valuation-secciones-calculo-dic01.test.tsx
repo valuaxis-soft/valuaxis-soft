@@ -116,11 +116,9 @@ test("the lists of what is hidden or deleted are saved and read back with the bl
   assert.equal("hiddenTables" in none, false, "nothing of it in a block without them");
 });
 
-test("a pending block is hidden and named; moving it and adding to it wait for its first result, and say so", () => {
-  const state = blockToolbarState({ kind: "generated", pending: true });
-  assert.deepEqual([state.visibility.enabled, state.move.enabled, state.add.enabled, state.subblock.enabled], [true, false, false, false]);
-  assert.match(state.move.reason ?? "", /cuando el cálculo tenga resultado/);
-  assert.equal(blockToolbarState({ kind: "generated" }).move.enabled, true);
+test("a block of the calculation, pending or not, has the controls of any block but copying and deleting (QA of videos 9.2 and 9.3)", () => {
+  const state = blockToolbarState({ kind: "generated" });
+  assert.deepEqual([state.visibility.enabled, state.move.enabled, state.add.enabled, state.subblock.enabled, state.transfer.enabled, state.delete.enabled], [true, true, true, true, false, false]);
 });
 
 test("every table has its eye and its trash: the calculation's too, and the hidden one says so", () => {

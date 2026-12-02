@@ -410,6 +410,13 @@ export type Block = {
   ownTitles?: OwnTitles;
   /** Video 8.14: a block of photographs (the comparables' fichas): how many a row and the size of each, in % of its cell. */
   photoGrid?: PhotoGridSettings;
+  /**
+   * Only a block the calculation writes, taken into the document by the
+   * appraiser before its calculation's first result (moved, or something of
+   * his added to it): it is edited as any block and prints nothing until the
+   * calculation writes it, which keeps what he set (QA of videos 9.2 and 9.3).
+   */
+  awaitingCalculation?: boolean;
 };
 
 /** The photos a row (2 or 3) and the size of each (in % of its cell, 50–100) of a block of photographs. */

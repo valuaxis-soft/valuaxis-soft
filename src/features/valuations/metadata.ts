@@ -150,6 +150,8 @@ export type BlockMetadata = {
   headerFields?: HeaderExtraField[];
   /** Video 8.14: a block of photographs, its photos a row and their size. */
   photoGrid?: PhotoGridSettings;
+  /** A block of the calculation taken into the document before its first result (model.ts). */
+  awaitingCalculation?: boolean;
   /** The carátula's company header block only: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
   coverImageRemoved?: string;
@@ -406,6 +408,7 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     ...(readStoredFileId(content.coverImageRemoved) ? { coverImageRemoved: content.coverImageRemoved } : {}),
     ...(content.coverImageCaptions?.length ? { coverImageCaptions: content.coverImageCaptions } : {}),
     ...(readPhotoGrid(content.photoGrid) ? { photoGrid: readPhotoGrid(content.photoGrid) } : {}),
+    ...(content.awaitingCalculation ? { awaitingCalculation: true } : {}),
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
     ...readVisibilityLists(content),
@@ -499,6 +502,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     ...visibility,
     ...(ownTitles ? { ownTitles } : {}),
     ...(photoGrid ? { photoGrid } : {}),
+    ...(sectionBooleanMetadata(config, "awaitingCalculation") ? { awaitingCalculation: true } : {}),
   };
 }
 
@@ -617,7 +621,7 @@ function isLayoutVersion(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value < 10_000;
 }
 
-function sectionBooleanMetadata(config: unknown, key: "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "titleHidden") {
+function sectionBooleanMetadata(config: unknown, key: "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "titleHidden" | "awaitingCalculation") {
   return readConfigMetadata(config, (value) => readBooleanMetadata(value, key));
 }
 
@@ -750,7 +754,7 @@ function readStringMetadata(value: unknown, key: "labelKey" | "valueKey" | "cust
   return typeof metadata === "string" ? metadata : undefined;
 }
 
-function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden" | "coverLine") {
+function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden" | "coverLine" | "awaitingCalculation") {
   if (!isRecord(value)) return undefined;
   const metadata = value[key];
   return typeof metadata === "boolean" ? metadata : undefined;

@@ -4,11 +4,11 @@ import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
-import { captureDisplayBlocks, templateStripSpaceSection, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
+import { captureDisplayBlocks, templateStripSpaceSection, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { useLiveFormulaTables } from "../editor/formula-editing";
-import { generatedVisibilityPatch, isGeneratedOut, withPendingSettings, type VisibilityKind, type VisibilityState } from "@/features/valuations/calculation/generated-visibility";
+import { generatedVisibilityPatch, isGeneratedOut, isPendingSettingsPatch, withPendingSettings, type VisibilityKind, type VisibilityState } from "@/features/valuations/calculation/generated-visibility";
 import { CaptureSlotTarget, CaptureStore, CaptureStoreProvider, SECTION_TOP_SLOT, useCapturePages, useCaptureStore } from "../editor/capture-host";
 import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market-types";
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
@@ -444,7 +444,26 @@ export function ValuationEditorPanel(props: {
         };
     transfer.moveApartado({ sectionId: section.id, blockId: fromBlockId, apartadoId }, { sectionId: section.id, blockId: toBlockId }, position);
   };
-  const renderBlockEditor = (block: Block, blockIndex: number, blockCount: number, capture?: { pending: boolean }) => isGeneratedBlock(block) ? (
+  /**
+   * A block the dictamen does not have yet, taken into the document before a
+   * change that is not one of its settings (moving it, adding to it, a format):
+   * from then on it is edited as any block and prints with its first result.
+   * Once per change, though a click calls it twice before the editor redraws.
+   */
+  const take = (blockId: string) => {
+    // Taken from these blocks already: the editor has not redrawn since.
+    const already = TAKEN_FROM.get(section.blocks) ?? new Set<string>();
+    if (already.has(blockId)) return;
+    const taken = withTakenBlock(section, displayBlocks, blockId);
+    if (!taken) return;
+    TAKEN_FROM.set(section.blocks, already.add(blockId));
+    props.onUpdateSection(section.id, taken);
+  };
+  const renderBlockEditor = (block: Block, blockIndex: number, blockCount: number, capture?: { pending: boolean }) => {
+    if (!isGeneratedBlock(block)) return renderOwnBlockEditor(block, blockIndex, blockCount);
+    // What the appraiser does to a pending block takes it first: then it is done to it as to any block.
+    const taking = <A extends unknown[]>(run: (...args: A) => void) => (capture?.pending ? (...args: A) => { take(block.id); run(...args); } : run);
+    return (
     <GeneratedBlockEditor
       key={block.id}
       block={block}
@@ -454,20 +473,23 @@ export function ValuationEditorPanel(props: {
       pendingLabel={pendingLabels.get(block.id) ?? ""}
       readOnly={props.readOnly}
       section={section}
-      onMoveBlock={props.onMoveBlock}
-      onUpdateBlock={(patch) => (capture?.pending
+      onTake={capture?.pending ? () => take(block.id) : undefined}
+      onMoveBlock={taking(props.onMoveBlock)}
+      onUpdateBlock={(patch) => (capture?.pending && isPendingSettingsPatch(patch)
         ? props.onUpdateSection(section.id, { pendingBlocks: withPendingSettings(section.pendingBlocks, block.id, patch) })
-        : props.onUpdateBlock(section.id, block.id, patch))}
-      onUpdateTable={(tableId, updater, apartadoId) => props.onUpdateTable(section.id, block.id, tableId, updater, apartadoId)}
-      onAddTable={(apartadoId, kind) => props.onAddTable(section.id, block.id, apartadoId, kind)}
-      onAddTableColumn={(tableId, apartadoId) => props.onAddTableColumn(section.id, block.id, tableId, apartadoId)}
-      onAddTableRow={(tableId, apartadoId) => props.onAddTableRow(section.id, block.id, tableId, apartadoId)}
-      onRemoveTable={(tableId, apartadoId) => props.onRemoveTable(section.id, block.id, tableId, apartadoId)}
+        : taking(props.onUpdateBlock)(section.id, block.id, patch))}
+      onUpdateTable={taking((tableId: string, updater: (table: TableContent) => TableContent, apartadoId?: string) => props.onUpdateTable(section.id, block.id, tableId, updater, apartadoId))}
+      onAddTable={taking((apartadoId?: string, kind?: NewTableKind) => props.onAddTable(section.id, block.id, apartadoId, kind))}
+      onAddTableColumn={taking((tableId: string, apartadoId?: string) => props.onAddTableColumn(section.id, block.id, tableId, apartadoId))}
+      onAddTableRow={taking((tableId: string, apartadoId?: string) => props.onAddTableRow(section.id, block.id, tableId, apartadoId))}
+      onRemoveTable={taking((tableId: string, apartadoId?: string) => props.onRemoveTable(section.id, block.id, tableId, apartadoId))}
       allSections={props.allSections}
       editor={props}
-      onAddApartado={() => props.onAddApartado(section.id, block.id)}
+      onAddApartado={taking(() => props.onAddApartado(section.id, block.id))}
     />
-  ) : (
+    );
+  };
+  const renderOwnBlockEditor = (block: Block, blockIndex: number, blockCount: number) => (
     <SortableBlockEditor
       key={block.id}
       block={block}
@@ -1512,14 +1534,18 @@ function valueFormatPatch(valueFormat: ConceptValueFormat, customUnit?: string):
   return { valueFormat, customUnit: valueFormat === "custom" ? customUnit : undefined };
 }
 
+/** The pending blocks taken from a list of a section's blocks, while the editor has not drawn the list they were taken into. */
+const TAKEN_FROM = new WeakMap<Block[], Set<string>>();
+
 /**
- * The numbers of the blocks captured here that the dictamen does not have
- * yet, as they will print: the document numbered with them in their place.
+ * The numbers of the blocks captured here that the dictamen does not print
+ * yet (pending, or taken and waiting for their first result), as they will
+ * print: the document numbered with them in their place.
  */
 function pendingBlockLabels(section: AppSection, sections: AppSection[], display: CaptureDisplayBlock[]): Map<string, string> {
-  const pending = new Set(display.filter((item) => item.pending).map(({ block }) => block.id));
+  const pending = new Set(display.filter((item) => item.pending || item.block.awaitingCalculation).map(({ block }) => block.id));
   if (!pending.size) return new Map();
-  const blocks = display.filter((item) => !item.placeholder).map(({ block }) => block);
+  const blocks = display.filter((item) => !item.placeholder).map(({ block }) => (block.awaitingCalculation ? { ...block, awaitingCalculation: undefined } : block));
   const numbered = resequenceSections(sections.map((item) => (item.id === section.id ? { ...item, blocks } : item))).find((item) => item.id === section.id);
   return new Map((numbered?.blocks ?? []).filter((block) => pending.has(block.id)).map((block) => [block.id, block.sectionLabel]));
 }
@@ -1544,8 +1570,10 @@ function UnprintedNotice({ children }: { children: ReactNode }) {
  */
 function GeneratedBlockEditor({
   block, blockCount, blockIndex, capture, pendingLabel, readOnly, section, onMoveBlock, onUpdateBlock, onUpdateTable,
-  onAddTable, onAddTableColumn, onAddTableRow, onRemoveTable, allSections, editor, onAddApartado,
+  onAddTable, onAddTableColumn, onAddTableRow, onRemoveTable, allSections, editor, onAddApartado, onTake,
 }: {
+  /** A block the dictamen does not have yet: takes it into the document before a control of its own starts (a menu, a drag). */
+  onTake?: () => void;
   block: Block;
   blockCount: number;
   blockIndex: number;
@@ -1587,9 +1615,15 @@ function GeneratedBlockEditor({
   const savedBlock = section.blocks.find((item) => item.id === block.id);
   const savedApartados = savedBlock?.apartados ?? block.apartados;
   const isPendingApartado = (apartado: Apartado) => !savedApartados.some((item) => item.id.toLowerCase() === apartado.id.toLowerCase());
-  // A block the dictamen does not have yet is captured, named and hidden; moving it and adding to it come with its first result.
+  // A block the dictamen does not have yet, or one taken into it before its first result: it prints nothing yet, and is edited as any block.
   const pending = Boolean(capture?.pending);
-  const label = pending ? pendingLabel : block.sectionLabel;
+  const waiting = pending || block.awaitingCalculation === true;
+  const label = waiting ? pendingLabel : block.sectionLabel;
+  /** Pressed (or entered with the keyboard) where a control of its own starts, a pending block is taken first (`onTake`). */
+  const takes = onTake ? {
+    onPointerDownCapture: onTake,
+    onKeyDownCapture: (event: { key: string }) => { if (event.key === "Enter" || event.key === " ") onTake(); },
+  } : {};
   /** Why a subbloque does not print as it is, in a block that does; null when it prints. */
   const unprintedReason = (apartado: Apartado): string | null => {
     if (isOwnApartado(apartado)) return null;
@@ -1643,7 +1677,7 @@ function GeneratedBlockEditor({
   };
   const onTableOut = (table: TableContent, state: VisibilityState, out: boolean) =>
     (state === "removed" && out ? deleteFromDictamen("table", table.id, table.title) : setOut("table", table.id, state, out));
-  const toolbar = blockToolbarState({ kind: "generated", readOnly, pending });
+  const toolbar = blockToolbarState({ kind: "generated", readOnly });
   const locks = blockToolbarLocks(toolbar);
   const market = generatedMarketOf(block);
   // Hiding a market's page takes it out of the dictamen though the market is in the report: it says so, with «Deshacer» (V7.4-07).
@@ -1663,7 +1697,7 @@ function GeneratedBlockEditor({
     before: resolvePageBreak(block) === "new-page",
     onChange: (before: boolean) => onUpdateBlock(pageBreakPatch(before ? "new-page" : "auto")),
   };
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id, disabled: readOnly || pending });
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id, disabled: readOnly });
   // A hidden block still takes its capture: it leaves the dictamen, not the calculation.
   const shown = block.enabled || Boolean(capture);
   return (
@@ -1673,15 +1707,17 @@ function GeneratedBlockEditor({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn("rounded-xl", market && cn("border-l-4", MARKET_ACCENT[market.type].border), !block.enabled && "opacity-65")}
       /* Its chapter number, as any block (video 8.7: «¿cómo sé que este es el bloque 10?»): the dictamen's, or the one it will take. */
-      badge={!block.enabled ? "Oculto" : label ? `${label.replace(/\.+$/, "")}.` : pending || titlePrints(block) ? "Fijo" : "Sin título"}
+      badge={!block.enabled ? "Oculto" : label ? `${label.replace(/\.+$/, "")}.` : waiting || titlePrints(block) ? "Fijo" : "Sin título"}
       dragHandle={
-        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Mover ${block.title}`} title={locks.move ?? "Arrastrar para reordenar"} disabled={readOnly || pending} {...attributes} {...listeners}>
-          <GripVertical />
-        </Button>
+        <span className="contents" {...takes}>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label={`Mover ${block.title}`} title={locks.move ?? "Arrastrar para reordenar"} disabled={readOnly} {...attributes} {...listeners}>
+            <GripVertical />
+          </Button>
+        </span>
       }
       extraActions={
         <>
-          {pending ? <span className="rounded-full border border-highlight/60 bg-highlight/20 px-2 py-0.5 text-xs font-semibold" data-block-unprinted="">Aún no se imprime</span> : null}
+          {waiting ? <span className="rounded-full border border-highlight/60 bg-highlight/20 px-2 py-0.5 text-xs font-semibold" data-block-unprinted="">Aún no se imprime</span> : null}
           <BlockTransferMenu
             section={section}
             block={block}
@@ -1742,8 +1778,8 @@ function GeneratedBlockEditor({
         deleteAction: { size: "icon", onDelete: () => undefined },
       }}
     >
-      {pending ? <UnprintedNotice>{capture?.reason ?? "El dictamen imprimirá este bloque en cuanto el cálculo tenga resultado."} Mientras tanto puedes capturar, cambiar sus títulos y ocultar lo que no quieras.</UnprintedNotice> : null}
-      <div className="flex flex-wrap items-center gap-2">
+      {waiting ? <UnprintedNotice>{capture?.reason ?? "El dictamen imprimirá este bloque en cuanto el cálculo tenga resultado."} Mientras tanto lo capturas y lo editas como cualquier bloque: lo mueves, le agregas y le das formato, y así se imprime.</UnprintedNotice> : null}
+      <div className="flex flex-wrap items-center gap-2" {...takes}>
         <ActionStrip
           capabilities={{ tables: true, apartados: true }}
           locks={{ add: locks.add, subblock: locks.subblock }}
@@ -1764,12 +1800,12 @@ function GeneratedBlockEditor({
         </span>
         {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={(id) => setOut("apartado", id, "removed", false)} /> : null}
       </div>
-      {block.enabled && !pending ? <GeneratedConcepts block={block} readOnly={readOnly} onChange={onUpdateBlock} /> : null}
+      {block.enabled ? <GeneratedConcepts block={block} readOnly={readOnly} onChange={onUpdateBlock} /> : null}
       {shown ? (
         <GeneratedBlockTables
           block={block}
           capture={Boolean(capture)}
-          pending={pending}
+          pending={false}
           readOnly={readOnly}
           onLayoutChange={(contentLayout) => onUpdateBlock({ contentLayout })}
           onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater)}
@@ -1784,7 +1820,7 @@ function GeneratedBlockEditor({
       <GeneratedApartadoFlow
         block={block}
         shown={shownApartados}
-        disabled={readOnly || pending}
+        disabled={readOnly}
         onFlowChange={(blockFlow) => onUpdateBlock({ blockFlow })}
         render={(apartado, index) => isOwnApartado(apartado) ? (
         // A subbloque of his own: concepts, tables and images as in any block; it prints, and the calculation keeps it.
@@ -1820,8 +1856,8 @@ function GeneratedBlockEditor({
               displayLabel={apartadoNumber(apartado)}
               siblingIndex={index}
               readOnly={readOnly}
-              // What the dictamen does not have yet keeps its title and whether it shows; the rest comes with it.
-              lock={pending || isPendingApartado(apartado) ? PENDING_BLOCK_REASON : undefined}
+              // What the dictamen does not have yet of a block it prints keeps its title and whether it shows; the rest comes with it.
+              lock={isPendingApartado(apartado) ? PENDING_BLOCK_REASON : undefined}
               unprinted={pending ? capture?.unprinted[apartado.id] ?? null : unprintedReason(apartado)}
               original={generatedTitleOf(block, apartado.id)}
               canMoveUp={index > 0}
@@ -1832,7 +1868,8 @@ function GeneratedBlockEditor({
               onVisibleChange={(visible) => setOut("apartado", apartado.id, "hidden", !visible)}
               onRemove={() => removeContent(apartado) ?? confirmDelete({ ...calculatedSubblockDeletion(apartado.title), onConfirm: () => deleteFromDictamen("apartado", apartado.id, apartado.title) })}
               onAddTable={(kind) => onAddTable(apartado.id, kind)}
-              ownContent={pending || isPendingApartado(apartado) ? undefined : { editor, allSections, conceptSearch, onConceptSearchChange: setConceptSearch }}
+              ownContent={isPendingApartado(apartado) ? undefined : { editor, allSections, conceptSearch, onConceptSearchChange: setConceptSearch }}
+              onTake={onTake}
             >
               {/* A plain grid (the offer level) is not a table to edit: only the place of what its calculation sets for it. */}
               {capture ? apartado.tables.filter((table) => ensureTableV2(table).schema?.plain).map((table) => (
@@ -1842,7 +1879,7 @@ function GeneratedBlockEditor({
               <GeneratedBlockTables
                 block={{ ...block, tables: apartado.tables, contentLayout: apartado.contentLayout, apartados: [] }}
                 capture={Boolean(capture)}
-                pending={pending || isPendingApartado(apartado)}
+                pending={isPendingApartado(apartado)}
                 readOnly={readOnly}
                 onLayoutChange={(contentLayout) => updateApartado(apartado, { contentLayout })}
                 onUpdateTable={(tableId, updater) => onUpdateTable(tableId, updater, apartado.id)}
@@ -1868,8 +1905,10 @@ function GeneratedBlockEditor({
  */
 function GeneratedApartadoCard({
   apartado, block, section, displayLabel, siblingIndex, readOnly, lock, unprinted, original, canMoveUp, canMoveDown,
-  onMove, onRename, onChange, onVisibleChange, onRemove, onAddTable, ownContent, children,
+  onMove, onRename, onChange, onVisibleChange, onRemove, onAddTable, ownContent, onTake, children,
 }: {
+  /** Its block is one the dictamen does not have yet: taken into the document before «Agregar» starts. */
+  onTake?: () => void;
   apartado: Apartado;
   block: Block;
   section: AppSection;
@@ -1932,7 +1971,7 @@ function GeneratedApartadoCard({
       calculatedTitle={{ original, refusal: conclusiveLabelRefusal }}
       extraActions={
         <>
-          {addControl}
+          {onTake ? <span className="contents" onPointerDownCapture={onTake} onKeyDownCapture={(event) => { if (event.key === "Enter" || event.key === " ") onTake(); }}>{addControl}</span> : addControl}
           <ApartadoTransferMenu section={section} block={block} apartado={apartado} label={`el ${SUBBLOCK_TERM}`} printTitle={lock ? undefined : printTitle} lock={GENERATED_BLOCK_REASON} />
         </>
       }

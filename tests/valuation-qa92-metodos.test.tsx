@@ -8,16 +8,22 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
+import { captureDisplayBlocks, withTakenBlock } from "../src/features/valuations/calculation/capture-display";
 import { arrangeBoxes, printedBoxLines, withOwnBox, withOwnBoxRowChange, withOwnTableBoxes } from "../src/features/valuations/calculation/conclusion-boxes";
 import { withOpeningSigners, withSectionSigners } from "../src/features/valuations/calculation/conclusion-document";
+import { figureColumn, generatedApartado, generatedBlock, generatedTable, textColumn } from "../src/features/valuations/calculation/generated-content";
+import { isPendingSettingsPatch, withPendingSettings } from "../src/features/valuations/calculation/generated-visibility";
+import { replaceGeneratedBlocks } from "../src/features/valuations/calculation/market-document";
 import { resultFigure } from "../src/features/valuations/components/calculation/income-calculation-panel";
 import { defaultResponsibleUserId } from "../src/features/valuations/components/create-valuation-form";
 import { refusalText } from "../src/features/edit-lock/edit-lock";
 import type { IncomeApproachResult } from "../src/features/valuations/engine/income";
+import { blockMetadataFromContent, hydrateBlockMetadata } from "../src/features/valuations/metadata";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { conclusionesSection } from "../src/features/valuations/sections/conclusiones";
 import { buildDocumentTemplate, stripClientDataFromSections } from "../src/features/valuations/services/document-template";
 import { isSignatureConcept } from "../src/features/valuations/services/document-signers";
+import { blockPrintsNothing } from "../src/features/valuations/services/hidden-content";
 import { METHOD_TEMPLATES } from "../src/features/valuations/services/method-templates";
 import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
 import { getCellDisplayValue, getCellPrintedValue } from "../src/features/valuations/services/table-formula-engine";
@@ -168,4 +174,53 @@ test("A8c: «Usuario responsable» proposes who creates the valuation", () => {
   assert.equal(defaultResponsibleUserId(users, 99), "1", "not one of the firm's: the first");
   assert.equal(defaultResponsibleUserId(users, null), "1");
   assert.equal(defaultResponsibleUserId([], 7), "");
+});
+
+/* ── Huecos: a pending block has the controls of any block ────────── */
+
+const P = "motor-prueba-enfoque";
+const pendingWritten = (value = "1") => generatedBlock(P, "ENFOQUE DE PRUEBA", {
+  apartados: [generatedApartado(`${P}-uno`, "PRIMERO", { tables: [generatedTable(`${P}-tabla-uno`, "uno", [textColumn("Dato"), figureColumn("Cifra")], [["uno", value]])] })],
+});
+const own: Block = { id: "propio", title: "BLOQUE PROPIO", sectionLabel: "", enabled: true, required: false, concepts: [{ id: "c", label: "Dato", value: "inventado", enabled: true }], apartados: [], tables: [], images: [] };
+const incomeSection = (blocks: Block[], extra: Partial<AppSection> = {}): AppSection => ({ id: "ingresos", label: "XI", title: "INGRESOS", sourceFile: "", enabled: true, required: false, blocks, ...extra });
+const writeIn = (section: AppSection, blocks: Block[]) => replaceGeneratedBlocks(section, (block) => block.id.startsWith("motor-prueba"), blocks);
+
+test("Hueco a: a pending block moved or added to is taken into the document where it shows, prints nothing, and its first result keeps what was added", () => {
+  const section = incomeSection([own], { pendingBlocks: withPendingSettings(undefined, P, { title: "MI ENFOQUE" }) });
+  const display = captureDisplayBlocks(section.blocks, { blocks: [pendingWritten()], placeholderIds: [] }, section.pendingBlocks);
+  assert.deepEqual(display.map((item) => [item.block.id, item.pending]), [[P, true], ["propio", false]]);
+  const taken = withTakenBlock(section, display, P)!;
+  assert.deepEqual(taken.blocks.map((block) => block.id), [P, "propio"], "where the editor shows it");
+  assert.equal(taken.blocks[0].awaitingCalculation, true);
+  assert.equal(taken.blocks[0].title, "MI ENFOQUE", "with what was set on it before");
+  assert.equal(taken.pendingBlocks, undefined);
+  assert.equal(withTakenBlock({ ...section, ...taken }, display, P), null, "once");
+  // It prints nothing and takes no number while it waits.
+  assert.equal(blockPrintsNothing(taken.blocks[0]), true);
+  // Something of the appraiser's added to it, and moved after the other block.
+  const withOwn: Block = { ...taken.blocks[0], apartados: [...taken.blocks[0].apartados, { id: "mio-1", title: "MI SUBBLOQUE", enabled: true, concepts: [{ id: "n", label: "Nota", value: "inventada", enabled: true }], tables: [], images: [] }] };
+  const moved = incomeSection([own, withOwn]);
+  // Recalculated without a result yet: it stays as he left it.
+  assert.equal(writeIn(moved, []), moved);
+  // Its first result: the calculation's figures with what he added, and it prints.
+  const first = writeIn(moved, [pendingWritten("2")]);
+  const block = first.blocks.find((item) => item.id === P)!;
+  assert.equal(block.awaitingCalculation, undefined);
+  assert.equal(blockPrintsNothing(block), false);
+  assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["PRIMERO", "MI SUBBLOQUE"]);
+  assert.match(JSON.stringify(block.apartados[0].tables), /"2"/);
+  // Saved and read back, it still waits.
+  const back = hydrateBlockMetadata(JSON.parse(JSON.stringify(blockMetadataFromContent({ enabled: true, awaitingCalculation: true }))));
+  assert.equal(back.awaitingCalculation, true);
+  assert.equal("awaitingCalculation" in blockMetadataFromContent({ enabled: true }), false);
+});
+
+test("Hueco a: its titles, what it hides and how it prints stay settings of the pending block; anything else takes it", () => {
+  assert.equal(isPendingSettingsPatch({ title: "X" }), true);
+  assert.equal(isPendingSettingsPatch({ ownTitles: {}, apartados: [] }), true, "a subbloque renamed");
+  assert.equal(isPendingSettingsPatch({ hiddenTables: ["t"], tables: [] }), true, "a table hidden");
+  assert.equal(isPendingSettingsPatch({ blockFlow: { version: 2, rows: [] } }), false, "its subbloques arranged");
+  assert.equal(isPendingSettingsPatch({ apartados: [] }), false, "a subbloque's format");
+  assert.equal(isPendingSettingsPatch({ concepts: [] }), false);
 });

@@ -867,9 +867,12 @@ export function replaceGeneratedBlocks(
   // Saved block ids come back in lower case.
   const placeholders = new Set((blocks.length ? options.placeholderIds ?? [] : []).map((id) => id.toLowerCase()));
   const isPlaceholder = (item: Block) => placeholders.has(item.id.toLowerCase());
-  const current = section.blocks.filter(owns);
+  const writtenIds = new Set(blocks.map((item) => item.id.toLowerCase()));
+  // One the appraiser took before its first result and the calculation still does not write stays where he left it.
+  const waits = (item: Block) => owns(item) && item.awaitingCalculation === true && !writtenIds.has(item.id.toLowerCase());
+  const current = section.blocks.filter((item) => owns(item) && !waits(item));
   const previous = new Map(current.map((item) => [item.id.toLowerCase(), item]));
-  // What the appraiser set on a block before its first result goes to it (its titles, what he hid).
+  // What the appraiser set on a block before its first result goes to it (its titles, what he hid); one he took is among the current ones.
   for (const item of blocks) {
     const pending = previous.has(item.id.toLowerCase()) ? undefined : pendingAsPrevious(item, section.pendingBlocks);
     if (pending) previous.set(item.id.toLowerCase(), pending);
@@ -883,8 +886,8 @@ export function replaceGeneratedBlocks(
   if (sameContent(current, laidOut) && !section.blocks.some(isPlaceholder)) return section;
   // What the appraiser chose for a block stays when the calculation writes it again: hidden, its page break and orientation.
   const written = laidOut.map((item) => withBlockPresentation(item, previous.get(item.id.toLowerCase())));
-  const firstIndex = section.blocks.findIndex((item) => owns(item) || isPlaceholder(item));
-  const kept = section.blocks.filter((item) => !owns(item) && !isPlaceholder(item));
+  const firstIndex = section.blocks.findIndex((item) => (owns(item) && !waits(item)) || isPlaceholder(item));
+  const kept = section.blocks.filter((item) => (!owns(item) || waits(item)) && !isPlaceholder(item));
   const insertAt = firstIndex !== -1
     ? section.blocks.slice(0, firstIndex).filter((item) => kept.includes(item)).length
     : options.placeAmong?.(kept) ?? (options.position === "end" ? kept.length : 0);

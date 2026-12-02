@@ -161,6 +161,7 @@ export type ValuationBlockDto = {
   /** The carátula's company header block: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
   photoGrid?: BlockMetadata["photoGrid"];
+  awaitingCalculation?: boolean;
   /** The block of the concluded value (or the conclusion's subbloque of the chart): it prints the chart of the values. */
   valueChart?: boolean;
   /** The conclusion's subbloque of the chart: its style. */
@@ -882,6 +883,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     ...(blockMetadata.coverImageRemoved ? { coverImageRemoved: blockMetadata.coverImageRemoved } : {}),
     ...(blockMetadata.coverImageCaptions ? { coverImageCaptions: blockMetadata.coverImageCaptions } : {}),
     ...(blockMetadata.photoGrid ? { photoGrid: blockMetadata.photoGrid } : {}),
+    ...(blockMetadata.awaitingCalculation ? { awaitingCalculation: true } : {}),
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),
     ...visibilityListsOf(blockMetadata),
