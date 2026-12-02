@@ -91,7 +91,7 @@ export const rateLimits = {
   /** Codes typed: guessing a code must not be possible, whatever Twilio allows. */
   phoneCheckByUser: createRateLimiter({ limit: 10, windowMs: 15 * MINUTE }),
   phoneCheckByPhone: createRateLimiter({ limit: 10, windowMs: 15 * MINUTE }),
-  /** Writing the blog (/operador/blog): saves, states and covers of one operator. */
+  /** Writing the blog (/publicaciones): saves, states and covers of one publisher. */
   blogWrite: createRateLimiter({ limit: 60, windowMs: MINUTE }),
   /** The search of the public blog: a query over the text of every post, by anyone. */
   blogSearch: createRateLimiter({ limit: 30, windowMs: MINUTE }),

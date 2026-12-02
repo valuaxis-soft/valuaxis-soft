@@ -25,7 +25,7 @@ import { leavingLinkHref } from "@/features/valuations/components/workspace/mode
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BlogPostDraft } from "../blog-admin.service";
-import { BLOG_CATEGORIES, OPERATOR_BLOG_HREF, blogPostHref, isEventCategory, requiresSource, type BlogCategoryKey } from "../blog-categories";
+import { BLOG_CATEGORIES, BLOG_ADMIN_HREF, blogPostHref, isEventCategory, requiresSource, type BlogCategoryKey } from "../blog-categories";
 import { BLOG_LIMITS, blogPostSaveSchema, formatBlogDateTime, mexicoLocalInput, problemsSentence, publishProblems, slugify, type BlogPostInput } from "../blog-rules";
 import { BlogStatusBadge } from "./blog-status-badge";
 import { BlogTextEditor } from "./blog-text-editor";
@@ -87,7 +87,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
     setBusy("save");
     setError(null);
     try {
-      const saved = await api.operatorBlog.save(post.id, input);
+      const saved = await api.blogAdmin.save(post.id, input);
       setPost(saved);
       // What was typed while it was being saved stays, as a change to save.
       setFields((current) => (sameFields(current, fields) ? fieldsOf(saved) : current));
@@ -114,12 +114,12 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [busy, dirty, saveAndSay]);
 
-  const changeState = async (input: Parameters<typeof api.operatorBlog.setState>[1], done: string) => {
+  const changeState = async (input: Parameters<typeof api.blogAdmin.setState>[1], done: string) => {
     if (dirty && input.action !== "despublicar" && !(await save())) return false;
     setBusy("state");
     setError(null);
     try {
-      const changed = await api.operatorBlog.setState(post.id, input);
+      const changed = await api.blogAdmin.setState(post.id, input);
       setPost(changed);
       // Taken off the site with changes pending: they are still there to save.
       if (!dirty || input.action !== "despublicar") setFields(fieldsOf(changed));
@@ -149,7 +149,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
 
   const preview = async () => {
     if (dirty && !(await save())) return;
-    window.open(`${OPERATOR_BLOG_HREF}/${post.id}/vista-previa`, "_blank", "noopener");
+    window.open(`${BLOG_ADMIN_HREF}/${post.id}/vista-previa`, "_blank", "noopener");
   };
 
   const inSite = post.status === "PUBLICADA";
@@ -160,7 +160,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6" data-blog-editor="">
       <header className="grid gap-2">
-        <Link href={OPERATOR_BLOG_HREF} className="w-fit text-sm font-medium text-brand underline-offset-4 hover:underline">← Blog del sitio</Link>
+        <Link href={BLOG_ADMIN_HREF} className="w-fit text-sm font-medium text-brand underline-offset-4 hover:underline">← Blog del sitio</Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="min-w-0 font-display text-3xl leading-[1.1] font-semibold tracking-tight break-words text-primary">{fields.title.trim() || "Sin título"}</h1>
           <BlogStatusBadge status={post.status} />
@@ -306,7 +306,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) void changeCover(() => api.operatorBlog.uploadCover(post.id, file), "Portada guardada.");
+                if (file) void changeCover(() => api.blogAdmin.uploadCover(post.id, file), "Portada guardada.");
               }}
             />
             <Field label="Descripción de la portada" hint="Qué se ve, para quien no puede verla.">
@@ -354,7 +354,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
       >
         {scheduled ? "Vuelve a ser un borrador." : "Dejará de verse en el sitio en este momento. La puedes volver a publicar."}
       </Confirm>
-      <Confirm open={confirming === "cover"} destructive title="¿Quitar la portada?" action="Quitar" onClose={() => setConfirming(null)} onConfirm={() => void changeCover(() => api.operatorBlog.removeCover(post.id), "Portada quitada.")}>
+      <Confirm open={confirming === "cover"} destructive title="¿Quitar la portada?" action="Quitar" onClose={() => setConfirming(null)} onConfirm={() => void changeCover(() => api.blogAdmin.removeCover(post.id), "Portada quitada.")}>
         {inSite ? "Se quita también del sitio en este momento. " : ""}La imagen se borra; para usarla de nuevo hay que subirla.
       </Confirm>
       <Confirm open={leave.asking} destructive title="Hay cambios sin guardar" action="Salir sin guardar" cancel="Seguir editando" onClose={leave.stay} onConfirm={leave.go}>
@@ -366,10 +366,10 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
         onConfirm={async () => {
           setBusy("state");
           try {
-            await api.operatorBlog.remove(post.id);
+            await api.blogAdmin.remove(post.id);
             leave.release();
             toast.success("Publicación en la papelera.");
-            router.push(OPERATOR_BLOG_HREF);
+            router.push(BLOG_ADMIN_HREF);
             router.refresh();
           } catch (failure) {
             setError(messageOf(failure));
@@ -435,7 +435,7 @@ function useLeaveGuard(dirty: boolean) {
     go: () => {
       release();
       // «Atrás» goes to the list: the entries before this one may be this same page.
-      if (target) router.push(target === "back" ? OPERATOR_BLOG_HREF : target);
+      if (target) router.push(target === "back" ? BLOG_ADMIN_HREF : target);
     },
   };
 }

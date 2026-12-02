@@ -83,7 +83,15 @@ Por indicación del abogado del cliente, el operador puede saber **quién** es c
 |---|---|
 | `/operador/usuarios`, `GET /api/operador/usuarios/exportar` | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 | `/operador/cuentas`, `POST /api/operador/cuentas` (bajas y suspensiones, [CUENTAS.md](CUENTAS.md)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
-| `/operador/blog/**`, `/api/operador/blog/**` (blog del sitio, [BLOG.md](BLOG.md)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
+
+## Quien publica el blog
+
+El blog del sitio ([BLOG.md](BLOG.md)) lo lee cualquiera, sin sesión. Lo escribe solo quien está en `BLOG_PUBLISHER_EMAILS` (correos separados por comas, sin distinguir mayúsculas; vacía, nadie), con sesión y correo verificado. Es una lista aparte de `OPERATOR_EMAILS`: publicar no abre ninguna página del operador ni datos de usuarios o avalúos, y un operador no publica salvo que también esté en la lista. Se revisa en el servidor en cada petición (`src/security/guards/blog-publisher-guard.ts`); quien no está recibe 404 y queda en la auditoría (`ACCESO_DENEGADO`, acción `BLOG_ACCESS_DENIED`).
+
+| Ruta | Permiso |
+|---|---|
+| `/publicaciones/**`, `/api/publicaciones/**`, la portada de un borrador en `/api/blog/portadas/<id>` | Quien publica (`BLOG_PUBLISHER_EMAILS`); cualquier otra persona, 404; sin sesión, las páginas llevan a iniciar sesión |
+| `/blog`, `/blog/<slug>`, `/blog/rss.xml`, la portada de una publicación visible | Pública |
 
 ## Pendiente
 

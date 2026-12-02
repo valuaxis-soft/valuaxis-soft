@@ -10,6 +10,8 @@ const allowedInternalPrefixes = [
   // Unlisted demonstrations: after signing in, the link sent to the client opens again.
   "/demo",
   "/organizacion",
+  // Writing the blog (docs/BLOG.md): after signing in, who publishes lands on it again.
+  "/publicaciones",
   "/soporte",
   "/suscripcion",
   "/workspace",

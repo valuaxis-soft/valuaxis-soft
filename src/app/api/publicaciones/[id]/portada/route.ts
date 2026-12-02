@@ -4,9 +4,9 @@ import { blogApi, originOf, postIdOf, postNotFound } from "@/features/blog/blog-
 import { env } from "@/lib/env";
 import { uploadRateLimitResponse } from "@/security/rate-limit/upload-limit";
 
-/** Uploads the cover (JPG, PNG or WebP), in place of the one it had. Operator only. */
-export async function POST(request: Request, { params }: RouteContext<"/api/operador/blog/[id]/portada">) {
-  return blogApi("/api/operador/blog/[id]/portada", "BLOG_POST_COVER", "No se pudo subir la portada.", async (user) => {
+/** Uploads the cover (JPG, PNG or WebP), in place of the one it had. Only who publishes. */
+export async function POST(request: Request, { params }: RouteContext<"/api/publicaciones/[id]/portada">) {
+  return blogApi("/api/publicaciones/[id]/portada", "BLOG_POST_COVER", "No se pudo subir la portada.", async (user) => {
     const id = postIdOf((await params).id);
     if (!id) return postNotFound();
     const limited = uploadRateLimitResponse(user.id);
@@ -20,9 +20,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/oper
   });
 }
 
-/** Removes the cover. Operator only. */
-export async function DELETE(request: Request, { params }: RouteContext<"/api/operador/blog/[id]/portada">) {
-  return blogApi("/api/operador/blog/[id]/portada", "BLOG_POST_COVER_REMOVE", "No se pudo quitar la portada.", async (user) => {
+/** Removes the cover. Only who publishes. */
+export async function DELETE(request: Request, { params }: RouteContext<"/api/publicaciones/[id]/portada">) {
+  return blogApi("/api/publicaciones/[id]/portada", "BLOG_POST_COVER_REMOVE", "No se pudo quitar la portada.", async (user) => {
     const id = postIdOf((await params).id);
     if (!id) return postNotFound();
     return NextResponse.json({ data: await removeCover(user, id, originOf(request)) });

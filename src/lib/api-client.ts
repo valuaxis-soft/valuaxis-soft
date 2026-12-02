@@ -705,14 +705,14 @@ export const api = {
   operatorAccounts: {
     act: (input: JsonRecord) => request<JsonRecord>(`/operador/cuentas`, { method: "POST", body: JSON.stringify(input) }),
   },
-  /** The operator's blog of the site (/operador/blog, docs/BLOG.md). */
-  operatorBlog: {
-    create: (input: { title: string; category: BlogCategoryKey }) => request<{ id: string }>(`/operador/blog`, { method: "POST", body: JSON.stringify(input) }),
-    save: (id: string, input: BlogPostInput) => request<BlogPostDraft>(`/operador/blog/${id}`, { method: "PUT", body: JSON.stringify(input) }),
-    setState: (id: string, input: BlogPostAction) => request<BlogPostDraft>(`/operador/blog/${id}/estado`, { method: "POST", body: JSON.stringify(input) }),
-    remove: (id: string) => request<void>(`/operador/blog/${id}`, { method: "DELETE" }),
-    uploadCover: (id: string, file: File) => uploadForm<BlogPostDraft>(`/operador/blog/${id}/portada`, { file }),
-    removeCover: (id: string) => request<BlogPostDraft>(`/operador/blog/${id}/portada`, { method: "DELETE" }),
+  /** Writing the blog of the site (/publicaciones, docs/BLOG.md). */
+  blogAdmin: {
+    create: (input: { title: string; category: BlogCategoryKey }) => request<{ id: string }>(`/publicaciones`, { method: "POST", body: JSON.stringify(input) }),
+    save: (id: string, input: BlogPostInput) => request<BlogPostDraft>(`/publicaciones/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    setState: (id: string, input: BlogPostAction) => request<BlogPostDraft>(`/publicaciones/${id}/estado`, { method: "POST", body: JSON.stringify(input) }),
+    remove: (id: string) => request<void>(`/publicaciones/${id}`, { method: "DELETE" }),
+    uploadCover: (id: string, file: File) => uploadForm<BlogPostDraft>(`/publicaciones/${id}/portada`, { file }),
+    removeCover: (id: string) => request<BlogPostDraft>(`/publicaciones/${id}/portada`, { method: "DELETE" }),
   },
   /** The signed-in user's own preferences, such as the editor's autosave interval. */
   preferences: {

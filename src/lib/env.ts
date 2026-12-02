@@ -100,6 +100,17 @@ const envObject = z.object({
       message: "OPERATOR_EMAILS debe ser una lista de correos separados por comas",
     }),
   /**
+   * Emails of who writes the public blog (/publicaciones), comma-separated, case-insensitive. Apart
+   * from OPERATOR_EMAILS: publishing opens nothing else, and an operator does not publish unless
+   * listed here. Without it nobody publishes. Read by src/features/blog/blog-access.ts; docs/BLOG.md.
+   */
+  BLOG_PUBLISHER_EMAILS: z
+    .string()
+    .optional()
+    .refine((value) => !value?.trim() || value.split(",").every((email) => !email.trim() || /^[^\s@,]+@[^\s@,]+$/.test(email.trim())), {
+      message: "BLOG_PUBLISHER_EMAILS debe ser una lista de correos separados por comas",
+    }),
+  /**
    * Phone verification with Twilio Verify (docs/OPERACION.md, section 15). Optional: without the
    * three values «Mi cuenta» says it is not enabled yet and nothing asks for the phone.
    */
