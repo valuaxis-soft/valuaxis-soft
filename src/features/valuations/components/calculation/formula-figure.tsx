@@ -3,6 +3,7 @@
 import { useId, type ComponentProps } from "react";
 
 import { useFormulaEditing } from "../editor/formula-editing";
+import { COMPUTED_FIGURE_TITLE } from "./computed-figure";
 
 /**
  * A figure of a conclusion box the calculation writes and the panel holds
@@ -11,7 +12,7 @@ import { useFormulaEditing } from "../editor/formula-editing";
  * as the figures of Ingresos (video 9.3, 25:08). Without a formula it is the
  * figure alone.
  */
-export function FormulaFigure({ formula, label = "Cifra calculada", children, ...props }: ComponentProps<"span"> & { formula: string | null; label?: string }) {
+export function FormulaFigure({ formula, label = COMPUTED_FIGURE_TITLE, children, ...props }: ComponentProps<"span"> & { formula: string | null; label?: string }) {
   const { begin, end } = useFormulaEditing();
   const fieldKey = `cifra-calculada:${useId()}`;
   if (!formula) return <span {...props}>{children}</span>;

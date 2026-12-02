@@ -42,8 +42,13 @@
  *      frame (printedBoxLines).
  *    - The calculation memory says when the valuation was started and when it
  *      was concluded, and by whom.
+ * 4. QA of videos 9.2 and 9.3 (2 Dec 2026): the boxes of a line of two or
+ *    three are as wide as what each holds, sharing the line by it, and one
+ *    that does not fit beside the others goes to the next line, so a long
+ *    label («Superficie rentable del sujeto (m²):») reads on one line
+ *    (document-table.tsx, ConclusionBoxes).
  */
-export const CURRENT_PRINT_VERSION = 3;
+export const CURRENT_PRINT_VERSION = 4;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

@@ -231,7 +231,7 @@ function Computed(props: { label: string; value: string; strong?: boolean; formu
       <dt className="text-xs text-muted-foreground">{props.label}</dt>
       <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>
         {/* Entered, its formula is read in the bar (video 9.3: «FEd… ¿y la fórmula?»). */}
-        {props.formula ? <ComputedFigure formula={props.formula} note={COST_FORMULA_NOTE}>{props.value}</ComputedFigure> : props.value}
+        {props.formula ? <ComputedFigure formula={props.formula} label={props.label} note={COST_FORMULA_NOTE}>{props.value}</ComputedFigure> : props.value}
       </dd>
     </div>
   );
@@ -327,7 +327,7 @@ function CaptureTable<Row extends Record<string, string>>(props: {
               ))}
               {props.computed?.map((column) => (
                 <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">
-                  {column.formula ? <ComputedFigure formula={column.formula} note={COST_FORMULA_NOTE}>{column.value(row)}</ComputedFigure> : column.value(row)}
+                  {column.formula ? <ComputedFigure formula={column.formula} label={column.label} note={COST_FORMULA_NOTE}>{column.value(row)}</ComputedFigure> : column.value(row)}
                 </td>
               ))}
               {props.onRemove ? (

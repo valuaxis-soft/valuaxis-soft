@@ -677,9 +677,16 @@ export function enterCellOnClick(event: MouseEvent<HTMLInputElement>) {
   if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || input.disabled || input.readOnly || document.activeElement === input) return;
   // A cell of text keeps the caret where it is clicked: only a figure (or a formula) is replaced by what is typed.
   if (input.inputMode !== "decimal" && !FIGURE_OR_FORMULA.test(input.value)) return;
+  // A key pressed or a text written after the click is the appraiser's: nothing is selected again over it. Typed
+  // within the frames that follow the click (QA of videos 9.2 and 9.3: 40 ms), its first key was selected and the
+  // second wrote over it («47» left «7»).
+  let typed = false;
+  const stop = () => {
+    typed = true;
+  };
   // Once the cell is entered and shows what it holds (a formula, the number without its thousands separator).
   const select = () => {
-    if (document.activeElement === input && !editedAtEnd.has(input)) input.select();
+    if (!typed && document.activeElement === input && !editedAtEnd.has(input)) input.select();
   };
   // The click itself is left alone (the table's selection of cells starts with it); the caret it places is not kept.
   const keep = (up: globalThis.MouseEvent) => {
@@ -687,7 +694,13 @@ export function enterCellOnClick(event: MouseEvent<HTMLInputElement>) {
     select();
   };
   input.addEventListener("mouseup", keep, { once: true });
-  window.setTimeout(() => input.removeEventListener("mouseup", keep), 600);
+  input.addEventListener("keydown", stop, { once: true });
+  input.addEventListener("beforeinput", stop, { once: true });
+  window.setTimeout(() => {
+    input.removeEventListener("mouseup", keep);
+    input.removeEventListener("keydown", stop);
+    input.removeEventListener("beforeinput", stop);
+  }, 600);
   window.requestAnimationFrame(() => {
     select();
     window.requestAnimationFrame(select);

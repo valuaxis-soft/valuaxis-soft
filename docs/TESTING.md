@@ -44,6 +44,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `first-visit-navigation.e2e.ts` crea un avalúo desde «Nuevo avalúo» con la plantilla por defecto (video 9.2): el menú de secciones no salta ningún número romano y muestra los mismos que imprime el dictamen; la primera visita a Costos, Mercado venta, Mercado rentas, Métodos, Conclusión e Ingresos no marca «Cambios pendientes» ni guarda; «Vista previa» guarda lo que el editor muestra y, al volver a abrirlo, el menú es el mismo (mismas condiciones).
 
+`conclusion-boxes-polish.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas): en Rentas, las etiquetas largas de los recuadros se leen en un renglón en el editor y en la vista previa y el marco grueso tiene el mismo color en los dos; la barra de fórmulas de una cifra de «Determinación del valor» de Ingresos lleva el nombre de su renglón; y en Costos un clic seguido de lo que se escribe, sin pausa, deja exactamente lo escrito.
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

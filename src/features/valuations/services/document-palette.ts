@@ -175,6 +175,13 @@ export function documentPaletteVars(palette?: DocumentPalette | null): Record<st
   };
 }
 
+/**
+ * The colour of the frame of a box of a table, as the dictamen prints it
+ * (document-table.tsx, BOX_RULE): the palette's rule, its colour of always
+ * without one. The editor draws the box in it too.
+ */
+export const BOX_RULE_COLOR = "var(--doc-rule, #A9BCD6)";
+
 /** The colours a palette prints with, for a sample of it beside its choice. */
 export function documentPaletteSample(palette?: DocumentPalette | null) {
   const vars = documentPaletteVars(palette);
