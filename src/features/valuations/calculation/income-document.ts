@@ -69,6 +69,16 @@ export function incomeTemplateUntouched(section: Pick<AppSection, "blocks">): bo
     .every((item) => !filled(item) && item.apartados.every((apartado) => !filled(apartado)));
 }
 
+/**
+ * The income section still has the template's blocks, untouched: the pages
+ * of an approach never saved are about to take their place for the first
+ * time, which settles the document rather than changes it.
+ */
+export function incomeTemplateShown(section: Pick<AppSection, "blocks">): boolean {
+  const ids = new Set(INCOME_TEMPLATE_BLOCK_IDS);
+  return section.blocks.some((block) => ids.has(block.id.toLowerCase())) && incomeTemplateUntouched(section);
+}
+
 /** Printed under the rate table: whose table it is (Álvaro, 24 nov 2026: «hacer la referencia de quien trabajó esa tabla»). */
 export const BRAVO_ARMEJO_SOURCE = "Fuente: tabla de Bravo Armejo para la construcción de la tasa de capitalización.";
 

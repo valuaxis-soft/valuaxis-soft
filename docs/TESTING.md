@@ -42,6 +42,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `formula-cells.e2e.ts` maneja en un navegador las celdas de la tabla de instalaciones especiales de Costos como en Excel (videos 9.2 y 9.3): una fórmula que lee una columna borrada da `#REF!` y ningún valor, y Ctrl+Z lo regresa; «Insertar columna» del clic derecho de una celda; un clic y escribir reemplaza la cifra, doble clic va al final; un valor escrito sobre la fórmula del sistema la ofrece en la barra (mismas condiciones).
 
+`first-visit-navigation.e2e.ts` crea un avalúo desde «Nuevo avalúo» con la plantilla por defecto (video 9.2): el menú de secciones no salta ningún número romano y muestra los mismos que imprime el dictamen; la primera visita a Costos, Mercado venta, Mercado rentas, Métodos, Conclusión e Ingresos no marca «Cambios pendientes» ni guarda; «Vista previa» guarda lo que el editor muestra y, al volver a abrirlo, el menú es el mismo (mismas condiciones).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

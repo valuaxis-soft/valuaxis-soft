@@ -299,6 +299,9 @@ export function ValuationWorkspace({
     onLiveFormulas: (owners) => liveFormulasRef.current(owners),
   });
   const openSessionExpired = () => setSessionExpiredOpen(true);
+  // What reads the saved document (dictamen, memoria, «Concluir», a template) saves first also what the editor
+  // started from without asking (a calculation's first pages, EditorHistoryOptions.baseline).
+  const documentBehind = hasUnsavedChanges || editor.baselineUnsaved;
   useSessionHeartbeat({ hasUnsavedChanges, onSessionExpired: openSessionExpired });
 
   const localDraft = useLocalDraft({
@@ -547,7 +550,7 @@ export function ValuationWorkspace({
     reopenOpen,
     setConcludeOpen,
     setReopenOpen,
-  } = useValuationLifecycle({ handleSave, hasUnsavedChanges, onSessionExpired: openSessionExpired, valuationId });
+  } = useValuationLifecycle({ handleSave, hasUnsavedChanges: documentBehind, onSessionExpired: openSessionExpired, valuationId });
 
   const blocks = useBlockMutations(editor);
   const tables = useTableMutations(editor);
@@ -622,13 +625,13 @@ export function ValuationWorkspace({
   // A template is made from what is saved, so pending changes are saved first.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [templateTextsOpen, setTemplateTextsOpen] = useState(false);
-  const saveBeforeTemplate = async () => !hasUnsavedChanges || (await handleSave());
+  const saveBeforeTemplate = async () => !documentBehind || (await handleSave());
 
   // The dictamen and the calculation memory render what is saved, so pending changes are saved first.
   // When that save fails, nothing opens without saying so: the document would leave the changes out.
   const openSavedDocument = async (path: string, name: string) => {
     if (!valuationId) return;
-    if (mustSaveBeforeDocument({ saving, hasUnsavedChanges }) && !(await handleSave())) {
+    if (mustSaveBeforeDocument({ saving, hasUnsavedChanges: documentBehind }) && !(await handleSave())) {
       toast.warning(`No se abrió ${name}: los últimos cambios no se guardaron y no aparecerían. Vuelve a guardar o ábrelo con lo último guardado.`, {
         duration: 20_000,
         action: { label: "Abrir con lo guardado", onClick: () => router.push(path) },

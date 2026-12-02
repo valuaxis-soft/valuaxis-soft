@@ -98,7 +98,8 @@ test("the calculation's undo says it is the calculation's; the top bar's, the va
 
 test("Ctrl+Z of the document no longer takes back a calculation's pages nor jumps to them: they are written again after it", () => {
   const sync = source("src/features/valuations/components/workspace/hooks/use-calculation-document-sync.ts");
-  assert.match(sync, /\}, \{ groupKey, follows: true \}\);/, "every page a calculation writes follows it");
+  // A first writing of a calculation's pages may also be the baseline (video 9.2): it still follows.
+  assert.match(sync, /\}, \{ groupKey, follows: true(?:, \.\.\.options)? \}\);/, "every page a calculation writes follows it");
   assert.match(sync, /updateCaratula\(\{ valorTotal: total, valorConLetra: result\.valueInWords \}, \{ follows: true \}\)/);
   assert.match(source("src/features/valuations/components/workspace/hooks/use-editor-state.ts"), /if \(!options\?\.follows\) pushEditorHistory\(current, options\);/);
   const workspace = source("src/features/valuations/components/workspace/valuation-workspace.tsx");

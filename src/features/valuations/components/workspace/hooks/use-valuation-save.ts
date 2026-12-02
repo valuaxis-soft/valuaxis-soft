@@ -60,6 +60,7 @@ export function useValuationSave({
     | "saveStatus"
     | "savedSnapshotRef"
     | "sections"
+    | "setBaselineUnsaved"
     | "setCaratula"
     | "setSaveStatus"
     | "setSections"
@@ -79,6 +80,7 @@ export function useValuationSave({
     saveStatus,
     savedSnapshotRef,
     sections: shownSections,
+    setBaselineUnsaved,
     setCaratula,
     setSaveStatus,
     setSections,
@@ -260,6 +262,8 @@ export function useValuationSave({
       if (!automatic) toast.success(saveDocument?.savedMessage ?? "Avalúo guardado correctamente");
       conflictRef.current = false;
       savedSnapshotRef.current = sentSnapshot;
+      // What the editor started from is on the server too, unless something settled it again meanwhile.
+      if (snapshotRef.current === sentSnapshot) setBaselineUnsaved(false);
       setDocumentSavedAt(Date.now());
       setSaveStatus(statusAfterSave(sentSnapshot, snapshotRef.current));
       return true;

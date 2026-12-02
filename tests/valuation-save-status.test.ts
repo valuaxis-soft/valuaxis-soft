@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EditorSnapshot } from "../src/features/valuations/components/workspace/model/editor-history";
+import { settlesBaseline, type EditorSnapshot } from "../src/features/valuations/components/workspace/model/editor-history";
 import { shouldAutosave, statusAfterSave } from "../src/features/valuations/components/workspace/model/save-status";
 
 function snapshot(): EditorSnapshot {
@@ -37,4 +37,17 @@ test("autosave only runs for editable, persisted documents with pending changes"
   assert.equal(shouldAutosave({ ...base, sessionExpired: true }), false);
   // NP-01: «Desactivado» in Mi cuenta turns it off, whatever the document holds.
   assert.equal(shouldAutosave({ ...base, delayMs: null }), false);
+});
+
+test("a calculation's first pages are where the editor starts from only while nothing is pending (video 9.2)", () => {
+  const saved = snapshot();
+  // Opened and untouched: the same content as what was saved, though other objects.
+  assert.equal(settlesBaseline({ baseline: true }, { ...saved, sections: [] }, saved), true);
+  // With a change pending, the first pages are one more change, saved with it.
+  const edited = { ...saved, meta: { folio: "F-1" } as unknown as EditorSnapshot["meta"] };
+  assert.equal(settlesBaseline({ baseline: true }, edited, saved), false);
+  // Any other change of a calculation is the appraiser's: it is saved.
+  assert.equal(settlesBaseline({}, saved, saved), false);
+  assert.equal(settlesBaseline(undefined, saved, saved), false);
+  assert.equal(settlesBaseline({ baseline: true }, saved, null), false);
 });
