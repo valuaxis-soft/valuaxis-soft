@@ -3,7 +3,7 @@ import { Archive, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { STATUS_TONE_CLASSES, getStatusPresentation } from "@/features/dashboard/valuation-status";
+import { STATUS_COLOR_CLASSES } from "@/features/dashboard/valuation-status";
 import {
   DEFAULT_VALUATION_SORT,
   VALUATION_SEARCH_MAX_LENGTH,
@@ -12,6 +12,7 @@ import {
   hasValuationFilters,
   type ValuationListParams,
 } from "@/features/dashboard/valuation-list-params";
+import type { StatusView } from "@/features/firm/valuation-statuses";
 import { cn } from "@/lib/utils";
 
 const chipClass = (current: boolean) =>
@@ -38,7 +39,7 @@ export function ValuationsFilters({
   appraisers,
 }: {
   params: ValuationListParams;
-  statuses: Option[];
+  statuses: StatusView[];
   propertyKinds: Option[];
   appraisalKinds: Option[];
   appraisers: Array<{ id: number; name: string }>;
@@ -59,8 +60,8 @@ export function ValuationsFilters({
               name="q"
               defaultValue={q}
               maxLength={VALUATION_SEARCH_MAX_LENGTH}
-              placeholder="Busca por folio, título o cliente"
-              aria-label="Buscar avalúos por folio, título o cliente"
+              placeholder="Busca por nombre, folio, cliente o ubicación"
+              aria-label="Buscar avalúos por nombre, título, folio, cliente o ubicación"
               data-page-search
               className="h-11 pr-10 pl-9 text-base sm:h-9 sm:text-sm"
             />
@@ -141,7 +142,6 @@ export function ValuationsFilters({
           Todos
         </Link>
         {statuses.map((item) => {
-          const presentation = getStatusPresentation(item.key, item.name);
           const current = status === item.key;
           return (
             <Link
@@ -151,8 +151,8 @@ export function ValuationsFilters({
               className={chipClass(current)}
               data-status-filter={item.key}
             >
-              <span aria-hidden="true" className={cn("size-2 rounded-full", current ? "bg-primary-foreground" : STATUS_TONE_CLASSES[presentation.tone].dot)} />
-              {presentation.label}
+              <span aria-hidden="true" className={cn("size-2 rounded-full", current ? "bg-primary-foreground" : STATUS_COLOR_CLASSES[item.color].dot)} />
+              {item.label}
             </Link>
           );
         })}

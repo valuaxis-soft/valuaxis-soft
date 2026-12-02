@@ -23,7 +23,7 @@ import { printsAdvertiserData } from "../services/advertiser-data";
 import { printsWith } from "../services/print-version";
 import { excludedReportApproaches } from "../services/report-approaches";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
-import { buildCalculationMemory, memoryComparableCards, type StoredRun } from "./calculation-memory";
+import { buildCalculationMemory, memoryComparableCards, type MemoryRecord, type StoredRun } from "./calculation-memory";
 
 async function storedRuns(publicId: string, organizationId: number): Promise<StoredRun[]> {
   const avaluo = await prisma.avaluo.findFirst({
@@ -49,6 +49,31 @@ async function storedRuns(publicId: string, organizationId: number): Promise<Sto
   return [...byKey.values()];
 }
 
+const fullName = (person: { SNombre: string; SApellidoPaterno: string | null; SApellidoMaterno: string | null } | null | undefined) =>
+  [person?.SNombre, person?.SApellidoPaterno, person?.SApellidoMaterno].filter(Boolean).join(" ");
+const personSelect = { select: { SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true } } as const;
+
+/** When it was started (created) and concluded, and by whom, from what the system already records. */
+async function memoryRecord(publicId: string, organizationId: number): Promise<MemoryRecord | undefined> {
+  const valuation = await prisma.avaluo.findFirst({
+    where: { UIdentificadorPublico: publicId, IdOrganizacion: organizationId },
+    select: {
+      DFechaCreacion: true, DFechaConclusion: true, BBloqueado: true, usuarioCreador: personSelect,
+      versionFinal: { select: { DFechaFinalizacion: true, usuarioFinalizador: personSelect } },
+      historiales: { where: { estadoNuevo: { SClave: "TERMINADO" } }, orderBy: { DFechaCambio: "desc" }, take: 1, select: { DFechaCambio: true, usuario: personSelect } },
+    },
+  });
+  if (!valuation) return undefined;
+  const final = valuation.BBloqueado ? valuation.versionFinal : null;
+  const concluded = valuation.BBloqueado ? valuation.DFechaConclusion ?? final?.DFechaFinalizacion ?? valuation.historiales[0]?.DFechaCambio ?? null : null;
+  return {
+    startedAt: valuation.DFechaCreacion.toISOString(),
+    startedBy: fullName(valuation.usuarioCreador),
+    concludedAt: concluded?.toISOString() ?? null,
+    concludedBy: concluded ? fullName(final?.usuarioFinalizador) || fullName(valuation.historiales[0]?.usuario) : "",
+  };
+}
+
 /** The memory of a valuation of the user's organization, with what its header prints. */
 export async function loadCalculationMemory(user: AuthUser, publicId: string, generatedAt = new Date()) {
   const valuation = await getValuationByPublicId(publicId, user.organizationId);
@@ -72,8 +97,10 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   const caratula = caratulaFromValuation(valuation, meta, sections);
   // Concluded before print rules 2: the memory stays as it was issued, in its text and in its layout.
   const issued = !printsWith(valuation.printVersion, 2);
+  const record = printsWith(valuation.printVersion, 3) ? await memoryRecord(publicId, user.organizationId) : undefined;
   const memory = buildCalculationMemory({
     issued,
+    record,
     sections,
     calculations: { markets, cost, income, machinery, conclusion, statistical },
     stored,

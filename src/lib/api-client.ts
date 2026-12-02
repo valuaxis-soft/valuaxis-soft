@@ -5,11 +5,13 @@ import type {
   MarketCalculationDto,
   MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import { EDIT_LOCKED_CODE, EDIT_TAB_HEADER, type EditLockHolder } from "@/features/edit-lock/edit-lock";
+import { isEditPaused, notifyEditRefused } from "@/features/edit-lock/edit-lock-client";
 import { keepsAlive } from "./page-leaving";
 import { trackMutation } from "./pending-mutations";
 import { TAB_ID, askSaveConflict, inSaveOrder, saveMark, setSaveMark } from "./save-marks-client";
 import {
-  DOCUMENT_SAVE_KEY, SAVE_BASE_HEADER, SAVE_MARK_HEADER, SAVE_TAB_HEADER, STALE_SAVE_CODE, type SaveConflict,
+  DOCUMENT_SAVE_KEY, SAVE_BASE_HEADER, SAVE_MARK_HEADER, STALE_SAVE_CODE, type SaveConflict,
 } from "@/features/valuations/services/save-marks";
 import type { ComparableImportPreview, ImportBaseCounts } from "@/features/valuations/calculation/comparable-import";
 import type { ImportDestination } from "@/features/valuations/calculation/comparable-master";
@@ -40,6 +42,9 @@ import type { TeamRole } from "@/features/team/team-rules";
 import type { MyInvitationDto, SentInvitationDto, TeamDto } from "@/features/team/team.service";
 import type { ComparableReviewSettingsInput, FirmSettingsInput } from "@/features/firm/firm-schemas";
 import type { FirmSettingsDto } from "@/features/firm/firm.service";
+import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
+import type { IdentityPart } from "@/features/firm/valuation-identity";
+import type { StatusItemInput, StatusView } from "@/features/firm/valuation-statuses";
 import type { FirmListItem, FirmLists } from "@/features/firm/firm-lists";
 import type { ComparableReviewSettingsDto } from "@/features/firm/comparable-review-settings.service";
 import type { TrashedComparable } from "@/features/valuations/comparable-base/comparable-trash.service";
@@ -236,12 +241,37 @@ export class SaveConflictError extends ApiError {
   }
 }
 
+/** Not sent, or refused: somebody else is inside, or the same person went on elsewhere (features/edit-lock). */
+export class EditLockedError extends ApiError {
+  constructor(message = "Este avalúo está en pausa aquí; lo que escribiste se conserva en esta página.") {
+    super(message, null, 409);
+    this.name = "EditLockedError";
+  }
+}
+
+const writes = (method: string | undefined) => Boolean(method) && !["GET", "HEAD"].includes(method!.toUpperCase());
+
+/** Which page writes, on every write to a valuation or a template: only the one inside may. */
+function tabHeaders(url: string, method: string | undefined): Record<string, string> {
+  if (!writes(method) || !/^\/(avaluos|plantillas)\/[^/]/.test(url)) return {};
+  if (isEditPaused(url)) throw new EditLockedError();
+  return { [EDIT_TAB_HEADER]: TAB_ID };
+}
+
+/** The refusal of the edit lock: the editor pauses, and the write fails with its reason. */
+function refusedByLock(url: string, error: { code?: unknown; error?: unknown; lock?: unknown }): EditLockedError | null {
+  if (error.code !== EDIT_LOCKED_CODE) return null;
+  if (error.lock) notifyEditRefused(url, error.lock as EditLockHolder);
+  return new EditLockedError(typeof error.error === "string" ? error.error : undefined);
+}
+
 /** A part of a valuation saved whole, with the mark of what this tab read (services/save-marks.ts). */
 type MarkedPart = { id: ApiId; part: string; read?: "panel" | "first" };
 
 async function request<T>(url: string, options?: RequestInit, marked?: MarkedPart): Promise<T> {
   const saves = Boolean(marked) && options?.method === "PUT";
   const send = async (): Promise<T> => {
+    const tab = tabHeaders(url, options?.method);
     const base = marked && saves ? saveMark(marked.id, marked.part) : null;
     const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
       ...(keepsAlive(options?.body) ? { keepalive: true } : {}),
@@ -249,13 +279,16 @@ async function request<T>(url: string, options?: RequestInit, marked?: MarkedPar
       headers: {
         "Content-Type": "application/json",
         ...options?.headers,
-        ...(saves ? { [SAVE_TAB_HEADER]: TAB_ID, ...(base === null ? {} : { [SAVE_BASE_HEADER]: String(base) }) } : {}),
+        ...tab,
+        ...(saves && base !== null ? { [SAVE_BASE_HEADER]: String(base) } : {}),
       },
     }), url);
 
     if (res.status === 401) throw new SessionExpiredError();
     if (!res.ok) {
       const error = await res.json().catch(() => ({}));
+      const refused = refusedByLock(url, error);
+      if (refused) throw refused;
       if (marked && saves && error.code === STALE_SAVE_CODE) {
         const conflict = error.conflict as SaveConflict;
         if (await askSaveConflict(conflict) !== "mine") throw new SaveConflictError(String(error.error), conflict);
@@ -280,10 +313,13 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) formData.append(key, value);
   }
-  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", body: formData }), url);
+  const headers = tabHeaders(url, "POST");
+  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", headers, body: formData }), url);
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
+    const refused = refusedByLock(url, error);
+    if (refused) throw refused;
     throw new Error(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status));
   }
   const json = await res.json();
@@ -315,6 +351,10 @@ export const api = {
     /** «Enviar a revisión», «Aprobar» or «Regresar a edición». */
     review: (id: ApiId, action: "enviar" | "aprobar" | "regresar", note?: string) =>
       request<{ id: string; status: string; approvedAt: string | null }>(`/avaluos/${id}/revision`, { method: "POST", body: JSON.stringify({ action, note: note ?? null }) }),
+    /** «Nombre para ubicarlo»; null goes back to the firm's combination. */
+    setName: (id: ApiId, name: string | null) => request<{ ownName: string | null }>(`/avaluos/${id}/nombre`, { method: "PUT", body: JSON.stringify({ name }) }),
+    /** One of the firm's statuses of the stage it is in, or the stage. */
+    setStatus: (id: ApiId, status: string) => request<{ ownStatus: string | null; view: StatusView }>(`/avaluos/${id}/estado`, { method: "PUT", body: JSON.stringify({ status }) }),
     history: (id: ApiId) => request<ValuationHistory>(`/avaluos/${id}/historial`),
     reopen: (id: ApiId, input: { reason: string; acceptedText: string }) =>
       request<JsonRecord>(`/avaluos/${id}/reopen`, { method: "POST", body: JSON.stringify(input) }),
@@ -629,6 +669,12 @@ export const api = {
     get: () => request<FirmSettingsDto>(`/organizacion/despacho`),
     save: (input: FirmSettingsInput) =>
       request<FirmSettingsDto>(`/organizacion/despacho`, { method: "PUT", body: JSON.stringify(input) }),
+    /** How the firm's valuations are named and its statuses. */
+    valuationDisplay: () => request<ValuationDisplayDto>("/organizacion/despacho/identificacion-avaluos"),
+    saveValuationIdentity: (parts: IdentityPart[]) =>
+      request<ValuationDisplayDto>("/organizacion/despacho/identificacion-avaluos", { method: "PUT", body: JSON.stringify({ parts }) }),
+    saveValuationStatuses: (statuses: StatusItemInput[]) =>
+      request<ValuationDisplayDto>("/organizacion/despacho/estados-avaluos", { method: "PUT", body: JSON.stringify({ statuses }) }),
     uploadLogo: (file: File) => uploadForm<{ logoUrl: string | null }>(`/organizacion/despacho/logo`, { file }),
     deleteLogo: () => request<void>(`/organizacion/despacho/logo`, { method: "DELETE" }),
     factors: () => request<{ catalog: FactorCatalog; customized: boolean }>(`/organizacion/despacho/factores`),

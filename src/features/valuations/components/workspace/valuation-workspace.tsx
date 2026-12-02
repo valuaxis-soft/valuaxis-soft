@@ -129,6 +129,10 @@ import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } 
 import { useNoAutofill } from "../editor/no-autofill";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
 import { headerDatesOf } from "@/features/valuations/services/header-dates";
+import { ValuationNameDialog } from "@/features/dashboard/components/valuation-name-dialog";
+import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
+import { DEFAULT_IDENTITY, valuationIdentity } from "@/features/firm/valuation-identity";
+import { defaultStatusCatalog } from "@/features/firm/valuation-statuses";
 import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
 
 // Kept for existing imports of the section numbering helper.
@@ -141,6 +145,7 @@ export { resequenceSections } from "./model/section-numbering";
  */
 const subscribeNothing = () => () => undefined;
 const noPage = () => null;
+const DEFAULT_DISPLAY: ValuationDisplayDto = { parts: [...DEFAULT_IDENTITY], statuses: defaultStatusCatalog() };
 
 export function ValuationWorkspace({
   currentUser,
@@ -155,7 +160,10 @@ export function ValuationWorkspace({
   autosaveSeconds = DEFAULT_AUTOSAVE_SECONDS,
   template = null,
   layoutRefresh = "all",
+  display = DEFAULT_DISPLAY,
 }: {
+  /** How the firm names its valuations and its statuses (Despacho → Cómo se ven tus avalúos). */
+  display?: ValuationDisplayDto;
   /** Who is brought up to the current format on opening (VALUATION_LAYOUT_REFRESH; services/layout-refresh.ts). */
   layoutRefresh?: LayoutRefreshPolicy;
   /**
@@ -224,6 +232,11 @@ export function ValuationWorkspace({
     updateSection,
     updateSections,
   } = editor;
+  // What it goes by, as it is typed; its own name changes apart from the document.
+  const [ownName, setOwnName] = useState(initialValuation?.ownName ?? null);
+  const [namingOpen, setNamingOpen] = useState(false);
+  const identified = { folio: meta.folio, title: caratula.tituloInmueble || initialValuation?.title, client: meta.client, location: meta.location };
+  const identity = valuationIdentity({ ...identified, ownName }, display.parts);
   const headerDates = useMemo(() => headerDatesOf(caratula), [caratula]);
   const [activeSectionId, setActiveSectionId] = useState(
     initialValuation?.sections?.[0]?.id || "caratula",
@@ -877,6 +890,7 @@ export function ValuationWorkspace({
             enabledSections={enabledSections}
             iconMap={sectionIconMap}
             meta={meta}
+            identity={valuationId && !template ? { ...identity, ...(canEditProject(currentUser) ? { onRename: () => setNamingOpen(true) } : {}) } : undefined}
             onAddPrebuiltSection={canEdit ? addPrebuiltSection : undefined}
             onAddSection={addSection}
             onCalculationMemory={() => void handleCalculationMemory()}
@@ -913,6 +927,8 @@ export function ValuationWorkspace({
               valuationId={valuationId}
               folio={meta.folio}
               initialStatus={initialValuation.status}
+              initialOwnStatus={initialValuation.ownStatus}
+              statuses={display.statuses}
               initialApprovedAt={initialValuation.reviewApprovedAt ?? null}
               locked={locked}
               canSend={canEditProject(currentUser)}
@@ -1017,6 +1033,16 @@ export function ValuationWorkspace({
           void openPreview();
         }}
       />
+      {valuationId ? (
+        <ValuationNameDialog
+          open={namingOpen}
+          onOpenChange={setNamingOpen}
+          valuationId={valuationId}
+          ownName={ownName}
+          automaticName={valuationIdentity(identified, display.parts).name}
+          onSaved={setOwnName}
+        />
+      ) : null}
       <ReopenValuationDialog
         open={reopenOpen}
         onOpenChange={setReopenOpen}

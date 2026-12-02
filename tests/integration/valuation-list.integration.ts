@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import {
   countValuationsByStatus,
-  listValuationStatuses,
 } from "../../src/features/valuations/repositories/valuation.repository";
 import { listValuationsPage } from "../../src/features/valuations/repositories/valuation-list.repository";
 import { createValuationFixture, prisma } from "./support";
@@ -164,13 +163,7 @@ test("never returns another organization's valuations", async () => {
   assert.ok(orgBPage.items.every((item) => !item.folio.startsWith(`A-${marker}-0`)));
 });
 
-test("counts by status per organization and exposes the catalog", async () => {
+test("counts by status per organization", async () => {
   assert.deepEqual(await countValuationsByStatus(orgA.organizationId), { nuevo: 22, terminado: 3 });
   assert.deepEqual(await countValuationsByStatus(orgB.organizationId), { nuevo: 2 });
-
-  const statuses = await listValuationStatuses();
-  const keys = statuses.map((status) => status.key);
-  for (const key of ["nuevo", "en_edicion", "en_revision", "terminado", "reabierto", "cancelado"]) {
-    assert.ok(keys.includes(key), `catalog has ${key}`);
-  }
 });

@@ -34,6 +34,10 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `POST /api/avaluos` | `AVALUO_CREAR` |
 | `PUT` y `DELETE /api/avaluos/[id]`, `PUT /api/avaluos/[id]/full`, `POST /api/uploads` | `AVALUO_EDITAR` |
 | `/api/plantillas`, `/api/plantillas/[id]` (todos los métodos) y la página `/organizacion/plantillas` | `AVALUO_EDITAR` |
+| `POST /api/avaluos/[id]/candado` y `/api/plantillas/[id]/candado` (candado de edición) | `AVALUO_EDITAR`; `liberar`, además, `USUARIO_ADMINISTRAR` |
+| `PUT /api/avaluos/[id]/nombre` y `PUT /api/avaluos/[id]/estado` | `AVALUO_EDITAR` |
+| `GET /api/organizacion/despacho/identificacion-avaluos` | `AVALUO_VER` |
+| `PUT /api/organizacion/despacho/identificacion-avaluos` y `PUT /api/organizacion/despacho/estados-avaluos` | `USUARIO_ADMINISTRAR` |
 | `POST /api/avaluos/[id]/conclude` | `AVALUO_CONCLUIR` |
 | `POST /api/avaluos/[id]/reopen` | `AVALUO_REABRIR` |
 | `GET /api/avaluos/[id]/export` | `AVALUO_EXPORTAR` |
@@ -43,6 +47,8 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `DELETE /api/avaluos/[id]/definitivo` («Eliminar definitivamente») | `AVALUO_ELIMINAR_DEFINITIVO` |
 | `POST /api/avaluos/[id]/revision`: `enviar` | `AVALUO_EDITAR` |
 | `POST /api/avaluos/[id]/revision`: `aprobar` y `regresar` | `AVALUO_REVISAR` |
+
+Las rutas que escriben en un avalúo (o en el documento de una plantilla) responden además 409 `EDIT_LOCKED` a quien no está dentro de él (ver ARCHITECTURE.md).
 
 ### Papelera y revisión (AUD-14, 13 nov 2026)
 

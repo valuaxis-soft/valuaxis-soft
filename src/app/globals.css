@@ -60,6 +60,10 @@
   --chart-3: oklch(0.7 0.12 68);
   --chart-4: oklch(0.56 0.1 285);
   --chart-5: oklch(0.6 0.13 40);
+  /* The hues a firm may give its statuses that no other token has (Despacho → Cómo se ven tus avalúos). */
+  --status-turquesa: oklch(0.62 0.1 200);
+  --status-lima: oklch(0.66 0.14 125);
+  --status-rosa: oklch(0.62 0.17 350);
   /* Each market's pastel (V8.3, «que se rellene la barrita»): the fill of the
      «Estás en» bar, the same hue as its chart color, light enough that the
      ink reads on it (13:1 or more). Land soft amber, buildings soft blue,
@@ -117,6 +121,9 @@
   --chart-3: oklch(0.79 0.11 72);
   --chart-4: oklch(0.7 0.1 285);
   --chart-5: oklch(0.72 0.12 40);
+  --status-turquesa: oklch(0.74 0.1 200);
+  --status-lima: oklch(0.76 0.14 125);
+  --status-rosa: oklch(0.74 0.14 350);
   --sidebar: oklch(0.235 0.023 258);
   --sidebar-foreground: oklch(0.96 0.008 85);
   --sidebar-primary: oklch(0.8 0.1 250);
@@ -216,6 +223,9 @@ article[data-document-page] .light,
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-status-turquesa: var(--status-turquesa);
+  --color-status-lima: var(--status-lima);
+  --color-status-rosa: var(--status-rosa);
   --color-market-land: var(--market-land);
   --color-market-building: var(--market-building);
   --color-market-rent: var(--market-rent);

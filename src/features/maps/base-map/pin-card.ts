@@ -60,8 +60,8 @@ export function comparablePinCardHtml(pin: ComparablePinDto) {
 export function valuationPinCardHtml(pin: ValuationPinDto) {
   const date = new Date(pin.updatedAt).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
   return `<div style="width:220px;display:grid;gap:3px;padding:4px 2px;color:#12212f;font-family:inherit;white-space:normal">`
-    + `<strong style="font-size:13px">${escapeHtml(pin.folio)}</strong>`
-    + line(pin.title)
+    + `<strong style="font-size:13px">${escapeHtml(pin.title || pin.folio)}</strong>`
+    + (pin.title && pin.title !== pin.folio ? line(pin.folio) : "")
     + (pin.client ? line(`Cliente: ${pin.client}`) : "")
     + line(`${pin.statusName}${pin.archived ? " · archivado" : ""} · ${date}`)
     + `</div>`;

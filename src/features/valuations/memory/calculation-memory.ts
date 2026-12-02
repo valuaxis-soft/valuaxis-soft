@@ -158,6 +158,9 @@ export type MemoryApproach = {
   tables?: MemoryDataTable[];
 };
 
+/** ISO moments, with the name of who did it; `concludedAt` is null while it is not concluded. */
+export type MemoryRecord = { startedAt: string; startedBy: string; concludedAt: string | null; concludedBy: string };
+
 export type CalculationMemory = {
   folio: string;
   valuationDate: string;
@@ -165,6 +168,8 @@ export type CalculationMemory = {
   engineVersion: string;
   /** ISO date and time the memory was generated. */
   generatedAt: string;
+  /** When it was started and concluded, and by whom (video 9.3, 00:55). */
+  record?: MemoryRecord;
   concluded: boolean;
   document: Array<MemoryTable | MemoryConcept>;
   /** In the order their sections print in the dictamen; one without its section goes last. */
@@ -197,6 +202,8 @@ export type CalculationMemoryInput = {
   firmName: string;
   concluded: boolean;
   generatedAt: Date;
+  /** When it was started and concluded, and by whom; absent in one concluded before print rules 3. */
+  record?: MemoryRecord;
   /** Concluded before print rules 2: its memory reads as it was issued. */
   issued?: boolean;
 };
@@ -727,6 +734,7 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
     engineVersion: ENGINE_VERSION,
     generatedAt: input.generatedAt.toISOString(),
     concluded: input.concluded,
+    ...(input.record ? { record: input.record } : {}),
     document: documentFormulas(input.sections),
     approaches: approaches.map((approach, index) => ({ approach, index: engineOrder(approaches, approach, index) }))
       .sort((a, b) => rank(a.approach) - rank(b.approach) || a.index - b.index)

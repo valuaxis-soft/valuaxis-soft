@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { getSubjectLocation, saveSubjectLocation } from "@/features/maps/server/subject-location.service";
 import { subjectLocationInputSchema } from "@/features/maps/subject-location";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
@@ -24,6 +25,8 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/avalu
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const { id } = await params;
     const body = await readJsonBody(request, subjectLocationInputSchema);
     if (!body.ok) return body.response;

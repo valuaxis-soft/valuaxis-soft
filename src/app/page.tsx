@@ -443,7 +443,7 @@ export default async function Home() {
           <div className={cn(container, "grid items-center gap-12 py-20 lg:grid-cols-[1fr_1.05fr] lg:py-28")}>
             <SectionHeading id="precio-title" eyebrow="Precio" title="Pagas por avalúo. Nada más.">
               Crear tu cuenta e invitar a tu equipo no cuesta, y al registrarte tienes tres avalúos de prueba para tu primer mes. Cada
-              avalúo se descuenta al crearlo; concluirlo, cancelarlo o reabrirlo para corregir no descuenta otro.
+              avalúo se descuenta al crearlo; concluirlo o cancelarlo no descuenta otro.
             </SectionHeading>
             <div data-vx="in" className="vx-reveal relative rounded-3xl bg-card p-7 shadow-float ring-1 ring-border sm:p-10">
               <p className="text-sm font-semibold text-muted-foreground">Por avalúo</p>

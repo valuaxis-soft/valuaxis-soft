@@ -63,6 +63,8 @@ export type SaveValuationInput = {
   title?: string;
   client?: string;
   clientName?: string;
+  /** «Nombre para ubicarlo», on creation; later it changes on its own (valuation-labels.service.ts). */
+  ownName?: string;
   location?: string;
   postalCode?: string;
   valuationKind?: string;
@@ -131,8 +133,10 @@ export async function saveValuation(input: SaveValuationInput) {
         ]);
         const propertyTypeId = input.propertyTypeId ?? propertyType?.IdTipoInmueble ?? existing.IdTipoInmueble;
         // Only what the appraiser edits changes the title and the client: a save that does not send them keeps them
-        // (the editor never sends the title, and the first save used to write the address over it).
-        const title = input.title?.trim() || existing.STitulo;
+        // (the first save used to write the address over it). The editor sends the «Título del bien» of the carátula: one
+        // title, in the document and in the lists (video 9.3, 23:06). A copy of before keeps its «(copia)» until it is retitled.
+        const sentTitle = input.title?.trim();
+        const title = !sentTitle || existing.STitulo === `${sentTitle} (copia)` ? existing.STitulo : sentTitle;
         const sentClient = input.clientName ?? input.client;
         const clientName = sentClient === undefined ? existing.SNombreCliente : sentClient.trim() || null;
         changes.push(...await dataChanges(tx, existing, {
@@ -280,6 +284,7 @@ export async function saveValuation(input: SaveValuationInput) {
           SFolio: folio,
           STitulo: input.title || folio,
           SNombreCliente: input.clientName ?? input.client ?? null,
+          SNombrePropio: input.ownName?.replace(/\s+/g, " ").trim() || null,
         },
       });
       // «Crear avalúo» consumes one Avalúo Disponible (docs/COBRO.md); with the charge on and no balance nothing is created.

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { saveValuation } from "@/features/valuations/actions/save-valuation.action";
 import { refreshLiveFormulas } from "@/features/valuations/calculation/live-formulas.service";
 import { auditValuationDataChanges, auditValuationSave } from "@/features/valuations/services/valuation-audit";
@@ -26,6 +27,8 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/avalu
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const { user } = auth;
 
     const body = await readJsonBody(request, saveFullValuationSchema, { maxBytes: MAX_FULL_SAVE_BYTES });

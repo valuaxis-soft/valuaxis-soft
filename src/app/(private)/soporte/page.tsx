@@ -4,6 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DashboardHeader } from "@/features/dashboard/components/header";
 import { PageContainer, PageHeader } from "@/features/dashboard/components/page-header";
 import { todayInMexico } from "@/features/firm/firm-rules";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { nameOfValuation, namedValuationSelect } from "@/features/valuations/services/valuation-name";
 import { FailureReportForm } from "@/features/support/components/failure-report-form";
 import { FailureReportList } from "@/features/support/components/failure-report-list";
 import { listFailureReports } from "@/features/support/failure-report.service";
@@ -20,16 +22,17 @@ export const metadata: Metadata = { title: "Ayuda y soporte" };
 export default async function SupportPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireSession(SUPPORT_HREF);
   const requested = (await searchParams).avaluo;
-  const [valuations, reports] = await Promise.all([
+  const [valuations, reports, display] = await Promise.all([
     prisma.avaluo.findMany({
       where: { IdOrganizacion: user.organizationId, BActivo: true, DFechaEliminacion: null },
       orderBy: { DFechaModificacion: "desc" },
       take: 100,
-      select: { UIdentificadorPublico: true, SFolio: true, STitulo: true },
+      select: namedValuationSelect,
     }),
     listFailureReports({ userId: user.id, take: 50 }),
+    getValuationDisplay(user.organizationId),
   ]);
-  const options = valuations.map((valuation) => ({ id: valuation.UIdentificadorPublico, label: [valuation.SFolio, valuation.STitulo].filter(Boolean).join(" · ") }));
+  const options = valuations.map((valuation) => ({ id: valuation.UIdentificadorPublico, label: [nameOfValuation(valuation, display).name, valuation.SFolio].filter((text, index, all) => all.indexOf(text) === index).join(" · ") }));
   const initialValuationId = typeof requested === "string" && options.some((option) => option.id === requested) ? requested : null;
   const whatsapp = SUPPORT_CONTACT.whatsapp ? whatsappLink(SUPPORT_CONTACT.whatsapp) : null;
 

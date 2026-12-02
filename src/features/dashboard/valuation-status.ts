@@ -1,60 +1,30 @@
 /**
- * Spanish labels and badge styles for the valuation status catalog
- * (devpware_estados_avaluos). Keys are the lowercase SClave used in the DTOs.
+ * How the statuses look (firm/valuation-statuses.ts says which there are):
+ * the classes of each color, from the tokens of docs/DISENO.md.
  */
+import { defaultStatusCatalog, statusView, type StatusColor, type StatusView } from "@/features/firm/valuation-statuses";
 
 /**
- * The color family of a status, from the semantic tokens of docs/DISENO.md:
- * Nuevo neutral (muted), En edición ocre (highlight, "a dato to watch"),
- * En revisión navy (primary), Terminado green (success, "approved"),
- * Reabierto violet (chart-4, there is no semantic token for it) and
- * Cancelado destructive.
+ * `dot` for the small marker, `soft` for a tinted surface with readable text.
+ * The text stays foreground so contrast does not depend on the hue; the hue is
+ * never the only signal (the label is always shown).
  */
-export type StatusTone = "info" | "progress" | "review" | "done" | "reopened" | "cancelled" | "neutral";
-
-type StatusPresentation = {
-  /** Singular label, used in badges. */
-  label: string;
-  /** Plural label, used in the dashboard counters. */
-  pluralLabel: string;
-  /** A short line for the person: what the status means for the work. */
-  hint: string;
-  tone: StatusTone;
+export const STATUS_COLOR_CLASSES: Record<StatusColor, { dot: string; soft: string }> = {
+  gris: { dot: "bg-muted-foreground", soft: "bg-muted text-foreground ring-border" },
+  marino: { dot: "bg-primary", soft: "bg-primary/10 text-foreground ring-primary/30" },
+  azul: { dot: "bg-chart-1", soft: "bg-chart-1/10 text-foreground ring-chart-1/30" },
+  cian: { dot: "bg-brand-sky", soft: "bg-brand-sky/12 text-foreground ring-brand-sky/40" },
+  turquesa: { dot: "bg-status-turquesa", soft: "bg-status-turquesa/12 text-foreground ring-status-turquesa/40" },
+  verde: { dot: "bg-success", soft: "bg-success/12 text-foreground ring-success/40" },
+  lima: { dot: "bg-status-lima", soft: "bg-status-lima/15 text-foreground ring-status-lima/45" },
+  ocre: { dot: "bg-highlight-strong", soft: "bg-highlight/15 text-foreground ring-highlight/45" },
+  naranja: { dot: "bg-chart-5", soft: "bg-chart-5/12 text-foreground ring-chart-5/40" },
+  rojo: { dot: "bg-destructive", soft: "bg-destructive/10 text-foreground ring-destructive/30" },
+  rosa: { dot: "bg-status-rosa", soft: "bg-status-rosa/12 text-foreground ring-status-rosa/40" },
+  violeta: { dot: "bg-chart-4", soft: "bg-chart-4/12 text-foreground ring-chart-4/40" },
 };
 
-const STATUS_PRESENTATION: Record<string, StatusPresentation> = {
-  nuevo: { label: "Nuevo", pluralLabel: "Nuevos", hint: "Recién creados, sin capturar", tone: "info" },
-  en_edicion: { label: "En edición", pluralLabel: "En edición", hint: "Los que estás capturando", tone: "progress" },
-  en_revision: { label: "En revisión", pluralLabel: "En revisión", hint: "Listos para revisar y concluir", tone: "review" },
-  terminado: { label: "Terminado", pluralLabel: "Terminados", hint: "Concluidos y entregables", tone: "done" },
-  reabierto: { label: "Reabierto", pluralLabel: "Reabiertos", hint: "Concluidos que volviste a abrir", tone: "reopened" },
-  cancelado: { label: "Cancelado", pluralLabel: "Cancelados", hint: "Ya no siguen", tone: "cancelled" },
-};
+const DEFAULTS = defaultStatusCatalog();
 
-/**
- * Tailwind classes per tone: `dot` for the small marker, `soft` for a tinted
- * surface with readable text. The text stays
- * foreground so contrast does not depend on the hue; the hue is never the only
- * signal (the label is always shown).
- */
-export const STATUS_TONE_CLASSES: Record<StatusTone, { dot: string; soft: string }> = {
-  info: { dot: "bg-muted-foreground", soft: "bg-muted text-foreground ring-muted-foreground/30" },
-  progress: { dot: "bg-highlight-strong", soft: "bg-highlight/15 text-foreground ring-highlight/45" },
-  review: { dot: "bg-primary", soft: "bg-primary/10 text-foreground ring-primary/30" },
-  done: { dot: "bg-success", soft: "bg-success/15 text-foreground ring-success/45" },
-  reopened: { dot: "bg-chart-4", soft: "bg-chart-4/12 text-foreground ring-chart-4/40" },
-  cancelled: { dot: "bg-destructive", soft: "bg-destructive/10 text-foreground ring-destructive/30" },
-  neutral: { dot: "bg-muted-foreground", soft: "bg-muted text-foreground ring-border" },
-};
-
-export function getStatusPresentation(key: string, fallbackName?: string): StatusPresentation {
-  const known = STATUS_PRESENTATION[key.toLowerCase()];
-  if (known) return known;
-  const label = fallbackName?.trim() || humanizeStatusKey(key);
-  return { label, pluralLabel: label, hint: "", tone: "neutral" };
-}
-
-function humanizeStatusKey(key: string) {
-  const text = key.toLowerCase().replace(/_/g, " ").trim();
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Sin estado";
-}
+/** A status of the catalog of the system, without a firm's configuration. */
+export const getStatusPresentation = (key: string, fallbackName?: string): StatusView => statusView(DEFAULTS, key, null, fallbackName);

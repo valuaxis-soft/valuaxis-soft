@@ -1,7 +1,7 @@
 "use client";
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { Archive, ArchiveRestore, Copy, History, Loader2, MoreHorizontal, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Archive, ArchiveRestore, CircleDot, Copy, History, Loader2, MoreHorizontal, RotateCcw, TextCursorInput, Trash2, TriangleAlert } from "lucide-react";
 import { useContext, useState } from "react";
 import { toast } from "sonner";
 
@@ -20,12 +20,22 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ValuationNameDialog } from "@/features/dashboard/components/valuation-name-dialog";
+import { STATUS_COLOR_CLASSES } from "@/features/dashboard/valuation-status";
+import { assignableStatuses, type StatusCatalog } from "@/features/firm/valuation-statuses";
 import { ValuationHistoryDialog } from "@/features/valuations/components/history/valuation-history-dialog";
+import type { ValuationPageItem } from "@/features/valuations/repositories/valuation-list.repository";
 import { api, ApiError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 
 const errorText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
@@ -47,7 +57,14 @@ export type ValuationRowPermissions = {
  * «Deshacer». In the trash: «Restaurar» and «Eliminar definitivamente», which
  * asks to type the folio.
  */
-export function ValuationRowActions({ id, folio, view, permissions }: { id: string; folio: string; view: ValuationRowView; permissions: ValuationRowPermissions }) {
+export function ValuationRowActions({ item, statuses = [], view, permissions }: {
+  item: Pick<ValuationPageItem, "id" | "folio" | "ownName" | "automaticName" | "status" | "statusView" | "concludedAt">;
+  /** The firm's statuses: the ones of the stage it is in are offered in «Estado». */
+  statuses?: StatusCatalog;
+  view: ValuationRowView;
+  permissions: ValuationRowPermissions;
+}) {
+  const { id, folio } = item;
   // Rendered inside the app: the router refreshes the list; elsewhere (a static render), the page reloads.
   const router = useContext(AppRouterContext);
   const [pending, setPending] = useState(false);
@@ -55,6 +72,8 @@ export function ValuationRowActions({ id, folio, view, permissions }: { id: stri
   const [confirmingPurge, setConfirmingPurge] = useState(false);
   const [typedFolio, setTypedFolio] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const assignable = item.concludedAt ? [] : assignableStatuses(statuses, item.status);
 
   const refresh = () => {
     if (router) router.refresh();
@@ -137,6 +156,36 @@ export function ValuationRowActions({ id, folio, view, permissions }: { id: stri
                 <History />
                 Historial
               </DropdownMenuItem>
+              {permissions.canEdit ? (
+                <DropdownMenuItem onClick={() => setNaming(true)} data-row-action="nombre">
+                  <TextCursorInput />
+                  Nombre para ubicarlo…
+                </DropdownMenuItem>
+              ) : null}
+              {permissions.canEdit && assignable.length > 1 ? (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger data-row-action="estado">
+                    <CircleDot />
+                    Estado
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuRadioGroup
+                      value={item.statusView.key}
+                      onValueChange={(key: string) => void run(async () => {
+                        const saved = await api.valuations.setStatus(id, key);
+                        toast.success(`${folio} quedó «${saved.view.label}».`);
+                      })}
+                    >
+                      {assignable.map((status) => (
+                        <DropdownMenuRadioItem key={status.key} value={status.key} closeOnClick>
+                          <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_COLOR_CLASSES[status.color].dot)} />
+                          {status.label}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ) : null}
               {permissions.canCreate ? (
                 <DropdownMenuItem
                   onClick={() => void run(async () => {
@@ -176,6 +225,15 @@ export function ValuationRowActions({ id, folio, view, permissions }: { id: stri
       {inTrash ? null : (
         <ValuationHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} valuationId={id} folio={folio} canExport={permissions.canExport} />
       )}
+
+      <ValuationNameDialog
+        open={naming}
+        onOpenChange={setNaming}
+        valuationId={id}
+        ownName={item.ownName}
+        automaticName={item.automaticName}
+        onSaved={refresh}
+      />
 
       <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <AlertDialogContent>

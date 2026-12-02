@@ -82,7 +82,7 @@ const cleanReason = (reason: string | null) => {
 };
 
 const STATUS_NAMES: Record<string, string> = {
-  NUEVO: "Nuevo", EN_EDICION: "En edición", EN_REVISION: "En revisión", TERMINADO: "Terminado", REABIERTO: "Reabierto", CANCELADO: "Cancelado",
+  NUEVO: "Nuevo", EN_EDICION: "En edición", EN_REVISION: "En revisión", TERMINADO: "Terminado", REABIERTO: "En edición", CANCELADO: "Cancelado",
 };
 const statusName = (key: string | null, fallback: string | null) => (key ? STATUS_NAMES[key.toUpperCase()] : undefined) ?? fallback ?? key ?? "";
 
@@ -157,6 +157,12 @@ export function describeAudit(row: AuditRow): HistoryEvent | null {
       return row.metadata?.archived === false
         ? { ...base, kind: "archive", title: "Lo devolvió a la lista principal (desarchivó)", detail: null }
         : { ...base, kind: "archive", title: "Lo archivó", detail: null };
+    case "VALUATION_LOCK_RELEASE":
+      return { ...base, kind: "data", title: "Liberó el avalúo que otra persona tenía abierto", detail: text(row.metadata?.liberado) ? `Lo tenía abierto: ${text(row.metadata?.liberado)}` : null };
+    case "VALUATION_SET_STATUS":
+      return { ...base, kind: "status", title: `Cambió el estado a «${text(row.metadata?.a) || "—"}»`, detail: text(row.metadata?.de) ? `Antes: «${text(row.metadata?.de)}»` : null };
+    case "VALUATION_SET_NAME":
+      return { ...base, kind: "data", title: text(row.metadata?.nombre) ? `Le puso el nombre «${text(row.metadata?.nombre)}»` : "Le quitó su nombre propio", detail: null };
     case "VALUATION_DELETE":
       return { ...base, kind: "trash", title: "Lo mandó a la papelera", detail: null };
     case "VALUATION_RESTORE":

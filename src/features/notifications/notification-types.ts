@@ -38,7 +38,7 @@ export const NOTIFICATION_CATEGORIES = [
   },
   {
     key: "estados",
-    label: "Avalúos concluidos o reabiertos",
+    label: "Avalúos concluidos",
     description: "Otra persona concluyó o reabrió un avalúo del que eres responsable o que creaste.",
     types: ["AVALUO_CONCLUIDO", "AVALUO_REABIERTO"],
   },

@@ -80,9 +80,9 @@ test("FAL-27: never in the editor, a valuation's pages, a field, a list or a men
 
 test("FAL-26: the valuation found opens in the editor", () => {
   const opened: string[] = [];
-  const [command] = valuationCommands([{ id: "u-1", folio: "PRUEBA-0020", title: "Casa habitación", client: "Cliente Inventado", location: "Calle Uno 1" }], (href) => opened.push(href));
-  assert.equal(command.label, "PRUEBA-0020 · Casa habitación");
-  assert.equal(command.hint, "Cliente Inventado · Calle Uno 1");
+  const [command] = valuationCommands([{ id: "u-1", folio: "PRUEBA-0020", title: "Casa habitación", client: "Cliente Inventado", location: "Calle Uno 1", name: "Casa habitación", detail: "PRUEBA-0020 · Cliente Inventado" }], (href) => opened.push(href));
+  assert.equal(command.label, "Casa habitación");
+  assert.equal(command.hint, "PRUEBA-0020 · Cliente Inventado · Calle Uno 1");
   command.run();
   assert.deepEqual(opened, ["/workspace?id=u-1"]);
 });

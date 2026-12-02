@@ -5,7 +5,6 @@
  */
 import ExcelJS from "exceljs";
 import type { ValuationPageItem } from "@/features/valuations/repositories/valuation-list.repository";
-import { getStatusPresentation } from "./valuation-status";
 import { VALUATION_COLUMN_LABELS, defaultColumnWidth, type ValuationColumn } from "./valuation-columns";
 
 /** The most rows an export carries; the list says when there are more. */
@@ -17,6 +16,7 @@ const asMexicoWallClock = (date: Date) => new Date(date.getTime() - MEXICO_OFFSE
 
 function cellValue(column: ValuationColumn, item: ValuationPageItem): ExcelJS.CellValue {
   switch (column) {
+    case "nombre": return item.name;
     case "folio": return item.folio;
     case "titulo": return item.title;
     case "cliente": return item.client;
@@ -24,7 +24,7 @@ function cellValue(column: ValuationColumn, item: ValuationPageItem): ExcelJS.Ce
     case "tipo": return `${item.propertyKindName} (${item.appraisalClassName})`;
     case "tipoAvaluo": return item.appraisalKindName;
     case "estado": {
-      const label = getStatusPresentation(item.status, item.statusName).label;
+      const { label } = item.statusView;
       return item.status === "en_revision" && item.reviewApprovedAt ? `${label} (aprobado)` : label;
     }
     case "valuador": return item.appraiserName;

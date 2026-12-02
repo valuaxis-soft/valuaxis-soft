@@ -8,6 +8,7 @@ import {
   listDatosImages,
   uploadDatosImage,
 } from "@/features/files/services/valuation-datos-image";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { CoverImageError } from "@/features/files/services/valuation-cover-image";
 import { UploadError } from "@/features/files/services/upload";
 
@@ -32,6 +33,8 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    const held = await valuationEditRefusal(request, params, user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(user.id);
     if (limited) return limited;
     const { id } = await params;
@@ -62,6 +65,8 @@ export async function DELETE(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    const held = await valuationEditRefusal(request, params, user);
+    if (held) return held;
     const imageId = new URL(request.url).searchParams.get("imageId");
     if (!imageId) {
       return NextResponse.json({ error: "Falta identificar la imagen." }, { status: 400 });

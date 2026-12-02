@@ -6,6 +6,7 @@ import {
   getDocumentHeaderImage,
   replaceDocumentHeaderImage,
 } from "@/features/files/services/valuation-document-header-image";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { CoverImageError } from "@/features/files/services/valuation-cover-image";
 import { UploadError } from "@/features/files/services/upload";
 
@@ -30,6 +31,8 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    const held = await valuationEditRefusal(request, params, user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(user.id);
     if (limited) return limited;
     const { id } = await params;
@@ -45,12 +48,14 @@ export async function POST(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: RouteContext<"/api/avaluos/[id]/caratula/imagen-encabezado">,
 ) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    const held = await valuationEditRefusal(request, params, user);
+    if (held) return held;
     const { id } = await params;
     return NextResponse.json({ data: await deleteDocumentHeaderImage(user, id) });
   } catch (error) {

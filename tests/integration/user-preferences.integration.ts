@@ -42,12 +42,12 @@ test("the columns of the list of valuations are kept per person, next to the aut
   const colleague = await createAuthUserFixture({ label: "columnas-colega" });
   await updateUserPreferences(appraiser.userId, { autosaveSeconds: 30 });
 
-  const chosen = moveValuationColumn(toggleValuationColumn(defaultValuationColumns(), "version"), "valuador", "folio");
+  const chosen = moveValuationColumn(toggleValuationColumn(defaultValuationColumns(), "version"), "valuador", "nombre");
   await updateUserPreferences(appraiser.userId, { valuationListColumns: { columns: chosen.map((column) => (column.key === "cliente" ? { ...column, width: 9_999 } : column)) } });
 
   const stored = await getUserPreferences(appraiser.userId);
   assert.equal(stored.autosaveSeconds, 30, "changing the columns keeps the autosave");
-  assert.deepEqual(stored.valuationListColumns.slice(0, 2).map((column) => column.key), ["valuador", "folio"], "the order the person chose");
+  assert.deepEqual(stored.valuationListColumns.slice(0, 2).map((column) => column.key), ["valuador", "nombre"], "the order the person chose");
   assert.equal(stored.valuationListColumns.find((column) => column.key === "version")?.visible, true);
   assert.equal(stored.valuationListColumns.find((column) => column.key === "cliente")?.width, 640, "an absurd width is clamped");
   assert.deepEqual((await getUserPreferences(colleague.userId)).valuationListColumns, defaultValuationColumns(), "another person keeps the default");
@@ -58,6 +58,6 @@ test("the columns of the list of valuations are kept per person, next to the aut
     data: { JPreferencias: { valuationListColumns: { columns: [{ key: "ya_no_existe", visible: true, width: 100 }, { key: "folio", visible: true, width: 100 }] } } },
   });
   const repaired = (await getUserPreferences(colleague.userId)).valuationListColumns;
-  assert.equal(repaired[0].key, "folio");
+  assert.deepEqual(repaired.slice(0, 2).map((column) => [column.key, column.visible]), [["nombre", true], ["folio", true]], "and takes «Avalúo» first");
   assert.equal(repaired.length, defaultValuationColumns().length);
 });

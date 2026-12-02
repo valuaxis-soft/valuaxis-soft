@@ -31,6 +31,8 @@ import { COVER_IMAGE_FOCUS_CENTER, normalizeCoverImageFocus, type CoverImageFocu
 import { readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { readAppraisalSubject, type AppraisalClass } from "@/features/valuations/services/appraisal-subject";
 import { savedTitle } from "@/features/valuations/services/block-title";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { statusView, type StatusCatalog } from "@/features/firm/valuation-statuses";
 import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
 import { readSaveMark } from "@/features/valuations/services/save-marks.service";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
@@ -60,7 +62,11 @@ export type ValuationListItem = {
 };
 
 export type ValuationDetail = ValuationListItem & {
-  /** Concluded valuations are locked until they are reopened. */
+  /** Its title, its own name in the firm's lists and its own status (valuation-labels.service.ts). */
+  title: string;
+  ownName: string | null;
+  ownStatus: string | null;
+  /** Concluded valuations are locked. */
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
@@ -366,37 +372,32 @@ export async function setValuationArchived(id: string, organizationId: number, a
   return { id, archived };
 }
 
-/** Number of active valuations of the organization per lowercase status key; the archived ones are not counted. */
-export async function countValuationsByStatus(organizationId: number): Promise<Record<string, number>> {
+/** Number of active valuations of the organization per status of the firm (a stage or its own); the archived ones are not counted. */
+export async function countValuationsByStatus(organizationId: number, catalog?: StatusCatalog): Promise<Record<string, number>> {
   const groups = await prisma.avaluo.groupBy({
-    by: ["IdEstadoAvaluo"],
+    by: ["IdEstadoAvaluo", "SEstadoPropio"],
     where: { IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null, DFechaArchivo: null },
     _count: { _all: true },
   });
   if (groups.length === 0) return {};
 
-  const statuses = await prisma.estadoAvaluo.findMany({
-    where: { IdEstadoAvaluo: { in: groups.map((group) => group.IdEstadoAvaluo) } },
-    select: { IdEstadoAvaluo: true, SClave: true },
-  });
-  const keyById = new Map(statuses.map((status) => [status.IdEstadoAvaluo, status.SClave.toLowerCase()]));
+  const [statuses, firmStatuses] = await Promise.all([
+    prisma.estadoAvaluo.findMany({
+      where: { IdEstadoAvaluo: { in: groups.map((group) => group.IdEstadoAvaluo) } },
+      select: { IdEstadoAvaluo: true, SClave: true },
+    }),
+    catalog ?? getValuationDisplay(organizationId).then((display) => display.statuses),
+  ]);
+  const keyById = new Map(statuses.map((status) => [status.IdEstadoAvaluo, status.SClave]));
 
   const counts: Record<string, number> = {};
   for (const group of groups) {
-    const key = keyById.get(group.IdEstadoAvaluo);
-    if (key) counts[key] = (counts[key] ?? 0) + group._count._all;
+    const stored = keyById.get(group.IdEstadoAvaluo);
+    if (!stored) continue;
+    const { key } = statusView(firmStatuses, stored, group.SEstadoPropio);
+    counts[key] = (counts[key] ?? 0) + group._count._all;
   }
   return counts;
-}
-
-/** Active valuation status catalog, in display order, with lowercase keys. */
-export async function listValuationStatuses(): Promise<Array<{ key: string; name: string }>> {
-  const statuses = await prisma.estadoAvaluo.findMany({
-    where: { BActivo: true },
-    select: { SClave: true, SNombre: true },
-    orderBy: [{ IOrden: "asc" }, { IdEstadoAvaluo: "asc" }],
-  });
-  return statuses.map((status) => ({ key: status.SClave.toLowerCase(), name: status.SNombre }));
 }
 
 export async function getValuationByPublicId(
@@ -500,6 +501,9 @@ async function mapValuationDetail(
     appraisalKind: valuation.tipoAvaluo.SClave.toLowerCase(),
     ...ownKindNamesOf(valuation.propiedadSujeto?.JCaracteristicas, valuation.tipoInmueble.SClave),
     status: valuation.estadoAvaluo.SClave.toLowerCase(),
+    title: valuation.STitulo,
+    ownName: valuation.SNombrePropio,
+    ownStatus: valuation.SEstadoPropio,
     locked: valuation.BBloqueado,
     printVersion,
     saveMark,

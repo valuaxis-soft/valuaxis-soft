@@ -32,6 +32,7 @@ import {
 } from "@/features/valuations/services/appraisal-subject";
 import type { FirmLists } from "@/features/firm/firm-lists";
 import { api } from "@/lib/api-client";
+import { DEFAULT_IDENTITY, OWN_NAME_MAX, valuationIdentity, type IdentityPart } from "@/features/firm/valuation-identity";
 import { ExtendableSelect } from "./extendable-select";
 
 type CatalogMissing = {
@@ -97,7 +98,10 @@ export function CreateValuationForm({
   catalogs,
   preselectedTemplate = null,
   phoneRequired = null,
+  identityParts = DEFAULT_IDENTITY,
 }: {
+  /** What names the firm's valuations in its lists. */
+  identityParts?: readonly IdentityPart[];
   catalogs: ValuationCreationCatalogs;
   /** "Crear avalúo con esta plantilla": the public id of the firm's template to start on. */
   preselectedTemplate?: string | null;
@@ -118,6 +122,7 @@ export function CreateValuationForm({
     return {
       title: "",
       clientName: "",
+      ownName: "",
       appraisalTypeId: catalogs.appraisalTypes[0]?.id?.toString() ?? "",
       propertyTypeId: catalogs.propertyTypes[0]?.id?.toString() ?? "",
       operationTypeId: catalogs.operationTypes[0]?.id?.toString() ?? "",
@@ -164,6 +169,8 @@ export function CreateValuationForm({
   };
   const essences = essenceChoices(form.appraisalClass, firmLists.essences[form.appraisalClass]);
   const essenceName = form.essence === NEW_OWN_CHOICE ? form.essenceOther.trim() : form.essence;
+
+  const shownAs = valuationIdentity({ folio: "su folio", title: form.title, client: form.clientName, ownName: form.ownName }, identityParts).name;
 
   const keepInFirmList = async (item: Parameters<typeof api.firm.addFirmListItem>[0]) => {
     try {
@@ -215,6 +222,7 @@ export function CreateValuationForm({
         body: JSON.stringify({
           title: form.title,
           clientName: form.clientName,
+          ...(form.ownName.trim() ? { ownName: form.ownName.trim() } : null),
           appraisalTypeId: Number(form.appraisalTypeId),
           // The catalog's «Tipo de bien» follows from what is valued; the server checks it again.
           propertyTypeId: propertyTypeIdFor(catalogs.propertyTypes, form.appraisalClass, essenceName),
@@ -304,6 +312,21 @@ export function CreateValuationForm({
                   options={catalogs.responsibleUsers}
                 />
               </div>
+              <Field>
+                <FieldLabel htmlFor="create-valuation-name">Nombre para ubicarlo (opcional)</FieldLabel>
+                <Input
+                  id="create-valuation-name"
+                  className="h-11 text-base sm:h-9 sm:text-sm"
+                  maxLength={OWN_NAME_MAX}
+                  autoComplete="off"
+                  placeholder="Ej. Casa Providencia, banco"
+                  value={form.ownName}
+                  onChange={(event) => update("ownName", event.target.value)}
+                />
+                <FieldDescription>
+                  En tus listas lo verás como «<strong className="font-semibold text-foreground" data-name-preview="">{shownAs}</strong>». El nombre no se imprime y lo cambias cuando quieras.
+                </FieldDescription>
+              </Field>
             </FieldGroup>
           </fieldset>
 

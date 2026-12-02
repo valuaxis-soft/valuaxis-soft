@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { recordAuditEvent } from "@/features/auth/repositories/audit.repository";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { readComparableFile, SpreadsheetError } from "@/features/valuations/calculation/comparable-workbook";
 import { comparableTypeSchema } from "@/features/valuations/calculation/market-schemas";
 import { getMarketCalculation } from "@/features/valuations/calculation/market.service";
@@ -28,6 +29,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(auth.user.id);
     if (limited) return limited;
     const search = new URL(request.url).searchParams;

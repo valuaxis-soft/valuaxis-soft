@@ -2,6 +2,7 @@ import { uploadRateLimitResponse } from "@/security/rate-limit/upload-limit";
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/features/auth/session";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { CoverImageError } from "@/features/files/services/valuation-cover-image";
 import {
   listTerrainSketches,
@@ -31,6 +32,8 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    const held = await valuationEditRefusal(request, params, user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(user.id);
     if (limited) return limited;
     const { id } = await params;

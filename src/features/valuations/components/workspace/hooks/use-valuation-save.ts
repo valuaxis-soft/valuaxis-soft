@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { api, SaveConflictError, SessionExpiredError } from "@/lib/api-client";
+import { setEditFlush } from "@/features/edit-lock/edit-lock-client";
+import { isPageLeavingOnPurpose } from "@/lib/page-leaving";
+import { api, EditLockedError, SaveConflictError, SessionExpiredError } from "@/lib/api-client";
 import { setSaveMark } from "@/lib/save-marks-client";
 import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
 import { lastMutationSavedAt, pendingMutations, pendingMutationsSettled, pendingSaves, subscribePendingMutations } from "@/lib/pending-mutations";
@@ -135,7 +137,7 @@ export function useValuationSave({
   useEffect(() => {
     if (!mustAskBeforeLeaving) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
+      if (!isPageLeavingOnPurpose()) event.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
@@ -245,6 +247,8 @@ export function useValuationSave({
         // One request: the full save updates the metadata and the sections together.
         const saved = await api.valuations.saveFull(valuationId, {
           ...valuationMetaPayload(meta),
+          // The carátula's «Título del bien» is the valuation's: left empty, it keeps the one it has.
+          ...(caratula.tituloInmueble.trim() ? { title: caratula.tituloInmueble.trim() } : {}),
           sections: sectionsPayload,
           caratula: caratulaForSave,
         });
@@ -265,6 +269,8 @@ export function useValuationSave({
         setSessionExpiredOpen(true);
         return false;
       }
+      // Its page says who is inside, and the document waits here as it is.
+      if (err instanceof EditLockedError) return false;
       if (err instanceof SaveConflictError) {
         conflictRef.current = true;
         toast.warning("Tus cambios siguen sin guardarse.", { description: "Este avalúo se guardó en otro lado. Guarda de nuevo para elegir qué hacer.", duration: 15_000, id: "save-conflict" });
@@ -299,6 +305,15 @@ export function useValuationSave({
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+
+  // Going on in another tab of this browser: what this one has is saved first (features/edit-lock).
+  const flushForOtherTab = useEffectEvent(async () => {
+    if (!canEdit) return;
+    await sendFocusedCalculationField();
+    if (hasUnsavedChanges) await handleSave({ automatic: true });
+    await pendingMutationsSettled();
+  });
+  useEffect(() => setEditFlush(() => flushForOtherTab()), []);
 
   // Save automatically a few seconds after the last edit.
   const autosave = useEffectEvent(() => {
