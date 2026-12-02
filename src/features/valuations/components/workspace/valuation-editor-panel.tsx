@@ -1915,6 +1915,7 @@ function GeneratedApartadoCard({
         />
       }
       readOnly={readOnly}
+      onAddFormula={() => editor.onAddSubConcept(section.id, block.id, apartado.id, "formula")}
       onAddImage={(event) => editor.onAddImage(section.id, block.id, event, apartado.id)}
       onAddCroquis={croquisGenerator ? () => croquisGenerator.openInsert({ sectionId: section.id, blockId: block.id, apartadoId: apartado.id }) : undefined}
       croquisLock={croquisInsertLock(section.id)}
