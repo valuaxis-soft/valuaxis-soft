@@ -104,6 +104,8 @@ export type CaptureHeaderRename = {
   boxRowShown?: (rowKey: string) => { shown: boolean; set: (shown: boolean) => void } | null;
   /** The formula of a figure of the calculation in a box, by `summaryRowKey`, to be read in the bar as a cell's (video 9.3, 25:08). */
   boxFormula?: (rowKey: string) => string | null;
+  /** The formula of a cell the calculation writes that the pages cannot hold as a formula of the table, in the appraiser's words. */
+  cellFormula?: (rowId: string, columnId: string) => string | null;
   /** The data of the card the table may show as a column, and whether each already is one («Dato de la ficha»). */
   linkable?: () => Array<{ key: string; label: string; linked: boolean }>;
   link?: (key: string) => void;
@@ -283,6 +285,7 @@ export function useCaptureColumns(table: string, columns: CaptureHeaderRename) {
     boxRowRemove: (rowKey) => latest.current.boxRowRemove?.(rowKey) ?? null,
     boxRowShown: (rowKey) => latest.current.boxRowShown?.(rowKey) ?? null,
     boxFormula: (rowKey) => latest.current.boxFormula?.(rowKey) ?? null,
+    cellFormula: (rowId, columnId) => latest.current.cellFormula?.(rowId, columnId) ?? null,
     linkable: latest.current.linkable ? () => latest.current.linkable?.() ?? [] : undefined,
     link: (key) => latest.current.link?.(key),
     rowRemovable: (rowId) => latest.current.rowRemovable?.(rowId) ?? false,

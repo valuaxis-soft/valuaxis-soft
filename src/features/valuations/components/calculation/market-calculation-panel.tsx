@@ -72,6 +72,7 @@ import {
   marketColumnField,
   marketFactorColumnId,
   marketHomologationTableId,
+  marketPageLabels,
   marketDocumentBlocks,
   marketApartadoId,
   marketTableId,
@@ -112,6 +113,7 @@ import { ComparableReviewDialog } from "./comparable-review-dialog";
 import { REVIEW_TONE_STYLES } from "./review-status-style";
 import { SurfacePowerSelect } from "./calculation-controls";
 import { RoundingMenu } from "./rounding-menu";
+import { FormulaFigure } from "./formula-figure";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
 import { FactorJustificationCapture } from "./factor-justification-capture";
 import { factorDecimals } from "@/features/valuations/calculation/calculation-precision";
@@ -123,6 +125,8 @@ import { mirroredAttributes, sharedCharacteristics, unsharedAttributes } from "@
 import type { SubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { MarketHomologationCapture } from "./market-homologation-table";
 import { extraStatisticText } from "@/features/valuations/calculation/market-statistics";
+import { marketBoxFormula } from "@/features/valuations/calculation/box-formulas";
+import { Trace } from "@/features/valuations/engine/trace";
 import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
 
 /** A datum of a comparable in its cell of the table of the dictamen: framed as a field, the appraiser's among the gray figures. */
@@ -911,6 +915,19 @@ function MarketTypePanel(props: {
     }) : null;
   };
   const marketBoxRows: Partial<CaptureHeaderRename> = {
+    // Its figures say their formula when entered, as Ingresos' do (video 9.3, 25:08), with the market as it is then.
+    boxFormula: (rowKey) => {
+      const settings = boxSettings();
+      if (!calculation || !settings) return null;
+      const input = toMarketEngineInput({ settings, comparables: calculation.comparables });
+      const trace = new Trace();
+      if (input.ok) computeMarketApproach(input.input, marketEngineConfig(settings, calculation.precision), trace);
+      const choice = printedStatisticsOf(settings);
+      return marketBoxFormula(rowKey, input.ok ? trace : null, {
+        ...marketPageLabels(settings.comparableType),
+        extra: (key) => choice.extra?.find((item) => item.id === key)?.label ?? null,
+      });
+    },
     boxRowOptions: () => {
       const settings = boxSettings();
       return [
@@ -1037,7 +1054,7 @@ function MarketTypePanel(props: {
       readOnly={readOnly}
       onChange={(rounding) => patchSettings({ rounding })}
     >
-      <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</span>
+      <FormulaFigure formula={marketBoxRows.boxFormula?.("valor.valor") ?? null} label={marketPageLabels(liveSettings.comparableType).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
     </RoundingMenu>
   );
   // Factors rated from the catalog, whose subject rating is chosen once for all comparables.

@@ -48,6 +48,8 @@ export type CalculatedTableLock = {
    * columns of the system are locked.
    */
   capture?: CaptureTableLock;
+  /** The formula of a figure the calculation writes, in words, when the table holds none of its own (the rate's result). */
+  cellFormula?: (rowId: string, columnId: string) => string | null;
 };
 
 export type CaptureTableLock = {

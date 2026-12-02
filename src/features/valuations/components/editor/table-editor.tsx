@@ -1038,7 +1038,9 @@ function EditableTableCell({
         : (result && !result.ok) || unreadReason || numericProblem ? title ?? null : null;
   const noticeTone = unreadFormula || numericProblem || missingData ? "error" as const : "warning" as const;
   // The formula behind a figure the calculation gives, to be read in the bar when its cell is entered.
-  const lockedFormula = locked ? calculatedTable?.capture?.formula?.(row.id, column.id) ?? systemFormulaText({ tableId, rowId: row.id, columnId: column.id }, index) : null;
+  const lockedFormula = locked
+    ? calculatedTable?.capture?.formula?.(row.id, column.id) ?? systemFormulaText({ tableId, rowId: row.id, columnId: column.id }, index) ?? calculatedTable?.cellFormula?.(row.id, column.id) ?? null
+    : null;
   const lockedLabel = `${columnLetter(columnIndex)}${rowIndex + 1} · ${column.name.trim()}`;
   // The color of the reference that names this cell, in the formula being written anywhere.
   const referenceColor = highlights.get(tableId)?.get(formulaCellKey(row.id, column.id));

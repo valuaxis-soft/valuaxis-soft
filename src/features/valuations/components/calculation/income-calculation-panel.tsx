@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api } from "@/lib/api-client";
 import { ComputedFigure } from "./computed-figure";
+import { FormulaFigure } from "./formula-figure";
+import { rateResultFormula } from "@/features/valuations/calculation/box-formulas";
 import {
   DEDUCTIONS_BY_METHOD,
   DEFAULT_DEDUCTIONS,
@@ -416,7 +418,13 @@ export function IncomeCalculationPanel(props: {
   useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], { ...managers.deductions, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], { ...managers.deductions, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.rating.table, managers.rating);
-  useCaptureColumns(INCOME_CAPTURE.rateResult.table, { ...managers.printed, boxFormula });
+  // The cells of the rate's result say how each one comes out (video 9.3, 25:08), as the table of Bravo Armejo is rated now.
+  const cellFormula = (rowId: string, columnId: string) => {
+    const row = /-k-([^.]+)$/.exec(rowId)?.[1];
+    const column = Number(/^col-(\d+)$/.exec(columnId)?.[1] ?? 0) - 1;
+    return row && draft ? rateResultFormula(row, column, draft.ratingColumns) : null;
+  };
+  useCaptureColumns(INCOME_CAPTURE.rateResult.table, { ...managers.printed, boxFormula, cellFormula });
   useCaptureColumns(INCOME_CAPTURE.rateToUse.table, { ...managers.printed, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.result.table, { ...managers.printed, boxFormula });
   useEffect(() => {
@@ -528,9 +536,15 @@ export function IncomeCalculationPanel(props: {
   const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : engineInput.reason;
   const rounding = (
     <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} followed={!draft.roundingChosen} onChange={(digits) => commit({ rounding: digits, roundingChosen: true })}>
-      <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" title={result ? `= Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : undefined} data-income-value="">
+      {/* Entered, its formula is read in the bar, as the figures above it (video 9.3, 25:08). */}
+      <FormulaFigure
+        formula={result ? `= VALOR DE CAPITALIZACIÓN = Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}, con el redondeo elegido` : null}
+        label="Valor de capitalización"
+        className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums"
+        data-income-value=""
+      >
         {valueText}
-      </span>
+      </FormulaFigure>
     </RoundingMenu>
   );
   const formulas = resultFormulas(result, concludedRent !== null);

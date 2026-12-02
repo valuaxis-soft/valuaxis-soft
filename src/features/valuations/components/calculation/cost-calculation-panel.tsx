@@ -86,6 +86,8 @@ import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { FormulaInput } from "./formula-input";
+import { FormulaFigure } from "./formula-figure";
+import { costBoxFormula, type CostBoxTable } from "@/features/valuations/calculation/box-formulas";
 import { ConfigHint } from "../editor/editor-config-panel";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
 import { useSerializedSave } from "./use-serialized-save";
@@ -581,6 +583,14 @@ const savedInputOf = (calculation: CostCalculationDto): PanelInput => ({
   formulas: calculation.formulas ?? {},
 });
 
+/** The table of the cost approach a box sits under, for the formulas of its figures. */
+function costBoxTableOf(tableId: string): CostBoxTable {
+  if (tableId === COST_TABLES.land) return "land";
+  if (tableId === COST_TABLES.constructions || tableId === COST_TABLES.constructionValues) return "constructions";
+  if (tableId === INDIRECTS_TABLE) return "indirects";
+  return "installations";
+}
+
 /** The live result of what is typed: each construction row takes the data of the type it picked. */
 function compute(calculation: CostCalculationDto, input: PanelInput) {
   const constructions = input.constructions.map((row) => withConstructionType(row, calculation.types));
@@ -1012,13 +1022,16 @@ export function CostCalculationPanel(props: {
   // and of their subbloque (video 8.16, 22:15): what the panel does with them, as it renders now.
   const [tableRows] = useState(() => new CaptureRowActions<CostTableRows>());
   const managers = useMemo(() => costTableManagers(tableRows.get), [tableRows]);
-  useCaptureColumns(COST_TABLES.constructions, managers.constructions);
-  useCaptureColumns(COST_TABLES.constructionValues, managers.constructionValues);
-  useCaptureColumns(COST_TABLES.installations, managers.installations);
-  useCaptureColumns(COST_TABLES.installationValues, managers.installationValues);
-  useCaptureColumns(INDIRECTS_TABLE, managers.indirects);
+  // The figures of their boxes say their formula when entered, as Ingresos' do (video 9.3, 25:08): asked on entering, with the capture as it is then.
+  const boxFormulaOf = (table: CostBoxTable) => (rowKey: string) =>
+    costBoxFormula(table, rowKey, calculation && draft ? compute(calculation, inputOf(draft)).trace : null);
+  useCaptureColumns(COST_TABLES.constructions, { ...managers.constructions, boxFormula: boxFormulaOf("constructions") });
+  useCaptureColumns(COST_TABLES.constructionValues, { ...managers.constructionValues, boxFormula: boxFormulaOf("constructions") });
+  useCaptureColumns(COST_TABLES.installations, { ...managers.installations, boxFormula: boxFormulaOf("installations") });
+  useCaptureColumns(COST_TABLES.installationValues, { ...managers.installationValues, boxFormula: boxFormulaOf("installations") });
+  useCaptureColumns(INDIRECTS_TABLE, { ...managers.indirects, boxFormula: boxFormulaOf("indirects") });
   // The land closes the page while it is alone on it: its box lists the values added to the physical value too.
-  useCaptureColumns(COST_TABLES.land, managers.land);
+  useCaptureColumns(COST_TABLES.land, { ...managers.land, boxFormula: boxFormulaOf("land") });
 
   /** D) taken out whole: its trash, or its subbloque's. «Deshacer» brings every row back. */
   function clearIndirects() {
@@ -1639,6 +1652,8 @@ export function CostCalculationPanel(props: {
         ];
     return boxes.map((address) => ({ field, address, amount: amountShown }));
   }) : [];
+  // What a figure of the boxes is calculated with, read in the bar when it is entered (video 9.3, 25:08).
+  const addressFormula = (address: CaptureAddress) => ("box" in address && address.box ? costBoxFormula(costBoxTableOf(address.table), address.box, live.trace) : null);
   const setRounding = (key: ConcludedKey, digits: RoundingDigits) => change({ rounding: { ...draft.rounding, [key]: digits } });
   const setBoxRounding = (key: CostBoxAmount, digits: RoundingDigits) => change({
     rounding: { ...draft.rounding, boxes: { ...draft.rounding.boxes, [key]: digits } },
@@ -1786,7 +1801,7 @@ export function CostCalculationPanel(props: {
             readOnly={readOnly}
             onChange={(digits) => setRounding(field.key, digits)}
           >
-            <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-cost-rounding={field.key}>{money(amount)}</span>
+            <FormulaFigure formula={addressFormula(address)} label={field.label} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-cost-rounding={field.key}>{money(amount)}</FormulaFigure>
           </RoundingMenu>
         </CaptureSlot>
       ))}
@@ -1797,7 +1812,7 @@ export function CostCalculationPanel(props: {
         return amount === null ? null : (
           <CaptureSlot key={key} at={address}>
             <RoundingMenu label={BOX_AMOUNT_LABELS[key]} value={draft.rounding.boxes?.[key] ?? null} readOnly={readOnly} onChange={(digits) => setBoxRounding(key, digits)}>
-              <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" data-cost-rounding={key}>{amount}</span>
+              <FormulaFigure formula={addressFormula(address)} label={BOX_AMOUNT_LABELS[key]} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" data-cost-rounding={key}>{amount}</FormulaFigure>
             </RoundingMenu>
           </CaptureSlot>
         );

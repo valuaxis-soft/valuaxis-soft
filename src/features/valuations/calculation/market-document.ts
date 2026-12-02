@@ -206,6 +206,9 @@ const PAGE: Record<ComparableType, {
   },
 };
 
+/** The names a market's page gives its adopted unit value and its value, as its boxes print them. */
+export const marketPageLabels = (type: ComparableType) => ({ adopted: PAGE[type].adopted, value: PAGE[type].value });
+
 /** Above the homologation of the land rent market: its factors are those of the land sale market. */
 export const SAME_FACTORS_AS_LAND_SALE =
   "Los factores de homologación considerados son los mismos que fueron empleados en el enfoque de mercado de venta de terrenos.";
