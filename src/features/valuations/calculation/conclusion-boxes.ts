@@ -308,10 +308,18 @@ function definedStyle(style: BoxRowStyle | undefined): Partial<ResolvedBoxStyle>
   return Object.fromEntries(Object.entries(style ?? {}).filter(([, value]) => value !== undefined)) as Partial<ResolvedBoxStyle>;
 }
 
-/** The lines and rows that print: nothing hidden, no row or box left empty. */
-export function printedBoxLines(arranged: ArrangedBoxes, position: Position): BoxLineView[] {
+/**
+ * The lines and rows that print: nothing hidden, no row or box left empty. A
+ * row with neither a name nor a figure (one just added, a formula of empty
+ * cells) prints nothing, and a box with nothing else, no empty frame (QA of
+ * videos 9.2 and 9.3); the editor still shows them, to fill in. `textOf`: the
+ * figure as it prints; without it, a row's formula or cell counts as one.
+ */
+export function printedBoxLines(arranged: ArrangedBoxes, position: Position, textOf?: (row: BoxRowView) => string): BoxLineView[] {
+  const holdsData = (row: BoxRowView) => row.label.trim() !== "" || row.mark !== undefined
+    || (textOf ? textOf(row).trim() !== "" : row.value.trim() !== "" || row.cell !== undefined || row.at !== undefined);
   return arranged.lines.filter((line) => line.position === position).flatMap((line) => {
-    const boxes = line.boxes.filter((box) => !box.hidden).map((box) => ({ ...box, rows: box.rows.filter((row) => !row.hidden) })).filter((box) => box.rows.length);
+    const boxes = line.boxes.filter((box) => !box.hidden).map((box) => ({ ...box, rows: box.rows.filter((row) => !row.hidden && holdsData(row)) })).filter((box) => box.rows.length);
     return boxes.length ? [{ ...line, boxes }] : [];
   });
 }

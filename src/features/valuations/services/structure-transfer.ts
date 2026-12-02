@@ -639,6 +639,9 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
     const first = firstColumn ? row.cells?.[firstColumn] : undefined;
     return personal && first?.kind === "value" && isPersonalDataTitle(first.value);
   };
+  // A method's settings (its weights, its exponent, its factors) are not the property's data: they come without it too.
+  const settings = new Set((table.schema as TableSchema | undefined)?.settingColumns ?? []);
+  const isSetting = (columnId: string) => !context.options.includeData && settings.has(columnId);
   const keptValue = (row: TableRow, columnId: string, value: string) =>
     blankColumns.has(columnId) || (columnId !== firstColumn && personalRow(row)) ? "" : copiedText(value, context);
   const results = (table as unknown as { formulaResults?: Record<string, { ok: boolean; value?: unknown }> }).formulaResults;
@@ -655,13 +658,14 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
         ? { ...cell, formula: remapFormula(cell.formula, context) }
         : {
             kind: "value" as const,
-            value: keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
+            value: cell.kind === "value" && isSetting(columnId) ? cell.value : keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
             ...(cell.format ? { format: cell.format } : {}),
           },
     ])),
   }));
   // Without data the table keeps its headers, its formula rows and one empty row to start from.
-  const kept = context.options.includeData ? remapped : remapped.filter(rowHasFormula);
+  const holdsSetting = (row: TableRow) => Object.entries(row.cells ?? {}).some(([columnId, cell]) => settings.has(columnId) && cell.kind === "value" && cell.value.trim() !== "");
+  const kept = context.options.includeData ? remapped : remapped.filter((row) => rowHasFormula(row) || holdsSetting(row));
   const finalRows = kept.length || !remapped.length ? kept : [remapped[0]];
   const stored = table.schema as TableSchema | undefined;
   const boxResults = (table as unknown as { boxResults?: BoxResults }).boxResults ?? {};

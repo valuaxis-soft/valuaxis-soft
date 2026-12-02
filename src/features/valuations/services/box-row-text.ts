@@ -9,6 +9,7 @@ export function boxRowText(table: TableV2, row: BoxRowView, results: Map<string,
   if (row.cell?.kind !== "formula") return row.value;
   const result = table.boxResults?.[row.key];
   if (!result) return PRINTED_FORMULA_ERROR;
+  if (result.blank) return "";
   return result.ok ? formatFormulaNumber(result.value, row.cell.format, result.money === true, presentation) : formulaErrorLabel(result.error);
 }
 

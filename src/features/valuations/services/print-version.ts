@@ -36,7 +36,10 @@
  *      print as boxes (calculation/conclusion-boxes.ts).
  *    - A frame closes the rows of every table, not its title nor its headers.
  *    - A formula whose every cell and concept is empty prints nothing, not a
- *      zero nor «CERO PESOS» (valuation-formulas.ts).
+ *      zero nor «CERO PESOS», in a concept and in a cell of a table
+ *      (valuation-formulas.ts, getCellDisplayValue).
+ *    - A box with no row with a name or a figure prints nothing, not an empty
+ *      frame (printedBoxLines).
  *    - The calculation memory says when the valuation was started and when it
  *      was concluded, and by whom.
  */
