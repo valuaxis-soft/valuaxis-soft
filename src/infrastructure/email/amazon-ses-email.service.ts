@@ -1,6 +1,7 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 import {
   billingNoticeContent,
+  blogDraftsNoticeContent,
   dictamenEmailContent,
   dictamenSenderName,
   formatFromAddress,
@@ -17,6 +18,7 @@ import { buildMimeMessage } from "./mime-message";
 import type {
   BillingNoticeInput,
   AccountNoticeEmailInput,
+  BlogDraftsNoticeInput,
   DictamenEmailInput,
   EmailService,
   InvoiceEmailInput,
@@ -99,6 +101,10 @@ export class AmazonSesEmailService implements EmailService {
 
   async sendBillingNotice(input: BillingNoticeInput) {
     await this.sendEmail(input.to, billingNoticeContent(input));
+  }
+
+  async sendBlogDraftsNotice(input: BlogDraftsNoticeInput) {
+    await this.sendEmail(input.to, blogDraftsNoticeContent(input));
   }
 
   async sendAccountNotice(input: AccountNoticeEmailInput) {

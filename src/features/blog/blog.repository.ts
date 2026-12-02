@@ -1,7 +1,8 @@
 /** What the public site reads of the blog: only published posts whose date has come, never a draft or the trash. */
 import { cache } from "react";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/database/prisma-client";
+import { blogAiMetaOf, type BlogAiMeta } from "./ai-drafts/blog-ai-meta";
 import { isEventCategory, type BlogCategoryKey } from "./blog-categories";
 import { BLOG_DEFAULT_AUTHOR, normalizeBlogSearch } from "./blog-rules";
 
@@ -29,10 +30,15 @@ export type BlogPostView = BlogPostCard & {
   seoTitle: string | null;
   seoDescription: string | null;
   tags: string[];
+  /** Drafted with AI: its sources, series and notice; null when written by hand. */
+  ai: BlogAiMeta | null;
 };
 
 /** The public address of a cover: it does not change or expire, and stops answering when the post is taken down. */
 export const blogCoverUrl = (filePublicId: string) => `/api/blog/portadas/${filePublicId}`;
+
+/** The cover drawn in the brand's style for an AI post without one of its own (src/app/blog/[slug]/portada). */
+export const blogGeneratedCoverUrl = (slug: string) => `/blog/${slug}/portada`;
 
 export const isoDay = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
 
@@ -50,6 +56,8 @@ const cardSelect = {
   DEventoInicio: true,
   DEventoFin: true,
   SEventoSede: true,
+  // Only whether it is there: an AI post without a cover of its own shows the one drawn for it.
+  JRedaccionIa: true,
   portada: coverSelect,
 } satisfies Prisma.PublicacionBlogSelect;
 
@@ -75,7 +83,7 @@ const toCard = (row: CardRow, fallbackDate: Date): BlogPostCard => ({
   summary: row.SResumen,
   category: row.SCategoria as BlogCategoryKey,
   publishedAt: (row.DFechaPublicacion ?? fallbackDate).toISOString(),
-  coverUrl: row.portada ? blogCoverUrl(row.portada.UIdentificadorPublico) : null,
+  coverUrl: row.portada ? blogCoverUrl(row.portada.UIdentificadorPublico) : row.JRedaccionIa !== null ? blogGeneratedCoverUrl(row.SSlug) : null,
   coverAlt: row.SPortadaTexto ?? "",
   // Kept if the post changes of category, shown only where it is an event.
   ...(isEventCategory(row.SCategoria)
@@ -96,6 +104,7 @@ const toView = (row: ViewRow): BlogPostView => {
     seoTitle: row.SSeoTitulo,
     seoDescription: row.SSeoDescripcion,
     tags: tagsOf(row.JEtiquetas),
+    ai: blogAiMetaOf(row.JRedaccionIa),
   };
 };
 
@@ -184,4 +193,18 @@ export async function findCover(filePublicId: string) {
     select: { SClaveObjeto: true, portadasBlog: { where: publicPostsWhere(), select: { IdPublicacionBlog: true }, take: 1 } },
   });
   return file ? { key: file.SClaveObjeto, isPublic: file.portadasBlog.length > 0 } : null;
+}
+
+/**
+ * What the drawn cover of an AI post shows, and who may see it: anyone while
+ * the post is public, only who publishes before. Null for a post written by hand.
+ */
+export async function findGeneratedCover(slug: string) {
+  const row = await prisma.publicacionBlog.findFirst({
+    where: { SSlug: slug, DFechaEliminacion: null, JRedaccionIa: { not: Prisma.AnyNull } },
+    select: { IdPublicacionBlog: true, STitulo: true, SCategoria: true, JRedaccionIa: true },
+  });
+  if (!row) return null;
+  const isPublic = (await prisma.publicacionBlog.count({ where: { ...publicPostsWhere(), IdPublicacionBlog: row.IdPublicacionBlog } })) > 0;
+  return { title: row.STitulo, category: row.SCategoria as BlogCategoryKey, ai: blogAiMetaOf(row.JRedaccionIa), isPublic };
 }

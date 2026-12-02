@@ -4177,7 +4177,7 @@ model PublicacionBlog {
   STitulo               String    @map("STitulo") @db.VarChar(160)
   SResumen              String    @default("") @map("SResumen") @db.VarChar(400)
   SContenido            String    @default("") @map("SContenido")
-  /// NOTICIAS, DOF, VIVIENDA, METODOS or CONGRESOS.
+  /// NOTICIAS, DOF, VIVIENDA, ECONOMIA (since 071), METODOS or CONGRESOS.
   SCategoria            String    @map("SCategoria") @db.VarChar(20)
   /// BORRADOR, PUBLICADA (scheduled while DFechaPublicacion is ahead) or DESPUBLICADA.
   SEstado               String    @default("BORRADOR") @map("SEstado") @db.VarChar(20)
@@ -4201,6 +4201,8 @@ model PublicacionBlog {
   DFechaModificacion    DateTime  @default(now()) @updatedAt @map("DFechaModificacion") @db.Timestamptz(3)
   /// In the trash; nothing is erased.
   DFechaEliminacion     DateTime? @map("DFechaEliminacion") @db.Timestamptz(3)
+  /// Drafted with AI (migration 071): topic, sources, data used, model and the reader's notice. NULL when written by hand.
+  JRedaccionIa          Json?     @map("JRedaccionIa") @db.JsonB
 
   portada             Archivo? @relation("PublicacionBlogPortada", fields: [IdArchivoPortada], references: [IdArchivo], onDelete: SetNull, onUpdate: Cascade)
   usuarioCreacion     Usuario? @relation("PublicacionBlogCreacion", fields: [IdUsuarioCreacion], references: [IdUsuario], onDelete: SetNull, onUpdate: Cascade)
@@ -4209,4 +4211,24 @@ model PublicacionBlog {
   @@index([SEstado, DFechaPublicacion(sort: Desc)], map: "devpware_publicaciones_blog_publicadas_idx")
   @@index([IdArchivoPortada])
   @@map("devpware_publicaciones_blog")
+}
+
+/// An official economic series read by API (Banxico SIE, INEGI), one row per date of reference (migration 071, docs/BLOG.md).
+model IndicadorEconomico {
+  IdIndicadorEconomico Int      @id @default(autoincrement()) @map("IdIndicadorEconomico")
+  /// Our key of the series (src/features/blog/indicators/indicator-series.ts).
+  SSerie               String   @map("SSerie") @db.VarChar(40)
+  /// BANXICO or INEGI.
+  SFuente              String   @map("SFuente") @db.VarChar(20)
+  SClaveFuente         String   @map("SClaveFuente") @db.VarChar(40)
+  /// The first day of the day, month or quarter the value refers to.
+  DFechaReferencia     DateTime @map("DFechaReferencia") @db.Date
+  /// The period as the source writes it.
+  SPeriodo             String   @map("SPeriodo") @db.VarChar(20)
+  NValor               Decimal  @map("NValor") @db.Decimal(24, 8)
+  SUnidad              String   @default("") @map("SUnidad") @db.VarChar(120)
+  DFechaConsulta       DateTime @default(now()) @map("DFechaConsulta") @db.Timestamptz(3)
+
+  @@unique([SSerie, DFechaReferencia], map: "devpware_indicadores_economicos_SSerie_DFechaReferencia_key")
+  @@map("devpware_indicadores_economicos")
 }

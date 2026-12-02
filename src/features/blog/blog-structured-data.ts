@@ -27,7 +27,10 @@ export function blogPostStructuredData(post: BlogPostView, site: { name: string;
         inLanguage: "es-MX",
         ...(category ? { articleSection: category.label } : {}),
         ...(post.tags.length ? { keywords: post.tags.join(", ") } : {}),
-        ...(post.sourceUrl ? { citation: { "@type": "CreativeWork", name: post.sourceName || post.sourceUrl, url: post.sourceUrl } } : {}),
+        // A post drafted with AI cites every source it used, each with its date.
+        ...(post.ai?.sources.length
+          ? { citation: post.ai.sources.map((source) => ({ "@type": "CreativeWork", name: source.title, url: source.url, publisher: { "@type": "Organization", name: source.publisher }, ...(source.publishedOn ? { datePublished: source.publishedOn } : {}) })) }
+          : post.sourceUrl ? { citation: { "@type": "CreativeWork", name: post.sourceName || post.sourceUrl, url: post.sourceUrl } } : {}),
         ...(post.eventStart
           ? {
               about: {

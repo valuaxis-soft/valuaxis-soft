@@ -28,10 +28,13 @@ export function createFakeAiGateway(script: {
    * text; its queries are reported as progress.
    */
   webSearch?: { answer: unknown | ((prompt: AiPrompt) => unknown); resultUrls?: string[]; queries?: string[]; pages?: AiFetchedPage[]; delayMs?: number };
+  /** What each long composition answers (the blog's drafts), one per call in order, or decided from the prompt. */
+  compositions?: unknown[] | ((prompt: AiPrompt, index: number) => unknown);
   /** Every call fails this way. */
   failure?: AiErrorKind;
 } = {}) {
-  const prompts: Array<{ kind: "extract" | "write" | "search"; prompt: AiPrompt }> = [];
+  const prompts: Array<{ kind: "extract" | "write" | "search" | "compose"; prompt: AiPrompt }> = [];
+  let composed = 0;
   /** The options of each web search, to see the limits it was given. */
   const searchOptions: AiWebSearchOptions[] = [];
   const drafts = [...(script.drafts ?? [])];
@@ -60,6 +63,14 @@ export function createFakeAiGateway(script: {
       if (script.failure) throw new AiGatewayError(script.failure);
       const answer = typeof script.extraction === "function" ? script.extraction(prompt) : script.extraction ?? {};
       return { data: schema.parse({ ...EMPTY_EXTRACTION, ...answer }), usage: usage("fake-extraction") };
+    },
+    async compose<T>(prompt: AiPrompt, schema: z.ZodType<T>) {
+      prompts.push({ kind: "compose", prompt });
+      if (script.failure) throw new AiGatewayError(script.failure);
+      const index = composed++;
+      const answer = typeof script.compositions === "function" ? script.compositions(prompt, index) : script.compositions?.[index];
+      if (answer === undefined) throw new Error("The fake AI gateway has no composition left to answer.");
+      return { data: schema.parse(answer), usage: { ...usage("fake-composing"), inputTokens: 6_000, outputTokens: 2_500 } };
     },
     async write(prompt: AiPrompt) {
       prompts.push({ kind: "write", prompt });

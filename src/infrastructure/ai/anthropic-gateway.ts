@@ -20,12 +20,16 @@ export const DEFAULT_LISTING_SEARCH_MODEL = "claude-opus-5-5";
 
 const EXTRACTION_TIMEOUT_MS = 30_000;
 const DRAFTING_TIMEOUT_MS = 45_000;
+/** A blog draft of 900 to 1,400 words, thinking included: measured 60 to 110 s (docs/BLOG.md). */
+const COMPOSING_TIMEOUT_MS = 240_000;
 /** The SDK retries rate limits, overloads and connection errors; once is enough for a person waiting. */
 const MAX_RETRIES = 1;
 /** A long listing with its amenities and other facts reached 2,048 and its answer came cut (V8.12). */
 const EXTRACTION_MAX_TOKENS = 4096;
 /** Thinking counts toward the limit on models that always think. */
 const DRAFTING_MAX_TOKENS = 4096;
+/** Below the SDK's ceiling for a request that is not streamed (about 21,000). */
+const COMPOSING_MAX_TOKENS = 16_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 /**
  * A ceiling of cost for one search, thinking included. Five listings with all
@@ -249,6 +253,27 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
           messages: [{ role: "user", content: prompt.user }],
           output_config: { format: { type: "json_schema", schema: jsonSchema }, ...(takesEffort(extractionModel) ? { effort: "low" as const } : {}) },
         }, { timeout: EXTRACTION_TIMEOUT_MS });
+        assertCompleted(response.stop_reason);
+        const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+        return { data: parseStructured(text, schema), usage: toUsage(response.model, response.usage) };
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
+    async compose<T>(prompt: AiPrompt, schema: z.ZodType<T>) {
+      try {
+        const { schema: jsonSchema } = zodOutputFormat(schema);
+        const request = {
+          model: draftingModel,
+          max_tokens: COMPOSING_MAX_TOKENS,
+          system: system(prompt.system),
+          messages: [{ role: "user" as const, content: prompt.user }],
+          output_config: { format: { type: "json_schema" as const, schema: jsonSchema }, ...(takesEffort(draftingModel) ? { effort: "medium" as const } : {}) },
+        };
+        const response = takesFallbacks(draftingModel)
+          ? await client.beta.messages.create({ ...request, betas: [FALLBACK_BETA], fallbacks: "default" }, { timeout: COMPOSING_TIMEOUT_MS })
+          : await client.messages.create(request, { timeout: COMPOSING_TIMEOUT_MS });
         assertCompleted(response.stop_reason);
         const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
         return { data: parseStructured(text, schema), usage: toUsage(response.model, response.usage) };

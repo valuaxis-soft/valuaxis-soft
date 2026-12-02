@@ -30,6 +30,24 @@ export const THIRD_PARTY_NOTICES: readonly ThirdPartyNotice[] = [
     url: "https://maps.google.com/help/terms_maps/",
   },
   {
+    name: "Banco de México (SIE)",
+    use: "Tipo de cambio FIX, tasa objetivo, TIIE, Cetes y UDI del monitor económico y de las publicaciones del blog, consultados por su API.",
+    notice: "Fuente: Banco de México, Sistema de Información Económica. Cada dato se publica con su fecha y la liga a la fuente.",
+    url: "https://www.banxico.org.mx/SieInternet/",
+  },
+  {
+    name: "INEGI",
+    use: "INPC, IGAE y PIB del monitor económico y de las publicaciones del blog, consultados por la API del Banco de Indicadores.",
+    notice: "Fuente: INEGI, Banco de Indicadores. Información de interés público usada conforme a los Términos de uso libre de la información del INEGI.",
+    url: "https://www.inegi.org.mx/inegi/terminos.html",
+  },
+  {
+    name: "Diario Oficial de la Federación",
+    use: "Sumario de publicaciones recientes (su canal RSS) para proponer temas del blog; cada publicación enlaza al documento oficial.",
+    notice: "Fuente: Diario Oficial de la Federación, Secretaría de Gobernación.",
+    url: "https://dof.gob.mx/",
+  },
+  {
     name: "Leaflet",
     use: "Mapa en pantalla de la ficha de un comparable.",
     notice: "Leaflet se distribuye bajo la licencia BSD de 2 cláusulas. © Volodymyr Agafonkin y colaboradores de Leaflet.",

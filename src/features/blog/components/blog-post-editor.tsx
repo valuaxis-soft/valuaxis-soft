@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import type { BlogPostDraft } from "../blog-admin.service";
 import { BLOG_CATEGORIES, BLOG_ADMIN_HREF, blogPostHref, isEventCategory, requiresSource, type BlogCategoryKey } from "../blog-categories";
 import { BLOG_LIMITS, blogPostSaveSchema, formatBlogDateTime, mexicoLocalInput, problemsSentence, publishProblems, slugify, type BlogPostInput } from "../blog-rules";
+import { BlogAiPanel } from "./blog-ai-panel";
 import { BlogStatusBadge } from "./blog-status-badge";
 import { BlogTextEditor } from "./blog-text-editor";
 import { TrashDialog } from "./blog-post-list";
@@ -49,6 +50,7 @@ const fieldsOf = (post: BlogPostDraft): Fields => ({
   seoTitle: post.seoTitle,
   seoDescription: post.seoDescription,
   tags: post.tags.join(", "),
+  aiNotice: post.ai?.notice,
 });
 
 const sameFields = (a: Fields, b: Fields) => (Object.keys(a) as (keyof Fields)[]).every((key) => a[key] === b[key]);
@@ -282,12 +284,14 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
             </div>
           </Panel>
 
+          {post.ai ? <BlogAiPanel ai={post.ai} notice={fields.aiNotice ?? post.ai.notice} onNoticeChange={(value) => set("aiNotice", value)} /> : null}
+
           <Panel title="Portada">
             {post.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={post.coverUrl} alt={fields.coverAlt || "Portada sin descripción"} width={1280} height={720} className="aspect-video w-full rounded-lg object-cover ring-1 ring-border" />
             ) : (
-              <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">Sin portada: la lista muestra el nombre de la categoría.</p>
+              <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{post.ai ? "Sin portada propia: se dibuja una con el título y los colores de la marca." : "Sin portada: la lista muestra el nombre de la categoría."}</p>
             )}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={disabled} onClick={() => coverInput.current?.click()}>
@@ -342,7 +346,7 @@ export function BlogPostEditor({ initial }: { initial: BlogPostDraft }) {
       </Dialog>
 
       <Confirm open={confirming === "publish"} title="¿Publicar ahora?" action="Publicar" onClose={() => setConfirming(null)} onConfirm={() => void changeState({ action: "publicar" }, "Publicada: ya se ve en el sitio.")}>
-        Cualquier persona podrá leerla en {blogPostHref(fields.slug)}. Su dirección ya no podrá cambiar.
+        {post.ai ? "La redactó la IA: confirma que la leíste completa y revisaste cada cifra contra su fuente. " : ""}Cualquier persona podrá leerla en {blogPostHref(fields.slug)}. Su dirección ya no podrá cambiar.
       </Confirm>
       <Confirm
         open={confirming === "unpublish"}

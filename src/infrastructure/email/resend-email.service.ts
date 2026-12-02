@@ -5,6 +5,7 @@
  */
 import {
   billingNoticeContent,
+  blogDraftsNoticeContent,
   dictamenEmailContent,
   dictamenSenderName,
   formatFromAddress,
@@ -20,6 +21,7 @@ import { EmailDeliveryError } from "./email.errors";
 import type {
   BillingNoticeInput,
   AccountNoticeEmailInput,
+  BlogDraftsNoticeInput,
   DictamenEmailInput,
   EmailService,
   InvoiceEmailInput,
@@ -101,6 +103,10 @@ export class ResendEmailService implements EmailService {
 
   async sendBillingNotice(input: BillingNoticeInput) {
     await this.sendSystemEmail(input.to, billingNoticeContent(input));
+  }
+
+  async sendBlogDraftsNotice(input: BlogDraftsNoticeInput) {
+    await this.sendSystemEmail(input.to, blogDraftsNoticeContent(input));
   }
 
   async sendAccountNotice(input: AccountNoticeEmailInput) {

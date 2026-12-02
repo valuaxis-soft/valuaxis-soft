@@ -12,6 +12,7 @@ import { saveUpload } from "@/features/files/services/upload";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { buildOrganizationAssetKey } from "@/infrastructure/storage/storage-keys";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
+import { blogAiMetaOf, type BlogAiMeta } from "./ai-drafts/blog-ai-meta";
 import { blogCategory, isEventCategory, type BlogCategoryKey } from "./blog-categories";
 import { blogPlainText } from "./blog-markdown";
 import { blogCoverUrl, isoDay, tagsOf } from "./blog.repository";
@@ -64,12 +65,13 @@ const select = {
   JEtiquetas: true,
   DFechaModificacion: true,
   DFechaEliminacion: true,
+  JRedaccionIa: true,
   portada: { select: { IdArchivo: true, UIdentificadorPublico: true, SClaveObjeto: true } },
 } satisfies Prisma.PublicacionBlogSelect;
 
 type Row = Prisma.PublicacionBlogGetPayload<{ select: typeof select }>;
 
-export type BlogPostDraft = Omit<BlogPostInput, "base"> & {
+export type BlogPostDraft = Omit<BlogPostInput, "base" | "aiNotice"> & {
   id: string;
   status: BlogStatus;
   publishedAt: string | null;
@@ -78,6 +80,8 @@ export type BlogPostDraft = Omit<BlogPostInput, "base"> & {
   coverUrl: string | null;
   updatedAt: string;
   deleted: boolean;
+  /** Drafted with AI: its sources, data and notice (docs/BLOG.md); null when written by hand. */
+  ai: BlogAiMeta | null;
 };
 
 /** Once it could be read, a post keeps its address. A scheduled one has not been read yet. */
@@ -107,6 +111,7 @@ function toDraft(row: Row): BlogPostDraft {
     coverUrl: row.portada ? blogCoverUrl(row.portada.UIdentificadorPublico) : null,
     updatedAt: row.DFechaModificacion.toISOString(),
     deleted: row.DFechaEliminacion !== null,
+    ai: blogAiMetaOf(row.JRedaccionIa),
   };
 }
 
@@ -124,7 +129,10 @@ export async function findPostDraft(id: string): Promise<BlogPostDraft | null> {
   return row ? toDraft(row) : null;
 }
 
-export type BlogPostListItem = Pick<BlogPostDraft, "id" | "title" | "slug" | "category" | "status" | "publishedAt" | "updatedAt" | "deleted">;
+export type BlogPostListItem = Pick<BlogPostDraft, "id" | "title" | "slug" | "category" | "status" | "publishedAt" | "updatedAt" | "deleted"> & {
+  /** Drafted with AI. */
+  ai: boolean;
+};
 
 /** Every post for the publisher, or the trash; the last one touched first. */
 export async function listPostDrafts(scope: { deleted: boolean }): Promise<BlogPostListItem[]> {
@@ -132,7 +140,7 @@ export async function listPostDrafts(scope: { deleted: boolean }): Promise<BlogP
     where: { DFechaEliminacion: scope.deleted ? { not: null } : null },
     orderBy: { DFechaModificacion: "desc" },
     take: 500,
-    select: { UIdentificadorPublico: true, STitulo: true, SSlug: true, SCategoria: true, SEstado: true, DFechaPublicacion: true, DFechaModificacion: true },
+    select: { UIdentificadorPublico: true, STitulo: true, SSlug: true, SCategoria: true, SEstado: true, DFechaPublicacion: true, DFechaModificacion: true, JRedaccionIa: true },
   });
   return rows.map((row) => ({
     id: row.UIdentificadorPublico,
@@ -143,6 +151,7 @@ export async function listPostDrafts(scope: { deleted: boolean }): Promise<BlogP
     publishedAt: row.DFechaPublicacion?.toISOString() ?? null,
     updatedAt: row.DFechaModificacion.toISOString(),
     deleted: scope.deleted,
+    ai: row.JRedaccionIa !== null,
   }));
 }
 
@@ -197,6 +206,13 @@ export async function createPost(publisher: Publisher, input: { title: string; c
   throw new BlogPostError("Ya hay muchas publicaciones con ese título. Escribe otro.", 409);
 }
 
+/** The reader's notice of an AI draft, turned on or off from the editor; a post written by hand has none. */
+function aiNoticeChange(row: Row, notice: boolean | undefined): Pick<Prisma.PublicacionBlogUncheckedUpdateManyInput, "JRedaccionIa"> {
+  const meta = blogAiMetaOf(row.JRedaccionIa);
+  if (!meta || notice === undefined || meta.notice === notice) return {};
+  return { JRedaccionIa: { ...meta, notice } as unknown as Prisma.InputJsonValue };
+}
+
 /** What the stored post still needs to be public (problemsSentence says it). */
 const rowProblems = (row: Row) => publishProblems({ ...toDraft(row), hasCover: Boolean(row.portada) });
 
@@ -230,6 +246,7 @@ export async function savePost(publisher: Publisher, id: string, input: BlogPost
         SSeoTitulo: input.seoTitle || null,
         SSeoDescripcion: input.seoDescription || null,
         JEtiquetas: input.tags,
+        ...aiNoticeChange(row, input.aiNotice),
         SBusqueda: searchText(isEventCategory(input.category) ? input : { ...input, eventVenue: "" }),
         IdUsuarioModificacion: publisher.id,
         DFechaModificacion: new Date(),

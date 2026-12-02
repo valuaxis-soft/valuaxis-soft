@@ -35,8 +35,10 @@ import {
   buildInvoiceEmailText,
 } from "@/features/notifications/templates/invoice-email";
 import { buildBillingNoticeHtml, buildBillingNoticeText } from "@/features/notifications/templates/billing-notice";
+import { buildBlogDraftsNoticeHtml, buildBlogDraftsNoticeSubject, buildBlogDraftsNoticeText } from "@/features/notifications/templates/blog-drafts-notice";
 import type {
   BillingNoticeInput,
+  BlogDraftsNoticeInput,
   DictamenEmailInput,
   InvoiceEmailInput,
   PasswordResetEmailInput,
@@ -94,6 +96,12 @@ export const billingNoticeContent = (input: BillingNoticeInput): EmailContent =>
   subject: input.subject,
   text: buildBillingNoticeText(input),
   html: buildBillingNoticeHtml(input),
+});
+
+export const blogDraftsNoticeContent = (input: BlogDraftsNoticeInput): EmailContent => ({
+  subject: buildBlogDraftsNoticeSubject(input),
+  text: buildBlogDraftsNoticeText(input),
+  html: buildBlogDraftsNoticeHtml(input),
 });
 
 /** The two files of a CFDI, as every provider attaches them. */

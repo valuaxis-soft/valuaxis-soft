@@ -4,7 +4,7 @@ import { parseBlogMarkdown, type BlogBlock, type BlogInline } from "../blog-mark
 
 const linkClass = "font-medium text-brand underline underline-offset-2 outline-none hover:text-primary focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50";
 
-function Inline({ parts }: { parts: readonly BlogInline[] }) {
+export function Inline({ parts }: { parts: readonly BlogInline[] }) {
   return parts.map((part, index) => {
     if (part.type === "text") return part.text;
     if (part.type === "bold") return <strong key={index} className="font-semibold text-foreground"><Inline parts={part.children} /></strong>;
@@ -32,7 +32,7 @@ function Lines({ lines }: { lines: readonly BlogInline[][] }) {
   ));
 }
 
-function Block({ block }: { block: BlogBlock }) {
+export function Block({ block }: { block: BlogBlock }) {
   switch (block.type) {
     case "heading": {
       const Heading = block.level === 2 ? "h2" : "h3";

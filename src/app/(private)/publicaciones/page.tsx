@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { isAiEnabled } from "@/features/ai/ai-gateway-provider";
+import { currentBlogDraftsJob } from "@/features/blog/ai-drafts/blog-drafts.service";
 import { countDeletedPosts, listPostDrafts } from "@/features/blog/blog-admin.service";
+import { GenerateDraftsButton } from "@/features/blog/components/blog-ai-drafts-button";
 import { BLOG_HREF, BLOG_ADMIN_HREF } from "@/features/blog/blog-categories";
 import { BlogPostList, NewPostButton } from "@/features/blog/components/blog-post-list";
 import { DashboardHeader } from "@/features/dashboard/components/header";
@@ -35,7 +38,7 @@ export default async function OperatorBlogPage({ searchParams }: { searchParams:
           description={
             trash
               ? "Lo que se quitó de la lista. Nada se borra: al restaurar una publicación vuelve fuera del sitio, para que decidas cuándo publicarla."
-              : "Noticias, publicaciones oficiales, datos de vivienda, métodos y congresos del sitio público. Nada sale al sitio hasta que lo publicas o llega la fecha que programaste."
+              : "Noticias, publicaciones oficiales, datos de vivienda, métodos y congresos del sitio público. Nada sale al sitio hasta que lo publicas o llega la fecha que programaste. «Generar borradores» pide a la IA borradores con datos y publicaciones recientes; también quedan como borrador."
           }
           actions={
             <>
@@ -47,6 +50,10 @@ export default async function OperatorBlogPage({ searchParams }: { searchParams:
                   <Link href={`${BLOG_ADMIN_HREF}?ver=papelera`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-10")}>
                     Papelera{deleted ? ` (${deleted})` : ""}
                   </Link>
+                  <GenerateDraftsButton
+                    disabledReason={isAiEnabled() ? null : "La asistencia con IA no está habilitada en esta instalación (falta ANTHROPIC_API_KEY)."}
+                    initialJob={currentBlogDraftsJob()}
+                  />
                   <NewPostButton />
                 </>
               )}

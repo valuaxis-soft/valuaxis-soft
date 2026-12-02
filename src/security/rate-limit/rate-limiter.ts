@@ -93,6 +93,8 @@ export const rateLimits = {
   phoneCheckByPhone: createRateLimiter({ limit: 10, windowMs: 15 * MINUTE }),
   /** Writing the blog (/publicaciones): saves, states and covers of one publisher. */
   blogWrite: createRateLimiter({ limit: 60, windowMs: MINUTE }),
+  /** «Generar borradores» of the blog: each batch is billed web searches and long drafts. */
+  blogAiDrafts: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
   /** The search of the public blog: a query over the text of every post, by anyone. */
   blogSearch: createRateLimiter({ limit: 30, windowMs: MINUTE }),
 };
