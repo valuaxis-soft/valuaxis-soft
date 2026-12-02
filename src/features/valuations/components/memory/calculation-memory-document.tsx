@@ -9,6 +9,7 @@ import { MIN_ROWS_FOR_HALVES, halvesLineCount, halvesRows, memoryHalvesFont, mem
 import { textWidthEm } from "../../services/table-print-fit";
 import { cn } from "@/lib/utils";
 import { documentPaletteVars, type DocumentPalette } from "../../services/document-palette";
+import { textScaleOf, typefaceOf, type DocumentTypography } from "../../services/document-typography";
 import { ComparableCardView } from "../calculation/comparable-card-view";
 import { DocumentPreviewHeader } from "../document-preview-header";
 import { UnaccreditedNotice } from "@/features/accreditation/components/unaccredited-notice";
@@ -18,6 +19,9 @@ const COMPUTED = "text-[#1d4ed8]";
 
 const generatedAtText = (iso: string) =>
   new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeStyle: "short", timeZone: "America/Mexico_City" }).format(new Date(iso));
+
+/** «1 de diciembre de 2026, 10:30 a.m. · Ana López». */
+const recordText = (iso: string, by: string) => [generatedAtText(iso), by].filter(Boolean).join(" · ");
 
 /** Consecutive items with the same place go under one heading. */
 function byLocation<T extends { location: string[] }>(items: T[]) {
@@ -60,6 +64,10 @@ function Cover({ memory }: { memory: CalculationMemory }) {
     ["Fecha del avalúo", formatDateValue(memory.valuationDate, "normal") || "—"],
     ["Despacho", memory.firmName || "—"],
     ["Estado", memory.concluded ? "Concluido (versión final, de solo lectura)" : "En proceso (versión de trabajo)"],
+    ...(memory.record ? [
+      ["Inicio del avalúo", recordText(memory.record.startedAt, memory.record.startedBy)],
+      ["Conclusión del avalúo", memory.record.concludedAt ? recordText(memory.record.concludedAt, memory.record.concludedBy) : "Sin concluir"],
+    ] satisfies Array<[string, string]> : []),
     ["Versión del motor de cálculo", memory.engineVersion],
     ["Generada", generatedAtText(memory.generatedAt)],
   ];
@@ -404,7 +412,11 @@ function DataTable({ table }: { table: MemoryDataTable }) {
 }
 
 /** "Memoria técnica de comparables": the sheet of each comparable used, with its photos and an active link to its listing. */
-function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] }) {
+/** Room the larger page header of a larger letter takes from a sheet, which fills its page. */
+const SHEET_ROOM = 0.94;
+
+/** `scale`: of the memory's letter. A sheet is a page: with a larger letter it keeps its own size and stays on one. */
+function ComparableSheets({ comparables, scale }: { comparables: ComparableCardDto[]; scale: number }) {
   if (!comparables.length) return null;
   return (
     <section className="mt-4 scroll-mt-24 break-before-page" id={COMPARABLES_ANCHOR} data-memory-comparables>
@@ -412,7 +424,7 @@ function ComparableSheets({ comparables }: { comparables: ComparableCardDto[] })
       <p className="mb-3 text-[9.5px] text-slate-600">
         La ficha de cada comparable que usa el avalúo, con los datos capturados, sus fotografías y su fuente. La liga del anuncio queda activa en el PDF.
       </p>
-      <div className="grid gap-4">
+      <div className="grid gap-4" style={scale > 1 ? { zoom: SHEET_ROOM / scale } : undefined}>
         {comparables.map((card) => (
           <div key={card.comparable.id} data-memory-item className="break-inside-avoid text-[10px]">
             <ComparableCardView card={card} printable="compact" />
@@ -437,6 +449,7 @@ export function CalculationMemoryDocument({
   propertyKind,
   unaccreditedNotice = false,
   palette,
+  typography,
 }: {
   caratula: CaratulaFormData;
   headerImage: ImageContent | null;
@@ -449,11 +462,15 @@ export function CalculationMemoryDocument({
   unaccreditedNotice?: boolean;
   /** The colours of the valuation's dictamen, so the memory prints as it does. */
   palette?: DocumentPalette;
+  /** The letter of the valuation's dictamen and its size: the memory prints in them too, scaled whole. */
+  typography?: DocumentTypography;
 }) {
   const chapters = memoryChapters(memory);
+  const scale = textScaleOf(typography);
+  const letterStyle = typography?.typeface ? { "--font-document": typefaceOf(typography).family, fontFamily: "var(--font-document)" } : {};
   return (
-    <main data-print-memory data-memory-layout="columns" className="py-8 print:p-0" style={documentPaletteVars(palette) as CSSProperties}>
-      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none">
+    <main data-print-memory data-memory-layout="columns" className="py-8 print:p-0" style={{ ...documentPaletteVars(palette), ...letterStyle } as CSSProperties}>
+      <table className="mx-auto w-full max-w-[816px] bg-white text-black shadow-sm print:max-w-none print:shadow-none" style={scale !== 1 ? { zoom: scale } : undefined} data-memory-scale={scale !== 1 ? scale : undefined}>
         <thead className="memory-page-header">
           <tr>
             <td>
@@ -495,7 +512,7 @@ export function CalculationMemoryDocument({
                 <p data-memory-item className="mb-4 text-[10px] text-slate-600">El avalúo todavía no tiene tablas con fórmulas ni enfoques calculados.</p>
               )}
 
-              <ComparableSheets comparables={comparables} />
+              <ComparableSheets comparables={comparables} scale={scale} />
             </td>
           </tr>
         </tbody>

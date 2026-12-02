@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
 import { consumeCreditOnCreation, NoCreditsError } from "@/features/billing/credits.service";
 import { getValuationDefaults } from "@/features/firm/firm.service";
+import { OWN_NAME_MAX } from "@/features/firm/valuation-identity";
 import { copyValuationFileRelations } from "@/features/files/services/valuation-file-relations";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { reserveNextValuationFolio } from "./valuation-folio.service";
@@ -39,6 +40,8 @@ export async function duplicateValuation(user: AuthUser, publicId: string) {
     const defaults = await getValuationDefaults(tx, user.organizationId);
     const folio = await reserveNextValuationFolio(tx, user.organizationId, defaults.folioPrefix);
     const title = source.STitulo === source.SFolio ? folio : `${source.STitulo} (copia)`;
+    // With a name of its own in the lists, the copy has one too, told apart the same way.
+    const ownName = source.SNombrePropio ? `${source.SNombrePropio.slice(0, OWN_NAME_MAX - 8)} (copia)` : null;
 
     // The subject property, copied with its current address, so the copy has its own to edit.
     let propertyId: number | null = null;
@@ -72,6 +75,7 @@ export async function duplicateValuation(user: AuthUser, publicId: string) {
         SFolio: folio,
         STitulo: title.slice(0, 220),
         SNombreCliente: source.SNombreCliente,
+        SNombrePropio: ownName,
       },
       select: { IdAvaluo: true, UIdentificadorPublico: true, SFolio: true },
     });

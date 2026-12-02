@@ -71,8 +71,8 @@ test("the justification is written in its own fields under the table, not repeat
   assert.doesNotMatch(summary, /aria-label="Nota 1 de la tabla"/, "not as an editable note");
   // The capture writes the justification in its slot under the notes, before the boxes, in every market and in machinery.
   const editor = readFileSync("src/features/valuations/components/editor/generated-table-editor.tsx", "utf8");
-  assert.ok(editor.indexOf('part: "notes"') > editor.indexOf("<TableNotesEditor"));
-  assert.ok(editor.indexOf('part: "notes"') < editor.indexOf("<GeneratedBoxLabels"));
+  assert.ok(editor.lastIndexOf('part: "notes"') > editor.lastIndexOf("{notesEditor}"));
+  assert.ok(editor.lastIndexOf('part: "notes"') < editor.lastIndexOf('<ConclusionBoxLines position="bottom"'));
   for (const panel of ["market-calculation-panel.tsx", "machinery-calculation-panel.tsx"]) {
     const source = readFileSync(`src/features/valuations/components/calculation/${panel}`, "utf8");
     const slot = source.indexOf('part: "notes" }} fallback>');

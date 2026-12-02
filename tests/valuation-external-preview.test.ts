@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   PREVIEW_HEARTBEAT_MS,
+  externalPreviewNavigation,
   externalPreviewReveal,
   externalPreviewWindowAction,
   livePreviewWindows,
@@ -12,10 +13,11 @@ import {
   type OpenPreviewDirectory,
 } from "../src/features/valuations/components/workspace/external-preview-sync";
 
+const NO_EDITOR = { editorId: null, changedAt: null, activeAt: null };
 const payload = { letterhead: { name: "Valuadores" } } as ExternalPreviewPayload;
 
 test("the preview window shows the editor's state, and waits for a current editor when the letterhead is missing", () => {
-  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload }, "a"), { kind: "show", payload, changedAt: null });
+  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload }, "a"), { kind: "show", payload, shown: NO_EDITOR });
   assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: {} }, "a"), { kind: "ignore" }, "an editor of an older version");
   assert.deepEqual(externalPreviewWindowAction({ type: "main-ready" }, "a"), { kind: "request-state" }, "an editor reloaded or signed in again");
 });
@@ -77,7 +79,7 @@ test("a window that opens (or reopens) goes straight to where the editor is; an 
 
 test("the editor's state reaches the window with the sections it shares pages with and the block followed", () => {
   const withFollow = { ...payload, group: [{ id: "datos" }, { id: "mercadoVenta" }], follow: { blockId: "b", startBlockId: "a" } } as ExternalPreviewPayload;
-  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: withFollow }, "a"), { kind: "show", payload: withFollow, changedAt: null });
+  assert.deepEqual(externalPreviewWindowAction({ type: "preview-state", payload: withFollow }, "a"), { kind: "show", payload: withFollow, shown: NO_EDITOR });
 });
 
 /* ── Other preview windows open ─────────────────────────────────── */
@@ -116,4 +118,23 @@ test("a preview window is listed by its folio and title", () => {
   assert.equal(previewWindowLabel({ folio: "2026-014", title: "Casa Arandas", valuationId: "x" }), "Folio 2026-014 · Casa Arandas");
   assert.equal(previewWindowLabel({ folio: " ", title: "", valuationId: "x" }), "Avalúo sin folio");
   assert.equal(previewWindowLabel({ folio: "", title: "Terreno", valuationId: null }), "Borrador · Terreno");
+});
+
+/* ── Two editor tabs of the same valuation (video 9.3, 26:57: «ya se muestra y se quita») ── */
+
+test("with the valuation open in two editor tabs, the window shows the one the appraiser was last in", () => {
+  const from = (editorId: string, activeAt: number, changedAt: number) => ({ type: "preview-state", payload, editorId, activeAt, changedAt });
+  const shown = { editorId: "uno", activeAt: 100, changedAt: 100 };
+  assert.deepEqual(externalPreviewWindowAction(from("dos", 50, 900), "w", shown), { kind: "ignore" }, "a later change of the tab left behind");
+  assert.deepEqual(externalPreviewWindowAction(from("dos", 200, 60), "w", shown), { kind: "show", payload, shown: { editorId: "dos", activeAt: 200, changedAt: 60 } }, "he went to it");
+  assert.equal(externalPreviewWindowAction(from("uno", 100, 130), "w", shown).kind, "show");
+  assert.equal(externalPreviewWindowAction(from("uno", 100, 90), "w", shown).kind, "ignore", "an older state of the same tab");
+  assert.equal(externalPreviewWindowAction({ type: "main-closed", editorId: "dos" }, "w", shown).kind, "ignore", "the other tab closed");
+  assert.equal(externalPreviewWindowAction({ type: "main-closed", editorId: "uno" }, "w", shown).kind, "close-unless-answered");
+});
+
+test("the window browses the editor it shows, not the other tab of the valuation", () => {
+  assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: 1, to: "uno" }, "uno"), { direction: 1 });
+  assert.equal(externalPreviewNavigation({ type: "preview-navigate", direction: 1, to: "uno" }, "dos"), null);
+  assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: -1 }, "dos"), { direction: -1 }, "a window of an older version");
 });

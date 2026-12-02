@@ -80,13 +80,13 @@ test("the column layout is repaired from anything stored and never goes blank", 
 
   let layout = defaultValuationColumns();
   for (const column of visibleValuationColumns(layout).slice(1)) layout = toggleValuationColumn(layout, column.key);
-  assert.equal(visibleValuationColumns(toggleValuationColumn(layout, "folio")).length, 1, "the last visible column stays");
+  assert.equal(visibleValuationColumns(toggleValuationColumn(layout, "nombre")).length, 1, "the last visible column stays");
 
-  const moved = moveValuationColumn(defaultValuationColumns(), "estado", "folio");
+  const moved = moveValuationColumn(defaultValuationColumns(), "estado", "nombre");
   assert.equal(moved[0].key, "estado");
   assert.equal(valuationColumnNeighbor(moved, "estado", -1), null, "the first one has nowhere to go left");
-  assert.equal(valuationColumnNeighbor(moved, "estado", 1), "folio");
-  assert.equal(columnsParam(moved), "estado,folio,titulo,cliente,ubicacion,tipo,valuador,modificacion");
+  assert.equal(valuationColumnNeighbor(moved, "estado", 1), "nombre");
+  assert.equal(columnsParam(moved), "estado,nombre,folio,cliente,ubicacion,tipo,valuador,modificacion");
   assert.deepEqual(parseColumnsParam("estado,nada,estado,folio"), ["estado", "folio"], "unknown and repeated columns are dropped");
   assert.deepEqual(parseColumnsParam(""), visibleValuationColumns(defaultValuationColumns()).map((column) => column.key));
 });

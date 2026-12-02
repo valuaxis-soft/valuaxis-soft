@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { UploadError } from "@/features/files/services/upload";
 import { comparableMainPhotoSchema, comparablePhotoFramingSchema, comparableTypeSchema } from "@/features/valuations/calculation/market-schemas";
 import { addComparablePhoto, getMarketCalculation, removeComparablePhoto, setComparableMainPhoto, setComparablePhotoFraming } from "@/features/valuations/calculation/market.service";
@@ -15,6 +16,8 @@ export async function POST(request: Request, { params }: Context) {
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(auth.user.id);
     if (limited) return limited;
     const url = new URL(request.url);
@@ -36,6 +39,8 @@ export async function PATCH(request: Request, { params }: Context) {
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const type = comparableTypeSchema.safeParse(new URL(request.url).searchParams.get("tipo"));
     if (!type.success) return NextResponse.json({ error: "Tipo de comparable inválido" }, { status: 400 });
     const body = await readJsonBody(request, z.union([comparableMainPhotoSchema, comparablePhotoFramingSchema]));
@@ -53,6 +58,8 @@ export async function DELETE(request: Request, { params }: Context) {
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const url = new URL(request.url);
     const type = comparableTypeSchema.safeParse(url.searchParams.get("tipo"));
     const photoId = url.searchParams.get("fotoId");

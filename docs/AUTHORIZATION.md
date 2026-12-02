@@ -34,6 +34,10 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `POST /api/avaluos` | `AVALUO_CREAR` |
 | `PUT` y `DELETE /api/avaluos/[id]`, `PUT /api/avaluos/[id]/full`, `POST /api/uploads` | `AVALUO_EDITAR` |
 | `/api/plantillas`, `/api/plantillas/[id]` (todos los métodos) y la página `/organizacion/plantillas` | `AVALUO_EDITAR` |
+| `POST /api/avaluos/[id]/candado` y `/api/plantillas/[id]/candado` (candado de edición) | `AVALUO_EDITAR`; `liberar`, además, `USUARIO_ADMINISTRAR` |
+| `PUT /api/avaluos/[id]/nombre` y `PUT /api/avaluos/[id]/estado` | `AVALUO_EDITAR` |
+| `GET /api/organizacion/despacho/identificacion-avaluos` | `AVALUO_VER` |
+| `PUT /api/organizacion/despacho/identificacion-avaluos` y `PUT /api/organizacion/despacho/estados-avaluos` | `USUARIO_ADMINISTRAR` |
 | `POST /api/avaluos/[id]/conclude` | `AVALUO_CONCLUIR` |
 | `POST /api/avaluos/[id]/reopen` | `AVALUO_REABRIR` |
 | `GET /api/avaluos/[id]/export` | `AVALUO_EXPORTAR` |
@@ -43,6 +47,8 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `DELETE /api/avaluos/[id]/definitivo` («Eliminar definitivamente») | `AVALUO_ELIMINAR_DEFINITIVO` |
 | `POST /api/avaluos/[id]/revision`: `enviar` | `AVALUO_EDITAR` |
 | `POST /api/avaluos/[id]/revision`: `aprobar` y `regresar` | `AVALUO_REVISAR` |
+
+Las rutas que escriben en un avalúo (o en el documento de una plantilla) responden además 409 `EDIT_LOCKED` a quien no está dentro de él (ver ARCHITECTURE.md).
 
 ### Papelera y revisión (AUD-14, 13 nov 2026)
 
@@ -83,6 +89,15 @@ Por indicación del abogado del cliente, el operador puede saber **quién** es c
 |---|---|
 | `/operador/usuarios`, `GET /api/operador/usuarios/exportar` | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 | `/operador/cuentas`, `POST /api/operador/cuentas` (bajas y suspensiones, [CUENTAS.md](CUENTAS.md)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
+
+## Quien publica el blog
+
+El blog del sitio ([BLOG.md](BLOG.md)) lo lee cualquiera, sin sesión. Lo escribe solo quien está en `BLOG_PUBLISHER_EMAILS` (correos separados por comas, sin distinguir mayúsculas; vacía, nadie), con sesión y correo verificado. Es una lista aparte de `OPERATOR_EMAILS`: publicar no abre ninguna página del operador ni datos de usuarios o avalúos, y un operador no publica salvo que también esté en la lista. Se revisa en el servidor en cada petición (`src/security/guards/blog-publisher-guard.ts`); quien no está recibe 404 y queda en la auditoría (`ACCESO_DENEGADO`, acción `BLOG_ACCESS_DENIED`).
+
+| Ruta | Permiso |
+|---|---|
+| `/publicaciones/**`, `/api/publicaciones/**`, la portada de un borrador en `/api/blog/portadas/<id>` | Quien publica (`BLOG_PUBLISHER_EMAILS`); cualquier otra persona, 404; sin sesión, las páginas llevan a iniciar sesión |
+| `/blog`, `/blog/<slug>`, `/blog/rss.xml`, la portada de una publicación visible | Pública |
 
 ## Pendiente
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
@@ -95,6 +95,8 @@ import { useBlockMutations } from "./hooks/use-block-mutations";
 import { useCalculationDocumentSync } from "./hooks/use-calculation-document-sync";
 import { ConclusionSourcesScope } from "../editor/concept-editor";
 import { DocumentSignersProvider } from "../editor/document-signers-context";
+import { TableFormatScopeProvider } from "../editor/table-format-scope-context";
+import { withTableLineFormat } from "@/features/valuations/services/table-format-scope";
 import { openValuationPlace } from "../calculation/calculation-precision-control";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
 import { conclusionExpectedValues, conclusionMismatches, type ConclusionMismatch } from "@/features/valuations/services/conclusion-mismatches";
@@ -111,7 +113,7 @@ import { useTableMutations } from "./hooks/use-table-mutations";
 import { useDeliverablesAfterConclude, useValuationLifecycle } from "./hooks/use-valuation-lifecycle";
 import { useValuationSave } from "./hooks/use-valuation-save";
 import { useMarginWheel } from "./hooks/use-margin-wheel";
-import { usePreviewFollow } from "./hooks/use-preview-follow";
+import { usePreviewFollow, usePreviewReturn } from "./hooks/use-preview-follow";
 import { previewGroupIds } from "./model/preview-follow";
 import { exitDialogDescription } from "./model/navigation-guard";
 import { autosaveDelayMs, DEFAULT_AUTOSAVE_SECONDS, describeAutosave, type AutosaveSeconds } from "@/features/account/user-preferences";
@@ -127,6 +129,10 @@ import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } 
 import { useNoAutofill } from "../editor/no-autofill";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
 import { headerDatesOf } from "@/features/valuations/services/header-dates";
+import { ValuationNameDialog } from "@/features/dashboard/components/valuation-name-dialog";
+import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
+import { DEFAULT_IDENTITY, valuationIdentity } from "@/features/firm/valuation-identity";
+import { defaultStatusCatalog } from "@/features/firm/valuation-statuses";
 import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
 
 // Kept for existing imports of the section numbering helper.
@@ -139,6 +145,7 @@ export { resequenceSections } from "./model/section-numbering";
  */
 const subscribeNothing = () => () => undefined;
 const noPage = () => null;
+const DEFAULT_DISPLAY: ValuationDisplayDto = { parts: [...DEFAULT_IDENTITY], statuses: defaultStatusCatalog() };
 
 export function ValuationWorkspace({
   currentUser,
@@ -153,7 +160,10 @@ export function ValuationWorkspace({
   autosaveSeconds = DEFAULT_AUTOSAVE_SECONDS,
   template = null,
   layoutRefresh = "all",
+  display = DEFAULT_DISPLAY,
 }: {
+  /** How the firm names its valuations and its statuses (Despacho → Cómo se ven tus avalúos). */
+  display?: ValuationDisplayDto;
   /** Who is brought up to the current format on opening (VALUATION_LAYOUT_REFRESH; services/layout-refresh.ts). */
   layoutRefresh?: LayoutRefreshPolicy;
   /**
@@ -222,6 +232,11 @@ export function ValuationWorkspace({
     updateSection,
     updateSections,
   } = editor;
+  // What it goes by, as it is typed; its own name changes apart from the document.
+  const [ownName, setOwnName] = useState(initialValuation?.ownName ?? null);
+  const [namingOpen, setNamingOpen] = useState(false);
+  const identified = { folio: meta.folio, title: caratula.tituloInmueble || initialValuation?.title, client: meta.client, location: meta.location };
+  const identity = valuationIdentity({ ...identified, ownName }, display.parts);
   const headerDates = useMemo(() => headerDatesOf(caratula), [caratula]);
   const [activeSectionId, setActiveSectionId] = useState(
     initialValuation?.sections?.[0]?.id || "caratula",
@@ -284,6 +299,9 @@ export function ValuationWorkspace({
     onLiveFormulas: (owners) => liveFormulasRef.current(owners),
   });
   const openSessionExpired = () => setSessionExpiredOpen(true);
+  // What reads the saved document (dictamen, memoria, «Concluir», a template) saves first also what the editor
+  // started from without asking (a calculation's first pages, EditorHistoryOptions.baseline).
+  const documentBehind = hasUnsavedChanges || editor.baselineUnsaved;
   useSessionHeartbeat({ hasUnsavedChanges, onSessionExpired: openSessionExpired });
 
   const localDraft = useLocalDraft({
@@ -353,6 +371,7 @@ export function ValuationWorkspace({
     previewSectionId: previewSection.id,
     sectionStartBlockId: previewStartBlockId,
   });
+  usePreviewReturn({ section: rawActiveSection, browsedAway: rawPreviewSection.id !== rawActiveSection.id, onReturn: () => setPreviewSectionId(null) });
   const browsePreview = (direction: -1 | 1, from = previewSection.id) => {
     const next = adjacentPreviewSectionId(enabledSections, from, direction);
     if (next) setPreviewSectionId(next);
@@ -380,6 +399,8 @@ export function ValuationWorkspace({
   const pagePresentationChoice = documentPagePresentation(sections);
   const paletteStrong = pagePresentationChoice.palette?.strong;
   const palettePastel = pagePresentationChoice.palette?.pastel;
+  const typeface = pagePresentationChoice.typography?.typeface;
+  const textScale = pagePresentationChoice.typography?.textScale;
   // Kept by value: a new object on every edit would repaint every page of the preview.
   const pagePresentation = useMemo(
     () => ({
@@ -388,8 +409,9 @@ export function ValuationWorkspace({
       titleBand: pagePresentationChoice.titleBand,
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
+      ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -528,7 +550,7 @@ export function ValuationWorkspace({
     reopenOpen,
     setConcludeOpen,
     setReopenOpen,
-  } = useValuationLifecycle({ handleSave, hasUnsavedChanges, onSessionExpired: openSessionExpired, valuationId });
+  } = useValuationLifecycle({ handleSave, hasUnsavedChanges: documentBehind, onSessionExpired: openSessionExpired, valuationId });
 
   const blocks = useBlockMutations(editor);
   const tables = useTableMutations(editor);
@@ -594,16 +616,22 @@ export function ValuationWorkspace({
     openSignatures: () => openValuationPlace({ sectionKey: "CARATULA", selector: "[data-signatures-editor]" }),
   };
 
+  // «Aplicar a la sección / a todo el documento» of «Formato de la tabla».
+  const tableFormatScope: ComponentProps<typeof TableFormatScopeProvider>["value"] = {
+    sections,
+    apply: (tableId, scope, format) => updateSections((current) => withTableLineFormat(current, tableId, scope, format)),
+  };
+
   // A template is made from what is saved, so pending changes are saved first.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [templateTextsOpen, setTemplateTextsOpen] = useState(false);
-  const saveBeforeTemplate = async () => !hasUnsavedChanges || (await handleSave());
+  const saveBeforeTemplate = async () => !documentBehind || (await handleSave());
 
   // The dictamen and the calculation memory render what is saved, so pending changes are saved first.
   // When that save fails, nothing opens without saying so: the document would leave the changes out.
   const openSavedDocument = async (path: string, name: string) => {
     if (!valuationId) return;
-    if (mustSaveBeforeDocument({ saving, hasUnsavedChanges }) && !(await handleSave())) {
+    if (mustSaveBeforeDocument({ saving, hasUnsavedChanges: documentBehind }) && !(await handleSave())) {
       toast.warning(`No se abrió ${name}: los últimos cambios no se guardaron y no aparecerían. Vuelve a guardar o ábrelo con lo último guardado.`, {
         duration: 20_000,
         action: { label: "Abrir con lo guardado", onClick: () => router.push(path) },
@@ -815,6 +843,7 @@ export function ValuationWorkspace({
     <AiAssistProvider enabled={aiEnabled && canEdit} valuationId={valuationId}>
     <UnaccreditedNoticeProvider show={unaccreditedNotice !== null}>
     <DocumentSignersProvider value={documentSigners}>
+    <TableFormatScopeProvider value={tableFormatScope}>
     <FormulaEditingProvider sections={sections}>
     <NumberPresentationProvider presentation={numberPresentation}>
     <PagePresentationProvider presentation={pagePresentation}>
@@ -864,6 +893,7 @@ export function ValuationWorkspace({
             enabledSections={enabledSections}
             iconMap={sectionIconMap}
             meta={meta}
+            identity={valuationId && !template ? { ...identity, ...(canEditProject(currentUser) ? { onRename: () => setNamingOpen(true) } : {}) } : undefined}
             onAddPrebuiltSection={canEdit ? addPrebuiltSection : undefined}
             onAddSection={addSection}
             onCalculationMemory={() => void handleCalculationMemory()}
@@ -900,6 +930,8 @@ export function ValuationWorkspace({
               valuationId={valuationId}
               folio={meta.folio}
               initialStatus={initialValuation.status}
+              initialOwnStatus={initialValuation.ownStatus}
+              statuses={display.statuses}
               initialApprovedAt={initialValuation.reviewApprovedAt ?? null}
               locked={locked}
               canSend={canEditProject(currentUser)}
@@ -1004,6 +1036,16 @@ export function ValuationWorkspace({
           void openPreview();
         }}
       />
+      {valuationId ? (
+        <ValuationNameDialog
+          open={namingOpen}
+          onOpenChange={setNamingOpen}
+          valuationId={valuationId}
+          ownName={ownName}
+          automaticName={valuationIdentity(identified, display.parts).name}
+          onSaved={setOwnName}
+        />
+      ) : null}
       <ReopenValuationDialog
         open={reopenOpen}
         onOpenChange={setReopenOpen}
@@ -1069,6 +1111,7 @@ export function ValuationWorkspace({
     </PagePresentationProvider>
     </NumberPresentationProvider>
     </FormulaEditingProvider>
+    </TableFormatScopeProvider>
     </DocumentSignersProvider>
     </UnaccreditedNoticeProvider>
     </AiAssistProvider>

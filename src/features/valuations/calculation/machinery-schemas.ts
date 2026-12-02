@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MACHINERY_CONSERVATION } from "../engine/machinery";
-import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE } from "./machinery-types";
+import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_FIGURES, type MachineryFigure } from "./machinery-types";
 import { MACHINERY_OFFER_FIELD_KEYS } from "./machinery-market-columns";
 import { OFFER_LEVELS } from "./market-types";
 import { capturedFormulasSchema } from "./captured-formulas";
@@ -92,6 +92,7 @@ const marketSchema = z.object({
     usefulLife: years,
     rating,
     ...depreciationFactors,
+    figures: z.partialRecord(z.enum(Object.keys(MACHINERY_FIGURES) as [MachineryFigure, ...MachineryFigure[]]), z.number().finite().min(-1e12).max(1e12)).optional(),
   })).max(30).refine(uniqueRefs, "Las referencias de las ofertas no se pueden repetir."),
   // Free descriptive rows of the technical characteristics. Absent: the capture has none.
   characteristics: z.array(z.object({

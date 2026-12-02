@@ -15,7 +15,7 @@ const PAGE_BREAK_ICONS = { auto: SeparatorHorizontal, "new-page": FilePlus2, con
  * A control that does not apply to this item is shown disabled and says why
  * (the reason is its tooltip), so every toolbar offers the same controls.
  */
-export type StructuralActionLocks = Partial<Record<"move" | "visibility" | "pageBreak" | "pageOrientation" | "alignment" | "delete", string>>;
+export type StructuralActionLocks = Partial<Record<"move" | "visibility" | "pageBreak" | "pageOrientation" | "alignment" | "design" | "delete", string>>;
 
 const PAGE_BREAK_HINTS: Record<PageBreakMode, string> = {
   auto: "Sigue al anterior; si su título y su primer contenido no caben, pasan juntos a la siguiente página.",
@@ -343,10 +343,12 @@ function ConceptPresentationControl({
 function ApartadoPresentationModeControl({
   presentationMode,
   disabled = false,
+  lock,
   onChange,
 }: {
   presentationMode?: ApartadoPresentationMode;
   disabled?: boolean;
+  lock?: string;
   onChange: (next: ApartadoPresentationMode | undefined) => void;
 }) {
   const isTechnical = presentationMode === "technical-list";
@@ -360,8 +362,8 @@ function ApartadoPresentationModeControl({
             size="icon-sm"
             variant="outline"
             aria-label="Diseño del subbloque"
-            title="Diseño del subbloque"
-            disabled={disabled}
+            title={lock ?? "Diseño del subbloque"}
+            disabled={disabled || Boolean(lock)}
           >
             <LayoutList />
           </Button>
@@ -499,6 +501,7 @@ export function StructuralActions({
         <ApartadoPresentationModeControl
           presentationMode={presentationMode}
           disabled={disabled}
+          lock={locks.design}
           onChange={onPresentationModeChange}
         />
       ) : null}

@@ -35,4 +35,6 @@ export const AUTH_PUBLIC_PATHS = [
   "/login",
   // The legal documents and «Avisos de terceros»: public, before and after signing up.
   "/legal",
+  // The blog of the site (docs/BLOG.md): public, with or without a session.
+  "/blog",
 ] as const;

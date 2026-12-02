@@ -18,12 +18,14 @@ import { blockDisplayName } from "./cover-lines";
 import {
   FORMULA_FUNCTION_NAMES,
   formulaReferenceSpans,
+  parseDecimal,
   parseFormula,
   type CellPosition,
   type FormulaComparison,
   type FormulaFunctionName,
   type FormulaSyntax,
 } from "../calculation/free-formula";
+import { namedBoxRows } from "../calculation/conclusion-boxes";
 import { isGeneratedBlock } from "../calculation/market-document";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { resolveBlockFlowV2 } from "./block-flow";
@@ -40,7 +42,7 @@ import {
   type TableFormula,
   type TableV2,
 } from "./table";
-import { referenceKey } from "./table-formula-engine";
+import { readSourceNumber, referenceKey } from "./table-formula-engine";
 
 /* ================================================================== */
 /*  INDEX — the named values of a valuation                            */
@@ -179,6 +181,12 @@ function containersInLayoutOrder(section: AppSection, block: Block): IndexedCont
   return containers;
 }
 
+/** «236.00 m²» as the number it is, so it is offered among the numbers; any other text as it is. */
+function numericText(text: string) {
+  const read = parseDecimal(text) === null ? readSourceNumber(text) : null;
+  return read?.kind === "number" ? String(read.value) : text;
+}
+
 /** Every table and concept of the valuation, in document order, with the name formulas use for each. */
 export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   const index: FormulaIndex = {
@@ -191,6 +199,8 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
   };
   const tableNames = new Set<string>();
   const conceptNames = new Set<string>();
+  /** The figures of the boxes, named after every concept: a name a formula already uses stays the concept's. */
+  const boxRows: Array<() => void> = [];
   let order = 0;
 
   for (const section of sections) {
@@ -234,11 +244,71 @@ export function buildFormulaIndex(sections: AppSection[]): FormulaIndex {
           index.tables.push(entry);
           index.tableById.set(table.id, entry);
           index.tableByName.set(nameKey(entry.name), entry);
+          boxRows.push(() => {
+            for (const row of namedBoxRows(entry.table)) {
+              if (index.conceptById.has(referenceKey(row.id))) continue;
+              const named: FormulaConceptEntry = {
+                ...place,
+                id: row.id,
+                name: uniqueName(writableName(row.label, "Renglón de recuadro"), conceptNames),
+                concept: {
+                  id: row.id,
+                  label: row.label,
+                  value: numericText(row.value),
+                  ...(row.formula ? { formula: row.formula.formula } : {}),
+                } as Concept,
+              };
+              index.concepts.push(named);
+              index.conceptById.set(referenceKey(row.id), named);
+              index.conceptByName.set(nameKey(named.name), named);
+            }
+          });
         }
       }
     }
   }
+  boxRows.forEach((add) => add());
   return index;
+}
+
+/** A table of a calculation's pages as its capture holds it now, and the block it belongs to. */
+export type LiveFormulaTable = { blockId: string; blockTitle: string; table: TableContent };
+
+/**
+ * The index with the tables of the calculation being captured as the editor
+ * shows them: the rows still being written are in them, and each figure with
+ * its decimals and its formula. A formula of a page reads what is on screen,
+ * not the last pages saved. The results of the appraiser's own formulas are
+ * the document's, which computes them.
+ */
+export function withLiveTables(index: FormulaIndex, live: readonly LiveFormulaTable[]): FormulaIndex {
+  if (!live.length) return index;
+  const replaced = new Map<string, FormulaTableEntry>();
+  const taken = new Set(index.tables.map((entry) => nameKey(entry.name)));
+  let order = index.tables.length + index.concepts.length;
+  for (const { blockId, blockTitle, table } of live) {
+    // Saved ids come back in lower case.
+    const known = index.tableById.get(table.id) ?? index.tables.find((entry) => entry.id.toLowerCase() === table.id.toLowerCase());
+    const canonical = canonicalTable(table);
+    const results = known?.table.formulaResults;
+    const entry: FormulaTableEntry = {
+      ...(known ?? {
+        sectionId: "", sectionTitle: "", blockId, blockTitle, order: order++, removed: false, place: { block: blockTitle }, generated: true,
+        name: uniqueName(writableName(table.title, "Tabla"), taken),
+      }),
+      id: table.id,
+      blockId,
+      table: results && !canonical.formulaResults ? { ...canonical, formulaResults: results } : canonical,
+    };
+    replaced.set(known?.id ?? table.id, entry);
+  }
+  const tables = [...index.tables.map((entry) => replaced.get(entry.id) ?? entry), ...[...replaced].flatMap(([id, entry]) => (index.tableById.has(id) ? [] : [entry]))];
+  return {
+    ...index,
+    tables,
+    tableById: new Map(tables.flatMap((entry) => [[entry.id, entry] as const])),
+    tableByName: new Map(tables.map((entry) => [nameKey(entry.name), entry])),
+  };
 }
 
 export type FormulaPlaceGroup = { key: string; block: string; apartado?: string; concepts: FormulaConceptEntry[]; tables: FormulaTableEntry[] };
@@ -293,6 +363,18 @@ export function cellAddress(table: TableV2, rowId: string, columnId: string): st
   const row = table.rows.findIndex((item) => item.id === rowId);
   const column = getDisplayColumns(table).findIndex((item) => item.id === columnId);
   return row === -1 || column === -1 ? null : positionText({ column, row });
+}
+
+/**
+ * The name of a row, for the formula bar of a figure in it: the text of its
+ * first column («Renta neta anual ($):» → «Renta neta anual ($)»); null when
+ * that cell holds a figure, a formula or nothing.
+ */
+export function rowName(table: TableV2, rowId: string): string | null {
+  const first = getDisplayColumns(table)[0];
+  const cell = first ? table.rows.find((row) => row.id === rowId)?.cells[first.id] : undefined;
+  const text = cell?.kind === "value" ? cell.value.trim().replace(/\s*:$/, "") : "";
+  return text && !/^[-+$\d.,\s%]+$/.test(text) ? text : null;
 }
 
 /** "$B$2", "B$2" or "B2": the address of a cell a formula reads, with the "$" it was written with. */
@@ -438,6 +520,7 @@ const FUNCTION_LIST = (() => {
 
 /** Why a formula cannot be read, as precisely as the text tells. */
 function formulaSyntaxProblem(source: string): string {
+  if (source.includes(MISSING_REFERENCE_TEXT)) return `La fórmula lee algo que ya no existe (${MISSING_REFERENCE_TEXT}): se borró su columna, su dato o su tabla. Cámbialo por otra celda o bórralo.`;
   let depth = 0;
   for (const character of source.replace(/\[[^\]]*\]|'[^']*'/g, "")) {
     if (character === "(") depth += 1;
@@ -454,6 +537,30 @@ function formulaSyntaxProblem(source: string): string {
   if (/[+*/^]{2,}|[+\-*/^]\s*[*/^]/.test(source)) return "Hay dos operadores seguidos: escribe un valor entre ellos.";
   if (/=/.test(source)) return "El signo = va solo al principio de la fórmula.";
   return `La fórmula está incompleta o mal escrita. Ejemplos: =B2*C2, =(B2+C2)/2, =SUMA(A1:A5), =MIN(B:B), =RAIZ(B2; 3). Funciones: ${FUNCTION_LIST}.`;
+}
+
+/**
+ * A formula copied `by` rows down and columns to the right, as a spreadsheet
+ * copies it: each cell it reads moves as much, but the parts fixed with "$";
+ * a concept stays. A cell moved past the first row or column reads #REF!.
+ */
+export function shiftedFormulaText(text: string, by: { rows?: number; columns?: number }): string {
+  let shifted = "";
+  let at = 0;
+  for (const span of referenceSpansOf(text)) {
+    const reference = text.slice(span.start, span.end);
+    const bang = reference.lastIndexOf("!");
+    const concept = /^[['[]/.test(reference) && bang === -1;
+    const cells = concept ? reference : reference.slice(bang + 1).replace(/(\$?)([A-Za-z]{1,3})(?:(\$?)(\d{1,5}))?/g, (_cell, fixedColumn: string, letters: string, fixedRow: string | undefined, row: string | undefined) => {
+      const column = [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1 + (fixedColumn ? 0 : by.columns ?? 0);
+      const line = row === undefined ? null : Number(row) + (fixedRow ? 0 : by.rows ?? 0);
+      if (column < 0 || (line !== null && line < 1)) return MISSING_REFERENCE_TEXT;
+      return `${fixedColumn}${columnLetter(column)}${line === null ? "" : `${fixedRow ?? ""}${line}`}`;
+    });
+    shifted += text.slice(at, span.start) + (concept ? "" : reference.slice(0, bang + 1)) + cells;
+    at = span.end;
+  }
+  return shifted + text.slice(at);
 }
 
 /** A reference a click wrote into a formula: where it is and what it says. */

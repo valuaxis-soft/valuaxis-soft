@@ -420,6 +420,12 @@ El dueño de la plataforma necesita saber quién es cada persona registrada (si 
 2. `pnpm env:check` y recrear la app (paso 2). La persona ve «Usuarios de la plataforma» en el menú de su cuenta.
 3. Para quitar el acceso, borrar su correo de la variable y recrear la app. Sin la variable nadie es operador y la página responde «no encontrado».
 
+**Quien publica el blog** es otra lista, `BLOG_PUBLISHER_EMAILS` (correos separados por comas, cuentas registradas con el correo verificado). Solo ellos abren «Blog del sitio» (`/publicaciones`, [BLOG.md](BLOG.md)); publicar no abre las páginas del operador, y un operador no publica salvo que también esté en esa lista. Vacía: nadie publica. Se pone igual, en `production.env`, con `pnpm env:check` y recreando la app:
+
+```
+BLOG_PUBLISHER_EMAILS=correo-de-quien-publica@ejemplo.com
+```
+
 Cada consulta y cada exportación quedan en la auditoría (acciones `OPERATOR_USER_DIRECTORY_VIEW` y `OPERATOR_USER_DIRECTORY_EXPORT`, con quién, cuándo, IP y lo que buscó); los intentos de quien no es operador, como `OPERATOR_ACCESS_DENIED`:
 
 ```sql

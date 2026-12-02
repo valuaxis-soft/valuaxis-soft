@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
-import type { Apartado, Block, BlockFlowV2 } from "@/features/valuations/model";
+import type { Apartado, Block, BlockFlowV2, TableContent } from "@/features/valuations/model";
 import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { apartadoRows, placeApartado, type ApartadoSide } from "@/features/valuations/services/generated-apartado-flow";
 import { cn } from "@/lib/utils";
@@ -106,69 +106,77 @@ function DropZone(props: { apartadoId: string; side: ApartadoSide; className: st
   );
 }
 
-/** The handle of a subbloque, beside its title. */
-export function GeneratedApartadoHandle({ title }: { title: string }) {
+/** A subbloque with its handle at its left, as any subbloque's (sortable-apartado.tsx). */
+export function GeneratedApartadoFrame({ title, children }: { title: string; children: ReactNode }) {
   const handle = useContext(SubblockHandleContext);
-  // A table alone in its subbloque has the handle itself.
-  if (!handle || handle.aloneWith) return null;
   return (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      className="cursor-grab touch-none text-muted-foreground"
-      aria-label={`Mover el subbloque ${title}`.trim()}
-      title="Arrastra para mover el subbloque arriba, abajo o al lado de otro"
-      data-generated-apartado-grip=""
-      {...handle.attributes}
-      {...handle.listeners}
-    >
-      <GripVertical />
-    </Button>
+    <div className="flex min-w-0 items-start gap-1">
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        className="mt-4 shrink-0 cursor-grab touch-none active:cursor-grabbing"
+        aria-label={`Mover el subbloque ${title}`.trim()}
+        title="Arrastra para mover el subbloque arriba, abajo o al lado de otro"
+        disabled={!handle}
+        data-generated-apartado-grip=""
+        {...handle?.attributes}
+        {...handle?.listeners}
+      >
+        <GripVertical />
+      </Button>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }
 
 const NO_SUBSCRIPTION = () => () => undefined;
 
-/** The subbloques the appraiser deleted from the block, to put back (video 8.16, 22:15: «¿cómo lo vuelvo a…?»). */
-export function RemovedApartados(props: { block: Block; onRestore: (patch: Pick<Block, "apartados" | "removedApartados">) => void }) {
+/** The names of what the appraiser deleted that is not in the block: the calculation's, as its capture writes them now. */
+function useWrittenApartados(blockId: string): Apartado[] {
   const store = useCaptureStore();
   const read = () => store?.pages() ?? null;
   const pages = useSyncExternalStore<CapturePages | null>(store?.subscribe ?? NO_SUBSCRIPTION, read, () => null);
-  const removed = new Set((props.block.removedApartados ?? []).map((id) => id.toLowerCase()));
-  if (!removed.size) return null;
-  const written = pages?.blocks.find((block) => block.id.toLowerCase() === props.block.id.toLowerCase())?.apartados ?? [];
-  const saved = props.block.apartados.filter((apartado) => removed.has(apartado.id.toLowerCase()));
-  const savedIds = new Set(saved.map((apartado) => apartado.id.toLowerCase()));
-  const gone = [...saved, ...written.filter((apartado) => removed.has(apartado.id.toLowerCase()) && !savedIds.has(apartado.id.toLowerCase()))];
+  return pages?.blocks.find((block) => block.id.toLowerCase() === blockId.toLowerCase())?.apartados ?? [];
+}
+
+function RestoreButton({ kind, title, onClick }: { kind: "subbloque" | "tabla"; title: string; onClick: () => void }) {
+  return (
+    <Button type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs" title={`Volver a poner ${kind === "tabla" ? "la tabla" : "el subbloque"} en el dictamen`} data-restore-removed={kind} onClick={onClick}>
+      <Undo2 data-icon="inline-start" /> {title || (kind === "tabla" ? "Tabla" : "Subbloque")}
+    </Button>
+  );
+}
+
+/** The subbloques the appraiser deleted from the block, to put back (video 8.16, 22:15: «¿cómo lo vuelvo a…?»). */
+export function RemovedApartados(props: { block: Block; onRestore: (apartadoId: string) => void }) {
+  const written = useWrittenApartados(props.block.id);
+  const removed = props.block.removedApartados ?? [];
+  if (!removed.length) return null;
+  const find = (list: Apartado[], id: string) => list.find((apartado) => apartado.id.toLowerCase() === id.toLowerCase());
+  const gone = removed.flatMap((id) => {
+    const saved = find(props.block.apartados, id);
+    const live = find(written, id);
+    return saved || live ? [{ id, title: saved?.title ?? props.block.ownTitles?.[id.toLowerCase()]?.title ?? live?.title ?? "" }] : [];
+  });
   if (!gone.length) return null;
-  const restore = (apartado: Apartado) => {
-    if (savedIds.has(apartado.id.toLowerCase())) {
-      // Kept since it was deleted: it comes back as it was.
-      props.onRestore({
-        apartados: props.block.apartados.map((item) => (item.id === apartado.id ? { ...item, enabled: true } : item)),
-        removedApartados: (props.block.removedApartados ?? []).filter((id) => id.toLowerCase() !== apartado.id.toLowerCase()),
-      });
-      return;
-    }
-    const kept = new Map(props.block.apartados.map((item) => [item.id.toLowerCase(), item]));
-    // Where the calculation writes it, among the ones the block has.
-    const apartados = [...props.block.apartados];
-    const index = written.indexOf(apartado);
-    const before = written.slice(0, index).reverse().find((item) => kept.has(item.id.toLowerCase()));
-    const at = before ? apartados.findIndex((item) => item.id.toLowerCase() === before.id.toLowerCase()) + 1 : 0;
-    apartados.splice(at, 0, apartado);
-    const removedApartados = (props.block.removedApartados ?? []).filter((id) => id.toLowerCase() !== apartado.id.toLowerCase());
-    props.onRestore({ apartados, removedApartados });
-  };
   return (
     <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-removed-apartados="">
       Subbloques eliminados:
-      {gone.map((apartado) => (
-        <Button key={apartado.id} type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs" title="Volver a agregar este subbloque" onClick={() => restore(apartado)}>
-          <Undo2 data-icon="inline-start" /> {apartado.title}
-        </Button>
-      ))}
+      {gone.map((item) => <RestoreButton key={item.id} kind="subbloque" title={item.title} onClick={() => props.onRestore(item.id)} />)}
+    </p>
+  );
+}
+
+/** The tables the appraiser deleted from a block or a subbloque, to put back. */
+export function RemovedTables(props: { removed: readonly string[] | undefined; tables: TableContent[]; onRestore: (tableId: string) => void }) {
+  const ids = new Set((props.removed ?? []).map((id) => id.toLowerCase()));
+  const gone = props.tables.filter((table) => ids.has(table.id.toLowerCase()));
+  if (!gone.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-removed-tables="">
+      Tablas eliminadas:
+      {gone.map((table) => <RestoreButton key={table.id} kind="tabla" title={table.title} onClick={() => props.onRestore(table.id)} />)}
     </p>
   );
 }

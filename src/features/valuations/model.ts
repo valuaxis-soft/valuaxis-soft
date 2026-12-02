@@ -81,7 +81,8 @@ export type Letterhead = {
  */
 export type ConceptType = "text" | "date" | "phone" | "email" | "number" | "currency" | "measurement" | "longText" | "url" | "paragraph" | "list";
 /** What "+ Concepto" offers: a type, or a text with a unit already chosen ("percent": a number in %). */
-export type ConceptCreationKind = ConceptType | "percent";
+/** "formula": a formula shown, never calculated: a paragraph with `formulaDisplay`. */
+export type ConceptCreationKind = ConceptType | "percent" | "formula";
 export type ConceptValueFormat =
   | "plain"
   | "mxn"
@@ -156,6 +157,12 @@ export type Concept = {
    * 9.1). What else that block holds (the firm's data) is not printed there.
    */
   coverLine?: boolean;
+  /**
+   * The concept shows a formula, set as in a book (services/formula-notation.ts):
+   * its value is the formula as written and its type a paragraph, so code
+   * that does not know it prints the line. It never calculates.
+   */
+  formulaDisplay?: import("./services/formula-notation").FormulaDisplay;
 };
 
 export type TableContent = {
@@ -395,10 +402,21 @@ export type Block = {
    * The calculation does not write them again; «Deshacer» brings them back.
    */
   removedApartados?: string[];
+  /** Only a block the calculation writes: the ids of its subbloques and tables hidden in the dictamen, and of its tables deleted (generated-visibility.ts). */
+  hiddenApartados?: string[];
+  hiddenTables?: string[];
+  removedTables?: string[];
   /** Only a block the calculation writes: its title and its subbloques' written by the appraiser, with the calculation's (generated-titles.ts). */
   ownTitles?: OwnTitles;
   /** Video 8.14: a block of photographs (the comparables' fichas): how many a row and the size of each, in % of its cell. */
   photoGrid?: PhotoGridSettings;
+  /**
+   * Only a block the calculation writes, taken into the document by the
+   * appraiser before its calculation's first result (moved, or something of
+   * his added to it): it is edited as any block and prints nothing until the
+   * calculation writes it, which keeps what he set (QA of videos 9.2 and 9.3).
+   */
+  awaitingCalculation?: boolean;
 };
 
 /** The photos a row (2 or 3) and the size of each (in % of its cell, 50–100) of a block of photographs. */
@@ -448,6 +466,8 @@ export type AppSection = {
    * blues the document always printed.
    */
   palette?: { strong: string; pastel: string };
+  /** The letter of the dictamen and its size (services/document-typography.ts). Carátula section only; absent, the format's. */
+  typography?: import("./services/document-typography").DocumentTypography;
   /**
    * Carátula section only: its blocks print in the editor's order. Absent on a
    * carátula saved before they moved freely; reading it puts them in the order
@@ -484,6 +504,8 @@ export type AppSection = {
   excludedFromReport?: ReportApproach[];
   /** The headers of the capture tables of its calculation panel (Costos, Ingresos) as the appraiser named and grouped them. */
   captureHeaders?: SectionCaptureHeaders;
+  /** What the appraiser set on the blocks its calculation has not written yet (titles, what he hid), by id; taken when it does. */
+  pendingBlocks?: import("./calculation/generated-visibility").PendingBlocks;
   /** Added by the appraiser; not in the section registry. */
   custom?: boolean;
   /** The appraiser renamed the tab: the stored title wins over the registry label. */

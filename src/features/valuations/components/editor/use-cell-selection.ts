@@ -219,7 +219,8 @@ export function useCellSelection({ containerRef, shape, paused = false, withTitl
   const handleClipboard = useEffectEvent((event: ClipboardEvent) => {
     const container = containerRef.current;
     const focused = document.activeElement;
-    if (paused || !container || !focused || !container.contains(focused) || !hasSelection(selection)) return;
+    // A field of the capture already took the paste (it fills its own cells): it is not pasted twice.
+    if (event.defaultPrevented || paused || !container || !focused || !container.contains(focused) || !hasSelection(selection)) return;
     const several = count > 1;
     if (event.type === "paste") {
       const text = event.clipboardData?.getData("text/plain") ?? "";

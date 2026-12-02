@@ -86,16 +86,21 @@ Las gráficas usan `chart-1` (azul del logo), `chart-2` (verde), `chart-3` (ocre
 
 ### Estados del avalúo
 
-Una sola fuente: `STATUS_TONE_CLASSES` en `src/features/dashboard/valuation-status.ts`. La etiqueta es un punto de color más el nombre del estado sobre un tinte del mismo color; el texto siempre va en `foreground`, así que el contraste no depende del tono (14:1 o más en claro, 10:1 o más en oscuro).
+Qué estados hay lo dice `src/features/firm/valuation-statuses.ts` (las cinco etapas del sistema y los propios del despacho, que elige nombre, color y orden en Despacho); cómo se ven, `STATUS_COLOR_CLASSES` en `src/features/dashboard/valuation-status.ts`: doce colores con nombre, todos de tokens. La etiqueta es un punto de color más el nombre del estado sobre un tinte del mismo color; el texto siempre va en `foreground`, así que el contraste no depende del tono (14:1 o más en claro, 10:1 o más en oscuro).
 
-| Estado | Token | Por qué |
+| Estado | Color de fábrica | Por qué |
 |---|---|---|
-| Nuevo | `muted` / `muted-foreground` | Aún no pasa nada |
-| En edición | `highlight` (punto en `highlight-strong`, 5.3:1) | Un dato a observar, sin alarma |
-| En revisión | `primary` (marino) | El paso formal del despacho |
-| Terminado | `success` | Aprobado |
-| Reabierto | `chart-4` (violeta) | No hay token semántico; se distingue del ocre, del verde y del rojo |
-| Cancelado | `destructive` | Ya no sigue |
+| Nuevo | gris (`muted`) | Aún no pasa nada |
+| En edición | ocre (`highlight`, punto en `highlight-strong`, 5.3:1) | Un dato a observar, sin alarma |
+| En revisión | marino (`primary`) | El paso formal del despacho |
+| Terminado | verde (`success`) | Aprobado |
+| Cancelado | rojo (`destructive`) | Ya no sigue |
+
+No hay «Reabierto»: nada se reabre; uno que quedara así de una versión anterior se ve «En edición». Para los colores que ningún otro token da se agregaron `status-turquesa`, `status-lima` y `status-rosa`.
+
+### Cómo se nombra un avalúo
+
+Lo que lo identifica (`valuationIdentity`, `src/features/firm/valuation-identity.ts`) va resaltado y lo demás (folio, cliente, municipio) en una segunda línea secundaria: Inicio, lista, Ctrl+K, editor, avisos y mapa. No se arma ese texto a mano en ninguna pantalla.
 
 No se agregaron tokens `warning` ni `info`: con estos alcanza. "Requiere tu atención" usa `primary` para "Por concluir" y `highlight` para "Sin comparables".
 
@@ -108,6 +113,8 @@ Las tres familias se sirven desde nuestro dominio con `next/font` (se descargan 
 | **Fraunces** (variable, eje de tamaño óptico) | `font-display` | Títulos de la página pública, del acceso y de tarjetas destacadas. Serifa cálida con carácter editorial: recuerda al dictamen impreso sin verse anticuada. No lleva cifras tabulares: no se usa en tablas |
 | **IBM Plex Sans** (variable, con su cursiva) | `font-sans`, `font-heading` | Toda la interfaz. Se carga también la cursiva: sin ella el navegador inclina las cifras calculadas (en cursiva) y una celda angosta cortaba su último dígito («1.0(»). Diseñada para pantallas técnicas, muy legible en tamaños chicos y con **cifras tabulares por omisión** (todos los dígitos miden lo mismo): las columnas de importes quedan alineadas. Aun así, en tablas y totales se pone `tabular-nums` |
 | **Geist** | `font-document` | Solo el documento del avalúo. Se conserva para que un cambio en la interfaz nunca mueva la paginación del dictamen (`[data-print-document]`, `article[data-document-page]`) |
+| **Arimo, Open Sans, Carlito, Jost, Tinos y Gelasio** | — | Las letras que un avalúo puede elegir para su dictamen (`src/app/document-fonts.ts`, solo en las páginas con sesión y sin precarga: el navegador baja la que se usa). Todas con licencia SIL OFL |
+| **STIX Two Math** (subconjunto local) | — | Solo las fórmulas del dictamen (ver [VALUATION_SECTIONS](VALUATION_SECTIONS.md)) |
 
 Escala: cuerpo 16 px (`text-base`), secundario 14 px, etiquetas 12 px con `tracking-[0.14em]` en mayúsculas. Títulos de sección de la página pública 30 → 44 px; H1 42 → 60 px, `leading-[1.04]`, `text-balance`. Interlineado de párrafo 1.5–1.65. Línea de lectura de 60 a 75 caracteres (`max-w-xl` / `max-w-2xl`).
 

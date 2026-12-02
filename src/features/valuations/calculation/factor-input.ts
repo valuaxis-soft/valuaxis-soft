@@ -7,7 +7,7 @@
  * Pure TypeScript — no React, no side effects.
  */
 import { formulaOfText, type CapturedFormulas } from "./captured-formulas";
-import { parseDecimal } from "./free-formula";
+import { isPendingFormula, parseDecimal } from "./free-formula";
 import { factorFormulaPath, factorKey, type ComparableDto, type ComparableFactorDto } from "./market-types";
 
 const NUMBER = String.raw`\d*\.?\d+`;
@@ -33,6 +33,8 @@ export function parseFactorInput(text: string): FactorInput {
     const comparableRating = Number(ratings[2]);
     if (subjectRating > 0 && comparableRating > 0) return { kind: "ratings", subjectRating, comparableRating };
   }
+  // It reads a cell still empty: kept, and the factor counts as 1 meanwhile, as an empty one does.
+  if (isPendingFormula(typed)) return { kind: "value", value: 1, formula: typed };
   const value = parseDecimal(typed);
   if (value === null || !Number.isFinite(value) || value < 0) return { kind: "invalid" };
   const formula = formulaOfText(typed);

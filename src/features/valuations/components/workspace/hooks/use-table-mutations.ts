@@ -1,7 +1,7 @@
 import type { TableContent } from "@/features/valuations/model";
 import { appendTableColumn, ensureTableV2, insertTableRow } from "@/features/valuations/services/table";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
-import { createTable } from "../model/content-factories";
+import { createConclusionBoxes, createTable, type NewTableKind } from "../model/content-factories";
 import { changedTableCell, type EditorHistoryOptions } from "../model/editor-history";
 import {
   ensureBlockContentIntegrity,
@@ -14,8 +14,8 @@ import type { EditorState } from "./use-editor-state";
 export function useTableMutations({
   updateSectionBlocks,
 }: Pick<EditorState, "updateSectionBlocks">) {
-  const addTable = (sectionId: string, blockId: string, apartadoId?: string) => {
-    const table = createTable();
+  const addTable = (sectionId: string, blockId: string, apartadoId?: string, kind: NewTableKind = "table") => {
+    const table = kind === "boxes" ? createConclusionBoxes() : createTable();
     const added = { type: "table" as const, id: table.id };
     updateSectionBlocks(sectionId, (blocks) =>
       blocks.map((block) => {

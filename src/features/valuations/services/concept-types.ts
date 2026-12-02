@@ -5,6 +5,7 @@
  *
  * Pure: no React, no side effects.
  */
+import { DEFAULT_FORMULA_DISPLAY } from "./formula-notation";
 import type { Concept, ConceptCreationKind, ConceptType } from "../model";
 
 export type ConceptTypeOption = { kind: ConceptCreationKind; label: string };
@@ -44,12 +45,16 @@ const TYPE_LABELS: Record<ConceptType, string> = {
   list: "Lista",
 };
 
+/** «Fórmula» of «Agregar»: shown, never calculated; not a type a concept changes to. */
+export const FORMULA_KIND_LABEL = "Fórmula";
+
 export function conceptTypeLabel(type: ConceptType | undefined) {
   return TYPE_LABELS[type ?? "text"];
 }
 
 /** The type and format a concept is created with for a kind of "+ Concepto". */
-export function conceptCreationPreset(kind?: ConceptCreationKind): Pick<Concept, "type" | "valueFormat" | "options"> {
+export function conceptCreationPreset(kind?: ConceptCreationKind): Pick<Concept, "type" | "valueFormat" | "options" | "formulaDisplay"> {
+  if (kind === "formula") return { type: "paragraph", formulaDisplay: DEFAULT_FORMULA_DISPLAY };
   if (kind === "percent") return { type: "number", valueFormat: "percent" };
   if (kind === "list") return { type: "list", options: [] };
   return { type: kind };

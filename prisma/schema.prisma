@@ -402,6 +402,8 @@ model Usuario {
   suspensionesCuenta           SuspensionCuenta[]            @relation("SuspensionCuentaUsuario")
   suspensionesOperadas         SuspensionCuenta[]            @relation("SuspensionCuentaOperador")
   suspensionesTerminadas       SuspensionCuenta[]            @relation("SuspensionCuentaOperadorFin")
+  publicacionesBlogCreadas     PublicacionBlog[]             @relation("PublicacionBlogCreacion")
+  publicacionesBlogModificadas PublicacionBlog[]             @relation("PublicacionBlogModificacion")
   avisosCorreo                 AvisoCorreo[]
 
   @@index([IdEstadoUsuario])
@@ -714,6 +716,10 @@ model Avaluo {
   DFechaRevisionAprobada      DateTime? @map("DFechaRevisionAprobada") @db.Timestamptz(3)
   /// Its content was suppressed when its retention expired (066, docs/CUENTAS.md): only the row remains.
   DFechaSupresion             DateTime? @map("DFechaSupresion") @db.Timestamptz(3)
+  /// The name the firm finds it by in its lists; it is not printed (069).
+  SNombrePropio               String?   @map("SNombrePropio") @db.VarChar(160)
+  /// The firm's own status, by its id in the firm's configuration, inside the stage it is in (069).
+  SEstadoPropio               String?   @map("SEstadoPropio") @db.VarChar(40)
 
   organizacion       Organizacion     @relation(fields: [IdOrganizacion], references: [IdOrganizacion], onDelete: Restrict, onUpdate: Cascade)
   usuarioCreador     Usuario          @relation("AvaluoUsuarioCreador", fields: [IdUsuarioCreador], references: [IdUsuario], onDelete: Restrict, onUpdate: Cascade)
@@ -1888,6 +1894,7 @@ model Archivo {
   exportacionesAvaluos ExportacionAvaluo[]
   trabajos             Trabajo[]
   importaciones        Importacion[]
+  portadasBlog         PublicacionBlog[]       @relation("PublicacionBlogPortada")
 
   @@unique([SBucket, SClaveObjeto])
   @@index([IdOrganizacion])
@@ -4141,4 +4148,65 @@ model GuardadoParte {
 
   @@index([IdAvaluo, SParte], map: "devpware_guardados_partes_IdAvaluo_SParte_idx")
   @@map("devpware_guardados_partes")
+}
+
+/// Who is inside what: one person editing a valuation or a template at a time (069, src/features/edit-lock).
+model CandadoEdicion {
+  SObjeto          String   @map("SObjeto") @db.VarChar(20)
+  UIdentificador   String   @map("UIdentificador") @db.Uuid
+  IdOrganizacion   Int      @map("IdOrganizacion")
+  IdUsuario        Int      @map("IdUsuario")
+  SPestana         String   @map("SPestana") @db.VarChar(60)
+  SPestanaAnterior String?  @map("SPestanaAnterior") @db.VarChar(60)
+  SEquipo          String   @default("") @map("SEquipo") @db.VarChar(80)
+  DFechaInicio     DateTime @default(now()) @map("DFechaInicio") @db.Timestamptz(3)
+  DFechaLatido     DateTime @default(now()) @map("DFechaLatido") @db.Timestamptz(3)
+  BSaliendo        Boolean  @default(false) @map("BSaliendo")
+  SPestanaLiberada String?  @map("SPestanaLiberada") @db.VarChar(60)
+  IdUsuarioLibero  Int?     @map("IdUsuarioLibero")
+
+  @@id([SObjeto, UIdentificador])
+  @@map("devpware_candados_edicion")
+}
+
+/// Posts of the public blog, written only by the platform operator (docs/BLOG.md, migration 070).
+model PublicacionBlog {
+  IdPublicacionBlog     Int       @id @default(autoincrement()) @map("IdPublicacionBlog")
+  UIdentificadorPublico String    @unique @default(dbgenerated("gen_random_uuid()")) @map("UIdentificadorPublico") @db.Uuid
+  SSlug                 String    @unique @map("SSlug") @db.VarChar(120)
+  STitulo               String    @map("STitulo") @db.VarChar(160)
+  SResumen              String    @default("") @map("SResumen") @db.VarChar(400)
+  SContenido            String    @default("") @map("SContenido")
+  /// NOTICIAS, DOF, VIVIENDA, METODOS or CONGRESOS.
+  SCategoria            String    @map("SCategoria") @db.VarChar(20)
+  /// BORRADOR, PUBLICADA (scheduled while DFechaPublicacion is ahead) or DESPUBLICADA.
+  SEstado               String    @default("BORRADOR") @map("SEstado") @db.VarChar(20)
+  DFechaPublicacion     DateTime? @map("DFechaPublicacion") @db.Timestamptz(3)
+  SAutor                String    @default("") @map("SAutor") @db.VarChar(120)
+  SFuenteNombre         String?   @map("SFuenteNombre") @db.VarChar(160)
+  SFuenteLiga           String?   @map("SFuenteLiga") @db.VarChar(1000)
+  DEventoInicio         DateTime? @map("DEventoInicio") @db.Date
+  DEventoFin            DateTime? @map("DEventoFin") @db.Date
+  SEventoSede           String?   @map("SEventoSede") @db.VarChar(200)
+  IdArchivoPortada      BigInt?   @map("IdArchivoPortada")
+  SPortadaTexto         String?   @map("SPortadaTexto") @db.VarChar(200)
+  SSeoTitulo            String?   @map("SSeoTitulo") @db.VarChar(70)
+  SSeoDescripcion       String?   @map("SSeoDescripcion") @db.VarChar(200)
+  JEtiquetas            Json?     @map("JEtiquetas") @db.JsonB
+  /// What the search of the blog reads: no accents, lowercase.
+  SBusqueda             String    @default("") @map("SBusqueda")
+  IdUsuarioCreacion     Int?      @map("IdUsuarioCreacion")
+  IdUsuarioModificacion Int?      @map("IdUsuarioModificacion")
+  DFechaCreacion        DateTime  @default(now()) @map("DFechaCreacion") @db.Timestamptz(3)
+  DFechaModificacion    DateTime  @default(now()) @updatedAt @map("DFechaModificacion") @db.Timestamptz(3)
+  /// In the trash; nothing is erased.
+  DFechaEliminacion     DateTime? @map("DFechaEliminacion") @db.Timestamptz(3)
+
+  portada             Archivo? @relation("PublicacionBlogPortada", fields: [IdArchivoPortada], references: [IdArchivo], onDelete: SetNull, onUpdate: Cascade)
+  usuarioCreacion     Usuario? @relation("PublicacionBlogCreacion", fields: [IdUsuarioCreacion], references: [IdUsuario], onDelete: SetNull, onUpdate: Cascade)
+  usuarioModificacion Usuario? @relation("PublicacionBlogModificacion", fields: [IdUsuarioModificacion], references: [IdUsuario], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([SEstado, DFechaPublicacion(sort: Desc)], map: "devpware_publicaciones_blog_publicadas_idx")
+  @@index([IdArchivoPortada])
+  @@map("devpware_publicaciones_blog")
 }

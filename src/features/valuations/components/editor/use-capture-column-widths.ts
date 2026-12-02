@@ -33,7 +33,9 @@ function needOf(element: Element): number {
   const least = Number.parseFloat(style.minWidth) || 0;
   if (element instanceof HTMLInputElement) {
     if (element.type === "checkbox" || element.type === "radio") return element.offsetWidth;
-    return Math.max(least, textWidth(element.value || element.placeholder, element) + chrome(element) + 4);
+    // A formula being looked at is read in the bar: entering a cell does not widen its column and move the ones beside it.
+    const text = element.value.startsWith("=") ? element.placeholder || element.dataset.result || "" : element.value || element.placeholder;
+    return Math.max(least, textWidth(text, element) + chrome(element) + 4);
   }
   if (element instanceof HTMLSelectElement) return Math.max(least, textWidth(element.selectedOptions[0]?.textContent?.trim() ?? "", element) + chrome(element) + 24);
   if (element instanceof SVGElement) return element.getBoundingClientRect().width;

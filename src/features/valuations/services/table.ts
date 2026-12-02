@@ -31,11 +31,29 @@ export type TableCellFormat = {
   precision?: number | null;
 };
 
+/**
+ * What a cell of a calculation's page is while it is captured: the figure
+ * with all its decimals (the text prints two), the formula the calculation
+ * computes it with and the one the appraiser typed over it. Only in the pages
+ * as the editor captures them (`CapturePages`); a document never keeps it.
+ */
+export type CalculatedFigure = {
+  /** The figure with its decimals; null while it is not there. */
+  value: number | null;
+  /** The calculation's own formula, with references to the cells of its pages. */
+  formula?: TableFormula;
+  /** The formula typed over it, as the capture keeps it; null when a plain number was typed. */
+  typed?: string | null;
+  /** The step of the calculation that gives it, where a figure typed over it enters (engine/trace.ts). */
+  step?: string;
+};
+
 export type TableCellV2 =
   | {
       kind: "value";
       value: string;
       format?: TableCellFormat;
+      calc?: CalculatedFigure;
     }
   | {
       kind: "formula";
@@ -69,6 +87,8 @@ export type TableV2 = {
    * concepts. Derived on every change of the document and never saved.
    */
   formulaResults?: Record<string, FormulaResult>;
+  /** The results of the formulas in the rows of its boxes, by row key; derived the same way and never saved. */
+  boxResults?: Record<string, FormulaResult>;
 };
 
 /* ================================================================== */
@@ -181,6 +201,16 @@ export type TableNote = {
   fromApproach?: boolean;
 };
 
+/** A row of the appraiser's own in a box: what it reads and its figure, written or computed. */
+export type BoxOwnRow = {
+  id: string;
+  label: string;
+  /** As written; empty when `cell` holds a formula. */
+  value: string;
+  /** A formula, as a cell's: it may read cells of any table, concepts and other rows of the boxes. */
+  cell?: TableCellV2;
+};
+
 /** How the appraiser arranged the rows of a box under a table the calculation writes. */
 export type GeneratedBoxRows = {
   /** Row keys (`summaryRowKey`) in the order shown; a row not named keeps its place after the one before it. */
@@ -188,8 +218,50 @@ export type GeneratedBoxRows = {
   /** Row keys left out of the dictamen; the editor shows them faded. */
   hidden?: string[];
   /** Rows of the appraiser's own, by id; their key is `boxId.id`. */
-  extra?: Array<{ id: string; label: string; value: string }>;
+  extra?: BoxOwnRow[];
+  /** Rows of the calculation taken out of the box: neither printed nor shown, and put back from the list under the boxes. */
+  removed?: string[];
+  /** Keys of rows of other boxes dragged to this one. */
+  taken?: string[];
 };
+
+/** The background of a row of a box, in the colours of the document's palette. */
+export type BoxShade = "none" | "pastel" | "solid";
+
+/** What was chosen for a row of a box, over how the calculation prints it; only what was chosen is kept. */
+export type BoxRowStyle = { bold?: boolean; italic?: boolean; underline?: boolean; shade?: BoxShade };
+
+/** A line of boxes, over or under the table: one to three, from left to right. */
+export type BoxLine = {
+  id: string;
+  position: "top" | "bottom";
+  /** Where a box alone in its line sits. */
+  align?: "start" | "center" | "end";
+  boxes: string[];
+};
+
+/**
+ * How the appraiser arranged the boxes of a table («recuadros de conclusión
+ * de valor», videos 9.2 and 9.3); absent, the arrangement of the calculation
+ * (`defaultBoxLines`). See docs/VALUATION_SECTIONS.md, «Recuadros de
+ * conclusión de valores».
+ */
+export type BoxArrangement = {
+  lines?: BoxLine[];
+  /** Boxes of the appraiser's own: their rows are `boxRows[id].extra`. */
+  own?: Array<{ id: string; position?: "top" | "bottom" }>;
+  /** Boxes left out of the dictamen; the editor shows them faded. */
+  hidden?: string[];
+  /** Boxes taken out: put back from the list under the boxes. */
+  removed?: string[];
+  /** Boxes whose title (the calculation's caption) was cleared. */
+  untitled?: string[];
+  /** By row key. */
+  styles?: Record<string, BoxRowStyle>;
+};
+
+/** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
+export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame">;
 
 /**
  * A column the appraiser adds to a table the calculation writes: text or
@@ -288,6 +360,10 @@ export type GeneratedTableLayout = {
    * own (a label and a value as written, never calculated).
    */
   boxRows?: Record<string, GeneratedBoxRows>;
+  /** Where each box goes, the appraiser's own boxes and how their rows print. */
+  boxes?: BoxArrangement;
+  /** How thick the frame of the boxes prints (video 9.2, 20:05); absent, as always (1.5 px). */
+  boxFrame?: Exclude<TableFrame, "none">;
   /** "Formato de la tabla": how wide it prints, over what the calculation set. */
   widthMode?: TableWidthMode;
   /** "Formato de la tabla": decimals its figures print with (0–4); the calculation's values are kept whole. */
@@ -324,7 +400,22 @@ export type TablePrintLayout = {
   spacingAfter?: number;
   indent?: number;
   align?: TableAlign;
+  /** Height of the header row and of the rows (video 9.3, 26:08); absent, as the format prints them. */
+  headerHeight?: TableRowHeight;
+  rowHeight?: TableRowHeight;
+  /** The frame around the table and the lines between its rows; absent, as the format prints them. */
+  frame?: TableFrame;
+  rules?: TableRules;
+  /** The frame closes the titles of the columns too, not only the rows (video 9.2, 20:50); absent, only the rows. */
+  frameHeader?: boolean;
 };
+
+/** "compact": as tight as the rate table of the income approach; "normal" and "wide"; a number, the least height of the row in px. */
+export type TableRowHeight = "compact" | "normal" | "wide" | number;
+/** How thick the frame around a table is; "none", no frame. */
+export type TableFrame = "none" | "thin" | "medium" | "thick";
+/** How thick the lines between the rows of a table are; "none", no lines. */
+export type TableRules = TableFrame;
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -341,6 +432,17 @@ export type TableSchema = {
   resultGroups?: TableResultGroup[];
   columnPresentation?: Record<string, ColumnPresentation>;
   summaryBoxes?: TableSummaryBox[];
+  /** The boxes the appraiser added to a table of his own. */
+  ownBoxes?: TableBoxes;
+  /**
+   * The columns of a method's settings (the weights A, B and C of the
+   * mexican method, its exponent, a residual value, a table of factors): their
+   * values are the method's, not the property's, and a template without data
+   * keeps them as it keeps the formulas (structure-transfer.ts).
+   */
+  settingColumns?: string[];
+  /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
+  boxesOnly?: boolean;
   /** The title names the table in the editor and is not printed above it. */
   hideCaption?: boolean;
   /**
@@ -529,9 +631,12 @@ export function readStoredFormula(value: unknown): TableFormula | undefined {
 
 export type FormulaResult =
   /** `money`: the value is an amount of money, as far as its sources tell. */
-  | { ok: true; value: number; money?: boolean }
+  /** `blank`: every cell and concept it reads is empty; it prints nothing where an empty value prints nothing (print rule 3). */
+  | { ok: true; value: number; money?: boolean; blank?: boolean }
   | {
       ok: false;
+      /** Only because what it reads is empty. */
+      blank?: boolean;
       error:
         | "DIVIDE_BY_ZERO"
         | "INVALID_NUMBER"
@@ -1831,6 +1936,22 @@ export function moveColumnOutOfHeaderGroup(table: TableV2, columnId: string): Ta
 }
 
 /**
+ * The column beside a double header, out of it: what dropping it on the
+ * header's title means (the second row is inside, the title's row is the
+ * group as a whole). A group it was under loses it.
+ */
+export function moveColumnBesideHeaderGroup(table: TableV2, columnId: string, groupId: string, side: "before" | "after"): TableV2 {
+  if (!rearrangeable(table) || !table.schema?.headerGroups?.some((group) => group.id === groupId)) return table;
+  const members = headerGroupColumns(table, groupId).filter((id) => id !== columnId);
+  if (!members.length) return table;
+  const order = getDisplayColumns(table).map((column) => column.id).filter((id) => id !== columnId);
+  order.splice(side === "before" ? order.indexOf(members[0]) : order.indexOf(members.at(-1)!) + 1, 0, columnId);
+  const groupOf = headerGroupMembership(table);
+  groupOf.delete(columnId);
+  return withHeaderRuns(table, order, groupOf);
+}
+
+/**
  * The column under the double header `groupId`: one beside it joins it where
  * it is; one farther goes to its end. A group it was under loses it.
  */
@@ -1911,6 +2032,19 @@ export function setTableWidthMode(table: TableV2, widthMode: TableWidthMode): Ta
 export const TABLE_SPACING_MAX = 96;
 export const TABLE_INDENT_MAX = 240;
 
+/** The least and the most height (px) a row can be asked to have. */
+export const TABLE_ROW_HEIGHT_PX = { min: 12, max: 80 } as const;
+
+const rowHeightOf = (value: unknown): TableRowHeight | undefined => {
+  if (value === "compact" || value === "normal" || value === "wide") return value;
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.max(TABLE_ROW_HEIGHT_PX.min, Math.min(TABLE_ROW_HEIGHT_PX.max, Math.round(value)))
+    : undefined;
+};
+
+const frameOf = (value: unknown): TableFrame | undefined =>
+  value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : undefined;
+
 const clampPx = (value: unknown, max: number) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(max, Math.round(value)) : undefined;
 
@@ -1921,12 +2055,52 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
   const spacingAfter = clampPx(schema?.spacingAfter, TABLE_SPACING_MAX);
   const indent = clampPx(schema?.indent, TABLE_INDENT_MAX);
   const align = schema?.align === "center" || schema?.align === "right" ? schema.align : undefined;
+  const headerHeight = rowHeightOf(schema?.headerHeight);
+  const rowHeight = rowHeightOf(schema?.rowHeight);
+  const frame = frameOf(schema?.frame);
+  const rules = frameOf(schema?.rules);
+  const frameHeader = schema?.frameHeader === true;
   return {
     ...(spacingBefore ? { spacingBefore } : {}),
     ...(spacingAfter ? { spacingAfter } : {}),
     ...(indent ? { indent } : {}),
     ...(align ? { align } : {}),
+    ...(headerHeight !== undefined ? { headerHeight } : {}),
+    ...(rowHeight !== undefined ? { rowHeight } : {}),
+    ...(frame ? { frame } : {}),
+    ...(rules ? { rules } : {}),
+    ...(frameHeader ? { frameHeader } : {}),
   };
+}
+
+/** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
+export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules", "frameHeader"] as const;
+export type TableLineFormat = Pick<TablePrintLayout, (typeof TABLE_LINE_FORMAT_KEYS)[number]>;
+
+export function tableLineFormat(table: Pick<TableV2, "schema">): TableLineFormat {
+  const { headerHeight, rowHeight, frame, rules, frameHeader } = tablePrintLayout(table);
+  return {
+    ...(headerHeight !== undefined ? { headerHeight } : {}),
+    ...(rowHeight !== undefined ? { rowHeight } : {}),
+    ...(frame ? { frame } : {}),
+    ...(rules ? { rules } : {}),
+    ...(frameHeader ? { frameHeader } : {}),
+  };
+}
+
+/** The heights, frame and lines of `format`, and no other, as a patch: what it does not choose goes back to the format's own. */
+export const lineFormatPatch = (format: TableLineFormat): TablePrintLayoutPatch => ({
+  headerHeight: format.headerHeight ?? null,
+  rowHeight: format.rowHeight ?? null,
+  frame: format.frame ?? null,
+  rules: format.rules ?? null,
+  frameHeader: format.frameHeader ?? null,
+});
+
+/** Printed tight: its rows were asked to be compact, or the calculation prints them so and nothing else was asked. */
+export function printsTightRows(table: Pick<TableV2, "schema">): boolean {
+  const { rowHeight } = tablePrintLayout(table);
+  return rowHeight === undefined ? table.schema?.compact === true : rowHeight === "compact";
 }
 
 /** What "Formato de la tabla" changes of the layout; `null`, 0 or "left" gives back the default, which is not stored. */
@@ -1940,7 +2114,10 @@ export function mergeTablePrintLayout(layout: TablePrintLayout, patch: TablePrin
 
 /** The table with "Formato de la tabla" changed: room before and after, indent and alignment. */
 export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch): TableV2 {
-  const { spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align, ...schema } = table.schema ?? { zones: [] };
+  const {
+    spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...schema
+  } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
 }
 

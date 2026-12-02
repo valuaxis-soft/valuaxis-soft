@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { reorderComparablesSchema } from "@/features/valuations/calculation/market-schemas";
 import { getMarketCalculation, reorderComparables } from "@/features/valuations/calculation/market.service";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
@@ -11,6 +12,8 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/avalu
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const body = await readJsonBody(request, reorderComparablesSchema);
     if (!body.ok) return body.response;
     const { id } = await params;

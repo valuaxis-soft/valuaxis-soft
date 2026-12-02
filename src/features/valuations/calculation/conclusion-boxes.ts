@@ -1,0 +1,713 @@
+/**
+ * «Recuadros de conclusión de valores» (videos 9.2 and 9.3 of 1 Dec 2026):
+ * the boxes over and under a table, all of them one same thing whatever wrote
+ * them — the calculation (subtotals, statistics, the concluded value), the
+ * rows of a closing table of the income approach, or the appraiser.
+ *
+ * What the calculation writes (`summaryBoxes`, the rows of the table) stays
+ * as it writes it; what the appraiser arranged (order, places, names, own
+ * rows and boxes, formats) is applied over it every time it is read, so a
+ * valuation saved before all this reads with nothing lost and nothing to
+ * migrate. The editor and the dictamen (print rules, entry 3) read the same
+ * arrangement from here.
+ *
+ * Pure TypeScript — no React, no side effects.
+ */
+import {
+  printableColumns,
+  type BoxArrangement,
+  type BoxLine,
+  type BoxOwnRow,
+  type BoxRowStyle,
+  type BoxShade,
+  type GeneratedBoxRows,
+  type GeneratedTableLayout,
+  type TableBoxes,
+  type TableCellV2,
+  type TableSummaryBox,
+  type TableSummaryRow,
+  type TableV2,
+} from "../services/table";
+import { cellStyleKey, tableCellStyle } from "../services/table-cell-style";
+
+/** Rows of his own the appraiser may add to one box. */
+export const MAX_EXTRA_BOX_ROWS = 20;
+/** Boxes of his own the appraiser may add to one table. */
+export const MAX_OWN_BOXES = 12;
+/** Boxes in one line (video 9.2, 25:08: «permitimos hasta tres datos por fila»). */
+export const MAX_BOXES_PER_LINE = 3;
+
+type Align = NonNullable<TableSummaryBox["align"]>;
+type Position = TableSummaryBox["position"];
+
+/** The key of a row of a box in `boxLabels`: its id, or its place in the box. */
+export const summaryRowKey = (box: Pick<TableSummaryBox, "id">, row: Pick<TableSummaryRow, "id">, index: number) => `${box.id}.${row.id ?? index}`;
+
+/** The key of a box's caption in `boxLabels`. */
+export const summaryCaptionKey = (box: Pick<TableSummaryBox, "id">) => `${box.id}.caption`;
+
+/** The box the rows of a closing table print in. */
+export const TABLE_ROWS_BOX = "filas";
+
+/** The box a row was born in, and its id there: own rows are kept there whatever box shows them. */
+export function splitRowKey(key: string): { box: string; row: string } {
+  const at = key.indexOf(".");
+  return at === -1 ? { box: key, row: "" } : { box: key.slice(0, at), row: key.slice(at + 1) };
+}
+
+/* ── Tables that print as boxes ────────────────────────────────────── */
+
+/**
+ * The closing tables of the income approach, boxes since video 9.3 (28:40):
+ * by id, so the ones saved before read as boxes too.
+ */
+const BOXED_TABLE_IDS = /^motor-ingresos-tabla-(tasa-utilizar|resultado|tasa-anualidad)$/;
+
+/**
+ * Whether a table prints (and is edited) as a box: one of the closing tables,
+ * with its label and its figure and nothing else. One the appraiser gave more
+ * columns, a double header or hid a column of stays the table he made of it.
+ */
+export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">): boolean {
+  if (!BOXED_TABLE_IDS.test(table.id.toLowerCase())) return false;
+  return table.columns.length === 2 && !table.schema?.hiddenColumns?.length && !table.schema?.headerGroups?.length;
+}
+
+/** How thick the frame of a table's boxes is when the appraiser chose it; otherwise the 1.5 px they always had. */
+export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { thin: 1, medium: 2, thick: 3 };
+
+export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
+  const frame = boxLayoutOf(table).boxFrame;
+  return frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+}
+
+/** The boxes with the thickness of their frame chosen; null gives back the one of always. */
+export function withBoxFrame<L extends TableBoxes>(layout: L, frame: TableBoxes["boxFrame"] | null): L {
+  const { boxFrame: _frame, ...rest } = layout;
+  return (frame ? { ...rest, boxFrame: frame } : rest) as L;
+}
+
+/** Nothing of the grid of the table is shown: only its boxes. */
+export const printsOnlyBoxes = (table: TableV2) => table.schema?.boxesOnly === true || isBoxedTable(table);
+
+/* ── What there is ─────────────────────────────────────────────────── */
+
+/** What the appraiser set on the boxes of a table, his own or the calculation's. */
+export function boxLayoutOf(table: TableV2): TableBoxes {
+  return table.schema?.generated?.layout ?? table.schema?.ownBoxes ?? {};
+}
+
+type SeedRow = { key: string; row: TableSummaryRow; own: boolean; hidden: boolean; cell?: TableCellV2; at?: { row: string; label: string; value: string } };
+type SeedBox = { id: string; position: Position; align: Align; caption: string; own: boolean; rows: SeedRow[] };
+
+const ownRow = (boxId: string, extra: BoxOwnRow): SeedRow => ({
+  key: `${boxId}.${extra.id}`,
+  row: { id: extra.id, label: extra.label, value: extra.value },
+  own: true,
+  hidden: false,
+  ...(extra.cell ? { cell: extra.cell } : {}),
+});
+
+const cellText = (cell: TableCellV2 | undefined) => (cell?.kind === "value" ? cell.value : "");
+
+/** The boxes as they come, the calculation's first and the appraiser's after them. */
+function seedBoxes(table: TableV2, written: TableSummaryBox[], layout: TableBoxes): SeedBox[] {
+  const extrasOf = (boxId: string) => (layout.boxRows?.[boxId]?.extra ?? []).slice(0, MAX_EXTRA_BOX_ROWS).map((extra) => ownRow(boxId, extra));
+  const seeds: SeedBox[] = written.map((box) => ({
+    id: box.id,
+    position: box.position,
+    align: box.align ?? "start",
+    caption: box.caption ?? "",
+    own: false,
+    rows: [...box.rows.map((row, index): SeedRow => ({ key: summaryRowKey(box, row, index), row, own: false, hidden: false })), ...extrasOf(box.id)],
+  }));
+  const ownBoxes: SeedBox[] = (layout.boxes?.own ?? []).slice(0, MAX_OWN_BOXES).map((box) => ({
+    id: box.id, position: box.position ?? "bottom", align: "start", caption: "", own: true, rows: extrasOf(box.id),
+  }));
+  if (!isBoxedTable(table)) return [...seeds, ...ownBoxes];
+  // A closing table: its rows are the first ones of one box that the value of the approach closes.
+  const [labelColumn, valueColumn] = printableColumns(table);
+  const source = new Set((table.schema?.generated?.source ?? table).rows.map((row) => row.id));
+  const hiddenRows = new Set(table.schema?.hiddenRows ?? []);
+  const rows = labelColumn && valueColumn ? table.rows.map((row): SeedRow => {
+    const value = row.cells[valueColumn.id];
+    return {
+      key: `${TABLE_ROWS_BOX}.${row.id}`,
+      row: { id: row.id, label: cellText(row.cells[labelColumn.id]), value: cellText(value) },
+      own: !source.has(row.id),
+      hidden: hiddenRows.has(row.id),
+      ...(value ? { cell: value } : {}),
+      at: { row: row.id, label: labelColumn.id, value: valueColumn.id },
+    };
+  }) : [];
+  const below = seeds.filter((box) => box.position === "bottom");
+  return [
+    ...seeds.filter((box) => box.position === "top"),
+    {
+      id: TABLE_ROWS_BOX,
+      position: "bottom",
+      align: below.at(-1)?.align ?? "start",
+      caption: table.schema?.hideCaption ? "" : table.title.trim(),
+      own: false,
+      rows: [...rows, ...below.flatMap((box) => box.rows), ...extrasOf(TABLE_ROWS_BOX)],
+    },
+    ...ownBoxes,
+  ];
+}
+
+/* ── The arrangement ───────────────────────────────────────────────── */
+
+export type ResolvedBoxStyle = { bold: boolean; italic: boolean; underline: boolean; shade: BoxShade };
+
+/** A row of a box as it is edited and printed. */
+export type BoxRowView = {
+  key: string;
+  label: string;
+  /** The name the calculation writes. */
+  writtenLabel: string;
+  /** As the calculation writes it or as it was typed; a formula's figure is its result. */
+  value: string;
+  mark?: boolean;
+  own: boolean;
+  hidden: boolean;
+  /** The formula of a row of his own, or the cell of a closing table. */
+  cell?: TableCellV2;
+  /** The cells of a closing table it shows. */
+  at?: { row: string; label: string; value: string };
+  style: ResolvedBoxStyle;
+  /** What prints unless something was chosen. */
+  defaultStyle: ResolvedBoxStyle;
+};
+
+export type BoxView = {
+  id: string;
+  title: string;
+  writtenTitle: string;
+  own: boolean;
+  hidden: boolean;
+  rows: BoxRowView[];
+};
+
+export type BoxLineView = { id: string; position: Position; align: Align; boxes: BoxView[] };
+
+export type ArrangedBoxes = {
+  /** Every line, top ones first; the hidden boxes and rows among them, marked. */
+  lines: BoxLineView[];
+  /** What was taken out, to put back. */
+  removedRows: Array<{ key: string; label: string }>;
+  removedBoxes: Array<{ id: string; label: string }>;
+};
+
+const PLAIN: ResolvedBoxStyle = { bold: false, italic: false, underline: false, shade: "none" };
+
+function writtenStyle(table: TableV2, seed: SeedRow): ResolvedBoxStyle {
+  const { emphasis } = seed.row;
+  if (seed.at) {
+    // Marks chosen on the cells of the table before it was a box stay on its row.
+    const label = tableCellStyle(table, cellStyleKey(seed.at.row, seed.at.label));
+    const value = tableCellStyle(table, cellStyleKey(seed.at.row, seed.at.value));
+    const on = (mark: "bold" | "italic" | "underline") => Boolean(label?.[mark] || value?.[mark]);
+    return { bold: on("bold"), italic: on("italic"), underline: on("underline"), shade: "none" };
+  }
+  if (emphasis === "total") return { ...PLAIN, bold: true, shade: "solid" };
+  if (emphasis === "strong") return { ...PLAIN, bold: true, shade: "pastel" };
+  return emphasis === "bold" ? { ...PLAIN, bold: true } : PLAIN;
+}
+
+/** In the order chosen; a row it does not name goes after the one it follows. */
+function ordered<T extends { key: string }>(natural: T[], order: string[] | undefined): T[] {
+  if (!order?.length) return natural;
+  const byKey = new Map(natural.map((item) => [item.key, item]));
+  const result: T[] = [];
+  for (const key of order) {
+    const item = byKey.get(key);
+    if (item && !result.includes(item)) result.push(item);
+  }
+  natural.forEach((item, index) => {
+    if (result.includes(item)) return;
+    const before = natural.slice(0, index).reverse().find((candidate) => result.includes(candidate));
+    result.splice(before ? result.indexOf(before) + 1 : 0, 0, item);
+  });
+  return result;
+}
+
+const union = (layout: TableBoxes, part: "hidden" | "removed") => new Set(Object.values(layout.boxRows ?? {}).flatMap((rows) => rows[part] ?? []));
+
+/** The boxes of a table with everything the appraiser set. `written` are the calculation's, the table's unless given. */
+export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout: TableBoxes = boxLayoutOf(table)): ArrangedBoxes {
+  const source = table.schema?.generated?.source ?? table;
+  const seeds = seedBoxes(table, written ?? source.schema?.summaryBoxes ?? [], layout);
+  const arrangement = layout.boxes ?? {};
+  const seedIds = new Set(seeds.map((seed) => seed.id));
+  const hidden = union(layout, "hidden");
+  const removed = union(layout, "removed");
+  const hiddenBoxes = new Set(arrangement.hidden ?? []);
+  const removedBoxes = new Set(arrangement.removed ?? []);
+  const labels = layout.boxLabels ?? {};
+
+  const allRows = seeds.flatMap((seed) => seed.rows);
+  const rowByKey = new Map(allRows.map((row) => [row.key, row]));
+  // A row dragged to another box is there; one whose box is gone goes back to its own.
+  const home = new Map<string, string>(seeds.flatMap((seed) => seed.rows.map((row) => [row.key, seed.id] as const)));
+  for (const [boxId, rows] of Object.entries(layout.boxRows ?? {})) {
+    if (!seedIds.has(boxId)) continue;
+    for (const key of rows.taken ?? []) if (rowByKey.has(key)) home.set(key, boxId);
+  }
+
+  const rowView = (seed: SeedRow): BoxRowView => {
+    const defaultStyle = writtenStyle(table, seed);
+    const chosen = arrangement.styles?.[seed.key];
+    return {
+      key: seed.key,
+      label: seed.own ? seed.row.label : labels[seed.key]?.trim() || seed.row.label,
+      writtenLabel: seed.row.label,
+      value: seed.row.value,
+      ...(seed.row.mark !== undefined ? { mark: seed.row.mark } : {}),
+      own: seed.own,
+      hidden: seed.hidden || hidden.has(seed.key),
+      ...(seed.cell ? { cell: seed.cell } : {}),
+      ...(seed.at ? { at: seed.at } : {}),
+      style: { ...defaultStyle, ...definedStyle(chosen) },
+      defaultStyle,
+    };
+  };
+
+  const views = new Map<string, { seed: SeedBox; view: BoxView }>();
+  const removedRowList: ArrangedBoxes["removedRows"] = [];
+  for (const seed of seeds) {
+    const taken = (layout.boxRows?.[seed.id]?.taken ?? []).flatMap((key) => {
+      const row = rowByKey.get(key);
+      return row && home.get(key) === seed.id && !seed.rows.includes(row) ? [row] : [];
+    });
+    const natural = [...seed.rows.filter((row) => home.get(row.key) === seed.id), ...taken];
+    const rows = ordered(natural, layout.boxRows?.[seed.id]?.order);
+    for (const row of rows) if (removed.has(row.key) && !removedBoxes.has(seed.id)) removedRowList.push({ key: row.key, label: rowView(row).label });
+    const title = labels[summaryCaptionKey(seed)]?.trim() || (arrangement.untitled?.includes(seed.id) ? "" : seed.caption);
+    views.set(seed.id, {
+      seed,
+      view: {
+        id: seed.id,
+        title,
+        writtenTitle: seed.caption,
+        own: seed.own,
+        hidden: hiddenBoxes.has(seed.id),
+        rows: rows.filter((row) => !removed.has(row.key)).map(rowView),
+      },
+    });
+  }
+
+  const shown = seeds.filter((seed) => {
+    if (removedBoxes.has(seed.id)) return false;
+    const { rows } = views.get(seed.id)!.view;
+    // A box of the calculation left without rows is gone; a new one of the appraiser's waits for its first row.
+    return rows.length > 0 || seed.own;
+  });
+  const lines = linesOf(shown, arrangement.lines).flatMap((line) => fittedLines(line.boxes.map((id) => views.get(id)!.view)).map((boxes, part): BoxLineView => ({
+    id: part ? `${line.id}~${part}` : line.id,
+    position: line.position,
+    align: line.align ?? (boxes.length === 1 ? views.get(boxes[0].id)!.seed.align : "start"),
+    boxes,
+  })));
+  return {
+    lines: [...lines.filter((line) => line.position === "top"), ...lines.filter((line) => line.position === "bottom")],
+    removedRows: removedRowList,
+    removedBoxes: seeds.filter((seed) => removedBoxes.has(seed.id)).map((seed) => {
+      const { view } = views.get(seed.id)!;
+      return { id: seed.id, label: view.title || view.rows[0]?.label || "Recuadro" };
+    }),
+  };
+}
+
+function definedStyle(style: BoxRowStyle | undefined): Partial<ResolvedBoxStyle> {
+  return Object.fromEntries(Object.entries(style ?? {}).filter(([, value]) => value !== undefined)) as Partial<ResolvedBoxStyle>;
+}
+
+/**
+ * The lines and rows that print: nothing hidden, no row or box left empty. A
+ * row with neither a name nor a figure (one just added, a formula of empty
+ * cells) prints nothing, and a box with nothing else, no empty frame (QA of
+ * videos 9.2 and 9.3); the editor still shows them, to fill in. `textOf`: the
+ * figure as it prints; without it, a row's formula or cell counts as one.
+ */
+export function printedBoxLines(arranged: ArrangedBoxes, position: Position, textOf?: (row: BoxRowView) => string): BoxLineView[] {
+  const holdsData = (row: BoxRowView) => row.label.trim() !== "" || row.mark !== undefined
+    || (textOf ? textOf(row).trim() !== "" : row.value.trim() !== "" || row.cell !== undefined || row.at !== undefined);
+  return arranged.lines.filter((line) => line.position === position).flatMap((line) => {
+    const boxes = line.boxes.filter((box) => !box.hidden).map((box) => ({ ...box, rows: box.rows.filter((row) => !row.hidden && holdsData(row)) })).filter((box) => box.rows.length);
+    return boxes.length ? [{ ...line, boxes }] : [];
+  });
+}
+
+/* ── Lines ─────────────────────────────────────────────────────────── */
+
+const ALIGN_ORDER: Align[] = ["start", "center", "end"];
+
+/** A box the calculation writes, as the lines place it. */
+type Placed = { id: string; position: Position; align: Align; rows: SeedRow[] };
+
+/** The lines saved, with the boxes they do not know in the place the calculation gives them; without any, the calculation's. */
+function linesOf(boxes: Placed[], saved: BoxLine[] | undefined): BoxLine[] {
+  if (!saved?.length) return defaultBoxLines(boxes);
+  const known = new Set(boxes.map((box) => box.id));
+  const placed = new Set<string>();
+  const lines: BoxLine[] = saved.map((line) => ({
+    ...line,
+    boxes: line.boxes.filter((id) => {
+      if (!known.has(id) || placed.has(id)) return false;
+      placed.add(id);
+      return true;
+    }),
+  })).filter((line) => line.boxes.length);
+  boxes.forEach((box, index) => {
+    if (placed.has(box.id)) return;
+    // A box written for the first time: on a line of its own, after the one it follows.
+    const before = boxes.slice(0, index).reverse().find((candidate) => placed.has(candidate.id) && lines.some((line) => line.position === box.position && line.boxes.includes(candidate.id)));
+    const at = before ? lines.findIndex((line) => line.boxes.includes(before.id)) + 1 : box.position === "top" ? 0 : lines.length;
+    lines.splice(at, 0, { id: `fila-${box.id}`, position: box.position, align: box.align, boxes: [box.id] });
+    placed.add(box.id);
+  });
+  return lines;
+}
+
+/**
+ * The lines the calculation's boxes print in while the appraiser has not
+ * arranged them: one to three in a line, in their order, each in its place
+ * (left, center or right) while that place of the line is free. No line is
+ * left with one box and a hole beside it when the next one fits there (video
+ * 9.2, 23:40: «están en doble nivel… debería de salir en uno»).
+ */
+export function defaultBoxLines(boxes: Placed[]): BoxLine[] {
+  const lines: BoxLine[] = [];
+  for (const position of ["top", "bottom"] as const) {
+    let slots: Partial<Record<Align, Placed>> | null = null;
+    const close = () => {
+      if (!slots) return;
+      const inOrder = ALIGN_ORDER.flatMap((align) => (slots?.[align] ? [slots[align]] : []));
+      lines.push({ id: `fila-${inOrder[0].id}`, position, ...(inOrder.length === 1 ? { align: inOrder[0].align } : {}), boxes: inOrder.map((box) => box.id) });
+      slots = null;
+    };
+    for (const box of boxes.filter((item) => item.position === position)) {
+      const current: Partial<Record<Align, Placed>> | null = slots;
+      const free: Align | undefined = current ? (!current[box.align] ? box.align : box.align === "start" && !current.center ? "center" : undefined) : box.align;
+      const together = current ? [...ALIGN_ORDER.flatMap((align) => (current[align] ? [current[align]] : [])), box] : [box];
+      const total = box.rows.some((row) => row.row.emphasis === "total");
+      if (!current || !free || total || fittedLines(together.map(unitsView)).length > 1) {
+        close();
+        slots = { [box.align]: box };
+        // The value the page concludes closes it, on a line of its own.
+        if (total) close();
+        continue;
+      }
+      slots = { ...current, [free]: box };
+    }
+    close();
+  }
+  return lines;
+}
+
+const unitsView = (box: Placed): Pick<BoxView, "title" | "rows"> => ({
+  title: "",
+  rows: box.rows.map((row) => ({ label: row.row.label, value: row.row.value, hidden: false } as BoxRowView)),
+});
+
+/** Characters of a row in a third and in half of the page, with the label in two lines at most. */
+const THIRD_CHARS = 36;
+const HALF_CHARS = 56;
+
+/** How many of the six parts of a line a box needs for its rows to read whole: a third, half or all of it. */
+export function boxUnits(box: Pick<BoxView, "title" | "rows">): 2 | 3 | 6 {
+  const longestWord = (text: string) => Math.max(0, ...text.split(/\s+/).map((word) => word.length));
+  const needed = Math.max(Math.ceil(box.title.length / 2), ...box.rows.filter((row) => !row.hidden).map((row) => {
+    const value = row.value.length || (row.cell ? 12 : 8);
+    return value + 2 + Math.max(longestWord(row.label), Math.ceil(row.label.length / 2));
+  }));
+  return needed <= THIRD_CHARS ? 2 : needed <= HALF_CHARS ? 3 : 6;
+}
+
+/** The boxes of a line in the lines they fit in: up to three, two when one is wide, alone when it is wider. */
+function fittedLines<T extends Pick<BoxView, "title" | "rows">>(boxes: T[]): T[][] {
+  const lines: T[][] = [];
+  for (const box of boxes) {
+    const line = lines.at(-1);
+    if (line) {
+      const widest = Math.max(...[...line, box].map(boxUnits));
+      if (line.length < MAX_BOXES_PER_LINE && widest * (line.length + 1) <= 6) {
+        line.push(box);
+        continue;
+      }
+    }
+    lines.push([box]);
+  }
+  return lines;
+}
+
+/* ── The boxes as tables keep them ─────────────────────────────────── */
+
+/** Whether the appraiser arranged the boxes in a way the rows of each box alone do not tell. */
+export const usesArrangement = (layout: TableBoxes) =>
+  Boolean(layout.boxes && Object.values(layout.boxes).some((part) => (Array.isArray(part) ? part.length : part && Object.keys(part).length)))
+  || Object.values(layout.boxRows ?? {}).some((rows) => rows.removed?.length || rows.taken?.length);
+
+/** The arranged boxes as the summary boxes a table carries: what else reads a table's boxes reads them as they print. */
+export function asSummaryBoxes(arranged: ArrangedBoxes, written: TableSummaryBox[]): TableSummaryBox[] {
+  const emphasisOf = new Map(written.flatMap((box) => box.rows.map((row, index) => [summaryRowKey(box, row, index), row.emphasis] as const)));
+  const idOf = new Map(written.flatMap((box) => box.rows.map((row, index) => [summaryRowKey(box, row, index), row.id] as const)));
+  return (["top", "bottom"] as const).flatMap((position) => printedBoxLines(arranged, position)).flatMap((line) => line.boxes.map((box, index): TableSummaryBox => ({
+    id: box.id,
+    position: line.position,
+    align: line.boxes.length === 1 ? line.align : line.boxes.length === 2 ? (index ? "end" : "start") : ALIGN_ORDER[index],
+    ...(box.title ? { caption: box.title } : {}),
+    rows: box.rows.filter((row) => !row.at).map((row): TableSummaryRow => {
+      const emphasis = emphasisOf.get(row.key);
+      const id = row.own ? splitRowKey(row.key).row : idOf.get(row.key);
+      return { ...(id ? { id } : {}), label: row.label, value: row.value, ...(row.mark !== undefined ? { mark: row.mark } : {}), ...(emphasis ? { emphasis } : {}) };
+    }),
+  }))).filter((box) => box.rows.length);
+}
+
+/* ── What the editor does ──────────────────────────────────────────── */
+
+const withRows = <L extends TableBoxes>(layout: L, boxId: string, change: (rows: GeneratedBoxRows) => GeneratedBoxRows): L => {
+  const next = Object.fromEntries(Object.entries(change(layout.boxRows?.[boxId] ?? {})).filter(([, value]) => value?.length)) as GeneratedBoxRows;
+  const { [boxId]: _previous, ...others } = layout.boxRows ?? {};
+  const boxRows = Object.keys(next).length ? { ...others, [boxId]: next } : others;
+  const { boxRows: _rows, ...rest } = layout;
+  return (Object.keys(boxRows).length ? { ...rest, boxRows } : rest) as L;
+};
+
+const withArrangement = <L extends TableBoxes>(layout: L, change: (boxes: BoxArrangement) => BoxArrangement): L => {
+  const next = Object.fromEntries(Object.entries(change(layout.boxes ?? {})).filter(([, value]) => (Array.isArray(value) ? value.length : value && Object.keys(value).length))) as BoxArrangement;
+  const { boxes: _boxes, ...rest } = layout;
+  return (Object.keys(next).length ? { ...rest, boxes: next } : rest) as L;
+};
+
+const without = (list: string[] | undefined, id: string) => (list ?? []).filter((item) => item !== id);
+const toggled = (list: string[] | undefined, id: string, on: boolean) => (on ? [...without(list, id), id] : without(list, id));
+
+const mapAllRows = <L extends TableBoxes>(layout: L, change: (rows: GeneratedBoxRows, boxId: string) => GeneratedBoxRows): L =>
+  Object.keys(layout.boxRows ?? {}).reduce<L>((next, boxId) => withRows(next, boxId, (rows) => change(rows, boxId)), layout);
+
+/** A row shown or left out of the dictamen. */
+export function withBoxRowHidden<L extends TableBoxes>(layout: L, key: string, hidden: boolean): L {
+  const shown = mapAllRows(layout, (rows) => ({ ...rows, hidden: without(rows.hidden, key) }));
+  return hidden ? withRows(shown, splitRowKey(key).box, (rows) => ({ ...rows, hidden: [...(rows.hidden ?? []), key] })) : shown;
+}
+
+/** A row of the calculation taken out of the boxes, or put back. */
+export function withBoxRowRemoved<L extends TableBoxes>(layout: L, key: string, removed: boolean): L {
+  const back = mapAllRows(layout, (rows) => ({ ...rows, removed: without(rows.removed, key) }));
+  return removed ? withRows(back, splitRowKey(key).box, (rows) => ({ ...rows, removed: [...(rows.removed ?? []), key] })) : withBoxRowHidden(back, key, false);
+}
+
+/** A row of the appraiser's own added to a box, at its end. */
+export function withOwnBoxRow<L extends TableBoxes>(layout: L, boxId: string, row: Partial<Omit<BoxOwnRow, "id">> = {}): { layout: L; key: string | null } {
+  const extras = layout.boxRows?.[boxId]?.extra ?? [];
+  if (extras.length >= MAX_EXTRA_BOX_ROWS) return { layout, key: null };
+  const taken = new Set(extras.map((item) => item.id));
+  let number = extras.length + 1;
+  while (taken.has(`propio-${number}`)) number += 1;
+  const added: BoxOwnRow = { id: `propio-${number}`, label: row.label ?? "", value: row.value ?? "", ...(row.cell ? { cell: row.cell } : {}) };
+  return {
+    layout: withRows(layout, boxId, (rows) => ({ ...rows, extra: [...(rows.extra ?? []), added] })),
+    key: `${boxId}.${added.id}`,
+  };
+}
+
+/** A row of the appraiser's own with another name or figure. */
+export function withOwnBoxRowChange<L extends TableBoxes>(layout: L, key: string, patch: Partial<Omit<BoxOwnRow, "id">>): L {
+  const { box, row } = splitRowKey(key);
+  return withRows(layout, box, (rows) => ({
+    ...rows,
+    extra: (rows.extra ?? []).map((item) => {
+      if (item.id !== row) return item;
+      const { cell: _cell, ...written } = { ...item, ...patch };
+      const cell = "cell" in patch ? patch.cell : item.cell;
+      return { ...written, ...(cell ? { cell } : {}) };
+    }),
+  }));
+}
+
+/** Without a row of the appraiser's own, nor anything said of it. */
+export function withoutOwnBoxRow<L extends TableBoxes>(layout: L, key: string): L {
+  const { box, row } = splitRowKey(key);
+  const gone = mapAllRows(layout, (rows, boxId) => ({
+    ...rows,
+    order: without(rows.order, key),
+    hidden: without(rows.hidden, key),
+    taken: without(rows.taken, key),
+    ...(boxId === box ? { extra: (rows.extra ?? []).filter((item) => item.id !== row) } : {}),
+  }));
+  return withBoxRowStyle(gone, key, null);
+}
+
+/** The format chosen for a row; `null` gives back the one it prints with. */
+export function withBoxRowStyle<L extends TableBoxes>(layout: L, key: string, style: BoxRowStyle | null): L {
+  return withArrangement(layout, (boxes) => {
+    const { [key]: previous, ...styles } = boxes.styles ?? {};
+    const next = style ? { ...previous, ...style } : null;
+    return { ...boxes, styles: next && Object.keys(next).length ? { ...styles, [key]: next } : styles };
+  });
+}
+
+/** A row put at a place of a box, its own or another. */
+export function withBoxRowMoved<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, key: string, toBox: string, index: number): L {
+  const boxes = arranged.lines.flatMap((line) => line.boxes);
+  const target = boxes.find((box) => box.id === toBox);
+  if (!target || !boxes.some((box) => box.rows.some((row) => row.key === key))) return layout;
+  const order = without(target.rows.map((row) => row.key), key);
+  order.splice(Math.max(0, Math.min(index, order.length)), 0, key);
+  const cleared = mapAllRows(layout, (rows, boxId) => ({ ...rows, taken: without(rows.taken, key), ...(boxId !== toBox && rows.order ? { order: without(rows.order, key) } : {}) }));
+  // At home again it is nobody else's; a closing table's box is the home of the rows of its value box too.
+  const born = splitRowKey(key).box;
+  const atHome = born === toBox || (toBox === TABLE_ROWS_BOX && !boxes.some((box) => box.id === born));
+  return withRows(cleared, toBox, (rows) => ({ ...rows, order, ...(atHome ? {} : { taken: [...(rows.taken ?? []), key] }) }));
+}
+
+/**
+ * A row about to be written put in a box: before the value that closes it,
+ * when it has one («+ Valor» went under the total, video 9.2, 14:38).
+ */
+export function withBoxRowPlaced<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, boxId: string, key: string): L {
+  const box = arranged.lines.flatMap((line) => line.boxes).find((item) => item.id === boxId);
+  const cleared = mapAllRows(layout, (rows) => ({ ...rows, taken: without(rows.taken, key), ...(rows.order ? { order: without(rows.order, key) } : {}) }));
+  const order = without((box?.rows ?? []).map((row) => row.key), key);
+  const closing = box?.rows.findIndex((row) => row.key !== key && row.defaultStyle.shade === "solid") ?? -1;
+  order.splice(closing === -1 ? order.length : closing, 0, key);
+  const born = splitRowKey(key).box;
+  const boxes = arranged.lines.flatMap((line) => line.boxes);
+  const atHome = born === boxId || (boxId === TABLE_ROWS_BOX && !boxes.some((item) => item.id === born));
+  return withRows(cleared, boxId, (rows) => ({ ...rows, order, ...(atHome ? {} : { taken: [...(rows.taken ?? []), key] }) }));
+}
+
+/** A box of the appraiser's own, with a first row to write in, at the end. */
+export function withOwnBox<L extends TableBoxes>(layout: L, position: Position = "bottom", firstRow = true): { layout: L; id: string | null } {
+  const own = layout.boxes?.own ?? [];
+  if (own.length >= MAX_OWN_BOXES) return { layout, id: null };
+  const taken = new Set(own.map((box) => box.id));
+  let number = own.length + 1;
+  while (taken.has(`recuadro-${number}`)) number += 1;
+  const id = `recuadro-${number}`;
+  const added = withArrangement(layout, (boxes) => ({ ...boxes, own: [...own, position === "top" ? { id, position } : { id }] }));
+  return { layout: firstRow ? withOwnBoxRow(added, id).layout : added, id };
+}
+
+/** A box shown or left out of the dictamen. */
+export const withBoxHidden = <L extends TableBoxes>(layout: L, boxId: string, hidden: boolean): L =>
+  withArrangement(layout, (boxes) => ({ ...boxes, hidden: toggled(boxes.hidden, boxId, hidden) }));
+
+/** A box taken out, or put back. One of the appraiser's own is taken out the same way, so it can be put back too. */
+export const withBoxRemoved = <L extends TableBoxes>(layout: L, boxId: string, removed: boolean): L =>
+  withArrangement(layout, (boxes) => ({ ...boxes, removed: toggled(boxes.removed, boxId, removed), ...(removed ? {} : { hidden: without(boxes.hidden, boxId) }) }));
+
+/** The title over a box; empty, none, though the calculation writes one. */
+export function withBoxTitle<L extends TableBoxes>(layout: L, box: Pick<BoxView, "id" | "writtenTitle">, title: string): L {
+  const key = summaryCaptionKey(box);
+  const { [key]: _previous, ...labels } = layout.boxLabels ?? {};
+  const name = title.trim();
+  const named = { ...layout, boxLabels: name && name !== box.writtenTitle ? { ...labels, [key]: name } : labels };
+  return withArrangement(named, (boxes) => ({ ...boxes, untitled: toggled(boxes.untitled, box.id, !name && Boolean(box.writtenTitle)) }));
+}
+
+/** Where a box is dropped: at a place of a line, or on a new line of its own. */
+export type BoxTarget =
+  | { kind: "line"; line: string; index: number }
+  /** `before`: the line it goes over; null, after the last one of its position. */
+  | { kind: "new"; position: Position; before: string | null; align: Align };
+
+/** A box put somewhere else; the same layout when it is already there or the line is full. */
+export function withBoxMoved<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, boxId: string, target: BoxTarget): L {
+  const current = arranged.lines;
+  if (!current.some((line) => line.boxes.some((box) => box.id === boxId))) return layout;
+  const lines: BoxLine[] = current.map((line) => ({ id: line.id, position: line.position, ...(line.boxes.length === 1 ? { align: line.align } : {}), boxes: line.boxes.map((box) => box.id) }));
+  const from = lines.find((line) => line.boxes.includes(boxId))!;
+  const fresh = (): string => {
+    const used = new Set(lines.map((line) => line.id));
+    let number = lines.length + 1;
+    while (used.has(`fila-${number}`)) number += 1;
+    return `fila-${number}`;
+  };
+  if (target.kind === "line") {
+    const line = lines.find((item) => item.id === target.line);
+    if (!line || (line !== from && line.boxes.length >= MAX_BOXES_PER_LINE)) return layout;
+    // The place is one of the line as shown, so leaving a place before it moves it back one.
+    const at = line === from && line.boxes.indexOf(boxId) < target.index ? target.index - 1 : target.index;
+    if (line === from && line.boxes.indexOf(boxId) === at) return layout;
+    from.boxes = from.boxes.filter((id) => id !== boxId);
+    line.boxes.splice(Math.max(0, at), 0, boxId);
+    if (line.boxes.length > 1) delete line.align;
+  } else {
+    const alone = from.boxes.length === 1;
+    const fromAt = lines.indexOf(from);
+    const before = target.before === null ? -1 : lines.findIndex((line) => line.id === target.before);
+    const lastOf = lines.findLastIndex((line) => line.position === target.position);
+    const at = before !== -1 ? before : target.position === "top" ? lastOf + 1 : lines.length;
+    if (alone && from.position === target.position && (at === fromAt || at === fromAt + 1)) {
+      // Its own line: only its side of it changes.
+      if (from.align === target.align) return layout;
+      from.align = target.align;
+    } else {
+      lines.splice(at, 0, { id: fresh(), position: target.position, align: target.align, boxes: [boxId] });
+      from.boxes = from.boxes.filter((id) => id !== boxId);
+    }
+  }
+  return withArrangement(layout, (boxes) => ({ ...boxes, lines: lines.filter((line) => line.boxes.length) }));
+}
+
+/* ── The figures of the boxes, as formulas name them ───────────────── */
+
+/**
+ * The id formulas name a row of a box by: they read it as a concept of the
+ * valuation. The physical value's box closes the last table of its page,
+ * another one once there are indirects: it is named by its page.
+ */
+export function boxRowReferenceId(tableId: string, rowKey: string): string {
+  const id = tableId.toLowerCase();
+  const place = id.startsWith("motor-") && splitRowKey(rowKey).box === "valor-fisico" ? id.replace(/-tabla-.*$/, "") : id;
+  return `recuadro:${place}:${rowKey}`.toLowerCase();
+}
+
+/** Every row of the boxes of a table a formula may name: not the cells of a closing table, which are named as cells. */
+export function namedBoxRows(table: TableV2): Array<{ id: string; label: string; value: string; formula?: Extract<TableCellV2, { kind: "formula" }> }> {
+  const layout = boxLayoutOf(table);
+  if (!table.schema?.summaryBoxes?.length && !layout.boxRows && !table.schema?.generated?.source.schema?.summaryBoxes?.length) return [];
+  return arrangeBoxes(table).lines.flatMap((line) => line.boxes.flatMap((box) => box.rows)).filter((row) => !row.at).map((row) => ({
+    id: boxRowReferenceId(table.id, row.key),
+    label: row.label.replace(/\s*:\s*$/, ""),
+    // «$3,730,000.00 M.N.» is its amount.
+    value: row.value.replace(/\s*M\.\s*N\.\s*$/i, ""),
+    ...(row.own && row.cell?.kind === "formula" ? { formula: row.cell } : {}),
+  }));
+}
+
+/** The rows of a table's boxes with a formula of their own, also the ones hidden or taken out with their box. */
+export function boxFormulaRows(table: TableV2): Array<{ key: string; cell: Extract<TableCellV2, { kind: "formula" }> }> {
+  return Object.entries(boxLayoutOf(table).boxRows ?? {}).flatMap(([boxId, rows]) => (rows.extra ?? []).flatMap((extra) => (
+    extra.cell?.kind === "formula" ? [{ key: `${boxId}.${extra.id}`, cell: extra.cell }] : []
+  )));
+}
+
+/** The layout with each formula of its own rows changed; null leaves the row with `value` as written. */
+export function withBoxCells(layout: TableBoxes, change: (row: BoxOwnRow, key: string) => BoxOwnRow): TableBoxes {
+  if (!layout.boxRows) return layout;
+  return {
+    ...layout,
+    boxRows: Object.fromEntries(Object.entries(layout.boxRows).map(([boxId, rows]) => [
+      boxId,
+      rows.extra ? { ...rows, extra: rows.extra.map((row) => change(row, `${boxId}.${row.id}`)) } : rows,
+    ])),
+  };
+}
+
+/**
+ * A table of the appraiser's own with its boxes changed. A copy of a table of
+ * the calculation keeps its boxes where it came with them: only they change,
+ * never what he wrote in its cells.
+ */
+export function withOwnTableBoxes(table: TableV2, change: (layout: GeneratedTableLayout) => GeneratedTableLayout): TableV2 {
+  const schema = table.schema ?? { zones: [] };
+  if (schema.generated) return { ...table, schema: { ...schema, generated: { ...schema.generated, layout: change(schema.generated.layout) } } };
+  const { boxLabels, boxRows, boxes } = change(schema.ownBoxes ?? {});
+  const ownBoxes: TableBoxes = { ...(boxLabels ? { boxLabels } : {}), ...(boxRows ? { boxRows } : {}), ...(boxes ? { boxes } : {}) };
+  const { ownBoxes: _previous, ...rest } = schema;
+  return { ...table, schema: Object.keys(ownBoxes).length ? { ...rest, ownBoxes } : rest };
+}

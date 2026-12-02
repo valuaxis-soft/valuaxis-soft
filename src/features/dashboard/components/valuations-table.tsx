@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { timeAgo } from "@/features/dashboard/attention";
 import { ValuationRowActions, type ValuationRowPermissions, type ValuationRowView } from "@/features/dashboard/components/valuation-row-actions";
+import { InsideNote } from "@/features/dashboard/components/recent-valuations";
 import { ValuationStatusBadge } from "@/features/dashboard/components/valuation-status-badge";
 import {
   VALUATION_COLUMN_LABELS,
@@ -33,6 +34,7 @@ import {
   type ValuationColumnSetting,
 } from "@/features/dashboard/valuation-columns";
 import { buildValuationSortHref, valuationListQuery, type ValuationListParams } from "@/features/dashboard/valuation-list-params";
+import type { StatusCatalog } from "@/features/firm/valuation-statuses";
 import type { ValuationPageItem } from "@/features/valuations/repositories/valuation-list.repository";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -57,7 +59,7 @@ const DELETED_WIDTH = 170;
 function StatusCell({ item }: { item: ValuationPageItem }) {
   return (
     <div className="grid justify-items-start gap-0.5">
-      <ValuationStatusBadge status={item.status} fallbackName={item.statusName} />
+      <ValuationStatusBadge view={item.statusView} />
       {item.status === "en_revision" && item.reviewApprovedAt ? (
         <span className="inline-flex items-center gap-1 text-xs text-success-strong" data-review-approved="">
           <CircleCheck className="size-3.5 text-success" aria-hidden="true" />
@@ -68,18 +70,28 @@ function StatusCell({ item }: { item: ValuationPageItem }) {
   );
 }
 
-function cellOf(column: ValuationColumn, item: ValuationPageItem, now: Date | undefined, linkFolio: boolean): ReactNode {
+const nameLink = "line-clamp-2 rounded-sm text-[15px] leading-snug font-semibold outline-none [overflow-wrap:anywhere] hover:text-primary hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function cellOf(column: ValuationColumn, item: ValuationPageItem, now: Date | undefined, linkFolio: boolean, inside: string | undefined): ReactNode {
   switch (column) {
+    case "nombre":
+      // What it goes by for the firm, the only thing highlighted in the row (video 9.3, 22:13).
+      return (
+        <div className="min-w-0" data-valuation-name="">
+          {linkFolio ? <Link href={`/workspace?id=${item.id}`} className={nameLink} title={item.name}>{item.name}</Link> : <span className="line-clamp-2 text-[15px] leading-snug font-semibold" title={item.name}>{item.name}</span>}
+          {inside ? <InsideNote name={inside} className="mt-0.5 max-w-full" /> : null}
+        </div>
+      );
     case "folio":
       return linkFolio ? (
-        <Link href={`/workspace?id=${item.id}`} className="inline-flex min-h-8 items-center rounded-sm font-medium outline-none hover:text-primary hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50">
+        <Link href={`/workspace?id=${item.id}`} className="inline-flex min-h-8 items-center rounded-sm text-muted-foreground outline-none hover:text-primary hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50">
           {item.folio}
         </Link>
       ) : (
-        <span className="font-medium">{item.folio}</span>
+        <span className="text-muted-foreground">{item.folio}</span>
       );
     case "titulo":
-      return <p className="truncate font-medium" title={item.title}>{item.title || "Sin título"}</p>;
+      return <p className="truncate" title={item.title}>{item.title || "Sin título"}</p>;
     case "cliente":
       return <p className={cn("truncate", !item.client && "text-muted-foreground/70")} title={item.client}>{item.client || "Sin cliente"}</p>;
     case "ubicacion":
@@ -228,6 +240,10 @@ type TableProps = {
   /** The current filters and order: with them the headers sort the list and the export reads the same rows. */
   params: ValuationListParams;
   permissions: ValuationRowPermissions;
+  /** Who is inside each one now, by its id. */
+  inside?: Record<string, string>;
+  /** The firm's statuses, to give one from the row's menu. */
+  statuses?: StatusCatalog;
   /** The person's columns (JPreferencias); the default layout when they never changed them. */
   initialLayout: ValuationColumnLayout;
   /** The moment the list was read: with it the dates read "hace 2 días". */
@@ -278,7 +294,7 @@ function useSavedLayout(initialLayout: ValuationColumnLayout) {
  * a phone. The folio opens the editor; the "···" menu is always there. In the
  * trash the rows do not open: they are restored or deleted for good.
  */
-export function ValuationsTable({ items, params, permissions, initialLayout, now }: TableProps) {
+export function ValuationsTable({ items, params, permissions, initialLayout, inside = {}, statuses = [], now }: TableProps) {
   const [layout, setLayout] = useSavedLayout(initialLayout);
   // Inside the app the router sorts without reloading; a static render (tests) has none.
   const router = useContext(AppRouterContext);
@@ -299,7 +315,7 @@ export function ValuationsTable({ items, params, permissions, initialLayout, now
 
   return (
     <>
-      <ul className="grid gap-2 md:hidden" aria-label="Avalúos">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 md:hidden" aria-label="Avalúos">
         {items.map((item) => (
           <li key={item.id} className="relative flex items-start gap-2 rounded-xl border border-border bg-card p-3 transition-colors duration-150 focus-within:border-ring/50 hover:border-ring/40">
             <div className="min-w-0 flex-1">
@@ -307,23 +323,23 @@ export function ValuationsTable({ items, params, permissions, initialLayout, now
                 {linkFolio ? (
                   <Link
                     href={`/workspace?id=${item.id}`}
-                    className="text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                    className="text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                   >
-                    {item.folio}
+                    {item.name}
                   </Link>
                 ) : (
-                  <span className="text-sm font-semibold">{item.folio}</span>
+                  <span className="text-base font-semibold">{item.name}</span>
                 )}
                 <StatusCell item={item} />
               </div>
-              <p className="mt-1 truncate text-sm font-medium">{item.title || "Sin título"}</p>
-              <p className="truncate text-sm text-muted-foreground">{item.client || "Sin cliente"}</p>
+              <p className="mt-1 truncate text-sm text-muted-foreground">{item.detail || item.folio}</p>
+              {inside[item.id] ? <InsideNote name={inside[item.id]} /> : null}
               <p className="mt-1 text-xs text-muted-foreground">
                 {item.appraisalClassName} · {item.propertyKindName} · {item.deletedAt ? <>Eliminado <Moment date={item.deletedAt} now={now} /></> : <Moment date={item.updatedAt} now={now} />}
               </p>
             </div>
             <div className="relative z-10 -mt-1 -mr-1">
-              <ValuationRowActions id={item.id} folio={item.folio} view={view} permissions={permissions} />
+              <ValuationRowActions item={item} statuses={statuses} view={view} permissions={permissions} />
             </div>
           </li>
         ))}
@@ -414,7 +430,7 @@ export function ValuationsTable({ items, params, permissions, initialLayout, now
                   <tr key={item.id} className="group/row h-14 transition-colors duration-150 hover:bg-muted/60" data-valuation-row={item.folio}>
                     {columns.map((column) => (
                       <td key={column.key} data-column={column.key} className="border-b px-2 py-2 align-middle">
-                        {cellOf(column.key, item, now, linkFolio)}
+                        {cellOf(column.key, item, now, linkFolio, inside[item.id])}
                       </td>
                     ))}
                     {params.trash ? (
@@ -437,7 +453,7 @@ export function ValuationsTable({ items, params, permissions, initialLayout, now
                             <ArrowRight className="size-3.5" aria-hidden="true" />
                           </Link>
                         ) : null}
-                        <ValuationRowActions id={item.id} folio={item.folio} view={view} permissions={permissions} />
+                        <ValuationRowActions item={item} statuses={statuses} view={view} permissions={permissions} />
                       </div>
                     </td>
                   </tr>

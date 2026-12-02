@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UNTITLED_CARATULA_CONCEPT } from "@/features/valuations/services/caratula-blocks";
-import { CONCEPT_CREATION_OPTIONS, conceptTypeLabel } from "@/features/valuations/services/concept-types";
+import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
+import { openNextFormula } from "./formula-concept-field";
 import { usePopoverDragGuard } from "./popover-drag-guard";
 
 type ConceptReference ={
@@ -107,6 +108,14 @@ export function ConceptCreationControl({
                   {option.label}
                 </Button>
               ))}
+              {/* Shown as in a book, never calculated. */}
+              <Button type="button" size="sm" variant="outline" className="h-8 px-3 text-sm" data-concept-type-formula="" onClick={() => {
+                  openNextFormula();
+                  onAddConcept("formula");
+                  setOpen(false);
+                }}>
+                {FORMULA_KIND_LABEL}
+              </Button>
             </div>
           </div>
           {onAddConceptFromExisting ? (
@@ -124,8 +133,8 @@ export function ConceptCreationControl({
                   // Each concept in its own box: its title, its whole value and where it is.
                   <div key={`${source}-${concept.id}`} className="grid gap-1.5 rounded-md border bg-card p-2.5" data-existing-concept={concept.id}>
                     <div className="flex items-start gap-2">
-                      <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">{concept.label || UNTITLED_CARATULA_CONCEPT}</span>
-                      <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">{conceptTypeLabel(concept.type)}</Badge>
+                      <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">{concept.label || (concept.formulaDisplay ? FORMULA_KIND_LABEL : UNTITLED_CARATULA_CONCEPT)}</span>
+                      <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">{concept.formulaDisplay ? FORMULA_KIND_LABEL : conceptTypeLabel(concept.type)}</Badge>
                     </div>
                     {/* Up to four lines of the value, the whole of it on hover: a long text does not bury the list. */}
                     <p className="line-clamp-4 text-sm wrap-break-word text-foreground/90" title={conceptPreview(concept.value)}>{conceptPreview(concept.value)}</p>

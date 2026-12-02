@@ -531,7 +531,20 @@ export const LIVE_REFERENCE_TAG = /\{([a-z]):([^{}|]*)\|([^{}]*)\}/g;
 
 /** The formula with each live reference written as the number it read last: "={c:concept-7|20}*2" as "=20*2". */
 export function withLastReadValues(text: string): string {
-  return text.includes("{") ? text.replace(LIVE_REFERENCE_TAG, (_tag, _kind, _ref, value: string) => value.trim() || "#") : text;
+  if (!text.includes("{")) return text;
+  // An empty cell of a list (SUMA, PROMEDIO…) is left out of it, as a spreadsheet does.
+  const listed = text.replace(/\{b:[^{}|]*\|\}\s*;\s*/g, "").replace(/\s*;\s*\{b:[^{}|]*\|\}/g, "");
+  return listed.replace(LIVE_REFERENCE_TAG, (_tag, _kind, _ref, value: string) => value.trim() || "#");
+}
+
+/**
+ * A formula that reads a datum still empty ("={c:…|0.95}*{t:…|}"): it is kept
+ * and gives nothing until that datum is written; everything else in it reads.
+ */
+export function isPendingFormula(text: string | null | undefined): boolean {
+  const typed = (text ?? "").trim();
+  if (!typed.startsWith("=") || !/\{[a-z]:[^{}|]*\|\s*\}/.test(typed) || parseDecimal(typed) !== null) return false;
+  return parseFormula(typed.replace(/^(=\s*)+/, "").replace(LIVE_REFERENCE_TAG, "1")) !== null;
 }
 
 /** The value of a formula without its "=", or null when it is not a valid one. */

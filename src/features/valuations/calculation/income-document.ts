@@ -24,8 +24,11 @@ import {
   type IncomeCalculationDto,
   type RateTableRowDto,
 } from "./income-types";
+import type { FormulaCellPlace } from "../services/live-formulas";
 import { captureColumnPlace } from "./capture-display";
 import {
+  type GeneratedCell,
+  type GeneratedFigure,
   figure,
   figureColumn,
   generatedApartado,
@@ -64,6 +67,16 @@ export function incomeTemplateUntouched(section: Pick<AppSection, "blocks">): bo
   return section.blocks
     .filter((item) => ids.has(item.id.toLowerCase()))
     .every((item) => !filled(item) && item.apartados.every((apartado) => !filled(apartado)));
+}
+
+/**
+ * The income section still has the template's blocks, untouched: the pages
+ * of an approach never saved are about to take their place for the first
+ * time, which settles the document rather than changes it.
+ */
+export function incomeTemplateShown(section: Pick<AppSection, "blocks">): boolean {
+  const ids = new Set(INCOME_TEMPLATE_BLOCK_IDS);
+  return section.blocks.some((block) => ids.has(block.id.toLowerCase())) && incomeTemplateUntouched(section);
 }
 
 /** Printed under the rate table: whose table it is (Álvaro, 24 nov 2026: «hacer la referencia de quien trabajó esa tabla»). */
@@ -279,6 +292,7 @@ function inheritedUnits(calculation: IncomeCalculationDto, result: IncomeApproac
     description: unit.description,
     area: unit.area ?? (calculation.rentableUnits.length === 1 && subjectArea && subjectArea > 0 ? subjectArea : null),
     unitRent: unit.unitRent ?? marketRent,
+    monthlyRent: unit.monthlyRent ?? null,
   }));
 }
 
@@ -295,8 +309,11 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
   const priced = units.filter((unit) => (unit.area ?? 0) > 0);
   // One surface that inherits the rent market's area and rent takes the monthly rent concluded there, rounded as it was (video 8.14, 04:10).
   const concluded = concludedMonthlyRentFor(calculation);
+  const ownRents = units.some((unit) => unit.monthlyRent !== null);
   const gross = result
     ? result.grossMonthlyRent
+    : ownRents && priced.every((unit) => unit.monthlyRent !== null || unit.unitRent !== null)
+      ? priced.reduce((sum, unit) => sum + (unit.monthlyRent ?? concluded ?? (unit.area as number) * (unit.unitRent as number)), 0)
     : concluded !== null
       ? concluded
       : priced.length && priced.every((unit) => unit.unitRent !== null)
@@ -305,12 +322,22 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
   const deductionsRate = result ? result.deductionsRate : calculation.deductions.reduce((sum, deduction) => sum + (deduction.rate ?? 0), 0);
   const net = result ? result.netMonthlyRent : gross === null ? null : gross * (1 - deductionsRate);
   const rentOr = (value: number | null) => money.format(value ?? 0);
-  const unitRows = units.map((unit) => [
-    unit.description || "Superficie rentable",
-    area(unit.area ?? 0),
-    `${money.format(unit.unitRent ?? 0)} /m²/mes`,
-    money.format(concluded ?? (unit.area ?? 0) * (unit.unitRent ?? 0)),
-  ]);
+  // Being captured, each figure goes with its formula (video 9.3, 25:08); the document keeps what it prints.
+  const fig = (shown: string, value: number | null, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell => (options.capture ? { text: shown, value, ...more } : shown);
+  const unitRows = units.map((unit, index) => {
+    const monthly = unit.monthlyRent ?? concluded ?? (unit.area ?? 0) * (unit.unitRent ?? 0);
+    const path = `rentableUnits.${index}`;
+    return [
+      unit.description || "Superficie rentable",
+      fig(area(unit.area ?? 0), unit.area, { typed: calculation.formulas?.[`${path}.area`] ?? null }),
+      fig(`${money.format(unit.unitRent ?? 0)} /m²/mes`, unit.unitRent, { typed: calculation.formulas?.[`${path}.unitRent`] ?? null }),
+      fig(money.format(monthly), monthly, {
+        // The one concluded in the rent market comes rounded from there: no formula of this table gives it.
+        formula: concluded === null ? "=B#*C#" : null,
+        typed: calculation.formulas?.[`${path}.monthlyRent`] ?? (unit.monthlyRent === null ? undefined : null),
+      }),
+    ];
+  });
   const unitsTable = compacted(generatedTable(UNITS_TABLE_ID, "Renta bruta mensual",
     [textColumn("Concepto"), figureColumn("Superficie rentable"), moneyColumn("Renta unitaria"), moneyColumn("Renta mensual")],
     unitRows,
@@ -580,4 +607,11 @@ export function withIncomeBlocks(section: AppSection, blocks: Block[]): AppSecti
       })
     : blocks;
   return replaceGeneratedBlocks(section, (block) => block.id.startsWith(INCOME_BLOCK_PREFIX), carried, { placeholderIds: INCOME_TEMPLATE_BLOCK_IDS });
+}
+
+/** The cell of the rents each captured datum of a surface sits in, by its path ("rentableUnits.0.monthlyRent"). */
+export function incomeFormulaPlaces(path: string): FormulaCellPlace | null {
+  const [list, index, name] = path.split(".");
+  const column = list === "rentableUnits" ? ["description", "area", "unitRent", "monthlyRent"].indexOf(name) : -1;
+  return column === -1 ? null : { tableId: UNITS_TABLE_ID, rowId: `r-${UNITS_TABLE_ID}-${Number(index)}`, columnId: generatedColumnId(column) };
 }

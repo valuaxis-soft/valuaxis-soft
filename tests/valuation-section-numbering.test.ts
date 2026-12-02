@@ -4,6 +4,7 @@ import type { AppSection, Block } from "../src/features/valuations/model";
 import { chapterLabel, resequenceSections, sectionDisplayName } from "../src/features/valuations/components/workspace/model/section-numbering";
 import { formatDocumentBlockTitle } from "../src/features/valuations/components/document-block-title-bar";
 import { printableSectionGroups } from "../src/features/valuations/services/printable-sections";
+import { createInitialSections } from "../src/features/valuations/sections";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -105,4 +106,45 @@ test("a chapter with nothing printed shows no numeral, and the numeral of a chap
   assert.equal(sections[1].label, "");
   assert.equal(sectionDisplayName(sections[1]), "DATOS");
   assert.equal(sections[2].label, "I");
+});
+
+test("a chapter that prints several numerals shows them all in the menu, so no numeral seems missing (video 9.2)", () => {
+  const sections = resequenceSections([
+    section("caratula", [block("portada")]),
+    section("datos", [block("datos-1")]),
+    section("costos", [block("costos-terreno"), block("costos-resumen")]),
+    section("mercadoVenta", [block("mercadoVenta-1")]),
+    section("conclusiones", [block("conclusion"), block("declaraciones")]),
+    section("mapaComparables", [block("mapa-1"), block("mapa-2")]),
+  ]);
+  assert.deepEqual(sections.map(sectionDisplayName), [
+    "CARATULA",
+    "I. DATOS",
+    "II–III. COSTOS",
+    "IV. MERCADOVENTA",
+    "V–VI. CONCLUSIONES",
+    "ANEXO 1. MAPACOMPARABLES",
+  ]);
+  // The numerals the dictamen prints are those of the menu, in the same order.
+  assert.deepEqual(printedTitles(sections).flatMap((item) => item.titles).filter((title) => /^[IVX]+\. /.test(title)).map((title) => title.split(".")[0]),
+    ["I", "II", "III", "IV", "V", "VI"]);
+  // A hidden or empty block of the chapter takes no numeral, nor shows one.
+  const [, , costos] = resequenceSections([section("caratula", []), section("datos", [block("datos-1")]), section("costos", [block("costos-terreno"), block("costos-resumen", { enabled: false })])]);
+  assert.equal(sectionDisplayName(costos), "II. COSTOS");
+});
+
+test("the default structure numbers its menu with no numeral missing, as the dictamen prints it", () => {
+  const sections = resequenceSections(createInitialSections());
+  const roman = (position: number) => resequenceSections([section("x", Array.from({ length: position }, (_, index) => block(`b${index}`)))])[0].blocks[position - 1].sectionLabel;
+  // «VII–VIII. ENF. COSTOS» → VII, VIII: every numeral the menu covers, in order.
+  const covered = sections.filter((item) => item.enabled !== false).map(sectionDisplayName).flatMap((label) => {
+    const match = /^([IVXLC]+)(?:–([IVXLC]+))?\. /.exec(label);
+    if (!match) return [];
+    const numerals = Array.from({ length: 40 }, (_, index) => roman(index + 1));
+    return numerals.slice(numerals.indexOf(match[1]), numerals.indexOf(match[2] ?? match[1]) + 1);
+  });
+  const printed = printedTitles(sections).flatMap((item) => item.titles).map((title) => /^([IVXLC]+)\. /.exec(title)?.[1]).filter(Boolean);
+  assert.ok(covered.length > 10);
+  assert.deepEqual(covered, covered.map((_, index) => roman(index + 1)), "no numeral is skipped");
+  assert.deepEqual(printed, covered, "the dictamen prints the numerals the menu shows");
 });

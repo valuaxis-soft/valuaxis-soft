@@ -13,10 +13,11 @@
  *
  * Pure: no React, no side effects.
  */
-import type { Apartado, Block, TableContent } from "../model";
-import type { TableV2 } from "../services/table";
+import type { Apartado, AppSection, Block, TableContent } from "../model";
+import type { TableCellV2, TableV2 } from "../services/table";
 import { withKeptApartados } from "./generated-block-layout";
-import { applyTableLayout, carriedLayout, layoutOf, sourceOf } from "./generated-table-layout";
+import { isGeneratedOut, pendingBlock, withGeneratedVisibility, withoutPending, type PendingBlocks } from "./generated-visibility";
+import { applyTableLayout, carriedLayout, expressionOnColumns, layoutOf, sourceOf } from "./generated-table-layout";
 
 /** The pages of a calculation as its capture holds them, for the editor. */
 export type CapturePages = {
@@ -24,6 +25,10 @@ export type CapturePages = {
   blocks: Block[];
   /** Blocks of the template the calculation's pages stand in for. */
   placeholderIds: string[];
+  /** Why the dictamen does not print the calculation yet, as its panel says it; null or absent once it has a result. */
+  unprintedReason?: string | null;
+  /** Subbloques captured here that do not print as they are (the offer level without a mark), by id: why. */
+  unprinted?: Record<string, string>;
 };
 
 /** A block of the section as the editor shows it. */
@@ -45,7 +50,10 @@ function captureTable(live: TableContent, saved: TableContent | undefined): Tabl
   if (!saved) return live;
   const source = withColumnIdsOf(sourceOf(live), sourceOf(saved));
   // A factor added or taken out since it was saved moves the calculation's columns: the layout follows them.
-  return applyTableLayout(source, carriedLayout(layoutOf(saved), sourceOf(saved), source));
+  const shown = applyTableLayout(source, carriedLayout(layoutOf(saved), sourceOf(saved), source));
+  // The formulas of the rows of its boxes read the whole valuation: their results are the document's.
+  const { boxResults } = saved as unknown as TableV2;
+  return boxResults ? { ...shown, boxResults } as unknown as TableContent : shown;
 }
 
 /**
@@ -58,11 +66,15 @@ function withColumnIdsOf(live: TableV2, saved: TableV2): TableV2 {
   if (live.columns.length !== saved.columns.length || live.columns.every((column, index) => column.id === saved.columns[index].id)) return live;
   const ids = new Map(live.columns.map((column, index) => [column.id, saved.columns[index].id]));
   const renamed = (id: string) => ids.get(id) ?? id;
+  // The formula of a figure reads its own table's columns by their ids too.
+  const onColumns = (cell: TableCellV2): TableCellV2 => (cell.kind === "value" && cell.calc?.formula
+    ? { ...cell, calc: { ...cell.calc, formula: { ...cell.calc.formula, expression: expressionOnColumns(cell.calc.formula.expression, renamed) } } }
+    : cell);
   const schema = live.schema;
   return {
     ...live,
     columns: live.columns.map((column) => ({ ...column, id: renamed(column.id) })),
-    rows: live.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).map(([id, cell]) => [renamed(id), cell])) })),
+    rows: live.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).map(([id, cell]) => [renamed(id), onColumns(cell)])) })),
     ...(schema ? {
       schema: {
         ...schema,
@@ -107,7 +119,15 @@ function captureBlock(live: Block, saved: Block): Block {
     const own = saved.ownTitles?.[key(apartado.id)];
     return own ? { ...apartado, title: own.title } : apartado;
   });
-  return { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
+  const block = { ...saved, tables: captureTables(live.tables, saved.tables), apartados: captureApartados(apartados, saved.apartados.filter((apartado) => !removed.has(key(apartado.id)))) };
+  // Hidden or deleted, also where the dictamen does not have it yet.
+  return withGeneratedVisibility(block, saved);
+}
+
+/** The pending block with what the appraiser set on it, without the subbloques he deleted. */
+function capturePendingBlock(live: Block, pending: PendingBlocks | undefined): Block {
+  const block = pendingBlock(live, pending);
+  return { ...block, apartados: block.apartados.filter((apartado) => !isGeneratedOut(block, "apartado", "removed", apartado.id)) };
 }
 
 /**
@@ -128,7 +148,7 @@ export function templateStripSpaceSection(remembered: string | null, sectionId: 
  * dictamen does not have yet go where the template's blocks they stand in
  * for are (those are marked `placeholder`: the editor shows them apart), or first.
  */
-export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | null): CaptureDisplayBlock[] {
+export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | null, pending?: PendingBlocks): CaptureDisplayBlock[] {
   if (!capture) return blocks.map((block) => ({ block, pending: false, capture: false }));
   const liveById = new Map(capture.blocks.map((block) => [key(block.id), block]));
   const savedIds = new Set(blocks.map((block) => key(block.id)));
@@ -140,7 +160,7 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
   const placeMissing = () => {
     if (placed) return;
     placed = true;
-    shown.push(...missing.map((block) => ({ block, pending: true, capture: true })));
+    shown.push(...missing.map((block) => ({ block: capturePendingBlock(block, pending), pending: true, capture: true })));
   };
   for (const block of blocks) {
     const live = liveById.get(key(block.id));
@@ -155,7 +175,38 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
       shown.push({ block, pending: false, capture: false });
     }
   }
-  if (!placed) shown.unshift(...missing.map((block) => ({ block, pending: true, capture: true })));
+  if (!placed) shown.unshift(...missing.map((block) => ({ block: capturePendingBlock(block, pending), pending: true, capture: true })));
   return shown;
 }
 
+
+/**
+ * The section with a block the dictamen does not have yet taken into the
+ * document, where the editor shows it: the appraiser moved it or added
+ * something of his to it (QA of videos 9.2 and 9.3: «no se puede mover ni
+ * agregarle cosas»). It is kept as he leaves it and prints nothing
+ * (`awaitingCalculation`) until its calculation writes it, which keeps what he
+ * set; its settings of before are in it already. Null when it is in the
+ * document or is not one of the pending ones.
+ */
+export function withTakenBlock(
+  section: Pick<AppSection, "blocks" | "pendingBlocks">,
+  display: readonly CaptureDisplayBlock[],
+  blockId: string,
+): Pick<AppSection, "blocks" | "pendingBlocks"> | null {
+  if (section.blocks.some((block) => key(block.id) === key(blockId))) return null;
+  const at = display.findIndex((item) => item.pending && key(item.block.id) === key(blockId));
+  if (at === -1) return null;
+  const saved = new Set(section.blocks.map((block) => key(block.id)));
+  // After the block of the document it follows on screen; with none before it, before the first one after it.
+  const before = display.slice(0, at).reverse().find((item) => !item.placeholder && saved.has(key(item.block.id)));
+  const after = display.slice(at + 1).find((item) => !item.placeholder && saved.has(key(item.block.id)));
+  const index = before
+    ? section.blocks.findIndex((block) => key(block.id) === key(before.block.id)) + 1
+    : after ? section.blocks.findIndex((block) => key(block.id) === key(after.block.id)) : section.blocks.length;
+  const taken: Block = { ...display[at].block, awaitingCalculation: true };
+  return {
+    blocks: [...section.blocks.slice(0, index), taken, ...section.blocks.slice(index)],
+    pendingBlocks: withoutPending(section.pendingBlocks, [taken]),
+  };
+}

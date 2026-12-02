@@ -44,7 +44,6 @@ export type BlockToolbarKind =
  */
 export const GENERATED_BLOCK_REASON =
   "Lo escribe el cálculo: no se copia ni se mueve a otra sección. Sus tablas se editan aquí mismo, y las tablas y subbloques que le agregues se conservan al recalcular.";
-export const GENERATED_BLOCK_TITLE_REASON = "El título lo pone el cálculo.";
 export const GENERATED_BLOCK_DELETE_REASON = "Lo escribe el cálculo: el cálculo lo volvería a crear. Si no debe imprimirse, ocúltalo.";
 export const CARATULA_PAGE_BREAK_REASON = "La carátula se imprime en su propia página: sus bloques no tienen salto de página.";
 /** The only conclusion of the carátula prints the commercial value the calculation writes, with its words. */
@@ -57,6 +56,8 @@ export const CARATULA_CONCLUSION_DELETE_REASON =
  */
 export const CARATULA_LONG_TEXT_SELECTION_REASON =
   "El texto de este bloque se escribe en su recuadro. Los conceptos de cada subbloque se eligen con «Seleccionar conceptos» del subbloque.";
+/** Why a subbloque of a printed block the dictamen does not have yet is not moved nor added to: it is captured, named and hidden meanwhile. */
+export const PENDING_BLOCK_REASON = "Se activa cuando el cálculo tenga resultado y el dictamen imprima este subbloque.";
 export const READ_ONLY_REASON = "El avalúo es de solo lectura.";
 
 const enabled = (): BlockToolbarControlState => ({ enabled: true });
@@ -103,6 +104,7 @@ export function blockToolbarState(input: {
       case "generated":
         return {
           transfer: locked(transferLock ?? GENERATED_BLOCK_REASON),
+          // One the dictamen does not have yet too: moved or added to, it is kept and prints with its first result (QA of videos 9.2 and 9.3).
           move: enabled(),
           visibility: enabled(),
           pageBreak: enabled(),
@@ -120,6 +122,9 @@ export function blockToolbarState(input: {
     BLOCK_TOOLBAR_CONTROLS.map((control) => [control, state[control].enabled ? locked(READ_ONLY_REASON) : state[control]]),
   ) as BlockToolbarState;
 }
+
+/** Why the concepts' controls of a subbloque the calculation writes are disabled. */
+export const GENERATED_APARTADO_CONCEPTS_REASON = "Este subbloque lleva tablas del cálculo: no tiene conceptos que acomodar.";
 
 /** The reasons of the controls that are disabled, by control; an enabled control has none. */
 export function blockToolbarLocks(state: BlockToolbarState): Partial<Record<BlockToolbarControl, string>> {

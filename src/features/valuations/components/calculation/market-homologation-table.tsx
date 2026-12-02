@@ -4,7 +4,9 @@ import { AlertTriangle } from "lucide-react";
 import { Fragment } from "react";
 
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { MarketApproachResult } from "@/features/valuations/engine/market";
+import { formulaOfText } from "@/features/valuations/calculation/captured-formulas";
+import { isPendingFormula, parseDecimal } from "@/features/valuations/calculation/free-formula";
+import type { HomologationFigure, MarketApproachResult } from "@/features/valuations/engine/market";
 import {
   DIRECT_FACTORS,
   factorFromOptions,
@@ -21,7 +23,9 @@ import {
   findFactor,
   type ComparableDto,
   type FactorSlotConfig,
+  type MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import { cn } from "@/lib/utils";
 import { CaptureSlot } from "../editor/capture-host";
 import { CommitCell } from "./commit-cell";
 
@@ -30,6 +34,13 @@ const CAPTURE_FACTOR_CELL = "border-input bg-background text-xs";
 /** Factors and FRe show the decimals of the valuation (two unless it chose four), as the printed homologation. */
 const withDecimals = (decimals: number) => (value: number) =>
   value.toLocaleString("es-MX", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+const money = (value: number) => `$ ${value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const FIGURES: Array<{ name: HomologationFigure; of: "unitValue" | "resultantFactor" | "homologatedUnitValue"; label: string }> = [
+  { name: "unitValue", of: "unitValue", label: "Valor unitario" },
+  { name: "resultant", of: "resultantFactor", label: "Factor resultante (FRe)" },
+  { name: "homologated", of: "homologatedUnitValue", label: "Valor unitario homologado" },
+];
 
 /** Options of the firm's catalog for a column; the firm's own factors have none. */
 const slotOptions = (catalog: FactorCatalog, slot: FactorSlotConfig) => (slot.key ? [] : optionsFor(catalog, slot.type));
@@ -40,7 +51,7 @@ const slotOptions = (catalog: FactorCatalog, slot: FactorSlotConfig) => (slot.ke
  * in the cell of that table that prints it (`at`). Each takes a number or a
  * formula (=0.9/1.05); the surface factor, left empty, takes the formula with
  * the power n. The figures around them (unit values, FRe, homologated value)
- * are the table's own, written by the calculation.
+ * are the calculation's until the appraiser writes over them.
  */
 export function MarketHomologationCapture(props: {
   comparables: ComparableDto[];
@@ -49,7 +60,10 @@ export function MarketHomologationCapture(props: {
   catalog: FactorCatalog;
   readOnly: boolean;
   /** The homologation table of the page: its id, the row of each comparable and the column of each factor. */
-  at: { table: string; rows: string[]; factor: (slotIndex: number) => string };
+  at: { table: string; rows: string[]; factor: (slotIndex: number) => string; figures: Record<HomologationFigure, string> };
+  /** Figures of the homologation typed over the ones it gives, with their formulas, and how one is changed. */
+  settings: Pick<MarketSettingsDto, "figures" | "formulas">;
+  onFigure: (comparable: ComparableDto, figure: HomologationFigure, typed: { value: number | null; formula: string | null }) => void;
   /** A change of the comparable's factors (and their formulas), applied to what the server holds of it. */
   onFactors: (comparable: ComparableDto, change: (current: ComparableDto) => ComparableDto) => void;
   onInvalid: (message: string) => void;
@@ -117,6 +131,7 @@ export function MarketHomologationCapture(props: {
                     <CommitCell
                       ariaLabel={label}
                       numeric
+                      pending
                       formulaKey={`homologacion:${comparable.id}:${factorKey(slot)}`}
                       disabled={readOnly}
                       value={factorInputText(surface, factorFormulaOf(comparable, slot))}
@@ -145,6 +160,7 @@ export function MarketHomologationCapture(props: {
                     <CommitCell
                       ariaLabel={label}
                       numeric
+                      pending
                       formulaKey={`homologacion:${comparable.id}:${factorKey(slot)}`}
                       disabled={readOnly}
                       value={factorInputText(factor, factorFormulaOf(comparable, slot))}
@@ -173,6 +189,44 @@ export function MarketHomologationCapture(props: {
                 </CaptureSlot>
               );
             })}
+            {/* The unit value, the FRe and the homologated value show the homologation's, with its formula, and may be written over (video 9.3, 25:08). */}
+            {row ? FIGURES.map((figure) => {
+              const own = props.settings.figures?.[comparable.id]?.[figure.name];
+              const formula = props.settings.formulas?.[`figures.${comparable.id}.${figure.name}`];
+              const given = row[figure.of];
+              return (
+                <CaptureSlot key={figure.name} at={{ table: props.at.table, row: rowId, column: props.at.figures[figure.name] }}>
+                  <CommitCell
+                    ariaLabel={`${figure.label}, comparable ${comparable.reference}`}
+                    numeric
+                    pending
+                    formulaKey={`homologacion:${comparable.id}:figura:${figure.name}`}
+                    disabled={readOnly}
+                    value={formula ?? (own === undefined ? "" : String(own))}
+                    display={figure.name === "resultant" ? twoDecimals(given) : money(given)}
+                    noFill="computed"
+                    title={own === undefined ? "La calcula la homologación. Escribe un valor o una fórmula para sustituirla; vacíala para volver a la del sistema." : "Escrita por ti; vacíala para volver a la de la homologación."}
+                    className={cn("text-xs", figure.name === "resultant" && "font-semibold", own !== undefined && "text-blue-700 dark:text-blue-300")}
+                    onCommit={(text) => {
+                      if (!text.trim()) {
+                        props.onFigure(comparable, figure.name, { value: null, formula: null });
+                        return;
+                      }
+                      if (isPendingFormula(text)) {
+                        props.onFigure(comparable, figure.name, { value: null, formula: text });
+                        return;
+                      }
+                      const value = parseDecimal(text);
+                      if (value === null) {
+                        props.onInvalid(`«${text}» no se lee como número.`);
+                        return;
+                      }
+                      props.onFigure(comparable, figure.name, { value, formula: formulaOfText(text) });
+                    }}
+                  />
+                </CaptureSlot>
+              );
+            }) : null}
             {/* A factor or the FRe out of the range the firm set: a warning at the end of the row, never a block. */}
             {warnings.length ? (
               <CaptureSlot at={{ table: props.at.table, row: rowId }}>

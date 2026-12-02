@@ -13,7 +13,7 @@
 import type { EngineConfig, RoundingDigits } from "./config";
 import { homologate, type HomologationInput, type HomologationResult } from "./market";
 import { roundIfSet } from "./rounding";
-import { Trace } from "./trace";
+import { Trace, TYPED_FIGURE_FORMULA, type TraceStep } from "./trace";
 
 /** Rates of the six columns of the rate table: 7 % … 12 %. */
 export const RATE_TABLE_RATES = [0.07, 0.08, 0.09, 0.1, 0.11, 0.12] as const;
@@ -71,7 +71,8 @@ export type IncomeApproachInput = {
    * costs take the market's value.
    */
   adoptedMonthlyRent?: number;
-  rentableUnits: { description: string; area: number; unitRent?: number }[];
+  /** `monthlyRent`: the rent the appraiser typed over the one the surface gives. */
+  rentableUnits: { description: string; area: number; unitRent?: number; monthlyRent?: number }[];
   deductions: { concept: string; rate: number }[];
   /** How the capitalized value is rounded (Excel ROUND digits); absent or null, as the books: not rounded. */
   rounding?: RoundingDigits;
@@ -142,7 +143,7 @@ export function computeIncomeApproach(input: IncomeApproachInput, config: Engine
   let grossMonthlyRent = 0;
   const concluded = input.adoptedMonthlyRent !== undefined && input.rentableUnits.length === 1 && input.rentableUnits[0].unitRent === undefined;
   if (concluded) {
-    grossMonthlyRent += trace.record({
+    grossMonthlyRent += recordRent(trace, input.rentableUnits[0].monthlyRent, {
       key: "ingresos.rentaTipo1",
       label: `Renta mensual, ${input.rentableUnits[0].description}`,
       formula: "renta mensual concluida en el mercado de rentas",
@@ -152,7 +153,7 @@ export function computeIncomeApproach(input: IncomeApproachInput, config: Engine
   }
   if (!concluded) input.rentableUnits.forEach((unit, index) => {
     const rent = unit.unitRent ?? unitRent;
-    grossMonthlyRent += trace.record({
+    grossMonthlyRent += recordRent(trace, unit.monthlyRent, {
       key: `ingresos.rentaTipo${index + 1}`,
       label: `Renta mensual, ${unit.description}`,
       formula: "superficie rentable × renta unitaria",
@@ -216,6 +217,11 @@ export function computeIncomeApproach(input: IncomeApproachInput, config: Engine
   });
   const value = roundedValue(unroundedValue, input.rounding, trace);
   return { method, annuity: null, marketRate: null, rentMarket, unitRent, grossMonthlyRent, deductionsRate, netMonthlyRent, netAnnualRent, tableRate, appliedRate, unroundedValue, value };
+}
+
+/** The rent of a surface: the one it gives, or the one typed over it. */
+function recordRent(trace: Trace, typed: number | undefined, step: TraceStep): number {
+  return trace.record(typed === undefined ? step : { ...step, formula: TYPED_FIGURE_FORMULA, inputs: { ...step.inputs, formula: step.value }, value: typed });
 }
 
 /** Method B (TU): vacancy in cascade, then deductions; two ways to capitalize. */

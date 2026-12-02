@@ -7,21 +7,20 @@
 /** Days without a change after which a draft counts as forgotten. */
 export const STALE_DRAFT_DAYS = 30;
 
-/** Statuses whose work is still open. */
-export const OPEN_STATUS_KEYS = ["nuevo", "en_edicion", "en_revision", "reabierto"] as const;
 /** Statuses in which comparables are usually already captured. */
-const CAPTURING_STATUS_KEYS = ["en_edicion", "en_revision", "reabierto"];
+const CAPTURING_STATUS_KEYS = ["en_edicion", "en_revision"];
 /** Statuses that are still a draft. */
-const DRAFT_STATUS_KEYS = ["nuevo", "en_edicion", "reabierto"];
+const DRAFT_STATUS_KEYS = ["nuevo", "en_edicion"];
 
 export type AttentionReason = "to-conclude" | "no-comparables" | "stale-draft";
 
 export type AttentionCandidate = {
   id: string;
   folio: string;
-  title: string;
-  client: string;
-  /** Lowercase status key. */
+  /** What it goes by, and the rest of what tells it apart. */
+  name: string;
+  detail: string;
+  /** The key of the stage it is in. */
   status: string;
   updatedAt: Date;
   comparables: number;
@@ -40,9 +39,9 @@ export function attentionReasons(candidate: AttentionCandidate, now: Date): Atte
   return reasons;
 }
 
-/** The candidates with at least one reason, the ones to conclude first, then the longest idle. */
+/** The candidates with at least one reason: the ones to conclude first, then the most recently worked on; the forgotten ones last (video 9.3, 21:35: «siempre los recientes»). */
 export function buildAttentionList(candidates: AttentionCandidate[], now: Date, limit = 6): AttentionItem[] {
-  const rank = (item: AttentionItem) => (item.reasons.includes("to-conclude") ? 0 : item.reasons.includes("stale-draft") ? 1 : 2);
+  const rank = (item: AttentionItem) => (item.reasons.includes("to-conclude") ? 0 : item.reasons.includes("stale-draft") ? 2 : 1);
   return candidates
     .map((candidate) => ({
       ...candidate,
@@ -50,7 +49,7 @@ export function buildAttentionList(candidates: AttentionCandidate[], now: Date, 
       idleDays: Math.max(0, Math.floor((now.getTime() - candidate.updatedAt.getTime()) / DAY_MS)),
     }))
     .filter((item) => item.reasons.length > 0)
-    .sort((a, b) => rank(a) - rank(b) || b.idleDays - a.idleDays)
+    .sort((a, b) => rank(a) - rank(b) || b.updatedAt.getTime() - a.updatedAt.getTime())
     .slice(0, limit);
 }
 

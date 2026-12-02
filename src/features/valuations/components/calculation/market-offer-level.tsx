@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +8,11 @@ import {
   MAX_OFFER_OPTIONS,
   type MarketSettingsDto,
 } from "@/features/valuations/calculation/market-types";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { CommitCell } from "./commit-cell";
+
+/** Why the offer level does not print while none is marked. */
+export const OFFER_UNMARKED_REASON = "Marca una opción: haz clic en su paréntesis. Si no lo quieres, ocúltalo o elimínalo.";
 
 type OfferCapture = Pick<MarketSettingsDto, "offerLabels" | "offerMark" | "offerIntro">;
 
@@ -36,15 +40,17 @@ export function MarketOfferLevel(props: {
   const places = Array.from({ length: MAX_OFFER_OPTIONS }, (_, index) => index);
 
   return (
-    <fieldset className="grid gap-2 rounded-md border bg-background p-2.5" disabled={readOnly}>
-      <legend className="px-1 text-xs font-medium">Nivel de oferta observada</legend>
+    <fieldset className="grid gap-2" disabled={readOnly} aria-label="Nivel de oferta observada" data-offer-level="">
+      <span className="flex items-center gap-2">
       <CommitCell
         ariaLabel="Texto del nivel de oferta"
         value={props.intro ?? ""}
         placeholder={props.defaultIntro}
         onCommit={(text) => save({ offerIntro: text.trim() || null })}
-        className="border-input"
+        className="border-input bg-background"
       />
+      <ConfigHint label="Cómo se marca el nivel de oferta">Haz clic en el paréntesis para marcar la X; sin marca, el dictamen no imprime el nivel de oferta.</ConfigHint>
+      </span>
       <div className="grid grid-flow-col grid-cols-3 grid-rows-2 gap-1.5" role="radiogroup" aria-label="Nivel de oferta observado">
         {places.map((index) => {
           const label = labels[index];
@@ -71,22 +77,19 @@ export function MarketOfferLevel(props: {
                 if (text.trim()) save({ offerLabels: labels.map((item, at) => (at === index ? text.trim() : item)) });
               }} />
               {!readOnly && labels.length > 1 ? (
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${label}`} onClick={() => remove(index)}>
-                  <X />
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar ${label}`} title={`Eliminar la opción ${label}`} onClick={() => remove(index)}>
+                  <Trash2 />
                 </Button>
               ) : null}
             </div>
           );
         })}
       </div>
-      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        Haz clic en el paréntesis para marcar la X; sin marca, el dictamen no imprime el nivel de oferta.
-        {!isDefault && !readOnly ? (
-          <Button type="button" size="sm" variant="link" className="h-auto px-0" onClick={() => save({ offerLabels: null, offerMark: null })}>
-            <RotateCcw data-icon="inline-start" /> Volver a las seis del formato
-          </Button>
-        ) : null}
-      </p>
+      {!isDefault && !readOnly ? (
+        <Button type="button" size="sm" variant="link" className="h-auto w-fit px-0 text-xs" onClick={() => save({ offerLabels: null, offerMark: null })}>
+          <RotateCcw data-icon="inline-start" /> Volver a las seis del formato
+        </Button>
+      ) : null}
     </fieldset>
   );
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { capturedFormulasSchema } from "./captured-formulas";
-import { CONSERVATION_CRITERIA, COST_BOX_AMOUNTS, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, MAX_INDIRECTS, isConservationRating } from "./cost-types";
+import { CONSERVATION_CRITERIA, COST_BOX_AMOUNTS, INDIRECT_FIGURES, LAND_FIGURES, MAX_CONSERVATION_OPTIONS, MAX_COST_EXTRA_VALUES, MAX_EXTRA_DEMERIT_FACTORS, MAX_INDIRECTS, ROW_FIGURES, isConservationRating } from "./cost-types";
 import { roundingSchema, surfacePowerSchema } from "./market-schemas";
 
 const text = (max: number) => z.string().trim().max(max);
@@ -14,6 +14,9 @@ const conservationRating = z.number().refine(isConservationRating, "La calificac
 
 /** The factors added after "Otro"; missing in older clients. */
 const extraFactors = z.array(factor).max(MAX_EXTRA_DEMERIT_FACTORS).default([]);
+/** Figures of the calculation typed over, by the cell they are; missing in older clients and while there are none. */
+const figures = <K extends string>(known: Readonly<Record<K, string>>) =>
+  z.partialRecord(z.enum(Object.keys(known) as [K, ...K[]]), z.number().finite().min(-1e12).max(1e12)).optional();
 /** The state picked in a criterion other than Ross-Heidecke; missing in older clients. */
 const conservationState = text(60).nullable().optional();
 const demeritColumns = z.object({
@@ -64,6 +67,7 @@ export const costInputSchema = z.object({
     }),
     surfaceFactor: formulaFactor,
     resultantFactor: formulaFactor,
+    figures: figures(LAND_FIGURES),
   }),
   // The type's data is optional: it belongs to the construction section, and only creates a missing type.
   constructions: z.array(z.object({
@@ -84,6 +88,7 @@ export const costInputSchema = z.object({
     completion: fraction,
     undivided: fraction,
     unitReplacementCost: amount,
+    figures: figures(ROW_FIGURES),
   })).max(30).refine(uniqueRefs, "Las referencias de las construcciones no se pueden repetir."),
   installations: z.array(z.object({
     ref: text(20).min(1, "Cada instalación necesita su referencia."),
@@ -108,12 +113,14 @@ export const costInputSchema = z.object({
     completion: fraction,
     undivided: fraction,
     unitReplacementCost: amount,
+    figures: figures(ROW_FIGURES),
   })).max(60).refine(uniqueRefs, "Las referencias de las instalaciones no se pueden repetir."),
   indirects: z.array(z.object({
     concept: text(180),
     // Typed as a percentage (10 = 10 %) and sent as its fraction (video 8.14, 45:09).
     percentage: z.number().finite().min(0, "El porcentaje de un indirecto va de 0 % a 100 %.").max(1, "El porcentaje de un indirecto va de 0 % a 100 %.").nullable(),
     base: amount,
+    figures: figures(INDIRECT_FIGURES),
   })).max(MAX_INDIRECTS),
   rounding: z.object({
     land: roundingSchema, constructions: roundingSchema, installations: roundingSchema, physicalValue: roundingSchema,

@@ -11,6 +11,7 @@
  */
 import { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
+import { getFirmDocumentTypography, withFirmDocumentTypography } from "@/features/firm/document-typography.service";
 import { getFirmDocumentPalette, withFirmDocumentPalette } from "@/features/firm/document-palette.service";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { removedCoverImage } from "@/features/valuations/services/cover-lines";
@@ -353,13 +354,14 @@ export async function createBlankValuationTemplate(input: {
   if (await templateNamed(input.user.organizationId, input.name)) throw nameTaken();
   const target = await appliesTo(prisma, input.appraisalTypeId, input.propertyTypeId);
   const firm = await getFirmDocumentPalette(input.user.organizationId);
-  const sections = withFirmDocumentPalette(
+  const firmLetter = await getFirmDocumentTypography(input.user.organizationId);
+  const sections = withFirmDocumentTypography(withFirmDocumentPalette(
     blankTemplateSections(
       initialSectionsFor({ sections: newValuationSections(target.propertyTypeKey?.toLowerCase()) }),
       initiallyHiddenSections(target.propertyTypeKey ?? ""),
     ),
     firm.customized ? firm.palette : null,
-  );
+  ), firmLetter.typography);
   const content: DocumentTemplateContent = {
     ...editedTemplate(sections),
     ...(target.propertyTypeKey ? { propertyTypeKey: target.propertyTypeKey } : {}),

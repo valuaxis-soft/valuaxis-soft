@@ -405,12 +405,14 @@ export function BlockTransferMenu({ section, block, label, lock, visibility, pag
 }
 
 /** Copiar, Duplicar and "Mover a…" of an Apartado. */
-export function ApartadoTransferMenu({ section, block, apartado, label, printTitle }: {
+export function ApartadoTransferMenu({ section, block, apartado, label, printTitle, lock }: {
   section: AppSection;
   block: Block;
   apartado: Apartado;
   label: string;
   printTitle?: PrintTitleChoice;
+  /** Why this subbloque is not copied nor moved (the calculation writes it). */
+  lock?: string;
 }) {
   const transfer = useStructureTransfer();
   const [moving, setMoving] = useState(false);
@@ -425,7 +427,7 @@ export function ApartadoTransferMenu({ section, block, apartado, label, printTit
     <>
       <TransferMenu
         label={label}
-        lock={transfer.readOnly ? READ_ONLY_LOCK : structureLockReason(section, block.id)}
+        lock={transfer.readOnly ? READ_ONLY_LOCK : lock ?? structureLockReason(section, block.id)}
         onCopy={() => transfer.copyApartado(apartado)}
         onDuplicate={() => transfer.duplicateApartado(section.id, block.id, apartado.id)}
         onMove={() => setMoving(true)}

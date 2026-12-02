@@ -48,10 +48,11 @@ import {
   CaratulaSignaturesModule,
 } from "./caratula-preview-modules";
 import { conclusionBlockFlowItems } from "./conclusion-preview-modules";
-import { useDocumentPaletteStyle } from "./page-presentation-context";
+import { useDocumentPaletteStyle, usePagePresentation } from "./page-presentation-context";
 import { UnaccreditedNotice, useUnaccreditedNotice } from "@/features/accreditation/components/unaccredited-notice";
 import { NOTICE_SECTION_KEYS } from "@/features/accreditation/accreditation-notice";
 import { titlePrints } from "@/features/valuations/services/block-title";
+import { textScaleOf } from "@/features/valuations/services/document-typography";
 import { isPhotoBlock, photoGridBlock, photoGridOf } from "@/features/valuations/services/photo-layout";
 
 /** The root of a document: always light, with the colours of its palette as CSS variables. */
@@ -134,6 +135,9 @@ export function ReportPreview({
     else (direction === 1 ? navigation?.onNext : navigation?.onPrevious)?.(place ? inView : undefined);
   };
 
+  // A section that prints nothing yet has no page: it says so instead of a blank viewer that reads as still loading (video 9.3, 27:00).
+  const printsNothing = !isCaratula && !isDatosSection(props.section) && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
+
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">
       <CardHeader className="shrink-0 border-b">
@@ -179,6 +183,12 @@ export function ReportPreview({
         ) : null}
       </CardHeader>
       <CardContent className="min-h-0 flex-1 p-0">
+        {printsNothing ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center text-sm text-muted-foreground" role="status" data-preview-empty="">
+            <p className="font-medium text-foreground">Esta sección todavía no imprime nada</p>
+            <p className="max-w-md">Su contenido está vacío u oculto, o su cálculo aún no tiene resultado. La vista se actualiza sola en cuanto haya algo que imprimir.</p>
+          </div>
+        ) : (
         <PreviewViewer key={props.section.id} className="h-full">
           {/* Carátula: no gray background — page fills the desk naturally */}
           <div ref={documentRef} className={isCaratula ? "min-h-full p-4 sm:p-6 lg:p-8" : "min-h-full bg-muted/40 p-4 sm:p-6 lg:p-8"}>
@@ -195,6 +205,7 @@ export function ReportPreview({
             )}
           </div>
         </PreviewViewer>
+        )}
       </CardContent>
     </Card>
   );
@@ -496,6 +507,7 @@ function CaratulaPreview({
   principalImage: PrincipalCoverImage | null;
   header: ReactNode;
 }) {
+  const { typography } = usePagePresentation();
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
   const printVersion = usePrintVersion();
@@ -564,7 +576,8 @@ function CaratulaPreview({
       header={header}
       items={items}
       pageKeyPrefix="caratula"
-      fitOnOnePage={CARATULA_MIN_SCALE}
+      // A larger letter may be reduced as much more to stay on the page.
+      fitOnOnePage={CARATULA_MIN_SCALE / Math.max(1, textScaleOf(typography))}
     />
   );
 }

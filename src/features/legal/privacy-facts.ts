@@ -45,6 +45,11 @@ export const BROWSER_STORAGE_INVENTORY = [
     duration: "Mientras la pestaña está abierta.",
   },
   {
+    name: "valuaxis:candado",
+    purpose: "Reconocer tu propia pestaña al recargar, porque un avalúo se edita en un solo lugar a la vez. Sin datos del avalúo.",
+    duration: "Mientras la pestaña está abierta.",
+  },
+  {
     name: "valuo_register_form_data, valuaxis_correo_por_verificar",
     purpose: "Conservar lo que escribes al crear tu cuenta y al verificar tu correo.",
     duration: "Mientras la pestaña está abierta.",

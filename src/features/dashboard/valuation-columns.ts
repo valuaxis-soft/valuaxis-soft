@@ -8,11 +8,12 @@ import { z } from "zod";
 import type { ValuationSortKey } from "./valuation-list-params";
 
 export const VALUATION_COLUMNS = [
-  "folio", "titulo", "cliente", "ubicacion", "tipo", "tipoAvaluo", "estado", "valuador", "creacion", "modificacion", "conclusion", "version",
+  "nombre", "folio", "titulo", "cliente", "ubicacion", "tipo", "tipoAvaluo", "estado", "valuador", "creacion", "modificacion", "conclusion", "version",
 ] as const;
 export type ValuationColumn = (typeof VALUATION_COLUMNS)[number];
 
 export const VALUATION_COLUMN_LABELS: Record<ValuationColumn, string> = {
+  nombre: "Avalúo",
   folio: "Folio",
   titulo: "Título",
   cliente: "Cliente",
@@ -27,8 +28,9 @@ export const VALUATION_COLUMN_LABELS: Record<ValuationColumn, string> = {
   version: "Versión",
 };
 
-/** The order a click on each header gives; «Ubicación» is a text of the property, not sortable in the database. */
+/** The order a click on each header gives; «Avalúo» is put together from several data and «Ubicación» is a text of the property: not sortable in the database. */
 export const VALUATION_COLUMN_SORT: Record<ValuationColumn, ValuationSortKey | null> = {
+  nombre: null,
   folio: "folio",
   titulo: "titulo",
   cliente: "cliente",
@@ -47,11 +49,11 @@ export const MIN_COLUMN_WIDTH = 72;
 export const MAX_COLUMN_WIDTH = 640;
 
 const DEFAULT_WIDTHS: Record<ValuationColumn, number> = {
-  folio: 96, titulo: 180, cliente: 150, ubicacion: 170, tipo: 116, tipoAvaluo: 140, estado: 132, valuador: 136,
+  nombre: 240, folio: 96, titulo: 180, cliente: 150, ubicacion: 170, tipo: 116, tipoAvaluo: 140, estado: 132, valuador: 136,
   creacion: 120, modificacion: 114, conclusion: 120, version: 84,
 };
 
-const HIDDEN_BY_DEFAULT: ReadonlySet<ValuationColumn> = new Set(["tipoAvaluo", "creacion", "conclusion", "version"]);
+const HIDDEN_BY_DEFAULT: ReadonlySet<ValuationColumn> = new Set(["titulo", "tipoAvaluo", "creacion", "conclusion", "version"]);
 
 export type ValuationColumnSetting = { key: ValuationColumn; visible: boolean; width: number };
 /** The columns in their order; every column is always present, hidden ones included. */
@@ -90,6 +92,11 @@ export function resolveValuationColumns(stored: unknown): ValuationColumnLayout 
     if (!isColumn(column.key) || seen.has(column.key)) continue;
     seen.add(column.key);
     layout.push({ key: column.key, visible: column.visible, width: clampWidth(column.width) });
+  }
+  // A layout saved before «Avalúo» existed takes it first: it is how each one is told apart (video 9.3, 22:13).
+  if (!seen.has("nombre")) {
+    seen.add("nombre");
+    layout.unshift({ key: "nombre", visible: true, width: DEFAULT_WIDTHS.nombre });
   }
   for (const column of defaultValuationColumns()) if (!seen.has(column.key)) layout.push({ ...column, visible: false });
   if (!layout.some((column) => column.visible)) return defaultValuationColumns();

@@ -7,13 +7,13 @@
  * calculation panel.
  */
 import { printableAdvertiser } from "../services/advertiser-data";
-import type { MarketApproachResult } from "../engine/market";
+import type { HomologationFigure, MarketApproachResult } from "../engine/market";
 import type { AppSection, Block, TableContent } from "../model";
 import { isContentLayout } from "../services/content-layout";
 import { keptApartadoFlow } from "../services/generated-apartado-flow";
 import { ensureTableV2, type GeneratedTableLayout, type TableNote, type TableSummaryBox, type TableSummaryRow } from "../services/table";
 import { factorDecimals } from "./calculation-precision";
-import { exchangeNote } from "./comparable-currency";
+import { exchangeNote, priceInPesos } from "./comparable-currency";
 import { parseDecimal } from "./free-formula";
 import {
   EMPTY,
@@ -25,22 +25,29 @@ import {
   generatedColumnId,
   generatedRowIds,
   generatedTable,
+  gridColumn,
   money,
   moneyColumn,
   offerOptionsTable,
   printedTable,
   squareMetres,
   textColumn,
+  type GeneratedCell,
+  type GeneratedFigure,
 } from "./generated-content";
+import type { FormulaCellPlace } from "../services/live-formulas";
 import { layoutOf, sourceOf, withTableLayouts } from "./generated-table-layout";
 import { withAppraiserTitles } from "./generated-titles";
+import { pendingAsPrevious, withoutPending, visibilityListsOf, withGeneratedVisibility } from "./generated-visibility";
 import {
   COMPARABLE_TYPE_LABELS,
   marketScope,
   FACTOR_TYPE_LABELS,
   MARKET_LABELS,
   characteristicFieldsOf,
+  factorFormulaPath,
   factorValue,
+  marketEngineConfig,
   findFactor,
   homologationBasisOf,
   homologatesAgainstLotOrSubject,
@@ -50,6 +57,7 @@ import {
   offerMarkOf,
   printedCharacteristicFields,
   printsAdditionalAmount,
+  writesAdditionalAmount,
   printsHomologationTable,
   homologatesOf,
   shownStatistics,
@@ -198,6 +206,9 @@ const PAGE: Record<ComparableType, {
   },
 };
 
+/** The names a market's page gives its adopted unit value and its value, as its boxes print them. */
+export const marketPageLabels = (type: ComparableType) => ({ adopted: PAGE[type].adopted, value: PAGE[type].value });
+
 /** Above the homologation of the land rent market: its factors are those of the land sale market. */
 export const SAME_FACTORS_AS_LAND_SALE =
   "Los factores de homologación considerados son los mismos que fueron empleados en el enfoque de mercado de venta de terrenos.";
@@ -339,6 +350,9 @@ export function withComparableRowIds(blocks: Block[], comparables: ReadonlyArray
   });
 }
 
+/** The id of a subbloque of a market's page. */
+export const marketApartadoId = (type: ComparableType, name: "oferta" | "datos" | "homologacion") => `${prefixFor(type)}-enfoque-${name}`;
+
 /** The block of the market section. None while there is nothing to show. */
 export function marketDocumentBlocks(
   calculation: MarketCalculationDto,
@@ -369,6 +383,11 @@ export function marketDocumentBlocks(
   }));
   const linkedCells = (table: MarketLinkTable, comparable: ComparableDto) => linked(table).map((field) => linkedCellText(field, comparable));
   const columns = marketTableColumns(settings);
+  // Being captured, each figure goes with its decimals and the formula it is calculated with (video 9.3, 25:08).
+  const fig = (text: string, value: number | null | undefined, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell =>
+    (options.capture ? { text, value, ...more } : text);
+  const config = marketEngineConfig(settings, calculation.precision);
+  const homologationBase = settings.baseArea && homologationBasisOf(settings) === "LOTE_TIPO" ? settings.baseArea : settings.subjectArea;
 
   // The offer level of the market research: the options of the books (or the appraiser's), with an X on the one observed.
   // The editor always has its place, where it is chosen; the dictamen prints it once one is marked.
@@ -423,9 +442,13 @@ export function marketDocumentBlocks(
         comparables.map((comparable) => [
           reference(comparable),
           ...columns.ofertas.map(({ field }) => offerCell(comparable, field)),
-          figure(comparable.area),
-          comparable.price ? money(comparable.price) : EMPTY,
-          comparable.area && comparable.price ? money(comparable.price / comparable.area) : EMPTY,
+          fig(figure(comparable.area), comparable.area, { typed: comparable.formulas?.area ?? null }),
+          fig(comparable.price ? money(comparable.price) : EMPTY, priceInPesos(comparable), { typed: comparable.formulas?.price ?? null }),
+          fig(
+            comparable.area && comparable.price ? money(comparable.price / comparable.area) : EMPTY,
+            comparable.area && comparable.price ? comparable.price / comparable.area : null,
+            { formula: `=${gridColumn(2 + columns.ofertas.length)}#/${gridColumn(1 + columns.ofertas.length)}#` },
+          ),
           ...linkedCells("ofertas", comparable),
         ]),
         homologationShown
@@ -454,24 +477,35 @@ export function marketDocumentBlocks(
       ],
       comparables.map((comparable) => {
         const row = byReference.get(reference(comparable));
+        const typed = (name: HomologationFigure) => settings.formulas?.[`figures.${comparable.id}.${name}`] ?? (settings.figures?.[comparable.id]?.[name] === undefined ? undefined : null);
+        const factorFormula = (slot: FactorSlotConfig) => comparable.formulas?.[factorFormulaPath(slot)];
         return [
           reference(comparable),
-          comparable.price ? money(comparable.price) : EMPTY,
-          figure(comparable.area),
-          row ? money(row.unitValue) : EMPTY,
-          ...slots.map((slot) => {
-            if (!row) return EMPTY;
-            if (slot.type === "SUPERFICIE") return figure(row.surfaceFactor, decimals);
-            return figure(factorValue(findFactor(comparable, slot)), decimals);
+          fig(comparable.price ? money(comparable.price) : EMPTY, priceInPesos(comparable), { typed: null }),
+          fig(figure(comparable.area), comparable.area, { typed: null }),
+          fig(row ? money(row.unitValue) : EMPTY, row?.unitValue, { formula: "=B#/C#", typed: typed("unitValue") }),
+          ...slots.map((slot): GeneratedCell => {
+            if (slot.type !== "SUPERFICIE") {
+              const value = factorValue(findFactor(comparable, slot));
+              return fig(row ? figure(value, decimals) : EMPTY, value, { typed: factorFormula(slot) ?? null });
+            }
+            const own = comparable.factors.find((item) => item.type === "SUPERFICIE")?.value;
+            const [over, under] = config.surfaceOrientation.market === "reference-over-subject" ? ["C#", String(homologationBase)] : [String(homologationBase), "C#"];
+            return fig(row ? figure(row.surfaceFactor, decimals) : EMPTY, row?.surfaceFactor, {
+              typed: factorFormula(slot) ?? (own ? null : undefined),
+              formula: homologationBase ? `=(${over}/${under})^(1/${settings.surfacePower})` : null,
+            });
           }),
-          row ? figure(row.resultantFactor, decimals) : EMPTY,
-          row ? money(row.homologatedUnitValue) : EMPTY,
+          fig(row ? figure(row.resultantFactor, decimals) : EMPTY, row?.resultantFactor, {
+            formula: `=${slots.map((_, index) => `${gridColumn(4 + index)}#`).join("*")}`, typed: typed("resultant"),
+          }),
+          fig(row ? money(row.homologatedUnitValue) : EMPTY, row?.homologatedUnitValue, { formula: `=${gridColumn(4 + slots.length)}#*D#`, typed: typed("homologated") }),
           ...linkedCells("homologacion", comparable),
         ];
       }),
       {
         rowKeys,
-        summaryBoxes: homologationBoxes(calculation, result),
+        summaryBoxes: homologationBoxes(calculation, result, options.capture),
         notes: [
           ...(settings.comparableType === "TERRENO_RENTA" ? [{ position: "top" as const, text: SAME_FACTORS_AS_LAND_SALE }] : []),
           // Right under the table, before the values (video 5.3, 13:50), and the justification after it (video 8.13, 02:02).
@@ -567,7 +601,14 @@ export function marketCaptureColumns({ settings, comparables }: Pick<MarketCalcu
   return {
     characteristics: { table: table("caracteristicas"), rows: rows("caracteristicas"), location: generatedColumnId(1), landUse: generatedColumnId(2), text: generatedColumnId(3) },
     offers: { table: table("ofertas"), rows: rows("ofertas"), phone: generatedColumnId(2), area: generatedColumnId(4), price: generatedColumnId(5) },
-    homologation: { table: table("homologacion"), rows: rows("homologacion"), factor: marketFactorColumnId },
+    homologation: {
+      table: table("homologacion"), rows: rows("homologacion"), factor: marketFactorColumnId,
+      figures: {
+        unitValue: generatedColumnId(3),
+        resultant: generatedColumnId(4 + settings.factorSlots.length),
+        homologated: generatedColumnId(5 + settings.factorSlots.length),
+      } satisfies Record<HomologationFigure, string>,
+    },
     /** Under the homologation; under the offers when the market does not homologate. */
     adopted: { table: table(homologatesOf(settings) ? "homologacion" : "ofertas"), box: "valores.adoptado" },
   };
@@ -607,7 +648,7 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
 const NO_STATISTICS: MarketApproachResult["homologation"]["stats"] = { offerMin: 0, offerMax: 0, initialDispersion: 0, min: 0, max: 0, dispersion: 0, mean: 0, median: 0, count: 0, standardDeviation: 0, coefficientOfVariation: 0 };
 
 /** Above the homologation, what it is made against; below, the steps from the homologated values to the value. */
-function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null): TableSummaryBox[] {
+function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null, capture = false): TableSummaryBox[] {
   const subjectArea = settings.subjectArea;
   const page = PAGE[settings.comparableType];
   const againstBase = homologationBasisOf(settings) === "LOTE_TIPO";
@@ -689,7 +730,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
         { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(area) },
         { id: "subtotal", label: "Subtotal:", value: money(subtotal) },
         // Only when its box is marked (and it is in the calculation).
-        ...(printsAdditionalAmount(settings) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
+        ...((capture ? writesAdditionalAmount(settings) : printsAdditionalAmount(settings)) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
         { id: "valor", label: `${page.value}:`, value: money(result?.value ?? 0), emphasis: "total" },
       ],
     },
@@ -804,22 +845,10 @@ function withBlockPresentation(block: Block, previous: Block | undefined): Block
     ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
     // How he arranged its subbloques, two in a row or in another order (video 8.16, 25:56).
     ...withKeptFlow(block, previous),
-    ...(previous.removedApartados?.length ? { removedApartados: previous.removedApartados } : {}),
+    ...visibilityListsOf(previous),
     // Video 8.14: the fichas' photos a row and size.
     ...(previous.photoGrid ? { photoGrid: previous.photoGrid } : {}),
   };
-}
-
-/**
- * A block the calculation writes with the subbloques the appraiser deleted
- * from it out of the dictamen (video 8.14, 01:47): neither printed nor shown,
- * but kept, so one put back comes with what he had set on it (his formats and
- * his own tables).
- */
-function withRemovedApartadosOut(block: Block, removed: ReadonlyArray<string> | undefined): Block {
-  if (!removed?.length) return block;
-  const gone = new Set(removed.map((id) => id.toLowerCase()));
-  return { ...block, apartados: block.apartados.map((apartado) => (gone.has(apartado.id.toLowerCase()) ? { ...apartado, enabled: false } : apartado)) };
 }
 
 /**
@@ -841,23 +870,32 @@ export function replaceGeneratedBlocks(
   // Saved block ids come back in lower case.
   const placeholders = new Set((blocks.length ? options.placeholderIds ?? [] : []).map((id) => id.toLowerCase()));
   const isPlaceholder = (item: Block) => placeholders.has(item.id.toLowerCase());
-  const current = section.blocks.filter(owns);
+  const writtenIds = new Set(blocks.map((item) => item.id.toLowerCase()));
+  // One the appraiser took before its first result and the calculation still does not write stays where he left it.
+  const waits = (item: Block) => owns(item) && item.awaitingCalculation === true && !writtenIds.has(item.id.toLowerCase());
+  const current = section.blocks.filter((item) => owns(item) && !waits(item));
   const previous = new Map(current.map((item) => [item.id.toLowerCase(), item]));
+  // What the appraiser set on a block before its first result goes to it (its titles, what he hid); one he took is among the current ones.
+  for (const item of blocks) {
+    const pending = previous.has(item.id.toLowerCase()) ? undefined : pendingAsPrevious(item, section.pendingBlocks);
+    if (pending) previous.set(item.id.toLowerCase(), pending);
+  }
   // The columns the appraiser hid, renamed or added stay on the tables the calculation writes again,
   // and so do his own tables in the block and how its tables are laid out (side by side, their order).
   const laidOut = withTableLayouts(blocks, current).map((item) => {
     const before = previous.get(item.id.toLowerCase());
-    return withAppraiserTitles(withAppraiserLayout(withRemovedApartadosOut(item, before?.removedApartados), withFichaIds(item, before)), before);
+    return withAppraiserTitles(withGeneratedVisibility(withAppraiserLayout(item, withFichaIds(item, before)), before), before);
   });
   if (sameContent(current, laidOut) && !section.blocks.some(isPlaceholder)) return section;
   // What the appraiser chose for a block stays when the calculation writes it again: hidden, its page break and orientation.
   const written = laidOut.map((item) => withBlockPresentation(item, previous.get(item.id.toLowerCase())));
-  const firstIndex = section.blocks.findIndex((item) => owns(item) || isPlaceholder(item));
-  const kept = section.blocks.filter((item) => !owns(item) && !isPlaceholder(item));
+  const firstIndex = section.blocks.findIndex((item) => (owns(item) && !waits(item)) || isPlaceholder(item));
+  const kept = section.blocks.filter((item) => (!owns(item) || waits(item)) && !isPlaceholder(item));
   const insertAt = firstIndex !== -1
     ? section.blocks.slice(0, firstIndex).filter((item) => kept.includes(item)).length
     : options.placeAmong?.(kept) ?? (options.position === "end" ? kept.length : 0);
-  return { ...section, blocks: [...kept.slice(0, insertAt), ...written, ...kept.slice(insertAt)] };
+  const pendingBlocks = withoutPending(section.pendingBlocks, written);
+  return { ...section, blocks: [...kept.slice(0, insertAt), ...written, ...kept.slice(insertAt)], ...(section.pendingBlocks ? { pendingBlocks } : {}) };
 }
 
 /** The order the markets print in, as the appraiser's books: land before buildings for sale, buildings before land for rent. */
@@ -915,4 +953,25 @@ function sameContent(left: Block[], right: Block[]) {
     apartados: item.apartados.map((apartado) => ({ title: apartado.title, ...content(apartado) })),
   })));
   return shape(left) === shape(right);
+}
+
+/** The cell of the market's pages each captured datum sits in: the settings' figures and, for a comparable, its factors, its surface and its price. */
+export function marketFormulaPlaces(calculation: Pick<MarketCalculationDto, "settings" | "comparables">) {
+  const at = marketCaptureColumns(calculation);
+  const rowOf = (id: string) => calculation.comparables.findIndex((comparable) => comparable.id === id);
+  return {
+    settings: (path: string): FormulaCellPlace | null => {
+      const [root, id, figure] = path.split(".");
+      const rowId = root === "figures" ? at.homologation.rows[rowOf(id)] : undefined;
+      const columnId = at.homologation.figures[figure as HomologationFigure];
+      return rowId && columnId ? { tableId: at.homologation.table, rowId, columnId } : null;
+    },
+    comparable: (id: string) => (path: string): FormulaCellPlace | null => {
+      const index = rowOf(id);
+      if (index === -1) return null;
+      if (path === "area" || path === "price") return { tableId: at.offers.table, rowId: at.offers.rows[index], columnId: at.offers[path] };
+      const slot = calculation.settings.factorSlots.findIndex((item) => factorFormulaPath(item) === path);
+      return slot === -1 ? null : { tableId: at.homologation.table, rowId: at.homologation.rows[index], columnId: at.homologation.factor(slot) };
+    },
+  };
 }

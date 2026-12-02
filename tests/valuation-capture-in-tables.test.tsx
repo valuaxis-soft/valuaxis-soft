@@ -47,6 +47,9 @@ const cellText = (table: ReturnType<typeof ensureTableV2>, rowId: string, column
 };
 const headerOf = (table: ReturnType<typeof ensureTableV2>, columnId: string) => table.columns.find((column) => column.id === columnId)?.name;
 
+/** The blocks as they print: without what their figures carry while they are captured. */
+const asPrinted = (blocks: Block[]) => JSON.parse(JSON.stringify(blocks, (name, value) => (name === "calc" ? undefined : value)));
+
 /* ------------------------------ Costos ------------------------------ */
 
 // Invented: two types, the second still without its replacement value, and one installation.
@@ -116,7 +119,9 @@ test("costos: the tables of the page are the capture, with the construction that
   assert.equal(tableOf(costPages(typed, false), at.constructionValues.table).rows.length, 2, "and the dictamen prints it");
 
   // With every row complete, the page of the capture is the page of the dictamen, cell by cell.
-  assert.deepEqual(costPages(typed, true), costPages(typed, false));
+  // (its figures also carry their decimals and their formulas, which the document never keeps).
+  assert.deepEqual(asPrinted(costPages(typed, true)), costPages(typed, false));
+  assert.ok(!JSON.stringify(costPages(typed, false)).includes('"calc"'));
 });
 
 test("costos: before any value the land has its table to write in, and the indirects being written have their rows after the ones that count", () => {
@@ -157,7 +162,7 @@ test("mercado: factors, the adopted value and each comparable's data are capture
   // With the offer level marked: the capture always has its place, the dictamen prints it once marked.
   const calculation = market({ offerMark: 3 });
   const captured = marketPages(calculation, true);
-  assert.deepEqual(captured, marketPages(calculation, false), "the page of the capture is the page of the dictamen");
+  assert.deepEqual(asPrinted(captured), marketPages(calculation, false), "the page of the capture is the page of the dictamen");
   const at = marketCaptureColumns(calculation);
 
   const homologation = tableOf(captured, at.homologation.table);
@@ -311,7 +316,7 @@ test("a cell the calculation captures is one field: the table leaves its place t
   const withCapture = render(declared);
   assert.equal((withCapture.match(new RegExp(`data-capture-slot="${captureSlotKey(address).replace(/[|]/g, "\\|")}"`, "g")) ?? []).length, 1, "one place for the field");
   assert.equal(cells(withCapture), cells(without) - 1, "and no figure of the table's own in that cell");
-  assert.match(withCapture, /Las celdas en blanco son la captura del cálculo/);
+  assert.match(withCapture, /aria-label="Cómo se usa la tabla"/);
   // Its headers take the palette of the dictamen (as the preview prints them) and its capture cells are white.
   assert.match(withCapture, /var\(--doc-pastel/);
   assert.match(withCapture, /data-capture-slot\]_input\]:bg-background/);

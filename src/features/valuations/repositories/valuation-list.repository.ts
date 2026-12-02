@@ -8,6 +8,10 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { ownKindName, readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { APPRAISAL_CLASS_LABELS, readAppraisalSubject } from "@/features/valuations/services/appraisal-subject";
+import { getValuationDisplay, type ValuationDisplayDto } from "@/features/firm/valuation-display.service";
+import { valuationIdentity } from "@/features/firm/valuation-identity";
+import { OPEN_STAGES, stageKeys, statusView, type StatusCatalog, type StatusView } from "@/features/firm/valuation-statuses";
+import { namedData, namedValuationSelect } from "@/features/valuations/services/valuation-name";
 import type { ValuationDateField, ValuationSortDirection, ValuationSortKey } from "@/features/dashboard/valuation-list-params";
 
 /** Days a deleted valuation stays in the trash; after them it is deleted for good on the next look at the trash. */
@@ -21,6 +25,14 @@ export type ValuationPageItem = {
   title: string;
   client: string;
   location: string;
+  municipality: string;
+  /** The name the firm gave it to find it by; null without one. */
+  ownName: string | null;
+  /** What it goes by for the firm (firm/valuation-identity.ts), and the rest in a second line. */
+  name: string;
+  detail: string;
+  /** What it goes by without a name of its own. */
+  automaticName: string;
   /** Lowercase SClave of the operation type. */
   valuationKind: string;
   /** Lowercase SClave of the property type. */
@@ -30,9 +42,13 @@ export type ValuationPageItem = {
   /** «Clase de avalúo»: Inmueble, Maquinaria y equipo, Agropecuario. */
   appraisalClassName: string;
   appraisalKindName: string;
-  /** Lowercase SClave of the status. */
+  /** Lowercase SClave of the stage it is in. */
   status: string;
   statusName: string;
+  /** Its status as the firm shows it: its own, or the stage. */
+  statusView: StatusView;
+  /** The firm's own status, by its key; null without one. */
+  ownStatus: string | null;
   /** The person responsible, or whoever created it when nobody was assigned. */
   appraiserName: string;
   createdAt: Date;
@@ -53,12 +69,16 @@ export type ValuationPageQuery = {
   page: number;
   pageSize: number;
   q?: string | null;
-  /** Status key from the catalog (case-insensitive). */
+  /** A stage's key or the firm's own status (case-insensitive). */
   status?: string | null;
+  /** The firm's statuses, to read `status` with; the stage alone without them. */
+  statusCatalog?: StatusCatalog;
   /** The archived valuations instead of the ones in the main list. */
   archived?: boolean;
   /** The trash instead of the main list. */
   trash?: boolean;
+  /** Only the ones still worked on (neither concluded nor cancelled). */
+  openOnly?: boolean;
   propertyKind?: string | null;
   appraisalKind?: string | null;
   appraiserId?: number | null;
@@ -71,10 +91,8 @@ export type ValuationPageQuery = {
 };
 
 const valuationPageSelect = Prisma.validator<Prisma.AvaluoSelect>()({
-  UIdentificadorPublico: true,
-  SFolio: true,
-  STitulo: true,
-  SNombreCliente: true,
+  ...namedValuationSelect,
+  SEstadoPropio: true,
   INumeroVersionActual: true,
   DFechaCreacion: true,
   DFechaModificacion: true,
@@ -88,17 +106,6 @@ const valuationPageSelect = Prisma.validator<Prisma.AvaluoSelect>()({
   tipoOperacion: { select: { SClave: true } },
   usuarioCreador: { select: { SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true } },
   usuarioResponsable: { select: { SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true } },
-  propiedadSujeto: {
-    select: {
-      // The names of the kinds chosen as «Otro» (tipoBienOtro, claseAvaluoOtro).
-      JCaracteristicas: true,
-      direccionesPropiedad: {
-        where: { BEsDireccionActual: true },
-        select: { SDireccionCompleta: true },
-        take: 1,
-      },
-    },
-  },
 });
 
 type PageRow = Prisma.AvaluoGetPayload<{ select: typeof valuationPageSelect }>;
@@ -111,6 +118,16 @@ const startOfMexicoDay = (day: string) => new Date(`${day}T00:00:00-06:00`);
 
 export const trashCutoff = (now = new Date()) => new Date(now.getTime() - TRASH_RETENTION_DAYS * DAY_MS);
 
+/** A firm's own status, inside its stage; or a stage, without the ones the firm gave a status of its own. */
+function statusWhere(status: string, catalog: StatusCatalog): Prisma.AvaluoWhereInput {
+  const key = status.toLowerCase();
+  const own = catalog.find((item) => item.own && item.key === key);
+  const inStage = (stage: string): Prisma.AvaluoWhereInput => ({ estadoAvaluo: { SClave: { in: stageKeys(stage) } } });
+  if (own) return { ...inStage(own.stage), SEstadoPropio: own.key };
+  const others = catalog.filter((item) => item.own && item.stage === key).map((item) => item.key);
+  return { ...inStage(key), ...(others.length ? { OR: [{ SEstadoPropio: null }, { SEstadoPropio: { notIn: others } }] } : {}) };
+}
+
 /** The rows of the list, of the archive or of the trash, with every filter. */
 export function valuationPageWhere(query: Omit<ValuationPageQuery, "page" | "pageSize">, now = new Date()): Prisma.AvaluoWhereInput {
   const search = query.q?.trim();
@@ -122,6 +139,8 @@ export function valuationPageWhere(query: Omit<ValuationPageQuery, "page" | "pag
         { SFolio: { contains: search, mode: "insensitive" } },
         { STitulo: { contains: search, mode: "insensitive" } },
         { SNombreCliente: { contains: search, mode: "insensitive" } },
+        { SNombrePropio: { contains: search, mode: "insensitive" } },
+        { propiedadSujeto: { direccionesPropiedad: { some: { BEsDireccionActual: true, SDireccionCompleta: { contains: search, mode: "insensitive" } } } } },
       ],
     });
   }
@@ -141,7 +160,8 @@ export function valuationPageWhere(query: Omit<ValuationPageQuery, "page" | "pag
     ...(query.trash
       ? { BActivo: false, DFechaEliminacion: { gte: trashCutoff(now) }, DFechaEliminacionDefinitiva: null }
       : { BActivo: true, DFechaEliminacion: null, DFechaArchivo: query.archived ? { not: null } : null }),
-    ...(status ? { estadoAvaluo: { SClave: status.toUpperCase() } } : {}),
+    ...(query.openOnly ? { BBloqueado: false, estadoAvaluo: { SClave: { in: OPEN_STAGES.flatMap(stageKeys) } } } : {}),
+    ...(status ? statusWhere(status, query.statusCatalog ?? []) : {}),
     ...(query.propertyKind ? { tipoInmueble: { SClave: query.propertyKind.toUpperCase() } } : {}),
     ...(query.appraisalKind ? { tipoAvaluo: { SClave: query.appraisalKind.toUpperCase() } } : {}),
     ...(and.length ? { AND: and } : {}),
@@ -156,7 +176,7 @@ function valuationPageOrder(sort: ValuationSortKey = "modificacion", direction: 
     : sort === "cliente" ? [{ SNombreCliente: last }]
     : sort === "tipo" ? [{ tipoInmueble: { SNombre: direction } }]
     : sort === "tipoavaluo" ? [{ tipoAvaluo: { SNombre: direction } }]
-    : sort === "estado" ? [{ estadoAvaluo: { IOrden: direction } }]
+    : sort === "estado" ? [{ estadoAvaluo: { IOrden: direction } }, { SEstadoPropio: last }]
     : sort === "valuador" ? [{ usuarioResponsable: { SNombre: direction } }, { usuarioCreador: { SNombre: direction } }]
     : sort === "creacion" ? [{ DFechaCreacion: direction }]
     : sort === "conclusion" ? [{ DFechaConclusion: last }]
@@ -166,15 +186,15 @@ function valuationPageOrder(sort: ValuationSortKey = "modificacion", direction: 
   return [...first, { IdAvaluo: direction }];
 }
 
-function mapPageRow(row: PageRow): ValuationPageItem {
+function mapPageRow(row: PageRow, display: ValuationDisplayDto): ValuationPageItem {
   const own = readOwnKindNames(row.propiedadSujeto?.JCaracteristicas);
   const subject = readAppraisalSubject(row.propiedadSujeto?.JCaracteristicas, row.tipoInmueble.SClave);
+  const data = namedData(row);
   return {
     id: row.UIdentificadorPublico,
-    folio: row.SFolio,
-    title: row.STitulo,
-    client: row.SNombreCliente ?? "",
-    location: row.propiedadSujeto?.direccionesPropiedad[0]?.SDireccionCompleta ?? "",
+    ...data,
+    ...valuationIdentity(data, display.parts),
+    automaticName: valuationIdentity({ ...data, ownName: null }, display.parts).name,
     valuationKind: row.tipoOperacion.SClave.toLowerCase(),
     propertyKind: row.tipoInmueble.SClave.toLowerCase(),
     propertyKindName: subject.essence || ownKindName(row.tipoInmueble, own.tipoBienOtro),
@@ -182,6 +202,8 @@ function mapPageRow(row: PageRow): ValuationPageItem {
     appraisalKindName: ownKindName(row.tipoAvaluo, own.claseAvaluoOtro),
     status: row.estadoAvaluo.SClave.toLowerCase(),
     statusName: row.estadoAvaluo.SNombre,
+    statusView: statusView(display.statuses, row.estadoAvaluo.SClave, row.SEstadoPropio, row.estadoAvaluo.SNombre),
+    ownStatus: row.SEstadoPropio,
     appraiserName: personName(row.usuarioResponsable) || personName(row.usuarioCreador),
     createdAt: row.DFechaCreacion,
     updatedAt: row.DFechaModificacion,
@@ -201,7 +223,8 @@ export async function listValuationsPage(
   const page = Math.max(1, Math.trunc(query.page));
   // The trash deletes for good what waited its days before it is read.
   if (query.trash) await purgeExpiredTrash(query.organizationId);
-  const where = valuationPageWhere(query);
+  const display = await getValuationDisplay(query.organizationId);
+  const where = valuationPageWhere({ statusCatalog: display.statuses, ...query });
 
   const [rows, total] = await prisma.$transaction([
     prisma.avaluo.findMany({
@@ -214,22 +237,23 @@ export async function listValuationsPage(
     prisma.avaluo.count({ where }),
   ]);
 
-  return { total, items: rows.map(mapPageRow) };
+  return { total, items: rows.map((row) => mapPageRow(row, display)) };
 }
 
 /** What «Buscar o ir a…» offers of a valuation. */
-export type ValuationSearchHit = Pick<ValuationPageItem, "id" | "folio" | "title" | "client" | "location">;
+export type ValuationSearchHit = Pick<ValuationPageItem, "id" | "folio" | "title" | "client" | "location" | "name" | "detail">;
 
 const SEARCH_HITS = 6;
 
 /**
- * The valuations of the firm (the archived too) whose folio, title, client or
- * address contains the text; the one with that exact folio first, then the
+ * The valuations of the firm (the archived too) whose folio, name, title,
+ * client or address contains the text; the one with that exact folio first, then the
  * most recently worked on.
  */
 export async function searchValuations(organizationId: number, text: string, limit = SEARCH_HITS): Promise<ValuationSearchHit[]> {
   const alive: Prisma.AvaluoWhereInput = { IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null };
   const contains = { contains: text, mode: "insensitive" } as const;
+  const display = await getValuationDisplay(organizationId);
   const [exact, rows] = await prisma.$transaction([
     prisma.avaluo.findMany({ where: { ...alive, SFolio: { equals: text, mode: "insensitive" } }, select: valuationPageSelect, take: 1 }),
     prisma.avaluo.findMany({
@@ -239,6 +263,7 @@ export async function searchValuations(organizationId: number, text: string, lim
           { SFolio: contains },
           { STitulo: contains },
           { SNombreCliente: contains },
+          { SNombrePropio: contains },
           { propiedadSujeto: { direccionesPropiedad: { some: { BEsDireccionActual: true, SDireccionCompleta: contains } } } },
         ],
       },
@@ -248,22 +273,23 @@ export async function searchValuations(organizationId: number, text: string, lim
     }),
   ]);
   const seen = new Set<string>();
-  return [...exact, ...rows].map(mapPageRow).flatMap((item) => {
+  return [...exact, ...rows].map((row) => mapPageRow(row, display)).flatMap((item) => {
     if (seen.has(item.id)) return [];
     seen.add(item.id);
-    return [{ id: item.id, folio: item.folio, title: item.title, client: item.client, location: item.location }];
+    return [{ id: item.id, folio: item.folio, title: item.title, client: item.client, location: item.location, name: item.name, detail: item.detail }];
   }).slice(0, limit);
 }
 
 /** Every row of the list as filtered and sorted, for «Exportar a Excel»; at most `limit`. */
 export async function listValuationsForExport(query: Omit<ValuationPageQuery, "page" | "pageSize">, limit: number) {
   if (query.trash) await purgeExpiredTrash(query.organizationId);
-  const where = valuationPageWhere(query);
+  const display = await getValuationDisplay(query.organizationId);
+  const where = valuationPageWhere({ statusCatalog: display.statuses, ...query });
   const [rows, total] = await prisma.$transaction([
     prisma.avaluo.findMany({ where, select: valuationPageSelect, orderBy: valuationPageOrder(query.sort, query.direction), take: limit }),
     prisma.avaluo.count({ where }),
   ]);
-  return { items: rows.map(mapPageRow), total };
+  return { items: rows.map((row) => mapPageRow(row, display)), total };
 }
 
 /** The people the «Valuador» filter offers: whoever created or is responsible for a valuation of the firm. */

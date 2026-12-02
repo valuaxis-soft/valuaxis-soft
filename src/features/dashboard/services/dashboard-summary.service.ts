@@ -5,12 +5,13 @@ import type { AttentionItem } from "@/features/dashboard/attention";
 import { listAttentionValuations, listRecentActivity, type ActivityItem } from "@/features/dashboard/services/dashboard-activity.service";
 import { listValuationsPage } from "@/features/valuations/repositories/valuation-list.repository";
 import { prisma } from "@/infrastructure/database/prisma-client";
-import {
-  countValuationsByStatus,
-  listValuationStatuses,
-} from "@/features/valuations/repositories/valuation.repository";
+import { editLocksOf } from "@/features/edit-lock/edit-lock.service";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { shownStatuses, type StatusItem, type StatusView } from "@/features/firm/valuation-statuses";
+import { countValuationsByStatus } from "@/features/valuations/repositories/valuation.repository";
 
-const RECENT_VALUATIONS = 5;
+/** «Continúa donde te quedaste»: the one on top and the next ones. */
+const RECENT_VALUATIONS = 6;
 
 export type DashboardSummary = {
   user: {
@@ -36,18 +37,20 @@ export type DashboardSummary = {
     recent: Array<{
       id: string;
       folio: string;
-      title: string;
-      client: string;
-      location: string;
-      valuationKind: string;
-      propertyKind: string;
-      status: string;
-      createdAt: Date;
+      /** What it goes by for the firm, and the rest in a second line. */
+      name: string;
+      detail: string;
+      propertyKindName: string;
+      status: StatusView;
+      /** Who is inside now; null when nobody is. */
+      inside: string | null;
       updatedAt: Date;
     }>;
     active: number;
-    /** Count per lowercase status key: every active catalog status in catalog order, then any other key found. */
-    byStatus: Record<string, number>;
+    /** The open ones in review. */
+    inReview: number;
+    /** The firm's statuses in its order, with how many each has; the hidden ones only when they have some. */
+    byStatus: Array<StatusItem & { count: number }>;
   };
   actions: {
     canCreateValuation: boolean;
@@ -76,29 +79,27 @@ async function enforcedCreditBalance(organizationId: number) {
 
 export async function getDashboardSummary(user: AuthUser): Promise<DashboardSummary> {
   const now = new Date();
-  const [authorizationContext, recentPage, counts, statuses] = await Promise.all([
+  const display = await getValuationDisplay(user.organizationId);
+  const [authorizationContext, recentPage, counts] = await Promise.all([
     buildAuthorizationContext(user.id, user.organizationId),
-    listValuationsPage({ organizationId: user.organizationId, page: 1, pageSize: RECENT_VALUATIONS }),
-    countValuationsByStatus(user.organizationId),
-    listValuationStatuses(),
+    listValuationsPage({ organizationId: user.organizationId, page: 1, pageSize: RECENT_VALUATIONS, openOnly: true }),
+    countValuationsByStatus(user.organizationId, display.statuses),
   ]);
   const permissions = authorizationContext?.permissions ?? new Set<string>();
   // Permissions come from the membership, never from the session object.
   const canView = permissions.has(AUTH_PERMISSIONS.viewValuations);
   const seesBilling = permissions.has(AUTH_PERMISSIONS.viewBilling) || permissions.has(AUTH_PERMISSIONS.manageSubscription);
-  const [attention, activity, credits] = await Promise.all([
-    canView ? listAttentionValuations(user.organizationId, now) : Promise.resolve([]),
-    canView ? listRecentActivity(user.organizationId) : Promise.resolve([]),
+  const [attention, activity, credits, locks] = await Promise.all([
+    canView ? listAttentionValuations(user.organizationId, display, now) : Promise.resolve([]),
+    canView ? listRecentActivity(user.organizationId, display) : Promise.resolve([]),
     seesBilling ? enforcedCreditBalance(user.organizationId) : Promise.resolve(null),
+    editLocksOf(recentPage.items.map((item) => item.id), user.organizationId),
   ]);
 
-  const byStatus: Record<string, number> = {};
-  for (const status of statuses) byStatus[status.key] = counts[status.key] ?? 0;
-  for (const [key, count] of Object.entries(counts)) {
-    if (!(key in byStatus)) byStatus[key] = count;
-  }
+  const byStatus = shownStatuses(display.statuses, counts).map((status) => ({ ...status, count: counts[status.key] ?? 0 }));
+  const inReview = display.statuses.filter((status) => status.stage === "en_revision").reduce((sum, status) => sum + (counts[status.key] ?? 0), 0);
 
-  const total = recentPage.total;
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   // Final statuses: finished or cancelled.
   const active = total - (counts.terminado ?? 0) - (counts.cancelado ?? 0);
 
@@ -128,16 +129,15 @@ export async function getDashboardSummary(user: AuthUser): Promise<DashboardSumm
       recent: recentPage.items.map((valuation) => ({
         id: valuation.id,
         folio: valuation.folio,
-        title: valuation.title,
-        client: valuation.client,
-        location: valuation.location,
-        valuationKind: valuation.valuationKind,
-        propertyKind: valuation.propertyKind,
-        status: valuation.status,
-        createdAt: valuation.createdAt,
+        name: valuation.name,
+        detail: valuation.detail,
+        propertyKindName: valuation.propertyKindName,
+        status: valuation.statusView,
+        inside: locks.get(valuation.id) ?? null,
         updatedAt: valuation.updatedAt,
       })),
       active,
+      inReview,
       byStatus,
     },
     actions: {

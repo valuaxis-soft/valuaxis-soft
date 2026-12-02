@@ -1,3 +1,5 @@
+import { CURRENT_PRINT_VERSION, printsWith } from "@/features/valuations/services/print-version";
+import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
 import {
   initialMeta,
   type ValuationMeta,
@@ -221,6 +223,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.titleBand ? { titleBand: section.titleBand } : {}),
     ...(section.documentTitle ? { documentTitle: section.documentTitle } : {}),
     ...(section.palette ? { palette: section.palette } : {}),
+    ...(section.typography ? { typography: section.typography } : {}),
     ...(section.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(section.advertiserData ? { advertiserData: true } : {}),
     ...(section.aiToolsLegend ? { aiToolsLegend: true } : {}),
@@ -231,6 +234,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.pageBreak ? { pageBreak: section.pageBreak } : {}),
     ...(section.excludedFromReport?.length ? { excludedFromReport: section.excludedFromReport } : {}),
     ...(section.captureHeaders ? { captureHeaders: section.captureHeaders } : {}),
+    ...(section.pendingBlocks ? { pendingBlocks: section.pendingBlocks } : {}),
     ...(section.custom ? { custom: true } : {}),
     ...(section.titleEdited ? { titleEdited: true } : {}),
     ...(section.removed ? { removed: true } : {}),
@@ -255,9 +259,10 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
       ...(block.coverImageRemoved ? { coverImageRemoved: block.coverImageRemoved } : {}),
       ...(block.coverImageCaptions ? { coverImageCaptions: block.coverImageCaptions } : {}),
       ...(block.photoGrid ? { photoGrid: block.photoGrid } : {}),
+      ...(block.awaitingCalculation ? { awaitingCalculation: true } : {}),
       ...(block.valueChart ? { valueChart: true } : {}),
       ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}),
-      ...(block.removedApartados?.length ? { removedApartados: block.removedApartados } : {}),
+      ...visibilityListsOf(block),
       ...(block.ownTitles ? { ownTitles: block.ownTitles } : {}),
       apartados: block.subBlocks.map((subBlock) => ({
         id: subBlock.id,
@@ -273,7 +278,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
         conceptPresentation: subBlock.conceptPresentation,
         concepts: subBlock.concepts,
         flowSpacingBeforePx: subBlock.flowSpacingBeforePx,
-        tables: subBlock.tables.map((table) => hydrateTable(table, true)),
+        tables: subBlock.tables.map((table) => hydrateTable(table, table.enabled)),
         images: subBlock.images.map((image) => withLegacyCroquisMarker({
           id: image.id,
           title: image.title,
@@ -325,9 +330,11 @@ export function initialMetaFor(initialValuation: ValuationDetail | null | undefi
  * Sections the editor and the dictamen start from: the stored valuation, or the
  * code templates for a draft, with their formulas computed.
  */
-export function initialSectionsFor(initialValuation: Pick<ValuationDetail, "sections"> | null | undefined): AppSection[] {
+export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sections"> & Partial<Pick<ValuationDetail, "printVersion">>) | null | undefined): AppSection[] {
   return initialSectionsFromDocument(
     initialValuation ? normalizeInitialSections(initialValuation).map(withCaratulaFreeBlockOrder) : createInitialSections(),
+    // A dictamen concluded before print rule 3 keeps the zero of a formula of empty cells.
+    { blankAsEmpty: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 3) },
   );
 }
 
@@ -335,6 +342,6 @@ export function initialSectionsFor(initialValuation: Pick<ValuationDetail, "sect
  * The editor's sections from a document kept as sections (a template of the
  * firm, edited in «Editar plantilla»), normalized as a valuation's are.
  */
-export function initialSectionsFromDocument(sections: AppSection[]): AppSection[] {
-  return applyValuationFormulas(ensureCompanyHeaderFields(ensureTerrenoSections(resequenceSections(sections))));
+export function initialSectionsFromDocument(sections: AppSection[], options: { blankAsEmpty?: boolean } = {}): AppSection[] {
+  return applyValuationFormulas(ensureCompanyHeaderFields(ensureTerrenoSections(resequenceSections(sections))), options);
 }

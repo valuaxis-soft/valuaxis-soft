@@ -79,7 +79,7 @@ test("the table's trash can goes through the confirmation", () => {
     table, onAddColumn: () => {}, onAddRow: () => {}, onRemove: () => {}, onUpdate: () => {}, readOnly: false,
   }));
   assert.match(html, /data-remove-table="t"/);
-  assert.match(html, /title="Quitar tabla"/);
+  assert.match(html, /title="Eliminar tabla"/);
 });
 
 /* ------------------------------------------------------------------ */

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { machineryDetailsSchema } from "./comparable-machinery";
 import { SURFACE_POWERS } from "../engine/config";
 import { MAX_REGRESSION_VARIABLES } from "../engine/regression";
+import { HOMOLOGATION_FIGURES } from "../engine/market";
 import { capturedFormulasSchema } from "./captured-formulas";
 import { CURRENCIES, DATA_VERIFIED, OPERATION_TYPES, STREET_TYPES, UNIT_BASES, URBAN_PROXIMITIES } from "./comparable-card";
 import { COMPARABLE_CLASSES } from "./comparable-classes";
@@ -270,6 +271,8 @@ export const marketSettingsSchema = z.object({
     ofertas: z.array(linkedFieldKey).max(MAX_LINKED_COLUMNS).optional(),
     homologacion: z.array(linkedFieldKey).max(MAX_LINKED_COLUMNS).optional(),
   }).nullable().optional(),
+  // Figures of the homologation typed over the ones it gives, by comparable; none, all its own.
+  figures: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), z.partialRecord(z.enum(HOMOLOGATION_FIGURES), z.number().finite().min(-1e12).max(1e12))).nullable().optional(),
   factorSlots: z.array(z.object({
     type: z.enum(FACTOR_TYPES),
     label: z.string().trim().min(1).max(60),

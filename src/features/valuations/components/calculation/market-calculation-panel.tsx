@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Calculator, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
@@ -20,7 +20,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { api, SessionExpiredError, type ComparableFormValues } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { CALC_SECTION_HEADING } from "./calculation-table-style";
 import { useAiAssist } from "@/features/ai/ai-assist-context";
 import type { ListingReading } from "@/features/ai/listing-prefill";
 import { DEFAULT_ENGINE_CONFIG } from "@/features/valuations/engine/config";
@@ -48,7 +47,11 @@ import {
   offerLabelsOf,
   offerMarkOf,
   printedStatisticsOf,
+  ADDITIONAL_AMOUNT_ROW,
+  marketStatisticRowKey,
   printsAdditionalAmount,
+  withMarketFigure,
+  writesAdditionalAmount,
   toMarketEngineInput,
   type CharacteristicField,
   type ComparableDto,
@@ -69,7 +72,9 @@ import {
   marketColumnField,
   marketFactorColumnId,
   marketHomologationTableId,
+  marketPageLabels,
   marketDocumentBlocks,
+  marketApartadoId,
   marketTableId,
   suggestedSubjectAreaFor,
 } from "@/features/valuations/calculation/market-document";
@@ -85,7 +90,7 @@ import {
 } from "@/features/valuations/calculation/market-table-columns";
 import { marketReportApproach } from "@/features/valuations/services/report-approaches";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
-import { CaptureSlot, SECTION_TOP_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_CONFIG_SLOT, SECTION_TOP_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename } from "../editor/capture-host";
 import { CommitCell } from "./commit-cell";
 import {
   COMPUTED_FACTORS,
@@ -108,6 +113,7 @@ import { ComparableReviewDialog } from "./comparable-review-dialog";
 import { REVIEW_TONE_STYLES } from "./review-status-style";
 import { SurfacePowerSelect } from "./calculation-controls";
 import { RoundingMenu } from "./rounding-menu";
+import { FormulaFigure } from "./formula-figure";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
 import { FactorJustificationCapture } from "./factor-justification-capture";
 import { factorDecimals } from "@/features/valuations/calculation/calculation-precision";
@@ -118,17 +124,21 @@ import { MarketEditSession, rebaseDraft } from "./market-edit-session";
 import { mirroredAttributes, sharedCharacteristics, unsharedAttributes } from "@/features/valuations/calculation/market-characteristic-sharing";
 import type { SubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { MarketHomologationCapture } from "./market-homologation-table";
-import { StatisticsTable, statisticValueText } from "./market-statistics-table";
+import { extraStatisticText } from "@/features/valuations/calculation/market-statistics";
+import { marketBoxFormula } from "@/features/valuations/calculation/box-formulas";
+import { Trace } from "@/features/valuations/engine/trace";
+import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
 
 /** A datum of a comparable in its cell of the table of the dictamen: framed as a field, the appraiser's among the gray figures. */
 const CAPTURE_TEXT_CELL = "border-input bg-background text-xs";
-import { MarketOfferLevel } from "./market-offer-level";
+import { MarketOfferLevel, OFFER_UNMARKED_REASON } from "./market-offer-level";
 import { AddComparableMenu } from "./add-comparable-menu";
 import { SearchComparablesDialog } from "./search-comparables-dialog";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
 import { useNumberPresentation } from "@/features/valuations/components/number-presentation-context";
 import { useConfirmDelete } from "@/features/valuations/components/editor/delete-confirm";
+import { ConfigHint } from "@/features/valuations/components/editor/editor-config-panel";
 
 /** What the panel's undo goes back to: the settings (chips and their order included) and the comparables as captured. */
 export type MarketSnapshot = { settings: MarketSettingsDto; comparables: ComparableDto[] };
@@ -367,9 +377,17 @@ export function MarketCalculationPanel(props: {
   return (
     // The market shown: the preview follows it to its pages (V6.2-10).
     <div ref={rootRef} className="grid gap-2" data-active-market={type}>
-      {types.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Mercados del avalúo" className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
+      {/* Which market is in front, in one place and in sight over the whole section while it scrolls (V7.2-02, videos 8.7 and 9.3, 19:51): its
+          tabs say it and change it, filled with its pastel (V8.3). */}
+      <CaptureSlot at={{ table: SECTION_TOP_SLOT, part: "before" }} fallback>
+        <div
+          className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-l-4 px-2 py-1 text-sm shadow-sm", MARKET_ACCENT[type].border, MARKET_ACCENT[type].here)}
+          data-market-here={type}
+        >
+          <MapPin className="size-4 shrink-0" aria-hidden />
+          <span>Estás en:</span>
+          {types.length > 1 ? (
+          <div role="tablist" aria-label="Mercados del avalúo" className="inline-flex flex-wrap gap-1">
             {visible.map((item) => (
               <button
                 key={item}
@@ -377,8 +395,8 @@ export function MarketCalculationPanel(props: {
                 role="tab"
                 aria-selected={item === type}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border-b-2 px-3 py-1 text-sm font-medium",
-                  item === type ? cn("bg-background shadow-sm", MARKET_ACCENT[item].border) : "border-transparent text-muted-foreground hover:text-foreground",
+                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-sm",
+                  item === type ? cn("bg-background font-semibold shadow-sm", MARKET_ACCENT[item].border) : "border-transparent font-medium text-foreground/75 hover:bg-background/60 hover:text-foreground",
                 )}
                 onClick={() => setType(item)}
               >
@@ -390,38 +408,22 @@ export function MarketCalculationPanel(props: {
               </button>
             ))}
           </div>
-          {!props.readOnly ? missing.map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => addMarket(item)}
-            >
-              <Plus data-icon="inline-start" /> {addMarketLabel(item)}
-            </Button>
-          )) : null}
-          <span className="text-xs text-muted-foreground">
-            Cada mercado lleva sus comparables, su homologación y su valor, y escribe sus propias páginas en el dictamen.
-          </span>
-        </div>
-      ) : null}
-      {/* Where the appraiser is, in sight over the whole section while it scrolls, its tables too (V7.2-02, video 8.7). */}
-      {/* Filled with the market's pastel (V8.3), so it does not get lost among the pages of the template. */}
-      <CaptureSlot at={{ table: SECTION_TOP_SLOT, part: "before" }} fallback>
-        <p
-          className={cn("flex flex-wrap items-center gap-2 rounded-md border border-l-4 px-3 py-2 text-sm shadow-sm", MARKET_ACCENT[type].border, MARKET_ACCENT[type].here)}
-          data-market-here={type}
-        >
-          <MapPin className="size-4 shrink-0" aria-hidden />
-          <span>Estás en: <strong className="font-semibold">{COMPARABLE_TYPE_LABELS[type]}</strong></span>
+          ) : <strong className="font-semibold">{COMPARABLE_TYPE_LABELS[type]}</strong>}
+          {types.length > 1 ? (
+            <ConfigHint label="Los mercados del avalúo">
+              Abajo ves solo las páginas de este mercado; el dictamen imprime todos los agregados al informe. Cada mercado lleva sus comparables, su homologación y su
+              valor, y escribe sus propias páginas.
+            </ConfigHint>
+          ) : null}
           {props.report && !props.report.included(type) ? (
             <span className="rounded-sm bg-background/70 px-1.5 text-xs font-medium" data-market-out-of-report="">No se imprime: está fuera del informe</span>
           ) : null}
-          {types.length > 1 ? (
-            <span className="text-xs text-foreground/75">Abajo ves solo las páginas de este mercado; el dictamen imprime todos los mercados agregados al informe.</span>
-          ) : null}
-        </p>
+          {!props.readOnly && types.length > 1 ? missing.map((item) => (
+            <Button key={item} type="button" size="xs" variant="outline" className="ml-auto" onClick={() => addMarket(item)}>
+              <Plus data-icon="inline-start" /> {addMarketLabel(item)}
+            </Button>
+          )) : null}
+        </div>
       </CaptureSlot>
       <AlertDialog open={asking !== null} onOpenChange={(open) => { if (open) return; if (asking && !answered.current) includeInReport(asking, false); answered.current = false; setAsking(null); }}>
         <AlertDialogContent size="sm" data-add-market-question="">
@@ -622,6 +624,11 @@ function MarketTypePanel(props: {
     const computed = compute({ settings, comparables: calculation.comparables, precision: calculation.precision });
     return {
       blocks: marketDocumentBlocks({ ...calculation, settings }, computed.result, { capture: true, advertiserData }),
+      unprintedReason: calculation.comparables.length ? null : "Este mercado no tiene comparables: agrega el primero en «Datos de comparables» y el bloque entra al dictamen.",
+      unprinted: {
+        ...(offerMarkOf(settings) === null ? { [marketApartadoId(settings.comparableType, "oferta")]: OFFER_UNMARKED_REASON } : {}),
+        ...(settings.showHomologationTable === false ? { [marketApartadoId(settings.comparableType, "homologacion")]: "«Imprimir la tabla de homologación en el dictamen» está apagado en «Configuración de la sección»." } : {}),
+      },
       placeholderIds: isRentComparableType(calculation.settings.comparableType) ? RENT_TEMPLATE_BLOCK_IDS : MARKET_TEMPLATE_BLOCK_IDS,
     };
   }, [calculation, pagesDraft, prefilled, suggestedArea, advertiserData]);
@@ -896,6 +903,61 @@ function MarketTypePanel(props: {
     toast.success(`Factor «${slot.label}» quitado de la homologación.`, { description: "Lo capturado se conserva: Ctrl+Z o «Deshacer» del cálculo lo regresa." });
   };
   const homologationTable = marketHomologationTableId(type);
+  // Read as they are when a row of the boxes is added or taken out.
+  const boxSettings = () => session.current?.view.settings ?? liveSettings;
+  const statisticRows = () => {
+    const settings = boxSettings();
+    return settings ? statisticBoxRows({
+      choice: printedStatisticsOf(settings),
+      rowKey: marketStatisticRowKey,
+      onChange: (printedStatistics) => patchSettings({ printedStatistics }),
+      current: () => printedStatisticsOf(boxSettings() ?? settings),
+    }) : null;
+  };
+  const marketBoxRows: Partial<CaptureHeaderRename> = {
+    // Its figures say their formula when entered, as Ingresos' do (video 9.3, 25:08), with the market as it is then.
+    boxFormula: (rowKey) => {
+      const settings = boxSettings();
+      if (!calculation || !settings) return null;
+      const input = toMarketEngineInput({ settings, comparables: calculation.comparables });
+      const trace = new Trace();
+      if (input.ok) computeMarketApproach(input.input, marketEngineConfig(settings, calculation.precision), trace);
+      const choice = printedStatisticsOf(settings);
+      return marketBoxFormula(rowKey, input.ok ? trace : null, {
+        ...marketPageLabels(settings.comparableType),
+        extra: (key) => choice.extra?.find((item) => item.id === key)?.label ?? null,
+      });
+    },
+    boxRowOptions: () => {
+      const settings = boxSettings();
+      return [
+        ...(!settings || writesAdditionalAmount(settings) ? [] : [{
+          key: "adicional",
+          label: "Monto adicional a considerar",
+          group: "Del cálculo",
+          run: () => {
+            patchSettings({ additionalAmountInCalculation: true, showAdditionalAmount: true });
+            return ADDITIONAL_AMOUNT_ROW;
+          },
+        }]),
+        ...(statisticRows()?.boxRowOptions() ?? []),
+      ];
+    },
+    boxRowRemove: (rowKey) => {
+      const settings = boxSettings();
+      if (rowKey !== ADDITIONAL_AMOUNT_ROW || !settings) return statisticRows()?.boxRowRemove(rowKey) ?? null;
+      const { additionalAmountInCalculation, showAdditionalAmount } = settings;
+      patchSettings({ additionalAmountInCalculation: false, showAdditionalAmount: false });
+      return {
+        message: "El monto adicional ya no entra al cálculo.",
+        undo: () => patchSettings({ additionalAmountInCalculation: additionalAmountInCalculation ?? true, showAdditionalAmount: showAdditionalAmount ?? true }),
+      };
+    },
+    // As the panel shows them now: the eye of the row says whether it prints.
+    boxRowShown: (rowKey) => (rowKey === ADDITIONAL_AMOUNT_ROW && liveSettings
+      ? { shown: printsAdditionalAmount(liveSettings), set: (shown) => patchSettings({ showAdditionalAmount: shown }) }
+      : null),
+  };
   useCaptureColumns(homologationTable, {
     handles: (columnId) => factorAt(columnId) >= 0 || fieldAt(homologationTable, columnId) !== null,
     rename: (columnId, label) => {
@@ -919,8 +981,8 @@ function MarketTypePanel(props: {
     },
     takesInsert: (after) => after !== null && (after.toLowerCase() === "col-4" || factorAt(after) >= 0),
     insert: (after, name, columnId) => void addFactor(after, name, columnId),
-    // The statistics are edited in their own table under the homologation, not among the box labels.
-    boxRowManaged: (rowKey) => rowKey.startsWith("dispersion.") || (rowKey.startsWith("valores.") && rowKey !== "valores.adoptado"),
+    // The statistics and the additional amount are rows of its boxes (video 9.2, 33:05).
+    ...marketBoxRows,
     linkable: () => linkableFields("homologacion"),
     link: (key) => toggleLinked("homologacion", key),
   });
@@ -985,6 +1047,11 @@ function MarketTypePanel(props: {
   const captureAt = marketCaptureColumns({ settings: liveSettings, comparables });
   // The value's bar under the table of the adopted value: «Valor comparativo» with its rounding as an option of its own.
   const valueAt = { table: captureAt.adopted.table, box: "valor.valor" };
+  // Its formula, read in the bar when it is entered (video 9.3, 25:08), from the market as it shows now.
+  const valueTrace = new Trace();
+  const valueInput = toMarketEngineInput({ settings: liveSettings, comparables });
+  if (valueInput.ok) computeMarketApproach(valueInput.input, marketEngineConfig(liveSettings, calculation.precision), valueTrace);
+  const valueFormula = marketBoxFormula("valor.valor", valueInput.ok ? valueTrace : null, marketPageLabels(liveSettings.comparableType));
   const valueWithRounding = (
     <RoundingMenu
       label="valor de mercado"
@@ -992,7 +1059,7 @@ function MarketTypePanel(props: {
       readOnly={readOnly}
       onChange={(rounding) => patchSettings({ rounding })}
     >
-      <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</span>
+      <FormulaFigure formula={valueFormula} label={marketPageLabels(liveSettings.comparableType).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
     </RoundingMenu>
   );
   // Factors rated from the catalog, whose subject rating is chosen once for all comparables.
@@ -1049,123 +1116,74 @@ function MarketTypePanel(props: {
       ref={panelRef}
       // Focusable from code only: after a deletion the focus waits here, so Ctrl+Z is the panel's.
       tabIndex={-1}
-      className={cn("grid gap-3 rounded-lg border-2 border-dashed bg-muted/20 p-3 outline-none", MARKET_ACCENT[type].border)}
-      aria-labelledby="market-calculation-title"
+      className="grid gap-3 outline-none empty:hidden"
+      aria-label={`${labels.title} · ${COMPARABLE_TYPE_LABELS[type]}`}
       data-comparable-type={type}
       onKeyDown={(event) => {
         const current = snapshot();
         if (current) history.onKeyDown(event, current);
       }}
     >
-      <header className="grid gap-0.5">
-        <h3 id="market-calculation-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
-          <Calculator className="size-4" /> {labels.title} · {COMPARABLE_TYPE_LABELS[type]}
+      {/* On «Configuración de la sección»: what is done with the calculation, and what it configures that is not a table of the dictamen. */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+        <span className="inline-flex flex-wrap items-center gap-1">
           {savingSettings ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
+          <ConfigHint label="Cómo se captura este mercado">
+            <span data-market-strip-note="">
+              Todo se captura abajo, en el bloque de este mercado y en el orden de tu formato: nivel de oferta, comparables, características, datos de la oferta,
+              datos del sujeto, homologación y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
+              {type === "TERRENO_VENTA" ? " El enfoque de costos toma el valor de este mercado de terrenos para el terreno." : null}
+            </span>
+          </ConfigHint>
           {!readOnly ? (
-            <span className="ml-auto inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
-              <Button type="button" size="sm" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => { const current = snapshot(); if (current) history.undo(current); }}>
+            <span className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+              <Button type="button" size="xs" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => { const current = snapshot(); if (current) history.undo(current); }}>
                 <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
               </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={!history.canRedo} title="Rehacer (Ctrl+Y)" onClick={() => { const current = snapshot(); if (current) history.redo(current); }}>
+              <Button type="button" size="xs" variant="ghost" disabled={!history.canRedo} title="Rehacer (Ctrl+Y)" onClick={() => { const current = snapshot(); if (current) history.redo(current); }}>
                 <Redo2 data-icon="inline-start" /> {CALCULATION_REDO_LABEL}
               </Button>
               {props.onRemoveMarket ? (
-                <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => props.onRemoveMarket?.(type, calculation)}>
+                <Button type="button" size="xs" variant="ghost" className="text-destructive" onClick={() => props.onRemoveMarket?.(type, calculation)}>
                   <Trash2 data-icon="inline-start" /> Quitar este mercado
                 </Button>
               ) : null}
             </span>
           ) : null}
-        </h3>
-        <p className="text-xs text-muted-foreground" data-market-strip-note="">
-          Todo se captura abajo, en el bloque de este mercado y en el orden de tu formato: especificaciones, nivel de oferta, comparables, características,
-          datos de la oferta, homologación y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
-          {type === "TERRENO_VENTA" ? " El enfoque de costos toma el valor de este mercado de terrenos para el terreno." : null}
-        </p>
-      </header>
+        </span>
+      </CaptureSlot>
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs" data-market-config="">
+          {/* The precision is chosen in Carátula › Configuración del avalúo; here it is only said (video 7.4, 00:00). */}
+          <CalculationPrecisionSummary precision={calculation.precision} />
+          <label className="flex items-center gap-1.5">
+            <Checkbox
+              checked={liveSettings.showHomologationTable !== false}
+              disabled={readOnly}
+              onCheckedChange={(checked) => patchSettings({ showHomologationTable: checked === true })}
+            />
+            Imprimir la tabla de homologación en el dictamen
+            <ConfigHint label="Qué pasa al no imprimir la homologación">
+              Sin ella, los datos de los comparables, las estadísticas y el valor sí se imprimen, y la memoria de cálculo la conserva.
+            </ConfigHint>
+          </label>
+        </div>
+      </CaptureSlot>
 
       {calculation.locked ? (
         <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p>
       ) : null}
 
-      {/* 1. Especificaciones and the offer level, over the offer level of the page (they do not print; the boxes over the homologation print what applies). */}
+      {/* 1. The offer level, a subbloque of the dictamen of its own (video 9.3, 17:28): what is configured is not in it. */}
       <CaptureSlot at={{ table: tableOf("oferta"), part: "before" }} fallback>
-        <div className="grid gap-3" data-market-specs="">
-          <h4 className={CALC_SECTION_HEADING}>Especificaciones</h4>
-          <fieldset disabled={readOnly} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onBlur={() => saveSettings()}>
-            {homologatesAgainstLotOrSubject(type) ? (
-              <Field className="sm:col-span-2 lg:col-span-4" data-homologation-basis="">
-                <FieldLabel id="market-basis-label">Homologación de acuerdo a</FieldLabel>
-                <div role="radiogroup" aria-labelledby="market-basis-label" className="flex flex-wrap items-center gap-4 text-sm">
-                  {([["LOTE_TIPO", PAGE_BASE_LABEL], ["SUJETO", "Sujeto"]] as Array<[HomologationBasis, string]>).map(([value, label]) => (
-                    <label key={value} className="flex items-center gap-1.5">
-                      <input type="radio" name={`market-basis-${type}`} checked={basis === value} onChange={() => patchSettings({ homologationBasis: value })} />
-                      {label}
-                    </label>
-                  ))}
-                  <span className="text-xs text-muted-foreground">Sujeto: homologación directa; lote tipo: indirecta. Aplica a todos los factores.</span>
-                </div>
-              </Field>
-            ) : null}
-            <SpecField label={specLabelOf("subjectArea", labels.subjectArea)} defaultLabel={labels.subjectArea} readOnly={readOnly} onRename={(label) => renameSpec("subjectArea", label)} htmlFor="market-subject-area">
-              <FormulaInput id="market-subject-area" grouping value={effectiveDraft?.subjectArea ?? ""} onChange={setDraftField("subjectArea")} />
-              {prefilled ? (
-                <p className="text-xs text-muted-foreground" data-subject-area-prefilled="">
-                  Tomada de la superficie {isLandComparableType(type) ? "de terreno" : "construida"} del avalúo; puedes cambiarla.
-                </p>
-              ) : null}
-            </SpecField>
-            {againstBase ? (
-              <SpecField label={specLabelOf("baseArea", "Lote tipo (m²)")} defaultLabel="Lote tipo (m²)" readOnly={readOnly} onRename={(label) => renameSpec("baseArea", label)} htmlFor="market-base-area">
-                <FormulaInput id="market-base-area" grouping value={draft.baseArea} onChange={setDraftField("baseArea")} />
-                {!draft.baseArea ? <p className="text-xs text-highlight-strong">Sin lote tipo, el factor de superficie usa el sujeto.</p> : null}
-              </SpecField>
-            ) : null}
-            <SpecField
-              label={specLabelOf("frontage", againstBase ? "Frente tipo en la zona" : "Frente del sujeto")}
-              defaultLabel={againstBase ? "Frente tipo en la zona" : "Frente del sujeto"}
-              unit="m"
-              readOnly={readOnly}
-              onRename={(label) => renameSpec("frontage", label)}
-              htmlFor="market-typical-frontage"
-            >
-              <FormulaInput id="market-typical-frontage" value={draft.typicalFrontage} onChange={setDraftField("typicalFrontage")} />
-            </SpecField>
-            <SpecField
-              label={specLabelOf("depth", againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto")}
-              defaultLabel={againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto"}
-              unit="m"
-              readOnly={readOnly}
-              onRename={(label) => renameSpec("depth", label)}
-              htmlFor="market-typical-depth"
-            >
-              <FormulaInput id="market-typical-depth" value={draft.typicalDepth} onChange={setDraftField("typicalDepth")} />
-            </SpecField>
-            {/* The power with its explanation beside it (video 8.7: «debería decir potencia n para cálculo de factor de superficie»). */}
-            <div className="grid gap-x-4 gap-y-1 sm:col-span-2 lg:col-span-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] lg:items-end" data-surface-power="">
-              <Field>
-                <FieldLabel htmlFor="market-power">Potencia n para cálculo del factor de superficie</FieldLabel>
-                <SurfacePowerSelect id="market-power" value={liveSettings.surfacePower} onChange={(surfacePower) => patchSettings({ surfacePower })} />
-              </Field>
-              <p className="text-sm text-muted-foreground lg:pb-2">
-                <span className="font-medium text-foreground" data-surface-formula="">{marketSurfaceFormula(liveSettings)}</span>. En cada comparable puedes
-                escribir otro factor de superficie en su celda de la homologación. Los campos numéricos aceptan cálculos: =5*10000.
-              </p>
-            </div>
-          </fieldset>
-          <p className="text-xs text-muted-foreground">
-            No se imprime así: el dictamen imprime la superficie, el {againstBase ? "lote tipo" : "sujeto"}, el frente y el fondo en los recuadros arriba de la homologación,
-            con los nombres que les des aquí.
-          </p>
-          <MarketOfferLevel
-            labels={offerLabelsOf(liveSettings)}
-            mark={offerMarkOf(liveSettings)}
-            intro={liveSettings.offerIntro ?? null}
-            defaultIntro={defaultOfferIntro(type)}
-            readOnly={readOnly}
-            onChange={(offer) => patchSettings({ ...offer, offerLevel: null })}
-          />
-        </div>
+        <MarketOfferLevel
+          labels={offerLabelsOf(liveSettings)}
+          mark={offerMarkOf(liveSettings)}
+          intro={liveSettings.offerIntro ?? null}
+          defaultIntro={defaultOfferIntro(type)}
+          readOnly={readOnly}
+          onChange={(offer) => patchSettings({ ...offer, offerLevel: null })}
+        />
       </CaptureSlot>
 
       {/* Over the table of the comparables: adding, importing, searching and ordering them (video 8.10, 07:54). */}
@@ -1280,8 +1298,11 @@ function MarketTypePanel(props: {
         <details className="group grid gap-2 rounded-md border bg-background p-2" open={comparables.length > 0} data-characteristics-sheet="">
           <summary className="cursor-pointer text-sm font-semibold" data-characteristics-title="">
             Características del sujeto y los comparables
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              No se imprime como tabla: el dictamen imprime la línea de cada comparable en «Características» de la tabla de comparables. Es la lista de datos de sus fichas.
+            <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+              No se imprime como tabla.
+              <ConfigHint label="Para qué es esta tabla">
+                El dictamen imprime la línea de cada comparable en «Características» de la tabla de comparables. Es la lista de datos de sus fichas.
+              </ConfigHint>
             </span>
           </summary>
           {comparables.length && notShared && !readOnly ? (
@@ -1310,22 +1331,76 @@ function MarketTypePanel(props: {
       <CaptureSlot at={{ table: homologationTable, part: "before" }} fallback>
         <div className="grid gap-2" data-market-homologation-bar="">
           {type === "TERRENO_RENTA" ? <p className="text-sm font-medium" data-same-factors="">{SAME_FACTORS_AS_LAND_SALE}</p> : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-            {/* The precision is chosen in Carátula › Configuración del avalúo; here it is only said (video 7.4, 00:00). */}
-            <CalculationPrecisionSummary precision={calculation.precision} />
-            <label className="flex items-center gap-1.5">
-              <Checkbox
-                checked={liveSettings.showHomologationTable !== false}
-                disabled={readOnly}
-                onCheckedChange={(checked) => patchSettings({ showHomologationTable: checked === true })}
-              />
-              Imprimir la tabla de homologación en el dictamen
-            </label>
-          </div>
-          <p className="text-xs text-muted-foreground" data-homologation-in-table="">
-            Los factores son las columnas bajo «Factores de homologación»: escribe sobre un encabezado para renombrarlo, inserta una columna entre ellos para agregar un
-            factor o elimínala para quitarlo. El FRe es el producto de los factores y el anexo y la memoria toman los mismos nombres.
-          </p>
+          {/* The subject's data in one line, over the homologation they enter and whose boxes print them (video 9.3, 15:44: «la potencia… me la pueden poner acá»). */}
+          <fieldset disabled={readOnly} className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-md border bg-background p-2 [&>[data-slot=field]]:w-48" onBlur={() => saveSettings()} data-market-specs="">
+          {homologatesAgainstLotOrSubject(type) ? (
+            <Field data-homologation-basis="">
+              <FieldLabel htmlFor="market-basis" className="h-6">Homologación de acuerdo a</FieldLabel>
+              <NativeSelect
+                id="market-basis"
+                aria-label="Homologación de acuerdo a"
+                className="w-full"
+                value={basis}
+                onChange={(event) => patchSettings({ homologationBasis: event.target.value as HomologationBasis })}
+              >
+                <NativeSelectOption value="LOTE_TIPO">{PAGE_BASE_LABEL}</NativeSelectOption>
+                <NativeSelectOption value="SUJETO">Sujeto</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+          ) : null}
+          <SpecField label={specLabelOf("subjectArea", labels.subjectArea)} defaultLabel={labels.subjectArea} readOnly={readOnly} onRename={(label) => renameSpec("subjectArea", label)} htmlFor="market-subject-area">
+            <FormulaInput id="market-subject-area" grouping value={effectiveDraft?.subjectArea ?? ""} onChange={setDraftField("subjectArea")} />
+          </SpecField>
+          {againstBase ? (
+            <SpecField label={specLabelOf("baseArea", "Lote tipo (m²)")} defaultLabel="Lote tipo (m²)" readOnly={readOnly} onRename={(label) => renameSpec("baseArea", label)} htmlFor="market-base-area">
+              <FormulaInput id="market-base-area" grouping value={draft.baseArea} onChange={setDraftField("baseArea")} />
+            </SpecField>
+          ) : null}
+          <SpecField
+            label={specLabelOf("frontage", againstBase ? "Frente tipo en la zona" : "Frente del sujeto")}
+            defaultLabel={againstBase ? "Frente tipo en la zona" : "Frente del sujeto"}
+            unit="m"
+            readOnly={readOnly}
+            onRename={(label) => renameSpec("frontage", label)}
+            htmlFor="market-typical-frontage"
+          >
+            <FormulaInput id="market-typical-frontage" value={draft.typicalFrontage} onChange={setDraftField("typicalFrontage")} />
+          </SpecField>
+          <SpecField
+            label={specLabelOf("depth", againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto")}
+            defaultLabel={againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto"}
+            unit="m"
+            readOnly={readOnly}
+            onRename={(label) => renameSpec("depth", label)}
+            htmlFor="market-typical-depth"
+          >
+            <FormulaInput id="market-typical-depth" value={draft.typicalDepth} onChange={setDraftField("typicalDepth")} />
+          </SpecField>
+            <Field data-surface-power="">
+              <FieldLabel htmlFor="market-power" className="h-6">Potencia n</FieldLabel>
+              <SurfacePowerSelect id="market-power" value={liveSettings.surfacePower} onChange={(surfacePower) => patchSettings({ surfacePower })} />
+            </Field>
+            <span className="pb-2">
+              <ConfigHint label="Cómo entran los datos del sujeto y los factores">
+                <span className="grid gap-1.5">
+                  <span data-surface-formula="">{marketSurfaceFormula(liveSettings)}. La potencia n es la del cálculo del factor de superficie; en cada comparable puedes escribir otro factor en su celda.</span>
+                  {homologatesAgainstLotOrSubject(type) ? <span>Homologación de acuerdo a: sujeto, directa; lote tipo, indirecta. Aplica a todos los factores.</span> : null}
+                  <span>El dictamen imprime la superficie, el {againstBase ? "lote tipo" : "sujeto"}, el frente y el fondo en los recuadros de la homologación, con los nombres que les des aquí. La potencia n no se imprime.</span>
+                  <span>Los campos numéricos aceptan cálculos: =5*10000.</span>
+                  <span data-homologation-in-table="">
+                    Los factores son las columnas bajo «Factores de homologación»: escribe sobre un encabezado para renombrarlo, inserta una columna entre ellos para agregar
+                    un factor o elimínala para quitarlo. El FRe es el producto de los factores y el anexo y la memoria toman los mismos nombres.
+                  </span>
+                </span>
+              </ConfigHint>
+            </span>
+            {prefilled ? (
+              <p className="basis-full text-xs text-muted-foreground" data-subject-area-prefilled="">
+                Superficie tomada de la superficie {isLandComparableType(type) ? "de terreno" : "construida"} del avalúo; puedes cambiarla.
+              </p>
+            ) : null}
+            {againstBase && !draft.baseArea ? <p className="basis-full text-xs text-highlight-strong">Sin lote tipo, el factor de superficie usa el sujeto.</p> : null}
+          </fieldset>
           {ratedSlots.length ? (
             <div className="grid gap-2 rounded-md border bg-background p-2">
               <p className="text-xs text-muted-foreground">Calificación del sujeto: se elige una vez y cada comparable elige la suya en la tabla; el factor se calcula solo.</p>
@@ -1366,98 +1441,85 @@ function MarketTypePanel(props: {
         result={result}
         catalog={catalog}
         readOnly={readOnly}
+        settings={liveSettings ?? calculation.settings}
+        onFigure={(comparable, figure, typed) => patchSettings((current) => withMarketFigure(current, comparable.id, figure, typed))}
         onFactors={changeComparable}
         onInvalid={(message) => toast.error(message)}
         decimals={factorDecimals(calculation.precision)}
         surfaceFormulas={surfaceFactorFormulas({ settings: liveSettings, comparables }, calculation.precision)}
       />
 
-      {/* Under the homologation and its boxes: the values and statistics, then the additional amount (video 8.10, 04:18). */}
+      {/* Under the boxes of the homologation: the range of the adopted value and what it warns. Its statistics, the value
+          and the additional amount are rows of those boxes (video 9.2, 33:05). */}
+      <CaptureSlot at={valueAt}>{result ? valueWithRounding : null}</CaptureSlot>
+      <StatisticFormulas
+        choice={statisticsChoice}
+        table={homologationTable}
+        rowKey={marketStatisticRowKey}
+        text={(key) => {
+          const extra = statisticsChoice.extra?.find((item) => item.id === key);
+          return (extra && stats ? extraStatisticText(extra, stats, homologatedValues) : null) ?? "—";
+        }}
+        readOnly={readOnly}
+        onChange={(printedStatistics) => patchSettings({ printedStatistics })}
+      />
+      <CaptureSlot at={{ table: homologationTable, box: ADDITIONAL_AMOUNT_ROW }}>
+        <fieldset disabled={readOnly} onBlur={() => saveSettings()} data-additional-amount="">
+          <FormulaInput
+            id="market-additional"
+            grouping
+            aria-label="Monto adicional a considerar ($)"
+            className="h-6 w-32 text-right tabular-nums"
+            value={draft.additionalAmount}
+            placeholder="0"
+            onChange={setDraftField("additionalAmount")}
+          />
+        </fieldset>
+      </CaptureSlot>
       <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
-        <div className="grid gap-3" data-market-values="">
-          <div className="grid gap-2 rounded-md border bg-background p-2" data-market-statistics="">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold">Valores y estadísticas</h4>
-              {/* The rounding is an option of the value itself, in its bar under the table (video 8.14, 06:50); here only while that bar is not on screen. */}
-              <CaptureSlot at={valueAt} fallback>{result ? valueWithRounding : null}</CaptureSlot>
-            </div>
-            <StatisticsTable
-              choice={statisticsChoice}
-              values={(key) => statisticValueText(key, statisticsChoice, stats ?? null, homologatedValues)}
-              readOnly={readOnly}
-              onChange={(printedStatistics) => patchSettings({ printedStatistics })}
-            />
-            {result && stats ? (
-              <p className="text-sm">
-                <span className="text-muted-foreground">Rango permitido para el valor adoptado (±30 % del promedio y la mediana): </span>
-                <span className="tabular-nums">{money(result.adoptedLimits.min)} – {money(result.adoptedLimits.max)}</span>
-                {stats.dispersion > 1.25 ? (
-                  <span className="ml-3 text-highlight-strong" data-dispersion="final">Dispersión final {stats.dispersion.toFixed(2)} (los libros recomiendan menos de 1.25)</span>
-                ) : null}
-              </p>
-            ) : live?.reason ? (
-              <p className="text-sm text-muted-foreground">{live.reason}</p>
-            ) : null}
-            {result?.adoptedOutsideLimits ? (
-              <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
-                <AlertTriangle className="size-3.5 shrink-0" /> {ADOPTED_VALUE_OUTSIDE_MESSAGE}
-              </p>
-            ) : null}
-            {/* The adopted value is typed in its box under the table; while that box is not there (no result yet), here. */}
-            <fieldset disabled={readOnly} onBlur={() => saveSettings()}>
-              <CaptureSlot at={captureAt.adopted} fallback>
-                <Field className="max-w-xs" data-adopted-field="">
-                  <FieldLabel htmlFor="market-adopted" className="sr-only">{labels.adopted}</FieldLabel>
-                  <FormulaInput
-                    id="market-adopted"
-                    grouping
-                    disabled={readOnly}
-                    aria-label={labels.adopted}
-                    title={`${labels.adopted}: el único valor que escribes tú entre los que calcula el sistema. Vacío, el promedio homologado.`}
-                    value={draft.adoptedUnitValue}
-                    placeholder={stats ? `Promedio: ${money(stats.mean)}` : labels.adopted}
-                    data-adopted-input=""
-                    // Saved as typed: the field is always free to be retyped or cleared; only concluding waits for a value within the range.
-                    // The one cell typed among the automated ones, in a colour of its own and wide enough for the whole figure
-                    // (video 8.13, 04:14: «no aparece el dato completo… resálteme dónde se pone el valor a utilizar»).
-                    className={cn(
-                      "h-8 w-44 min-w-40 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
-                      result?.adoptedOutsideLimits && "border-destructive focus-visible:ring-destructive/30",
-                    )}
-                    onChange={setDraftField("adoptedUnitValue")}
-                    onBlur={() => saveSettings()}
-                  />
-                </Field>
-              </CaptureSlot>
-            </fieldset>
-          </div>
-
-          <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-2 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end" onBlur={() => saveSettings()} data-additional-amount="">
-            <Field>
-              <FieldLabel htmlFor="market-additional">Monto adicional a considerar ($)</FieldLabel>
-              <FormulaInput id="market-additional" grouping value={draft.additionalAmount} placeholder="0" onChange={setDraftField("additionalAmount")} />
-            </Field>
-            <div className="flex flex-wrap items-center gap-4 pb-1 text-sm">
-              <label className="flex items-center gap-1.5">
-                <Checkbox
-                  checked={liveSettings.additionalAmountInCalculation !== false}
-                  onCheckedChange={(checked) => {
-                    const inCalculation = checked === true;
-                    // Out of the calculation it cannot print either.
-                    patchSettings({ additionalAmountInCalculation: inCalculation, ...(inCalculation ? {} : { showAdditionalAmount: false }) });
-                  }}
+        <div className="grid gap-1 empty:hidden" data-market-values="">
+          {result && stats ? (
+            <p className="text-sm">
+              <span className="text-muted-foreground">Rango permitido para el valor adoptado (±30 % del promedio y la mediana): </span>
+              <span className="tabular-nums">{money(result.adoptedLimits.min)} – {money(result.adoptedLimits.max)}</span>
+              {stats.dispersion > 1.25 ? (
+                <span className="ml-3 text-highlight-strong" data-dispersion="final">Dispersión final {stats.dispersion.toFixed(2)} (los libros recomiendan menos de 1.25)</span>
+              ) : null}
+            </p>
+          ) : live?.reason ? (
+            <p className="text-sm text-muted-foreground">{live.reason}</p>
+          ) : null}
+          {result?.adoptedOutsideLimits ? (
+            <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
+              <AlertTriangle className="size-3.5 shrink-0" /> {ADOPTED_VALUE_OUTSIDE_MESSAGE}
+            </p>
+          ) : null}
+          {/* The adopted value is typed in its box under the table; while that box is not there (no result yet), here. */}
+          <fieldset disabled={readOnly} onBlur={() => saveSettings()}>
+            <CaptureSlot at={captureAt.adopted} fallback>
+              <Field className="max-w-xs" data-adopted-field="">
+                <FieldLabel htmlFor="market-adopted" className="sr-only">{labels.adopted}</FieldLabel>
+                <FormulaInput
+                  id="market-adopted"
+                  grouping
+                  disabled={readOnly}
+                  aria-label={labels.adopted}
+                  title={`${labels.adopted}: el único valor que escribes tú entre los que calcula el sistema. Vacío, el promedio homologado.`}
+                  value={draft.adoptedUnitValue}
+                  placeholder={stats ? `Promedio: ${money(stats.mean)}` : labels.adopted}
+                  data-adopted-input=""
+                  // Saved as typed: the field is always free to be retyped or cleared; only concluding waits for a value within the range.
+                  // The one cell typed among the automated ones, in a colour of its own and wide enough for the whole figure
+                  // (video 8.13, 04:14: «no aparece el dato completo… resálteme dónde se pone el valor a utilizar»).
+                  className={cn(
+                    "h-8 w-36 min-w-32 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
+                    result?.adoptedOutsideLimits && "border-destructive focus-visible:ring-destructive/30",
+                  )}
+                  onChange={setDraftField("adoptedUnitValue")}
+                  onBlur={() => saveSettings()}
                 />
-                Entra al cálculo
-              </label>
-              <label className="flex items-center gap-1.5">
-                <Checkbox
-                  checked={printsAdditionalAmount(liveSettings)}
-                  disabled={readOnly || liveSettings.additionalAmountInCalculation === false}
-                  onCheckedChange={(checked) => patchSettings({ showAdditionalAmount: checked === true })}
-                />
-                Se imprime en el dictamen
-              </label>
-            </div>
+              </Field>
+            </CaptureSlot>
           </fieldset>
         </div>
       </CaptureSlot>

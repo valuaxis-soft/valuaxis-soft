@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { ATTENTION_LABEL, attentionReasons, buildAttentionList, greetingFor, timeAgo } from "../src/features/dashboard/attention";
 import { DashboardHeader } from "../src/features/dashboard/components/header";
+import { defaultStatusCatalog } from "../src/features/firm/valuation-statuses";
 import { StatsCards } from "../src/features/dashboard/components/stats-cards";
 import { buildNavigation, initialsOf } from "../src/features/dashboard/navigation";
 import type { AuthUser } from "../src/features/auth/model";
@@ -74,8 +75,8 @@ const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
 const candidate = (status: string, days: number, comparables: number) => ({
   id: `${status}-${days}-${comparables}`,
   folio: `F-${status}`,
-  title: "Casa inventada",
-  client: "",
+  name: "Casa inventada",
+  detail: "",
   status,
   updatedAt: daysAgo(days),
   comparables,
@@ -94,14 +95,13 @@ test("attention: in review is to conclude, capturing without comparables, drafts
   assert.equal(ATTENTION_LABEL["to-conclude"], "Por concluir");
 });
 
-test("attention list: to conclude first, then the longest idle, capped", () => {
+test("attention list: to conclude first, then the most recently worked on, the forgotten ones last (video 9.3, 21:35)", () => {
   const list = buildAttentionList(
-    [candidate("en_edicion", 3, 0), candidate("en_edicion", 60, 2), candidate("en_revision", 1, 2), candidate("terminado", 5, 0), candidate("nuevo", 40, 0)],
+    [candidate("en_edicion", 60, 2), candidate("en_edicion", 9, 0), candidate("en_edicion", 3, 0), candidate("en_revision", 12, 2), candidate("terminado", 5, 0), candidate("nuevo", 40, 0)],
     now,
-    3,
+    4,
   );
-  assert.deepEqual(list.map((item) => item.status), ["en_revision", "en_edicion", "nuevo"]);
-  assert.equal(list[1].idleDays, 60);
+  assert.deepEqual(list.map((item) => [item.status, item.idleDays]), [["en_revision", 12], ["en_edicion", 3], ["en_edicion", 9], ["nuevo", 40]]);
 });
 
 test("greeting and relative dates read in Mexico City time and Spanish", () => {
@@ -114,7 +114,7 @@ test("greeting and relative dates read in Mexico City time and Spanish", () => {
 });
 
 test("the portfolio links each status to the filtered list", () => {
-  const html = renderToString(createElement(StatsCards, { stats: { total: 3, byStatus: { nuevo: 1, en_revision: 2 } } }));
+  const html = renderToString(createElement(StatsCards, { stats: { total: 3, byStatus: defaultStatusCatalog().map((status) => ({ ...status, count: 1 })) } }));
   assert.match(html, /href="\/avaluos\?estado=en_revision"/);
   assert.match(html, /Total de avalúos/);
 });

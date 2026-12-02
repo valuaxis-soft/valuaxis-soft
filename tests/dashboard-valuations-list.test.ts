@@ -8,12 +8,15 @@ import { StatsCards } from "../src/features/dashboard/components/stats-cards";
 import { ValuationsFilters } from "../src/features/dashboard/components/valuations-filters";
 import { ValuationsTable } from "../src/features/dashboard/components/valuations-table";
 import { defaultValuationColumns, toggleValuationColumn } from "../src/features/dashboard/valuation-columns";
+import { defaultStatusCatalog, statusView } from "../src/features/firm/valuation-statuses";
 import { parseValuationListParams } from "../src/features/dashboard/valuation-list-params";
 import type { ValuationPageItem } from "../src/features/valuations/repositories/valuation-list.repository";
 
 const now = new Date("2026-09-23T18:00:00Z");
-const statusKeys = ["nuevo", "en_edicion", "en_revision", "terminado", "reabierto", "cancelado"];
+const statusKeys = ["nuevo", "en_edicion", "en_revision", "terminado", "cancelado"];
 const allowed = { canCreate: true, canEdit: true, canPurge: true, canExport: true };
+
+const catalog = defaultStatusCatalog();
 
 function item(overrides: Partial<ValuationPageItem> = {}): ValuationPageItem {
   return {
@@ -22,6 +25,11 @@ function item(overrides: Partial<ValuationPageItem> = {}): ValuationPageItem {
     title: "Casa en Zapopan",
     client: "",
     location: "",
+    municipality: "",
+    ownName: null,
+    name: "Casa en Zapopan · Zapopan",
+    detail: "VAL-001",
+    automaticName: "Casa en Zapopan · Zapopan",
     valuationKind: "compraventa",
     propertyKind: "casa_habitacion",
     propertyKindName: "Casa habitación",
@@ -29,6 +37,8 @@ function item(overrides: Partial<ValuationPageItem> = {}): ValuationPageItem {
     appraisalKindName: "Fiscal",
     status: "en_revision",
     statusName: "En revision",
+    statusView: statusView(catalog, overrides.status ?? "en_revision"),
+    ownStatus: null,
     appraiserName: "Valuador Inventado",
     createdAt: now,
     updatedAt: now,
@@ -46,13 +56,14 @@ test("stats cards render the total plus every catalog status with Spanish labels
     createElement(StatsCards, {
       stats: {
         total: 9,
-        byStatus: { nuevo: 1, en_edicion: 2, en_revision: 1, terminado: 3, reabierto: 1, cancelado: 1 },
+        byStatus: catalog.map((status) => ({ ...status, count: 1 })),
       },
     }),
   );
-  for (const label of ["Total de avalúos", "Nuevos", "En edición", "En revisión", "Terminados", "Reabiertos", "Cancelados"]) {
+  for (const label of ["Total de avalúos", "Nuevos", "En edición", "En revisión", "Terminados", "Cancelados"]) {
     assert.match(html, new RegExp(label));
   }
+  assert.doesNotMatch(html, /Reabiert/, "nothing is reopened (video 9.2, 00:36)");
 });
 
 test("valuations table links each row to the workspace, sorts by every header and exports what is shown", () => {
@@ -77,7 +88,7 @@ test("valuations table links each row to the workspace, sorts by every header an
   assert.match(html, /data-sort="valuador" data-href="\/avaluos\?q=casa&amp;orden=valuador&amp;dir=asc"/, "and the appraiser");
   assert.match(html, /aria-sort="descending"/);
   // «Exportar a Excel» carries the filters and the visible columns in their order.
-  assert.match(html, /href="\/api\/exportar\/avaluos\?q=casa&amp;columnas=folio%2Ctitulo%2Ccliente%2Cubicacion%2Ctipo%2Cestado%2Cvaluador%2Cmodificacion"/);
+  assert.match(html, /href="\/api\/exportar\/avaluos\?q=casa&amp;columnas=nombre%2Cfolio%2Ccliente%2Cubicacion%2Ctipo%2Cestado%2Cvaluador%2Cmodificacion"/);
 });
 
 test("the table shows the columns the person chose, in their order", () => {
@@ -93,7 +104,7 @@ test("the table shows the columns the person chose, in their order", () => {
   assert.doesNotMatch(html, /data-column="ubicacion"/, "a hidden column does not show");
   assert.match(html, /data-column="version"/);
   assert.match(html, /V3/);
-  assert.match(html, /columnas=folio%2Ctitulo%2Ccliente%2Ctipo%2Cestado%2Cvaluador%2Cmodificacion%2Cversion/);
+  assert.match(html, /columnas=nombre%2Cfolio%2Ccliente%2Ctipo%2Cestado%2Cvaluador%2Cmodificacion%2Cversion/);
 });
 
 test("an approved valuation in review says it is ready to conclude", () => {
@@ -129,8 +140,7 @@ test("filters keep the current search and status, and every status, the archive 
     createElement(ValuationsFilters, {
       params: parseValuationListParams({ q: "zapopan", estado: "terminado", valuador: "7", desde: "2026-11-01" }, statusKeys),
       statuses: [
-        { key: "nuevo", name: "Nuevo" },
-        { key: "terminado", name: "Terminado" },
+        ...catalog.filter((status) => status.key === "nuevo" || status.key === "terminado"),
       ],
       propertyKinds: [{ key: "casa_habitacion", name: "Casa habitación" }],
       appraisalKinds: [{ key: "comercial", name: "Comercial" }],
@@ -165,8 +175,8 @@ test("dashboard links point to /avaluos and hide what the role does not allow", 
   const recent = renderToString(createElement(RecentValuations, { valuations: [] }));
   assert.match(recent, /href="\/avaluos"/);
   assert.match(recent, /Aún no hay avalúos/);
-  assert.doesNotMatch(recent, /Crear mi primer avalúo/, "no create button without permission");
-  assert.match(renderToString(createElement(RecentValuations, { valuations: [], canCreate: true })), /Crear mi primer avalúo/);
+  assert.doesNotMatch(recent, /Crear un avalúo/, "no create button without permission");
+  assert.match(renderToString(createElement(RecentValuations, { valuations: [], canCreate: true })), /Crear un avalúo/);
 });
 
 test("the list shows cards on a phone and a table from md up, with relative dates", () => {
@@ -179,7 +189,7 @@ test("the list shows cards on a phone and a table from md up, with relative date
       now,
     }),
   );
-  assert.match(html, /<ul class="grid gap-2 md:hidden" aria-label="Avalúos">/);
+  assert.match(html, /<ul class="grid grid-cols-\[minmax\(0,1fr\)\] gap-2 md:hidden" aria-label="Avalúos">/);
   assert.match(html, /hace 3 días/);
   assert.match(html, /data-status="en_edicion"/);
 });

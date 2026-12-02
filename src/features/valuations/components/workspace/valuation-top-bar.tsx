@@ -23,7 +23,6 @@ import {
   Undo2,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -147,6 +146,7 @@ export function ValuationTopBar({
   workspaceMode,
   autosaveNote,
   template,
+  identity,
 }: {
   /** Editing a template of the firm: its name instead of the folio, «Datos de la plantilla», and no dictamen, memory or template of its own. */
   template?: { name: string; appliesTo: string; onEditDetails: () => void };
@@ -195,6 +195,8 @@ export function ValuationTopBar({
   undoAvailable: boolean;
   valuationId: string | null;
   workspaceMode: WorkspaceMode;
+  /** What the valuation goes by for the firm; the folio without it. */
+  identity?: { name: string; detail: string; onRename?: () => void };
 }) {
   const state = saveState ?? saveStateOf({ saveStatus, unsentField: false, calculationSaving: false, savedAt });
   const hasPendingChanges = state === "pending";
@@ -250,13 +252,18 @@ export function ValuationTopBar({
             <span className="hidden truncate font-normal text-muted-foreground xl:inline">· {template.appliesTo}</span>
           </button>
         ) : (
-          <Badge
-            variant="secondary"
-            title={meta.folio}
-            className="h-9 min-w-0 shrink rounded-full px-4 text-sm font-semibold max-lg:h-10 max-lg:px-3"
+          // What it goes by for the firm, the folio beside it (video 9.3, 22:13).
+          <button
+            type="button"
+            disabled={!identity?.onRename}
+            onClick={identity?.onRename}
+            title={[identity?.name ?? meta.folio, identity?.detail, identity?.onRename ? "Clic para ponerle un nombre con que ubicarlo" : ""].filter(Boolean).join("\n")}
+            className="flex h-9 min-w-0 shrink items-center gap-2 rounded-full bg-secondary px-4 text-sm text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 enabled:hover:bg-secondary/80 max-lg:h-10 max-lg:px-3 lg:max-w-96"
+            data-valuation-name=""
           >
-            <span className="truncate">{meta.folio}</span>
-          </Badge>
+            <span className="truncate font-semibold">{identity?.name ?? meta.folio}</span>
+            {identity && !identity.name.includes(meta.folio) ? <span className="hidden shrink-0 text-xs text-muted-foreground xl:inline">{meta.folio}</span> : null}
+          </button>
         )}
 
         {/* Desktop: view mode and split layout, always visible. */}

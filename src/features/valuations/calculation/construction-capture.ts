@@ -18,6 +18,7 @@
  * never overwritten by an older one.
  */
 import type { AppSection, TableContent } from "../model";
+import { gridColumn } from "./generated-content";
 import { construccionSection } from "../sections/construccion";
 import {
   ensureTableV2,
@@ -183,6 +184,29 @@ export function computedColumnIds(table: TableContent | TableV2): string[] {
   if (!kind) return [];
   const { byColumn } = columnMap(ensureTableV2(table), kind);
   return [...byColumn.entries()].filter(([, column]) => column.role === "computed").map(([id]) => id);
+}
+
+/** The formula of a figure the system works out in a row, as the table names its cells: «=MAX(G1-F1;0)»; null for any other. */
+export function computedFormulaText(content: TableContent | TableV2, rowId: string, columnId: string): string | null {
+  const kind = captureKindOf(content);
+  if (!kind) return null;
+  const table = ensureTableV2(content);
+  const { byColumn, byKey } = columnMap(table, kind);
+  const columns = getDisplayColumns(table);
+  const row = table.rows.findIndex((item) => item.id === rowId) + 1;
+  const letter = (key: string) => {
+    const index = columns.findIndex((column) => column.id === byKey.get(key));
+    return index === -1 ? null : gridColumn(index);
+  };
+  const [age, life] = [letter("edad"), letter("vut")];
+  if (byColumn.get(columnId)?.key !== "vur" || !age || !life || !row) return null;
+  return `=MAX(${life}${row}-${age}${row};0)`;
+}
+
+/** The id of the column of the references of a capture table; null without one. */
+export function captureRefColumnId(content: TableContent | TableV2): string | null {
+  const kind = captureKindOf(content);
+  return kind ? columnMap(ensureTableV2(content), kind).byKey.get(columnsOf(kind)[0].key) ?? null : null;
 }
 
 /** The ids of the columns whose data enter the cost approach: they are hidden, not deleted. */
@@ -393,7 +417,11 @@ export function normalizeCapture(tableContent: TableContent, costs: Pick<CostCal
       return row;
     }
     if (!duplicated && !rowHasData(table, row, map)) return row;
-    const next = nextCaptureRef(kind, [...refs.filter(Boolean), ...seen]);
+    // Emptied, it takes the number of its place when no other row has it (3 stays 3; it became 14 and could not be
+    // written back, video 9.2, 21:40); a repeated one, the next number.
+    const own = kind === "types" ? `T-${index + 1}` : String(index + 1);
+    const taken = new Set([...refs, ...seen].filter(Boolean).map(refKey));
+    const next = !ref && !taken.has(refKey(own)) ? own : nextCaptureRef(kind, [...refs.filter(Boolean), ...seen]);
     seen.add(refKey(next));
     refs[index] = next;
     return withCell(row, refColumn, next);

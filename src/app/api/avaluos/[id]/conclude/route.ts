@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { notifyLowCredits, notifyValuationEvent } from "@/features/notifications/notification-events";
 import { notifyResponsible } from "@/features/notifications/valuation-notices";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
@@ -12,6 +13,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.concludeValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const suspended = await accountSuspendedResponse(auth.user.id);
     if (suspended) return suspended;
 

@@ -13,6 +13,7 @@ import {
   editorSnapshotEquals,
   emptyEditorHistory,
   locateEditorChange,
+  settlesBaseline,
   textEditGroupKey,
   type EditorFocus,
   type EditorHistory,
@@ -50,7 +51,8 @@ export function useEditorState({
   const [meta, setMeta] = useState<ValuationMeta>(initialMetaFor(initialValuation));
   const [sections, setSections] = useState<AppSection[]>(() => (initialDocument
     ? initialSectionsFromDocument(initialDocument.map(withCaratulaFreeBlockOrder))
-    : withOpeningSigners(initialSectionsFor(initialValuation), canEdit ? initialValuation?.caratula?.firmas ?? [] : [])));
+    // Read only, it shows what was saved.
+    : canEdit ? withOpeningSigners(initialSectionsFor(initialValuation), initialValuation?.caratula?.firmas ?? []) : initialSectionsFor(initialValuation)));
   const [caratula, setCaratula] = useState<CaratulaFormData>(() =>
     caratulaFromValuation(
       initialValuation,
@@ -59,6 +61,8 @@ export function useEditorState({
     ),
   );
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // The document holds a baseline change (EditorHistoryOptions.baseline) the server does not have yet.
+  const [baselineUnsaved, setBaselineUnsaved] = useState(false);
 
   const snapshotRef = useRef<EditorSnapshot | null>(null);
   const historyRef = useRef<EditorHistory>(emptyEditorHistory());
@@ -130,6 +134,13 @@ export function useEditorState({
     // The formulas and what is linked follow every change of the document.
     const next = settledSnapshot(current, updater(current));
     if (!editorSnapshotChanged(current, next)) return;
+    // Nothing pending: the change is where the editor starts from, not a change to save now.
+    if (settlesBaseline(options, current, savedSnapshotRef.current)) {
+      savedSnapshotRef.current = next;
+      applyEditorSnapshot(next);
+      setBaselineUnsaved(true);
+      return;
+    }
     if (!options?.follows) pushEditorHistory(current, options);
     applyEditorSnapshot(next);
     setSaveStatus("dirty");
@@ -268,6 +279,7 @@ export function useEditorState({
   };
 
   return {
+    baselineUnsaved,
     canRedo,
     canUndo,
     caratula,
@@ -277,6 +289,7 @@ export function useEditorState({
     saveStatus,
     savedSnapshotRef,
     sections,
+    setBaselineUnsaved,
     setCaratula,
     setSaveStatus,
     setSections,

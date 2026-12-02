@@ -326,7 +326,8 @@ const plain = <T>(value: T) => JSON.parse(JSON.stringify(value)) as T;
 async function everything(user: Fixture["user"], publicId: string) {
   const organizationId = user.organizationId;
   const detail = (await getValuationByPublicId(publicId, organizationId))!;
-  const { memory, comparables } = await loadCalculationMemory(user, publicId, FIXED_DAY);
+  // When each one was started and concluded is its own, not its source's.
+  const { memory: { record: _record, ...memory }, comparables } = await loadCalculationMemory(user, publicId, FIXED_DAY);
   const sections = initialSectionsFor(detail);
   const { versionId } = await placeOf(publicId);
   const stored = {

@@ -119,9 +119,15 @@ export function withAppraiserLayout(block: Block, previous: Block | undefined): 
     const stored = before.get(apartado.id.toLowerCase());
     const ownIds = new Set(apartado.tables.map((table) => table.id.toLowerCase()));
     const ownTables = (stored?.tables ?? []).filter((table) => isOwnTable(table) && !ownIds.has(table.id.toLowerCase()));
-    const withTables = ownTables.length ? { ...apartado, tables: [...apartado.tables, ...ownTables] } : apartado;
+    // And his concepts and images (a note, a formula, a photo): the calculation writes none in a subbloque (video 9.3, uniformity of «Agregar»).
+    const ownConcepts = (stored?.concepts ?? []).filter((concept) => !apartado.concepts.some((item) => item.id.toLowerCase() === concept.id.toLowerCase()));
+    const ownImages = (stored?.images ?? []).filter((image) => !apartado.images.some((item) => item.id.toLowerCase() === image.id.toLowerCase()));
+    const withTables = ownTables.length || ownConcepts.length || ownImages.length
+      ? { ...apartado, tables: [...apartado.tables, ...ownTables], concepts: [...apartado.concepts, ...ownConcepts], images: [...apartado.images, ...ownImages] }
+      : apartado;
     const kept = stored?.contentLayout;
-    return isContentLayout(kept) ? { ...withTables, contentLayout: keptContentLayout(withTables, kept) } : withTables;
+    const presented = stored ? withApartadoPresentation(withTables, stored) : withTables;
+    return isContentLayout(kept) ? { ...presented, contentLayout: keptContentLayout(presented, kept) } : presented;
   });
   // His own subbloques, whole, among the calculation's (video 8.14, 09:05).
   const merged = withKeptApartados(apartados, previous.apartados, isOwnApartado);
@@ -129,6 +135,18 @@ export function withAppraiserLayout(block: Block, previous: Block | undefined): 
   const next = changed ? { ...withOwn, apartados: merged } : withOwn;
   if (!isContentLayout(previous.contentLayout)) return next;
   return { ...next, contentLayout: keptContentLayout(next, previous.contentLayout) };
+}
+
+/** What the appraiser chose for a subbloque in its toolbar, as for a block: its title not printed, its page break, how its concepts read. */
+function withApartadoPresentation(apartado: Apartado, previous: Apartado): Apartado {
+  return {
+    ...apartado,
+    ...(previous.titleHidden ? { titleHidden: true } : {}),
+    ...(previous.pageBreak ? { pageBreak: previous.pageBreak } : {}),
+    ...(previous.startOnNewPage ? { startOnNewPage: true } : {}),
+    ...(previous.conceptPresentation ? { conceptPresentation: previous.conceptPresentation } : {}),
+    ...(previous.presentationMode ? { presentationMode: previous.presentationMode } : {}),
+  };
 }
 
 /** Row ids stay unique: a row split again takes a numbered id. */

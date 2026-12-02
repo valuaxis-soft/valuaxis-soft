@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { notifyValuationEvent } from "@/features/notifications/notification-events";
 import type { ValuationEvent } from "@/features/notifications/notification-texts";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
@@ -32,6 +33,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   try {
     const auth = await requireApiUser([AUTH_PERMISSIONS.editValuations, AUTH_PERMISSIONS.reviewValuations]);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
 
     const body = await readJsonBody(request, reviewSchema);
     if (!body.ok) return body.response;

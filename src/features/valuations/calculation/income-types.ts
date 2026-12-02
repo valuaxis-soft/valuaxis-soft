@@ -63,7 +63,11 @@ export const DEFAULT_ANNUITY: AnnuityDto = {
 };
 export const DEFAULT_MARKET_RATE: MarketRateDto = { negotiation: 0, vacancy: 0.03, salePrices: {} };
 
-export type RentableUnitDto = { description: string; area: number | null; unitRent: number | null };
+export type RentableUnitDto = {
+  description: string; area: number | null; unitRent: number | null;
+  /** Its monthly rent typed over surface × unit rent (or over the one concluded in the rent market); empty, the calculation's. */
+  monthlyRent?: number | null;
+};
 export type IncomeDeductionDto = { concept: string; rate: number | null };
 
 /**
@@ -385,6 +389,7 @@ export function toIncomeEngineInput(
       area: unit.area as number,
       // The market's own rent typed again is the market's: the concluded rent applies (the engine takes it for a surface without its own rent).
       ...(unit.unitRent !== null && concluded === null ? { unitRent: unit.unitRent } : {}),
+      ...(typeof unit.monthlyRent === "number" ? { monthlyRent: unit.monthlyRent } : {}),
     })),
     deductions,
   };

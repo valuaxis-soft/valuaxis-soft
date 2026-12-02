@@ -4,7 +4,7 @@ import { conceptCreationPreset } from "@/features/valuations/services/concept-ty
 import { UNTITLED_CARATULA_CONCEPT } from "@/features/valuations/services/caratula-blocks";
 import { NEW_SECTION_TITLE } from "@/features/valuations/services/section-edit-operations";
 import { CUSTOM_SECTION_ID_PREFIX } from "@/features/valuations/sections/section-registry";
-import { DEFAULT_TABLE_TITLE } from "@/features/valuations/services/table";
+import { DEFAULT_TABLE_TITLE, type TableV2 } from "@/features/valuations/services/table";
 import type { SectionDocumentRole } from "@/features/valuations/services/document-structure";
 
 export const newId = () => crypto.randomUUID();
@@ -37,7 +37,9 @@ function defaultTitleForKind(kind?: ConceptCreationKind): string {
     case "email": return "Correo";
     case "percent": return "Porcentaje";
     // A paragraph has no label: its text runs edge to edge.
-    case "paragraph": return "";
+    case "paragraph":
+    // Nor a formula.
+    case "formula": return "";
     default: return "Nuevo concepto";
   }
 }
@@ -50,7 +52,11 @@ export function createConcept(label?: string, kind?: ConceptCreationKind): Conce
       : defaultTitleForKind(kind);
   const preset = conceptCreationPreset(kind);
   const concept = createIndependentConcept({ id: newId(), label: resolvedLabel, value: "", type: preset.type, valueFormat: preset.valueFormat });
-  return preset.options ? { ...concept, options: preset.options } : concept;
+  return {
+    ...concept,
+    ...(preset.options ? { options: preset.options } : {}),
+    ...(preset.formulaDisplay ? { formulaDisplay: preset.formulaDisplay } : {}),
+  };
 }
 
 export function createBlock(conceptLabel?: string): Block {
@@ -78,6 +84,24 @@ export function createApartado(): Apartado {
     tables: [],
     images: [],
   };
+}
+
+/** What «+ Agregar» adds as a table: one with its grid, or boxes of concluded values alone. */
+export type NewTableKind = "table" | "boxes";
+
+/** «Recuadro de conclusión»: a box with its first row to write, and no grid (video 9.2, 08:55). */
+export function createConclusionBoxes(): TableContent {
+  const table = createTable() as unknown as TableV2;
+  return {
+    ...table,
+    title: "Recuadro de conclusión",
+    schema: {
+      zones: [],
+      hideCaption: true,
+      boxesOnly: true,
+      ownBoxes: { boxes: { own: [{ id: "recuadro-1" }] }, boxRows: { "recuadro-1": { extra: [{ id: "propio-1", label: "", value: "" }] } } },
+    },
+  } as unknown as TableContent;
 }
 
 export function createTable(): TableContent {

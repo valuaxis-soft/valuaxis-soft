@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   useRef,
   useSyncExternalStore,
@@ -21,6 +22,7 @@ import type { CapturePages } from "@/features/valuations/calculation/capture-dis
 import { toast } from "sonner";
 
 import { parseTabularText } from "@/features/valuations/services/cell-selection";
+import type { FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { cn } from "@/lib/utils";
 import { capturedText, focusCaptureCell, writeCaptureCell } from "../calculation/calc-table-context-menu";
 
@@ -92,8 +94,18 @@ export type CaptureHeaderRename = {
   takesInsert?: (after: string | null) => boolean;
   /** `columnId`: the column as the table added it, so one insertion is taken once. */
   insert?: (after: string | null, name: string, columnId: string) => void;
-  /** Rows of the table's boxes the panel edits as a table of its own (the statistics), by `summaryRowKey`: not repeated among the box labels. */
-  boxRowManaged?: (rowKey: string) => boolean;
+  /** What «+ Renglón» of the boxes of the table offers besides the appraiser's own: a statistic, a value the sum adds, the additional amount. */
+  boxRowOptions?: () => BoxRowOption[];
+  /** A row of a box whose name is the calculation's datum (a value added to the sum): taken, the table keeps no label over it. */
+  boxRowRename?: (rowKey: string, label: string) => boolean;
+  /** A row of a box that is a datum of the calculation: taken out of it. Null for the rest, which only leave the box. */
+  boxRowRemove?: (rowKey: string) => { message: string; undo: () => void } | null;
+  /** A row of a box whose printing is a choice of the calculation (the additional amount); null for the rest, which are hidden in the box. */
+  boxRowShown?: (rowKey: string) => { shown: boolean; set: (shown: boolean) => void } | null;
+  /** The formula of a figure of the calculation in a box, by `summaryRowKey`, to be read in the bar as a cell's (video 9.3, 25:08). */
+  boxFormula?: (rowKey: string) => string | null;
+  /** The formula of a cell the calculation writes that the pages cannot hold as a formula of the table, in the appraiser's words. */
+  cellFormula?: (rowId: string, columnId: string) => string | null;
   /** The data of the card the table may show as a column, and whether each already is one («Dato de la ficha»). */
   linkable?: () => Array<{ key: string; label: string; linked: boolean }>;
   link?: (key: string) => void;
@@ -112,6 +124,13 @@ export type CaptureHeaderRename = {
   /** The trash of the table takes its content out of the calculation (the indirects, video 8.16, 22:57). */
   tableRemoval?: () => CaptureTableRemoval | null;
 };
+
+/**
+ * A row «+ Renglón» adds through the calculation: `run` adds it and says the
+ * key it will be written with, to put it in that box; null leaves it where
+ * the calculation writes it. `beside`: offered only in the box of that row.
+ */
+export type BoxRowOption = { key: string; label: string; group: string; beside?: string; run: () => string | null };
 
 /** What a panel does with the rows of its tables, as it renders now: set after each render, read by the menus of the tables. */
 export class CaptureRowActions<T> {
@@ -261,7 +280,12 @@ export function useCaptureColumns(table: string, columns: CaptureHeaderRename) {
     remove: (columnId) => latest.current.remove?.(columnId),
     takesInsert: (after) => latest.current.takesInsert?.(after) ?? false,
     insert: (after, name, columnId) => latest.current.insert?.(after, name, columnId),
-    boxRowManaged: (rowKey) => latest.current.boxRowManaged?.(rowKey) ?? false,
+    boxRowOptions: () => latest.current.boxRowOptions?.() ?? [],
+    boxRowRename: (rowKey, label) => latest.current.boxRowRename?.(rowKey, label) ?? false,
+    boxRowRemove: (rowKey) => latest.current.boxRowRemove?.(rowKey) ?? null,
+    boxRowShown: (rowKey) => latest.current.boxRowShown?.(rowKey) ?? null,
+    boxFormula: (rowKey) => latest.current.boxFormula?.(rowKey) ?? null,
+    cellFormula: (rowId, columnId) => latest.current.cellFormula?.(rowId, columnId) ?? null,
     linkable: latest.current.linkable ? () => latest.current.linkable?.() ?? [] : undefined,
     link: (key) => latest.current.link?.(key),
     rowRemovable: (rowId) => latest.current.rowRemovable?.(rowId) ?? false,
@@ -388,9 +412,23 @@ export function CaptureSlot({ at, children, fallback = false }: { at: CaptureAdd
   const key = captureSlotKey(at);
   useLayoutEffect(() => store?.declare(key), [store, key]);
   const element = useSyncExternalStore(store?.subscribe ?? NO_SUBSCRIPTION, () => store?.element(key) ?? null, () => null);
+  const place = useMemo(
+    () => ("column" in at ? { tableId: at.table, rowId: at.row, columnId: at.column } : null),
+    // The place is its key: the address is written again at every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
   if (!element) return fallback ? <>{children}</> : null;
-  return createPortal(<CaptureSlotContent element={element}>{children}</CaptureSlotContent>, element);
+  return createPortal(
+    <FormulaCellContext value={place}><CaptureSlotContent element={element}>{children}</CaptureSlotContent></FormulaCellContext>,
+    element,
+  );
 }
+
+/** The cell of the calculation's pages a field of the capture sits in; null in a panel, outside any table. */
+const FormulaCellContext = createContext<FormulaCellPlace | null>(null);
+
+export const useFormulaCell = () => useContext(FormulaCellContext);
 
 /** Says how many cells a paste or a fill wrote, with «Deshacer»: each goes back to what it held. */
 export function notifyCaptureWrite(written: Array<{ field: CaptureField; previous: string }>, what: string) {
@@ -536,3 +574,11 @@ function CaptureSlotContent({ element, children }: { element: HTMLElement; child
 
 /** The place over the whole section, at its top, where a calculation keeps in sight where the appraiser is. */
 export const SECTION_TOP_SLOT = "seccion";
+
+/**
+ * «Configuración de la sección», where a calculation puts what it configures
+ * and the dictamen does not print: its fields inside ("before") and its
+ * actions (undo, redo, taking it out) on the header ("after"), in sight also
+ * while it is folded (video 9.3, 16:27).
+ */
+export const SECTION_CONFIG_SLOT = "configuracion-seccion";

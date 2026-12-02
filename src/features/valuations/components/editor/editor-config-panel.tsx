@@ -15,33 +15,60 @@ export function EditorConfigPanel({
   title,
   description,
   badge = "Configuración — no se imprime",
+  fold,
+  actions,
   children,
   className,
 }: {
   title: string;
+  /** It folds: remembered in this browser by its id, open until it is folded; folded, what it holds in one line. */
+  fold?: { id: string; summary: ReactNode };
+  /** On its header, in sight also while it is folded. */
+  actions?: ReactNode;
   /** What the panel says of itself; the carátula's holds the header of the pages, which does print. */
   badge?: string;
   description?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
+  const contentId = useId();
+  const open = useSyncExternalStore(subscribeFold, () => (fold ? readFold(fold.id) : null), () => null) !== "0";
   return (
     <section
-      className={cn("grid gap-2 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 dark:bg-muted/40", className)}
+      className={cn("grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border-2 border-dashed border-muted-foreground/30 bg-muted/60 p-3 dark:bg-muted/40", className)}
       data-editor-config=""
       aria-label={title}
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
+        {fold ? (
+          <h3 className="min-w-0 flex-1 basis-60">
+            <button
+              type="button"
+              className="flex w-full min-w-0 items-center gap-2 rounded-md text-left text-sm font-semibold outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+              aria-expanded={open}
+              aria-controls={contentId}
+              onClick={() => writeFold(fold.id, !open)}
+              data-config-panel-fold={fold.id}
+            >
+              <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden="true" />
+              <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="shrink-0">{title}</span>
+              <span className={cn("min-w-0 flex-1 truncate text-xs font-normal text-muted-foreground", open && "invisible")}>{fold.summary}</span>
+            </button>
+          </h3>
+        ) : (
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
           {title}
         </h3>
+        )}
+        {actions}
         <span className="rounded-full border border-dashed border-muted-foreground/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           {badge}
         </span>
       </header>
       {description ? <p className="-mt-1 text-xs text-muted-foreground">{description}</p> : null}
-      {children}
+      {fold ? <div id={contentId} className="grid grid-cols-[minmax(0,1fr)] gap-2" hidden={!open}>{children}</div> : children}
     </section>
   );
 }
@@ -78,6 +105,15 @@ function readFold(id: string): string | null {
   }
 }
 
+function writeFold(id: string, open: boolean) {
+  try {
+    window.localStorage.setItem(FOLD_KEY + id, open ? "1" : "0");
+  } catch {
+    // Without storage it stays as it is.
+  }
+  window.dispatchEvent(new Event(FOLD_EVENT));
+}
+
 function subscribeFold(onChange: () => void) {
   window.addEventListener(FOLD_EVENT, onChange);
   return () => window.removeEventListener(FOLD_EVENT, onChange);
@@ -103,14 +139,7 @@ export function ConfigFold({
 }) {
   const contentId = useId();
   const open = useSyncExternalStore(subscribeFold, () => readFold(id), () => null) === "1";
-  const toggle = () => {
-    try {
-      window.localStorage.setItem(FOLD_KEY + id, open ? "0" : "1");
-    } catch {
-      // Without storage the part stays as it is.
-    }
-    window.dispatchEvent(new Event(FOLD_EVENT));
-  };
+  const toggle = () => writeFold(id, !open);
   return (
     <section className="min-w-0 rounded-md border bg-background" data-config-fold={id}>
       <button
@@ -141,16 +170,19 @@ export function ConfigSwitch({
   disabled,
   label,
   description,
+  compact = false,
   onCheckedChange,
 }: {
   checked: boolean;
   disabled?: boolean;
   label: string;
   description?: string;
+  /** Its description behind a «?», in one line. */
+  compact?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <label className={cn("flex items-start gap-3", disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
+    <label className={cn("flex gap-3", compact ? "items-center" : "items-start", disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
       <button
         type="button"
         role="switch"
@@ -167,8 +199,9 @@ export function ConfigSwitch({
       </button>
       <span className="grid gap-0.5 text-sm">
         <span className="font-medium">{label}</span>
-        {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
+        {description && !compact ? <span className="text-xs text-muted-foreground">{description}</span> : null}
       </span>
+      {description && compact ? <ConfigHint label={`Qué hace «${label}»`}>{description}</ConfigHint> : null}
     </label>
   );
 }

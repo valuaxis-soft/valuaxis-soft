@@ -18,6 +18,7 @@ import {
   resolveEffectiveSourceUnit,
 } from "./concept-value-format";
 import { roundDecimal, parseDecimal } from "../calculation/free-formula";
+import { boxFormulaRows, boxRowReferenceId, namedBoxRows } from "../calculation/conclusion-boxes";
 import { canonicalTable } from "./formula-references";
 import type { FormulaResult, TableFormula, TableV2 } from "./table";
 import {
@@ -81,8 +82,10 @@ function plainNumber(value: number, decimals: number) {
  * for money), and the number as read for a concept without one. An error is
  * stored as the spreadsheet mark it shows (#REF!, #DIV/0!…).
  */
-export function conceptFormulaValue(concept: Concept, result: FormulaResult): string {
+export function conceptFormulaValue(concept: Concept, result: FormulaResult, blankAsEmpty = false): string {
   if (!result.ok) return formulaErrorLabel(result.error);
+  // Nothing captured yet: no figure and no words («CERO PESOS» of a method not filled in, video 9.2).
+  if (blankAsEmpty && result.blank) return "";
   if (!isNumericConcept(concept)) return formatFormulaNumber(result.value, undefined, result.money === true);
   const format = resolveConceptValueFormat(concept);
   if (format === "mxn") return roundDecimal(result.value, 2).toFixed(2);
@@ -110,7 +113,7 @@ const formulaTables = new WeakMap<TableV2, boolean>();
 function tableHasFormulas(table: TableV2) {
   let has = formulaTables.get(table);
   if (has === undefined) {
-    has = table.rows.some((row) => Object.values(row.cells).some((cell) => cell?.kind === "formula"));
+    has = table.rows.some((row) => Object.values(row.cells).some((cell) => cell?.kind === "formula")) || boxFormulaRows(table).length > 0;
     formulaTables.set(table, has);
   }
   return has;
@@ -118,7 +121,7 @@ function tableHasFormulas(table: TableV2) {
 
 function sameResult(left: FormulaResult | undefined, right: FormulaResult) {
   if (!left || left.ok !== right.ok) return false;
-  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money);
+  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money) && Boolean(left.blank) === Boolean(right.blank);
   return !left.ok && !right.ok && left.error === right.error;
 }
 
@@ -128,6 +131,21 @@ function sameResults(current: Record<string, FormulaResult> | undefined, next: M
     if (!sameResult(current[key], result)) return false;
   }
   return true;
+}
+
+/**
+ * The results as a dictamen concluded before print rule 3 reads them: a
+ * formula of empty cells is the zero it was then, not blank (getCellDisplayValue).
+ */
+function withoutBlankMarks(results: ReturnType<typeof evaluateFormulaWorld>, blankAsEmpty: boolean): ReturnType<typeof evaluateFormulaWorld> {
+  if (blankAsEmpty) return results;
+  const plain = (result: FormulaResult): FormulaResult => {
+    if (!result.blank) return result;
+    const { blank: _blank, ...rest } = result;
+    return rest as FormulaResult;
+  };
+  const plainMap = <K,>(map: Map<K, FormulaResult>) => new Map([...map].map(([key, result]) => [key, plain(result)] as const));
+  return { cells: new Map([...results.cells].map(([table, cells]) => [table, plainMap(cells)] as const)), concepts: plainMap(results.concepts) };
 }
 
 /** Concepts that share a value are one value: the key of the group a concept belongs to. */
@@ -140,7 +158,8 @@ const valueGroupKey = (concept: Concept) => (concept.valueKey ? `value:${concept
  * when nothing did, so it can run on every edit. Applying it twice changes
  * nothing.
  */
-export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
+export function applyValuationFormulas(sections: AppSection[], options: { blankAsEmpty?: boolean } = {}): AppSection[] {
+  const blankAsEmpty = options.blankAsEmpty ?? true;
   const tables = new Map<string, TableV2>();
   const groups = new Map<string, Concept[]>();
   let anyFormula = false;
@@ -158,7 +177,7 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
       const canonical = canonicalTable(table);
       if (!tables.has(canonical.id)) tables.set(canonical.id, canonical);
       if (tableHasFormulas(canonical)) anyFormula = true;
-      if (canonical.formulaResults) anyResults = true;
+      if (canonical.formulaResults || canonical.boxResults) anyResults = true;
     }
   });
   if (!anyFormula && !anyResults) return sections;
@@ -180,25 +199,44 @@ export function applyValuationFormulas(sections: AppSection[]): AppSection[] {
     }
   }
 
-  const results = evaluateFormulaWorld({ tables, concepts });
+  // The figures of the boxes are named as the concepts are; the formulas of their own rows read their table.
+  for (const table of tables.values()) {
+    for (const row of namedBoxRows(table)) {
+      if (!row.formula) concepts.set(referenceKey(row.id), { kind: "value", value: readSourceNumber(row.value) });
+    }
+    for (const { key, cell } of boxFormulaRows(table)) {
+      const id = boxRowReferenceId(table.id, key);
+      concepts.set(referenceKey(id), { kind: "formula", key: id, formula: cell.formula, homeTableId: table.id });
+    }
+  }
+
+  const results = withoutBlankMarks(evaluateFormulaWorld({ tables, concepts }), blankAsEmpty);
+  const boxResultsOf = (table: TableV2) => new Map(boxFormulaRows(table).flatMap(({ key }) => {
+    const result = results.concepts.get(boxRowReferenceId(table.id, key));
+    return result ? [[key, result] as [string, FormulaResult]] : [];
+  }));
 
   const computedConcept = (concept: Concept): Concept => {
     const key = formulaKeyOf.get(concept);
     const result = key === undefined ? undefined : results.concepts.get(key);
     if (!result) return concept;
-    const value = conceptFormulaValue(concept, result);
+    const value = conceptFormulaValue(concept, result, blankAsEmpty);
     return value === concept.value ? concept : { ...concept, value };
   };
   const computedTable = (table: TableContent): TableContent => {
     const canonical = canonicalTable(table);
-    const next = tables.get(canonical.id) === canonical ? results.cells.get(canonical.id) : undefined;
-    if (!next?.size) {
-      if (!canonical.formulaResults) return table;
-      const { formulaResults: _stale, ...rest } = canonical;
-      return rest as unknown as TableContent;
-    }
-    if (sameResults(canonical.formulaResults, next)) return table;
-    return { ...canonical, formulaResults: Object.fromEntries(next) } as unknown as TableContent;
+    const known = tables.get(canonical.id) === canonical;
+    const next = known ? results.cells.get(canonical.id) : undefined;
+    const boxes = known ? boxResultsOf(canonical) : undefined;
+    const same = next?.size ? sameResults(canonical.formulaResults, next) : !canonical.formulaResults;
+    const sameBoxes = boxes?.size ? sameResults(canonical.boxResults, boxes) : !canonical.boxResults;
+    if (same && sameBoxes) return table;
+    const { formulaResults: _stale, boxResults: _staleBoxes, ...rest } = canonical;
+    return {
+      ...rest,
+      ...(next?.size ? { formulaResults: same ? canonical.formulaResults : Object.fromEntries(next) } : {}),
+      ...(boxes?.size ? { boxResults: sameBoxes ? canonical.boxResults : Object.fromEntries(boxes) } : {}),
+    } as unknown as TableContent;
   };
   const mapped = <T,>(items: T[], map: (item: T) => T): T[] => {
     let changed = false;

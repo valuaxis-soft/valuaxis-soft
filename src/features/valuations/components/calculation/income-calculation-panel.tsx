@@ -1,7 +1,7 @@
 "use client";
 
-import { Calculator, Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
-import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
+import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api } from "@/lib/api-client";
+import { ComputedFigure } from "./computed-figure";
+import { FormulaFigure } from "./formula-figure";
+import { rateResultFormula } from "@/features/valuations/calculation/box-formulas";
 import {
   DEDUCTIONS_BY_METHOD,
   DEFAULT_DEDUCTIONS,
@@ -42,13 +45,14 @@ import { collectFormulas, withFormulaTexts } from "@/features/valuations/calcula
 import { FormulaInput } from "./formula-input";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
-import { CaptureRowActions, CaptureSlot, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CalcTableContextMenu } from "./calc-table-context-menu";
 import { CaptureHeaderControl, CaptureTableHead, type CaptureHeadColumn } from "./capture-table-head";
 import { withTableHeaders, type CaptureHeaders, type SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import { rowActionsOf } from "./calc-table-rows";
-import { CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME } from "./calculation-table-style";
+import { CALC_ROW, CALC_SECTION_HEADING, CALC_TABLE, CALC_TABLE_FRAME, calcPart } from "./calculation-table-style";
 import { RoundingMenu } from "./rounding-menu";
 import { useSerializedSave } from "./use-serialized-save";
 import { cn } from "@/lib/utils";
@@ -74,7 +78,7 @@ type Draft = {
   method: IncomeMethod;
   annuity: { vacancyDays: string; contractYears: string; otherMonthlyIncome: string; tiie: string; inflation: string; remainingLifeYears: string; option: 1 | 2 };
   marketRate: { negotiation: string; vacancy: string; salePrices: Record<string, string> };
-  units: { description: string; area: string; unitRent: string }[];
+  units: { description: string; area: string; unitRent: string; monthlyRent: string }[];
   /** Deduction rates are edited as percentages ("10" for 10 %). */
   deductions: { concept: string; rate: string }[];
   /** Where the second table of deductions starts; null, one table. */
@@ -113,7 +117,7 @@ const plainDraftOf = (input: IncomeInputDto): Draft => ({
     vacancy: asPercent(input.marketRate.vacancy),
     salePrices: Object.fromEntries(Object.entries(input.marketRate.salePrices).map(([key, value]) => [key, text(value)])),
   },
-  units: input.rentableUnits.map((unit) => ({ description: unit.description, area: text(unit.area), unitRent: text(unit.unitRent) })),
+  units: input.rentableUnits.map((unit) => ({ description: unit.description, area: text(unit.area), unitRent: text(unit.unitRent), monthlyRent: text(unit.monthlyRent ?? null) })),
   deductions: input.deductions.map((deduction) => ({
     concept: deduction.concept,
     rate: deduction.rate === null ? "" : String(Number((deduction.rate * 100).toFixed(6))),
@@ -174,7 +178,10 @@ const valuesOf = (draft: Draft): IncomeInputDto => {
       vacancy: fromPercent(draft.marketRate.vacancy),
       salePrices: Object.fromEntries(Object.entries(draft.marketRate.salePrices).map(([key, value]) => [key, parseDecimal(value)])),
     },
-    rentableUnits: draft.units.map((unit) => ({ description: unit.description, area: parseDecimal(unit.area), unitRent: parseDecimal(unit.unitRent) })),
+    rentableUnits: draft.units.map((unit) => {
+      const monthlyRent = parseDecimal(unit.monthlyRent);
+      return { description: unit.description, area: parseDecimal(unit.area), unitRent: parseDecimal(unit.unitRent), ...(monthlyRent === null ? {} : { monthlyRent }) };
+    }),
     deductions,
     // The split only while the second table has deductions.
     deductionsSplit: draft.deductionsSplit !== null && draft.deductionsSplit < deductions.length ? draft.deductionsSplit : null,
@@ -209,14 +216,14 @@ const savedInputOf = (calculation: IncomeCalculationDto): IncomeInputDto => ({
 const SALE_PRICE_COLUMNS: CaptureHeadColumn[] = [{ key: "comparable", label: "Comparable" }, { key: "precio", label: "Precio de venta ($)" }];
 const DEDUCTION_COLUMNS: CaptureHeadColumn[] = [{ key: "numero", label: "#", fixed: true }, { key: "concepto", label: "Concepto" }, { key: "porcentaje", label: "Porcentaje (%)" }];
 
-/** A figure the system calculates, as the gray cells of the tables, with its formula on hover (video 8.14, 17:40: «si tú pones el cursor que te diga la fórmula»). */
-function ComputedFigure({ formula, children }: { formula: string; children: ReactNode }) {
-  return (
-    <span className="block w-full rounded-sm bg-muted/70 px-1.5 py-1 text-right tabular-nums" title={formula} data-computed-formula={formula}>
-      {children}
-    </span>
-  );
-}
+/** The formulas of the figures of the boxes of the income approach, by the id of their row. */
+const INCOME_BOX_FORMULAS: Record<string, string> = {
+  bruta: "= Σ superficie rentable × renta unitaria de cada superficie",
+  porcentaje: "= Σ porcentajes de las deducciones (las de todas sus tablas)",
+  importe: "= Renta bruta mensual × Total de deducciones",
+  resultante: "= Σ tasas parciales / 100; tasa parcial = suma de calificaciones × capitalización; capitalización = tasa / número de criterios × 100",
+  valor: "= Renta neta anual / Tasa de capitalización, con el redondeo elegido",
+};
 
 /** The formula of each figure of «Determinación del valor», as the books work it out. */
 function resultFormulas(result: IncomeApproachResult | null, concluded: boolean): Partial<Record<Parameters<typeof INCOME_CAPTURE.result.row>[0], string>> {
@@ -227,8 +234,33 @@ function resultFormulas(result: IncomeApproachResult | null, concluded: boolean)
     "neta-mensual": `= Ingreso bruto mensual − Ingreso bruto mensual × Total de deducciones${result ? ` = ${money(result.grossMonthlyRent)} − ${money(result.grossMonthlyRent)} × ${percent(result.deductionsRate)}` : ""}`,
     "neta-anual": `= Renta neta mensual × 12${shown(result?.netMonthlyRent, (value) => `${money(value)} × 12`)}`,
     tasa: "= IV) Tasa aplicada de «Tasa a utilizar»; vacía, la tasa resultante con todos sus decimales",
+    "sin-redondeo": `= Renta neta anual / Tasa de capitalización${result ? ` = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : ""}`,
   };
 }
+
+/**
+ * The figure of each row of «Determinación del valor» as the dictamen prints
+ * it (income-document.ts): the rate a percentage, the rest money; null while
+ * it cannot be worked out. Each by its key: the unrounded value is money, not
+ * the rate (QA of videos 9.2 and 9.3: it showed «10.0000 %»).
+ */
+export function resultFigure(key: string, result: IncomeApproachResult | null, gross: number | null): string | null {
+  switch (key) {
+    case "bruta": return gross === null ? null : money(gross);
+    case "deducciones": return result ? percent(result.deductionsRate) : null;
+    case "neta-mensual": return result ? money(result.netMonthlyRent) : null;
+    case "neta-anual": return result ? money(result.netAnnualRent) : null;
+    case "tasa": return result ? percent(result.appliedRate, 4) : null;
+    case "sin-redondeo": return result ? money(result.unroundedValue) : null;
+    default: return null;
+  }
+}
+
+/** The formula of each rate of «Tasa a utilizar» the system works out; the market and weighted rates are the appraiser's. */
+const RATE_TO_USE_FORMULAS: Record<string, string> = {
+  resultante: "= TASA RESULTANTE de «Resultado del cálculo de tasa»",
+  aplicada: "= La tasa que escribes; vacía, I) Tasa resultante con todos sus decimales",
+};
 
 /** The rows of the tables of the income approach the appraiser takes out or adds. */
 type IncomeTableRows = {
@@ -384,13 +416,35 @@ export function IncomeCalculationPanel(props: {
   // The rows of its tables are taken out and added as in any table (video 8.16, 24:36, 26:25): what the panel does with them, as it renders now.
   const [rows] = useState(() => new CaptureRowActions<IncomeTableRows>());
   const managers = useMemo(() => incomeTableManagers(rows.get), [rows]);
-  useCaptureColumns(INCOME_CAPTURE.units.table, managers.units);
-  useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], managers.deductions);
-  useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], managers.deductions);
+  // The figures of their boxes say their formula when entered, as a cell of the calculation (video 9.3, 25:08).
+  // «Tasa a utilizar» and «Determinación del valor» print as boxes: their rows are those of the table, by key (`r-<table>-k-<key>`).
+  const boxFormula = (rowKey: string) => {
+    const tableRow = /^[^.]+\.r-(.+)-k-([^.]+)$/.exec(rowKey);
+    if (tableRow?.[1] === INCOME_CAPTURE.rateToUse.table) return RATE_TO_USE_FORMULAS[tableRow[2]] ?? null;
+    if (tableRow?.[1] === INCOME_CAPTURE.result.table) {
+      if (!calculation || !draft) return null;
+      // Asked on entering the figure, with the capture as it is then.
+      const input = inputOf(draft);
+      const engineInput = toIncomeEngineInput({ ...input, rentMarket: calculation.rentMarket });
+      const result = engineInput.ok ? computeIncomeApproach(engineInput.input, incomeEngineConfig(calculation)) : null;
+      const concluded = concludedMonthlyRentFor({ rentableUnits: input.rentableUnits, rentMarket: calculation.rentMarket }) !== null;
+      return (resultFormulas(result, concluded) as Record<string, string | undefined>)[tableRow[2]] || null;
+    }
+    return INCOME_BOX_FORMULAS[rowKey.split(".").pop() ?? ""] ?? null;
+  };
+  useCaptureColumns(INCOME_CAPTURE.units.table, { ...managers.units, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[0], { ...managers.deductions, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.deductions.tables[1], { ...managers.deductions, boxFormula });
   useCaptureColumns(INCOME_CAPTURE.rating.table, managers.rating);
-  useCaptureColumns(INCOME_CAPTURE.rateResult.table, managers.printed);
-  useCaptureColumns(INCOME_CAPTURE.rateToUse.table, managers.printed);
-  useCaptureColumns(INCOME_CAPTURE.result.table, managers.printed);
+  // The cells of the rate's result say how each one comes out (video 9.3, 25:08), as the table of Bravo Armejo is rated now.
+  const cellFormula = (rowId: string, columnId: string) => {
+    const row = /-k-([^.]+)$/.exec(rowId)?.[1];
+    const column = Number(/^col-(\d+)$/.exec(columnId)?.[1] ?? 0) - 1;
+    return row && draft ? rateResultFormula(row, column, draft.ratingColumns) : null;
+  };
+  useCaptureColumns(INCOME_CAPTURE.rateResult.table, { ...managers.printed, boxFormula, cellFormula });
+  useCaptureColumns(INCOME_CAPTURE.rateToUse.table, { ...managers.printed, boxFormula });
+  useCaptureColumns(INCOME_CAPTURE.result.table, { ...managers.printed, boxFormula });
   useEffect(() => {
     if (!draft || readOnly) {
       rows.set(null);
@@ -500,57 +554,63 @@ export function IncomeCalculationPanel(props: {
   const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : engineInput.reason;
   const rounding = (
     <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} followed={!draft.roundingChosen} onChange={(digits) => commit({ rounding: digits, roundingChosen: true })}>
-      <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" title={result ? `= Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}` : undefined} data-income-value="">
+      {/* Entered, its formula is read in the bar, as the figures above it (video 9.3, 25:08). */}
+      <FormulaFigure
+        formula={result ? `= VALOR DE CAPITALIZACIÓN = Renta neta anual / Tasa de capitalización = ${money(result.netAnnualRent)} / ${percent(result.appliedRate, 4)}, con el redondeo elegido` : null}
+        label="Valor de capitalización"
+        className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums"
+        data-income-value=""
+      >
         {valueText}
-      </span>
+      </FormulaFigure>
     </RoundingMenu>
   );
   const formulas = resultFormulas(result, concludedRent !== null);
 
   return (
-    <section className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby="income-calculation-title" onBlur={save}>
+    <section className="grid gap-3 empty:hidden" aria-label="Cálculo del enfoque de ingresos" onBlur={save}>
       <SaveRefusedNotice message={saveError} />
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h3 id="income-calculation-title" className="flex items-center gap-2 text-sm font-semibold">
-            <Calculator className="size-4" /> Cálculo del enfoque de ingresos
-          </h3>
-          {/* The method, in one line: the rest is captured in the tables of the block (video 8.14, 09:40). */}
-          <label className="flex items-center gap-2 text-xs text-muted-foreground" htmlFor="income-method">
-            Método
-            <NativeSelect
-              id="income-method"
-              className="h-8 w-auto text-sm text-foreground"
-              disabled={readOnly}
-              value={method}
-              title="Capitalización directa con la tasa de Bravo Armejo, anualidad con TIIE o tasa de mercado (venta / renta). La capitalización inversa, el método residual y el flujo de efectivo descontado no están disponibles."
-              data-income-methods=""
-              onChange={(event) => changeMethod(event.target.value as IncomeMethod)}
-            >
-              {(Object.keys(INCOME_METHOD_LABELS) as IncomeMethod[]).map((key) => (
-                <NativeSelectOption key={key} value={key}>{INCOME_METHOD_LABELS[key]}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-        </div>
-        <div className="flex items-center gap-2">
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+        <span className="inline-flex items-center gap-2">
           {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
           {props.approach ? <ApproachRemoval name="ingresos" approach={props.approach} readOnly={readOnly} /> : null}
+        </span>
+      </CaptureSlot>
+      {/* The method, in one line of the section's configuration: the rest is captured in the tables of the block (videos 8.14, 09:40, and 9.3, 16:27). */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="income-method" className="font-medium">Método del cálculo</label>
+          <ConfigHint label="Los métodos del enfoque de ingresos">
+            Capitalización directa con la tasa de Bravo Armejo, anualidad con TIIE o tasa de mercado (venta / renta). La capitalización inversa, el método residual y el
+            flujo de efectivo descontado no están disponibles.
+          </ConfigHint>
+          <NativeSelect
+            id="income-method"
+            size="sm"
+            disabled={readOnly}
+            value={method}
+            data-income-methods=""
+            onChange={(event) => changeMethod(event.target.value as IncomeMethod)}
+          >
+            {(Object.keys(INCOME_METHOD_LABELS) as IncomeMethod[]).map((key) => (
+              <NativeSelectOption key={key} value={key}>{INCOME_METHOD_LABELS[key]}</NativeSelectOption>
+            ))}
+          </NativeSelect>
         </div>
-      </header>
+      </CaptureSlot>
       {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="ingresos" /> : null}
       {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
       {!adopted && method !== "mercado" ? (
         <p className="text-xs text-muted-foreground">La renta unitaria sale del mercado de rentas. Captúralo en su sección, o escribe la renta de cada superficie en su tabla.</p>
       ) : null}
 
-      <fieldset disabled={readOnly} className="grid gap-3">
+      <fieldset disabled={readOnly} className="grid gap-3 empty:hidden">
         {method !== "mercado" ? (
         // Adding a row goes under its table; while the page has no such table on screen, here.
         <div className="flex flex-wrap gap-2 empty:hidden">
           <CaptureSlot at={{ table: INCOME_CAPTURE.units.table, part: "footer" }} fallback>
             {!readOnly ? (
-              <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => commit({ units: [...draft.units, { description: "", area: "", unitRent: "" }] })}>
+              <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => commit({ units: [...draft.units, { description: "", area: "", unitRent: "", monthlyRent: "" }] })}>
                 <Plus data-icon="inline-start" /> Superficie rentable
               </Button>
             ) : null}
@@ -592,7 +652,7 @@ export function IncomeCalculationPanel(props: {
           ) : null}
         </div>
         ) : (
-        <div className="grid gap-2">
+        <div className={calcPart(0)}>
           <h4 className={CALC_SECTION_HEADING}>
             Precio de venta de cada comparable de renta
             <CaptureHeaderControl label="Precio de venta de cada comparable" columns={SALE_PRICE_COLUMNS} {...headOf("ingresos.precios")} />
@@ -668,7 +728,7 @@ export function IncomeCalculationPanel(props: {
         )}
 
         {method === "anualidad" ? (
-        <div className="grid gap-2">
+        <div className={calcPart(0)}>
           <h4 className={CALC_SECTION_HEADING}>Vacíos y capitalización</h4>
           <div className="flex flex-wrap gap-3 text-xs">
             {([
@@ -736,13 +796,19 @@ export function IncomeCalculationPanel(props: {
             </CaptureSlot>
             {monthly !== null ? (
               <CaptureSlot at={cellAt(INCOME_CAPTURE.units.monthly)}>
-                <ComputedFigure
-                  formula={concludedRent !== null
+                <FormulaInput
+                  grouping
+                  aria-label="Renta mensual"
+                  className={cn(cellInput, "text-right placeholder:text-foreground")}
+                  disabled={readOnly}
+                  data-no-fill="computed"
+                  value={unit.monthlyRent}
+                  placeholder={money(monthly)}
+                  title={`${concludedRent !== null
                     ? `= Renta mensual concluida en el mercado de rentas, con su redondeo (${unitArea ?? 0} m² × ${money(unitRent ?? 0)} = ${money((unitArea ?? 0) * (unitRent ?? 0))} sin redondear)`
-                    : `= Superficie rentable × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}
-                >
-                  {money(monthly)}
-                </ComputedFigure>
+                    : `= Superficie rentable × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}. Escribe un valor o una fórmula para sustituirla; bórralo para volver a la del sistema.`}
+                  onChange={(event) => update({ units: draft.units.map((item, i) => i === index ? { ...item, monthlyRent: event.target.value } : item) })}
+                />
               </CaptureSlot>
             ) : null}
             {!readOnly && draft.units.length > 1 ? (
@@ -778,7 +844,7 @@ export function IncomeCalculationPanel(props: {
             </CaptureSlot>
             {gross !== null && rate !== null ? (
               <CaptureSlot at={cellAt(INCOME_CAPTURE.deductions.amount)}>
-                <ComputedFigure formula={`= Porcentaje × Ingreso bruto mensual = ${percent(rate)} × ${money(gross)}`}>{money(rate * gross)}</ComputedFigure>
+                <ComputedFigure formula={`= Porcentaje × Ingreso bruto mensual = ${percent(rate)} × ${money(gross)}`} label={deduction.concept.trim() ? `${deduction.concept.trim()}: importe` : "Importe de la deducción"}>{money(rate * gross)}</ComputedFigure>
               </CaptureSlot>
             ) : null}
             {!readOnly ? (
@@ -887,11 +953,7 @@ export function IncomeCalculationPanel(props: {
       )) : null}
       {/* «Determinación del valor»: each figure with its formula on hover, and the value with its rounding as an option of its own (video 8.14, 05:20). */}
       {method !== "mercado" ? (Object.entries(formulas) as [Parameters<typeof INCOME_CAPTURE.result.row>[0], string][]).map(([key, formula]) => {
-        const figure = key === "bruta" ? (gross === null ? null : money(gross))
-          : key === "deducciones" ? (result ? percent(result.deductionsRate) : null)
-            : key === "neta-mensual" ? (result ? money(result.netMonthlyRent) : null)
-              : key === "neta-anual" ? (result ? money(result.netAnnualRent) : null)
-                : result ? percent(result.appliedRate, 4) : null;
+        const figure = resultFigure(key, result, gross);
         return figure === null ? null : (
           <CaptureSlot key={key} at={{ table: INCOME_CAPTURE.result.table, row: INCOME_CAPTURE.result.row(key), column: INCOME_CAPTURE.result.column }}>
             <ComputedFigure formula={formula}>{figure}</ComputedFigure>

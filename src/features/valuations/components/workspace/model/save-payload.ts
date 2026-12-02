@@ -17,7 +17,7 @@ export function buildSectionsPayload(sectionsForSave: AppSection[]) {
     id: s.id,
     label: s.label,
     title: s.title,
-    ...sectionMetadataFromContent({ enabled: s.enabled, flowSpacingBeforePx: s.flowSpacingBeforePx, thousandsSeparator: s.thousandsSeparator, bindingMargin: s.bindingMargin, titleBars: s.titleBars, titleBand: s.titleBand, documentTitle: s.documentTitle, palette: s.palette, freeBlockOrder: s.freeBlockOrder, advertiserData: s.advertiserData, aiToolsLegend: s.aiToolsLegend, layoutVersion: s.layoutVersion, inheritedTexts: s.inheritedTexts, documentRole: s.documentRole, annexTitle: s.annexTitle, pageBreak: s.pageBreak, excludedFromReport: s.excludedFromReport, captureHeaders: s.captureHeaders, custom: s.custom, titleEdited: s.titleEdited, removed: s.removed }),
+    ...sectionMetadataFromContent({ enabled: s.enabled, flowSpacingBeforePx: s.flowSpacingBeforePx, thousandsSeparator: s.thousandsSeparator, bindingMargin: s.bindingMargin, titleBars: s.titleBars, titleBand: s.titleBand, documentTitle: s.documentTitle, palette: s.palette, typography: s.typography, freeBlockOrder: s.freeBlockOrder, advertiserData: s.advertiserData, aiToolsLegend: s.aiToolsLegend, layoutVersion: s.layoutVersion, inheritedTexts: s.inheritedTexts, documentRole: s.documentRole, annexTitle: s.annexTitle, pageBreak: s.pageBreak, excludedFromReport: s.excludedFromReport, captureHeaders: s.captureHeaders, pendingBlocks: s.pendingBlocks, custom: s.custom, titleEdited: s.titleEdited, removed: s.removed }),
     sortOrder: sectionsForSave.indexOf(s),
     blocks: s.blocks.map((b, bi) => ({
       id: b.id,
@@ -45,7 +45,7 @@ export function buildSectionsPayload(sectionsForSave: AppSection[]) {
           ...conceptMetadataFromContent({ ...c, enabled: true }),
           rowId: c.rowId,
         })),
-        tables: sb.tables.map((t) => serializeTableForSave({ ...t, enabled: true })),
+        tables: sb.tables.map(serializeTableForSave),
         images: sb.images.map((img) => ({
           id: img.id,
           title: img.title,
@@ -53,7 +53,7 @@ export function buildSectionsPayload(sectionsForSave: AppSection[]) {
           ...imageMetadataFromContent(img),
         })),
       })),
-      tables: b.tables.map((t) => serializeTableForSave({ ...t, enabled: true })),
+      tables: b.tables.map(serializeTableForSave),
       images: (s.id === "caratula" && b.id === COMPANY_HEADER_BLOCK_ID ? [] : b.images).map((img) => ({
         id: img.id,
         title: img.title,

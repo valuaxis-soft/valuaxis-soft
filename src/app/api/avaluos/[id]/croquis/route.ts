@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { valuationEditRefusal } from "@/features/edit-lock/edit-lock.service";
 import { CROQUIS_KINDS, MAX_SUBJECT_LEGEND, croquisSettingsSchema, latLonSchema, northArrowSchema, pinsOfMarkets, type CroquisKind } from "@/features/maps/croquis";
 import { COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import { MAX_LABEL_PLACEMENTS, croquisLabelPlacementSchema } from "@/features/maps/highlights";
@@ -52,6 +53,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
+    const held = await valuationEditRefusal(request, params, auth.user);
+    if (held) return held;
     const limited = uploadRateLimitResponse(auth.user.id);
     if (limited) return limited;
     const { id } = await params;

@@ -39,6 +39,16 @@ export type EditorHistoryOptions = {
    * written again from the calculations.
    */
   follows?: boolean;
+  /**
+   * The change only settles what the document opened with (a calculation's
+   * pages written for the first time in place of the template's untouched
+   * blocks): while nothing else is pending it is the state the editor starts
+   * from, not a change of the appraiser's, so the editor does not say
+   * «Cambios pendientes» on a first visit. It travels with the next save, and
+   * the dictamen, the memoria and «Concluir» save it before they read the
+   * document (`baselineUnsaved`).
+   */
+  baseline?: boolean;
 };
 
 /** A state the history goes back (or forward) to, and where the change that left it is. */
@@ -75,6 +85,15 @@ export function editorSnapshotChanged(current: EditorSnapshot, next: EditorSnaps
  * the company header written), so an undo back to what was saved compares
  * by content, not by reference, and the "Cambios pendientes" badge clears.
  */
+/**
+ * A baseline change (`EditorHistoryOptions.baseline`) is where the editor
+ * starts from only while nothing is pending: the document is still what was
+ * saved. With changes pending it is one more change, saved with them.
+ */
+export function settlesBaseline(options: Pick<EditorHistoryOptions, "baseline"> | undefined, current: EditorSnapshot, saved: EditorSnapshot | null) {
+  return Boolean(options?.baseline && saved && editorSnapshotEquals(current, saved));
+}
+
 export function editorSnapshotEquals(left: EditorSnapshot, right: EditorSnapshot) {
   if (!editorSnapshotChanged(left, right)) return true;
   return JSON.stringify(left.caratula) === JSON.stringify(right.caratula) &&

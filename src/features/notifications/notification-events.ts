@@ -9,6 +9,8 @@ import { BILLING_PAGE_PATH } from "@/features/billing/billing-rules";
 import { LOW_CREDIT_BALANCE } from "@/features/billing/credit-rules";
 import { getCreditBalance } from "@/features/billing/credits.service";
 import { isTeamRole, TEAM_ROLE_LABELS } from "@/features/team/team-rules";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { nameOfValuation, namedValuationSelect } from "@/features/valuations/services/valuation-name";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import type { NotificationType } from "./notification-types";
 import { lowCreditsText, valuationEventText, type ValuationEvent } from "./notification-texts";
@@ -48,16 +50,17 @@ export async function notifyValuationEvent(event: ValuationEvent, valuationPubli
   try {
     const valuation = await prisma.avaluo.findFirst({
       where: { UIdentificadorPublico: valuationPublicId, IdOrganizacion: actor.organizationId },
-      select: { SFolio: true, STitulo: true, IdUsuarioResponsable: true, IdUsuarioCreador: true },
+      select: { ...namedValuationSelect, IdUsuarioResponsable: true, IdUsuarioCreador: true },
     });
     if (!valuation) return 0;
+    const named = nameOfValuation(valuation, await getValuationDisplay(actor.organizationId));
     const recipientIds =
       event === "asignado"
         ? [valuation.IdUsuarioResponsable].filter((id): id is number => id !== null)
         : event === "enviado_revision"
           ? await membersWithPermission(actor.organizationId, AUTH_PERMISSIONS.reviewValuations)
           : [valuation.IdUsuarioResponsable, valuation.IdUsuarioCreador].filter((id): id is number => id !== null);
-    const text = valuationEventText(event, { folio: valuation.SFolio, title: valuation.STitulo, actorName: actor.name, reason: options.reason });
+    const text = valuationEventText(event, { folio: valuation.SFolio, title: named.name, actorName: actor.name, reason: options.reason });
     return await notify({
       type: VALUATION_EVENT_TYPE[event],
       organizationId: actor.organizationId,

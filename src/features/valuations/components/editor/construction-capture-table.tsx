@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import {
   captureColumnIds,
   captureLinkPlan,
+  captureRefColumnId,
   computedColumnIds,
+  computedFormulaText,
   conservationCells,
   conservationCostOf,
   conservationTextOf,
@@ -20,7 +22,7 @@ import {
   type CaptureKind,
   type ConservationCell,
 } from "@/features/valuations/calculation/construction-capture";
-import { conservationCriterionOfColumns, conservationPick, constructionTypesLinkedToCosts, costColumnsOf, readConservationWord, type ConservationPick, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
+import { CONSERVATION_CRITERION_LABELS, CONSERVATION_RATINGS, conservationCriterionOfColumns, conservationPick, constructionTypesLinkedToCosts, costColumnsOf, readConservationWord, type ConservationCriterionDto, type ConservationPick, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
 import type { AppSection, TableContent } from "@/features/valuations/model";
 import { ensureTableV2 } from "@/features/valuations/services/table";
 import { CalculationLinkBadge } from "../calculation/calculation-link-badge";
@@ -29,6 +31,7 @@ import { openValuationPlace } from "../calculation/calculation-precision-control
 import { CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
 import { CellListProvider, type CellLists } from "./cell-list-context";
 import { deleteConfirmation } from "./delete-confirm";
+import { OwnTableEditor } from "./own-table-editor";
 import { TableEditorItem } from "./table-editor";
 
 /**
@@ -130,14 +133,14 @@ export function EditorTable(props: {
   if (context && !kind && context.linkable.has(props.table.id)) {
     return (
       <CellListProvider value={lists}>
-        <TableEditorItem {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
+        <OwnTableEditor {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
       </CellListProvider>
     );
   }
-  if (!context || !kind) return <TableEditorItem {...props} />;
+  if (!context || !kind) return <OwnTableEditor {...props} />;
   return (
     <CellListProvider value={lists}>
-      <CaptureTableEditor {...props} kind={kind} context={context} />
+      <CaptureTableEditor {...props} kind={kind} context={context} lists={lists} />
     </CellListProvider>
   );
 }
@@ -178,11 +181,27 @@ function useConservationLists(table: TableContent, context: ConstructionCaptureC
               onChange={(value) => pick(cell, conservationPick(criterion, value))}
             />
           ),
-          warning: same ? null : `En Costos, ${cell.ref} está como «${conservationTextOf(kind, cell.ref, costs)}». Elige el estado en la flecha para dejarlos iguales.`,
+          warning: same ? null : conservationWarning(cell.text, cell.ref, conservationTextOf(kind, cell.ref, costs), criterion),
         };
       },
     };
   }, [table, kind, costs, pick, readOnly]);
+}
+
+/**
+ * Why a conservation cell is yellow (video 9.3, 01:11: «sale en amarillo, no
+ * sé por qué… ah, porque son otros criterios»): what Costos has for it, and
+ * whether what is written is one of the states of the criterion Costos rates by.
+ */
+export function conservationWarning(written: string, ref: string, inCosts: string, criterion: ConservationCriterionDto): string {
+  const name = criterion.kind === "PROPIO" && criterion.name.trim() ? criterion.name.trim() : CONSERVATION_CRITERION_LABELS[criterion.kind];
+  const states = [...new Set(criterion.kind === "ROSS_HEIDECKE" ? CONSERVATION_RATINGS.map((item) => item.state) : criterion.options.map((option) => option.label))];
+  const known = readConservationWord(written, criterion, null) !== null;
+  return [
+    `Aquí dice «${written.trim()}» y en Costos la ${ref} está como «${inCosts}», que es lo que se calcula.`,
+    known ? "" : `«${written.trim()}» no es un estado del criterio de Costos (${name}: ${states.join(", ")}).`,
+    "Para dejarlos iguales, elige el estado en la flecha de la celda.",
+  ].filter(Boolean).join(" ");
 }
 
 /**
@@ -244,6 +263,18 @@ function LinkWithCosts({ table, context, readOnly }: { table: TableContent; cont
 
 const findCaptureTableId = (context: ConstructionCaptureContextValue) => [...context.tables].find(([, kind]) => kind === "installations")?.[0] ?? null;
 
+/** Under the table, how many cells are yellow and why, without pointing at each one. */
+function ConservationWarnings({ lists, table }: { lists: CellLists | null; table: TableContent }) {
+  const warnings = lists ? ensureTableV2(table).rows.flatMap((row) => [...lists.columns].flatMap((columnId) => lists.of(row.id, columnId)?.warning ?? [])) : [];
+  if (!warnings.length) return null;
+  return (
+    <p className="mt-2 rounded-md border border-amber-400 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="note" data-conservation-warnings={warnings.length}>
+      {warnings.length === 1 ? "1 celda de Conservación está en amarillo: " : `${warnings.length} celdas de Conservación están en amarillo: `}
+      su estado no es el que tiene el enfoque de costos. El cálculo usa el de Costos; elige el estado en la flecha de la celda para dejarlos iguales.
+    </p>
+  );
+}
+
 /**
  * The construction types (or the special installations) as one table of
  * the dictamen, edited as any table and saved as the capture of the cost
@@ -251,7 +282,8 @@ const findCaptureTableId = (context: ConstructionCaptureContextValue) => [...con
  * right click inserts, duplicates, moves and deletes rows, and the figures
  * of the system (VUR, unit value) are locked in gray.
  */
-function CaptureTableEditor({ table, kind, context, readOnly, onAddColumn, onRemove, onUpdate, footer }: {
+function CaptureTableEditor({ table, kind, context, lists, readOnly, onAddColumn, onRemove, onUpdate, footer }: {
+  lists: CellLists | null;
   table: TableContent;
   kind: CaptureKind;
   context: ConstructionCaptureContextValue;
@@ -282,6 +314,13 @@ function CaptureTableEditor({ table, kind, context, readOnly, onAddColumn, onRem
         keyColumn: (columnId) => keys.has(columnId),
         rowRemoval: (rowId) => (saved.has(rowId) ? deleteConfirmation(kind === "types" ? "constructionType" : "installation", refOf(rowId)) : null),
         removeHint: wording.removeHint,
+        refColumn: (columnId) => columnId === captureRefColumnId(table),
+        refProblem: (rowId, ref) => {
+          const key = ref.trim().toLowerCase();
+          const taken = key !== "" && readCapture(table, kind, null).some((entry) => entry.rowId !== rowId && entry.item.ref.trim().toLowerCase() === key);
+          return taken ? `Ya hay ${kind === "types" ? "un tipo" : "una instalación"} con la referencia «${ref.trim()}». Escribe otra: las referencias no se repiten.` : null;
+        },
+        formula: (rowId, columnId) => computedFormulaText(table, rowId, columnId),
       },
     };
   }, [costs, kind, linked, table, wording.removeHint]);
@@ -334,6 +373,7 @@ function CaptureTableEditor({ table, kind, context, readOnly, onAddColumn, onRem
           footer={(
             <>
               {footer}
+              <ConservationWarnings lists={lists} table={table} />
               <div className="mt-2 flex flex-wrap items-center gap-3" data-capture-footer="">
                 {!readOnly ? (
                   <Button type="button" size="sm" variant="outline" onClick={addRow} data-capture-add={kind}>

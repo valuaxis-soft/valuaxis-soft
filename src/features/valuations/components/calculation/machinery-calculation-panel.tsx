@@ -39,10 +39,12 @@ import {
   type MachineryItemDto,
   type MachineryLinkTable,
   type MachineryMarketDto,
+  type MachineryFigure,
   type MachineryOfferDto,
 } from "@/features/valuations/calculation/machinery-types";
 import {
   MACHINERY_HOMOLOGATION_COLUMNS,
+  MACHINERY_OFFER_APARTADO_ID,
   MACHINERY_OFFER_INTRO,
   machineryCaptureRows,
   machineryCharacteristicColumn,
@@ -68,12 +70,15 @@ import { MARKET_TEMPLATE_BLOCK_IDS } from "@/features/valuations/calculation/mar
 import { offerLabelsOf, offerMarkOf, type OfferLevel, type PrintedStatistics } from "@/features/valuations/calculation/market-types";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { formatComparableId } from "@/features/valuations/calculation/comparable-card";
-import { CaptureSlot, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
 import { useConfirmDelete } from "../editor/delete-confirm";
+import { ConfigHint } from "../editor/editor-config-panel";
 import { CommitCell } from "./commit-cell";
 import { FactorJustificationCapture } from "./factor-justification-capture";
-import { MarketOfferLevel } from "./market-offer-level";
-import { StatisticsTable, statisticValueText } from "./market-statistics-table";
+import { MarketOfferLevel, OFFER_UNMARKED_REASON } from "./market-offer-level";
+import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
+import { extraStatisticText } from "@/features/valuations/calculation/market-statistics";
+import { ADDITIONAL_AMOUNT_ROW } from "@/features/valuations/calculation/market-types";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
@@ -82,8 +87,9 @@ import { effectiveUsefulLife } from "@/features/valuations/engine/factors";
 import { MACHINERY_CONSERVATION, computeMachineryCost, computeMachineryMarket } from "@/features/valuations/engine/machinery";
 import { RoundingSelect } from "./calculation-controls";
 import { RoundingMenu } from "./rounding-menu";
-import { CALC_SECTION_HEADING } from "./calculation-table-style";
+import { CALC_SECTION_HEADING, calcPart } from "./calculation-table-style";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
+import { ComputedFigure } from "./computed-figure";
 import { FormulaInput } from "./formula-input";
 import { useSerializedSave } from "./use-serialized-save";
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
@@ -162,17 +168,32 @@ function PanelFrame(props: {
   onKeyDown?: (event: KeyboardEvent) => void;
   /** Buttons at the end of the header (the panel's undo and redo). */
   actions?: ReactNode;
+  /** Its tables are captured in the block: the panel is only its actions, on «Configuración de la sección». */
+  inBlock?: boolean;
   children: ReactNode;
 }) {
+  const busy = props.saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null;
   return (
-    <section className="grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby={props.titleId} onBlur={props.onBlur} onKeyDown={props.onKeyDown}>
+    <section
+      className={props.inBlock ? "grid gap-3 empty:hidden" : "grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4"}
+      aria-labelledby={props.inBlock ? undefined : props.titleId}
+      aria-label={props.inBlock ? props.title : undefined}
+      onBlur={props.onBlur}
+      onKeyDown={props.onKeyDown}
+    >
+      {props.inBlock ? (
+        <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "after" }} fallback>
+          <span className="inline-flex flex-wrap items-center gap-1">{busy}{props.actions}</span>
+        </CaptureSlot>
+      ) : (
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={props.titleId} className="flex items-center gap-2 text-sm font-semibold">
           <Calculator className="size-4" /> {props.title}
-          {props.saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Guardando" /> : null}
+          {busy}
         </h3>
         {props.actions}
       </header>
+      )}
       {props.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
       <SaveRefusedNotice message={props.saveError ?? null} />
       {props.children}
@@ -204,14 +225,21 @@ function TextField(props: { id: string; label: string; value: string; numeric?: 
   );
 }
 
-function Computed(props: { label: string; value: string; strong?: boolean }) {
+function Computed(props: { label: string; value: string; strong?: boolean; formula?: string }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{props.label}</dt>
-      <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>{props.value}</dd>
+      <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>
+        {/* Entered, its formula is read in the bar (video 9.3: «FEd… ¿y la fórmula?»). */}
+        {props.formula ? <ComputedFigure formula={props.formula} label={props.label} note={COST_FORMULA_NOTE}>{props.value}</ComputedFigure> : props.value}
+      </dd>
     </div>
   );
 }
+
+const COST_FORMULA_NOTE = "La calcula el sistema con los datos del bien y sus factores.";
+/** FEd as the book works it out, with the life of age + 1 once the age reaches the useful life. */
+const AGE_FACTOR_FORMULA = "= (1 − (Edad / Vida útil total)^1.4) × Factor de la calificación de conservación";
 
 /** Conservation rating of the book's table, 1 to 10. */
 function RatingSelect(props: { id?: string; label: string; value: string; compact?: boolean; onChange: (value: string) => void }) {
@@ -253,7 +281,7 @@ function CaptureTable<Row extends Record<string, string>>(props: {
   minWidth: string;
   columns: Column<Row>[];
   rows: Row[];
-  computed?: { label: string; value: (row: Row) => string }[];
+  computed?: { label: string; value: (row: Row) => string; formula?: string }[];
   readOnly: boolean;
   onChange: (index: number, key: keyof Row & string, value: string) => void;
   onRemove?: (index: number) => void;
@@ -298,7 +326,9 @@ function CaptureTable<Row extends Record<string, string>>(props: {
                 </td>
               ))}
               {props.computed?.map((column) => (
-                <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">{column.value(row)}</td>
+                <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">
+                  {column.formula ? <ComputedFigure formula={column.formula} label={column.label} note={COST_FORMULA_NOTE}>{column.value(row)}</ComputedFigure> : column.value(row)}
+                </td>
               ))}
               {props.onRemove ? (
                 <td className="p-1">
@@ -438,14 +468,14 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   return (
     <PanelFrame titleId="machinery-cost-title" title="Cálculo del enfoque de costos de maquinaria y equipo" saving={saving} saveError={saveError} locked={calculation.locked} onBlur={() => save()}>
       <fieldset disabled={readOnly} className="grid gap-4">
-        <div className="grid gap-3">
+        <div className={calcPart(0)}>
           <h4 className={heading}>Identificación del bien</h4>
           <div className="grid gap-3 sm:grid-cols-3">
             {IDENTIFICATION.map((field) => itemField(field.key, field.key === "hours" ? useLabel : field.label, { className: field.wide ? "sm:col-span-3" : undefined }))}
           </div>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(1)}>
           <h4 className={heading}>V.R.N. unitario del bien</h4>
           <div className="grid gap-3 sm:grid-cols-4">
             <Field>
@@ -474,7 +504,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           </dl>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(2)}>
           <h4 className={heading}>V.R.N. instalado del bien</h4>
           <p className="text-xs text-muted-foreground">Gastos como fracción de la cotización (0.02 = 2 %).</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
@@ -487,7 +517,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           </dl>
         </div>
 
-        <div className="grid gap-3">
+        <div className={calcPart(3)}>
           <h4 className={heading}>V.N.R. unitario instalado del bien</h4>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {itemField("maintenanceKind", "Tipo de mantenimiento")}
@@ -515,13 +545,13 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
             {extendedLife ? ` La edad alcanza la vida útil: se calcula con una vida útil de ${(age ?? 0) + 1} años (edad + 1).` : ""}
           </p>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-            <Computed label="Factor de edad FEd" value={factor(result?.item.ageFactor)} />
-            <Computed label="Factor resultante FRe" value={factor(result?.item.resultantFactor)} />
-            <Computed label="V.N.R. del bien" value={amount(result?.item.value)} />
+            <Computed label="Factor de edad FEd" value={factor(result?.item.ageFactor)} formula={AGE_FACTOR_FORMULA} />
+            <Computed label="Factor resultante FRe" value={factor(result?.item.resultantFactor)} formula={conservationTwice ? "= FEd × FCo × FMt × FOt × FOe" : "= FEd × FMt × FOt × FOe"} />
+            <Computed label="V.N.R. del bien" value={amount(result?.item.value)} formula="= V.R.N. instalado × FRe" />
           </dl>
         </div>
 
-        <div className="grid gap-2">
+        <div className={calcPart(4)}>
           <h4 className={heading}>V.N.R. de piezas especiales / aditamentos</h4>
           <CaptureTable
             caption="Piezas especiales y aditamentos"
@@ -532,10 +562,10 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
             onChange={setAttachment}
             onRemove={(index) => change({ ...draft, attachments: draft.attachments.filter((_, rowIndex) => rowIndex !== index) })}
             computed={[
-              { label: "V.R.N. instalado", value: (row) => amount(computed.get(row.ref)?.installedValue) },
-              { label: "FEd", value: (row) => factor(computed.get(row.ref)?.ageFactor) },
-              { label: "FRe", value: (row) => factor(computed.get(row.ref)?.resultantFactor) },
-              { label: "V.N.R.", value: (row) => amount(computed.get(row.ref)?.value) },
+              { label: "V.R.N. instalado", value: (row) => amount(computed.get(row.ref)?.installedValue), formula: "= Cotización MXN × (1 + F.E.E.S. + G. ing. + G. instal.)" },
+              { label: "FEd", value: (row) => factor(computed.get(row.ref)?.ageFactor), formula: "= (VUT − Edad) / VUT; con la edad en la vida útil, VUT = edad + 1" },
+              { label: "FRe", value: (row) => factor(computed.get(row.ref)?.resultantFactor), formula: "= FEd × FCo × FMt × FOt × FOe" },
+              { label: "V.N.R.", value: (row) => amount(computed.get(row.ref)?.value), formula: "= V.R.N. instalado × FRe" },
             ]}
           />
           {!readOnly ? (
@@ -568,7 +598,25 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   );
 }
 
-type OfferTexts = Texts<MachineryOfferDto>;
+/** The offer as it is written: every number and every figure typed over the homologation's as text. */
+type OfferTexts = Omit<Texts<MachineryOfferDto>, "figures"> & { figures: Record<string, string> };
+const offerTexts = ({ figures, ...row }: MachineryOfferDto): OfferTexts => ({
+  ...textsOf(row), figures: Object.fromEntries(Object.entries(figures ?? {}).map(([name, value]) => [name, String(value)])),
+});
+function offerOf({ figures, ...row }: OfferTexts, index: number): MachineryOfferDto {
+  const typed = Object.entries(figures).flatMap(([name, text]) => {
+    const value = parseDecimal(text);
+    return value === null ? [] : [[name, value] as const];
+  });
+  return { ...numbersOf(row as Texts<MachineryOfferDto>, emptyOffer(index)), ...(typed.length ? { figures: Object.fromEntries(typed) } : {}) };
+}
+const FIGURES: Array<{ name: MachineryFigure; of: "adjustedPrice" | "resultantFactor" | "value"; label: string }> = [
+  { name: "onSite", of: "adjustedPrice", label: "Valor de oferta puesto en sitio" },
+  { name: "resultant", of: "resultantFactor", label: "Factor resultante (FRe)" },
+  { name: "value", of: "value", label: "V.N.R. unitario instalado" },
+];
+
+const OFFER_UNPRINTED: Record<string, string> = { [MACHINERY_OFFER_APARTADO_ID]: OFFER_UNMARKED_REASON };
 
 type MarketDraft = {
   offerLevel: OfferLevel | null;
@@ -594,7 +642,7 @@ const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTe
   offerMark: offerMarkOf({ offerMark: market.offerMark ?? undefined, offerLevel: market.offerLevel, offerLabels: market.offerLabels }),
   offerIntro: market.offerIntro ?? null,
   usefulLife: market.usefulLife === null ? "" : String(market.usefulLife),
-  offers: market.offers.map(textsOf),
+  offers: market.offers.map(offerTexts),
   characteristics: alignedCharacteristics(market.characteristics, market.offers.length),
   rounding: market.rounding,
   factorColumns: market.factorColumns ?? null,
@@ -612,7 +660,7 @@ function marketOf(draft: MarketDraft): MachineryMarketDto {
     offerMark: draft.offerMark,
     offerIntro: draft.offerIntro,
     usefulLife: numbers.usefulLife,
-    offers: draft.offers.map((row, index) => numbersOf(row, emptyOffer(index))),
+    offers: draft.offers.map(offerOf),
     characteristics: draft.characteristics,
     rounding: draft.rounding,
     factorColumns: draft.factorColumns,
@@ -718,16 +766,27 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   // The pages of the market as the capture holds them now: their tables are where it is captured (one table, 20 nov 2026).
   const pagesDraft = useDeferredValue(draft);
-  const capturePages = useMemo<CapturePages>(() => {
+  // The line of the additional amount just added to a box, until it has its amount.
+  const [addingAmount, setAddingAmount] = useState(false);
+  const capturePages = useMemo((): CapturePages => {
     const live = marketOf(pagesDraft);
     const liveInput = toMachineryMarketEngineInput(live);
     return {
-      blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true }),
+      blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true, additionalAmount: addingAmount }),
       placeholderIds: MARKET_TEMPLATE_BLOCK_IDS,
+      unprintedReason: live.offers.length ? "El dictamen lo imprime en cuanto se guarde una oferta." : "Este mercado no tiene ofertas: agrega la primera en «Datos de comparables» y el bloque entra al dictamen.",
+      unprinted: pagesDraft.offerMark === null ? OFFER_UNPRINTED : undefined,
     };
-  }, [pagesDraft, calculation.cost.item, vehicle]);
+  }, [pagesDraft, calculation.cost.item, vehicle, addingAmount]);
   usePublishCapturePages(capturePages);
 
+  const additionalAmountShown = addingAmount || (parseDecimal(draft.additionalAmount) ?? 0) !== 0;
+  const statisticRows = () => statisticBoxRows({
+    choice: machineryStatisticsOf(marketOf(draft)),
+    rowKey: machineryStatisticRowKey,
+    onChange: (printedStatistics) => change((current) => ({ ...current, printedStatistics })),
+    current: () => machineryStatisticsOf(marketOf(latest.current)),
+  });
   /*
    * The columns of the market's tables are the calculation's (videos 8.9 and 8.10): a factor of the homologation is
    * a column of its table (renamed, added among the factors or taken out there; the FRe multiplies them), and a
@@ -829,8 +888,32 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     },
     takesInsert: (after) => after !== null && (after.toLowerCase() === columns.age || factorAt(after) >= 0),
     insert: (after, name, columnId) => addFactor(after, name, columnId),
-    // The statistics are edited in their own table under the homologation, not among the box labels.
-    boxRowManaged: (rowKey) => rowKey.startsWith("valores."),
+    // The statistics and the additional amount are rows of its boxes (video 9.2, 33:05).
+    boxRowOptions: () => [
+      ...(additionalAmountShown ? [] : [{
+        key: "adicional",
+        label: "Monto adicional a considerar",
+        group: "Del cálculo",
+        run: () => {
+          setAddingAmount(true);
+          return ADDITIONAL_AMOUNT_ROW;
+        },
+      }]),
+      ...statisticRows().boxRowOptions(),
+    ],
+    boxRowRemove: (rowKey) => {
+      if (rowKey !== ADDITIONAL_AMOUNT_ROW) return statisticRows().boxRowRemove(rowKey);
+      const { additionalAmount } = latest.current;
+      setAddingAmount(false);
+      change((current) => ({ ...current, additionalAmount: "" }));
+      return {
+        message: "El monto adicional ya no entra al cálculo.",
+        undo: () => {
+          setAddingAmount(true);
+          change((current) => ({ ...current, additionalAmount }));
+        },
+      };
+    },
     linkable: () => machineryLinkableFields(latest.current, "homologacion", fieldOptions),
     link: (key) => toggleLinked("homologacion", key),
   });
@@ -845,7 +928,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   const addOffer = () => change((current) => ({
     ...current,
-    offers: [...current.offers, textsOf(emptyOffer(current.offers.length))],
+    offers: [...current.offers, offerTexts(emptyOffer(current.offers.length))],
     characteristics: current.characteristics.map((row) => ({ ...row, values: [...row.values, ""] })),
   }));
   const moveOffer = (index: number, by: -1 | 1) => change((current) => ({
@@ -900,6 +983,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   return (
     <PanelFrame
       titleId="machinery-market-title"
+      inBlock
       title="Cálculo del enfoque de mercado de maquinaria y equipo"
       saving={saving}
       saveError={saveError}
@@ -907,7 +991,13 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       onBlur={() => save()}
       onKeyDown={(event) => history.onKeyDown(event, latest.current)}
       actions={!readOnly ? (
-        <span className="ml-auto inline-flex items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+        <span className="ml-auto inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+          <ConfigHint label="Cómo se captura este enfoque">
+            <span data-machinery-strip-note="">
+              Todo se captura abajo, en el bloque del enfoque de mercado y en el orden de tu formato: nivel de oferta, resumen de comparables, información de contacto,
+              características técnicas, cálculo del V.N.R. homologado y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
+            </span>
+          </ConfigHint>
           <Button type="button" size="sm" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => history.undo(latest.current)}>
             <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
           </Button>
@@ -917,11 +1007,6 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         </span>
       ) : null}
     >
-      <p className="text-xs text-muted-foreground" data-machinery-strip-note="">
-        Todo se captura abajo, en el bloque del enfoque de mercado y en el orden de tu formato: nivel de oferta, resumen de comparables, información de contacto,
-        características técnicas, cálculo del V.N.R. homologado y valores. Las celdas en blanco son tuyas y las grises las calcula el sistema.
-      </p>
-
       {/* Over the offer level of the page: the options and the one observed (the grid of the dictamen is not edited). */}
       <CaptureSlot at={{ table: tableId("oferta"), part: "before" }} fallback>
         <MarketOfferLevel
@@ -948,7 +1033,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
                 readOnly={readOnly}
                 onOffers={(chosen) => {
                   change((current) => {
-                    const offers = [...current.offers, ...chosen.map((choice, index) => textsOf(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)))];
+                    const offers = [...current.offers, ...chosen.map((choice, index) => offerTexts(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)))];
                     return { ...current, offers, characteristics: current.characteristics.map((row) => ({ ...row, values: offers.map((_, at) => row.values[at] ?? "") })) };
                   });
                   toast.success(`${chosen.length} oferta${chosen.length === 1 ? "" : "s"} agregada${chosen.length === 1 ? "" : "s"}; sus fichas quedan en la base del despacho. Captura edad, V.U.T. y calificación.`);
@@ -1016,6 +1101,30 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               <RatingSelect compact label={`Calificación de conservación, oferta ${row.ref || index + 1}`} value={row.rating} onChange={(rating) => setOffer(index, { rating })} />
             </span>
           </CaptureSlot>
+          {/* What the homologation gives, with its formula, open to be written over (video 9.3, 25:08). */}
+          {computed.get(row.ref) ? FIGURES.map((item) => {
+            const given = computed.get(row.ref)![item.of];
+            return (
+              <CaptureSlot key={item.name} at={{ table: homologationTable, row: rows.homologacion[index], column: columns[item.name] }}>
+                <CommitCell
+                  ariaLabel={`${item.label}, oferta ${row.ref || index + 1}`}
+                  className={cn(CAPTURE_TEXT_CELL, "text-right", row.figures[item.name] && "text-blue-700 dark:text-blue-300")}
+                  numeric
+                  pending
+                  formulaKey={`maquinaria:${index}:${item.name}`}
+                  disabled={readOnly}
+                  noFill="computed"
+                  value={row.figures[item.name] ?? ""}
+                  display={item.name === "resultant" ? shownFactor(given) : money(given)}
+                  title={row.figures[item.name] ? "Escrita por ti; vacíala para volver a la de la homologación." : "La calcula la homologación. Escribe un valor o una fórmula para sustituirla."}
+                  onCommit={(typed) => {
+                    const { [item.name]: _before, ...others } = row.figures;
+                    setOffer(index, { figures: typed.trim() ? { ...others, [item.name]: typed } : others });
+                  }}
+                />
+              </CaptureSlot>
+            );
+          }) : null}
           {factors.map((factor) => (
             <CaptureSlot key={factor.key} at={{ table: homologationTable, row: rows.homologacion[index], column: machineryFactorColumnId(factor.key) }}>
               <CommitCell
@@ -1024,7 +1133,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
                 numeric
                 disabled={readOnly}
                 value={isExtraFactor(factor.key) ? (row.extraFactors[factor.key] === undefined ? "" : String(row.extraFactors[factor.key])) : String(row[factor.key as keyof OfferTexts] ?? "")}
-                display={shownFactor(machineryOfferFactor(numbersOf(row, emptyOffer(index)), factor.key))}
+                display={shownFactor(machineryOfferFactor(offerOf(row, index), factor.key))}
                 onCommit={(typed) => {
                   if (!isExtraFactor(factor.key)) {
                     setOffer(index, { [factor.key]: typed } as Partial<OfferTexts>);
@@ -1118,53 +1227,45 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         </p>
       </CaptureSlot>
 
-      {/* Under the homologation and its boxes: the values and statistics, then the additional amount (video 8.10, 04:18). */}
-      <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
-        <div className="grid gap-3" data-machinery-values="">
-          <div className="grid gap-2 rounded-md border bg-background p-2" data-market-statistics="">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold">Valores y estadísticas</h4>
-              {/* The rounding is an option of the value itself, in its bar under the homologation (video 8.14, 06:50); here only while that bar is not on screen. */}
-              <CaptureSlot at={{ table: homologationTable, box: "valor.valor" }} fallback>
-                {result ? (
-                  <RoundingMenu label="valor de mercado" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
-                    <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{money(result.value)}</span>
-                  </RoundingMenu>
-                ) : null}
-              </CaptureSlot>
-            </div>
-            <StatisticsTable
-              choice={choice}
-              values={(key) => statisticValueText(key, choice, stats, homologatedValues)}
-              readOnly={readOnly}
-              hint="Las marcadas se imprimen en este orden en «Valores homologados resultantes»; el valor de mercado es la mediana redondeada."
-              onChange={(printedStatistics) => change((current) => ({ ...current, printedStatistics }))}
-            />
-            {result ? (
-              <p className="text-sm">
-                <span className="text-muted-foreground">Valor comparativo de mercado: </span>
-                <span className="font-semibold tabular-nums">{money(result.value)}</span>
-              </p>
-            ) : !input.ok ? <p className="text-sm text-muted-foreground">{input.reason}</p> : null}
-          </div>
-          <fieldset disabled={readOnly} className="grid gap-2 rounded-md border bg-background p-2 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end" data-additional-amount="">
-            <Field>
-              <FieldLabel>Monto adicional a considerar ($)</FieldLabel>
-              <CommitCell
-                ariaLabel="Monto adicional a considerar ($)"
-                className="border-input"
-                numeric
-                disabled={readOnly}
-                value={draft.additionalAmount}
-                display={shownNumber(draft.additionalAmount, money)}
-                placeholder="0"
-                onCommit={(additionalAmount) => change((current) => ({ ...current, additionalAmount }))}
-              />
-            </Field>
-            <p className="pb-1 text-xs text-muted-foreground">Se suma a la mediana redondeada y se imprime sobre el valor comparativo de mercado cuando no es cero.</p>
-          </fieldset>
-        </div>
+      {/* In the boxes of the homologation: the value with its rounding, the statistics and the additional amount (video 9.2, 33:05). */}
+      <CaptureSlot at={{ table: homologationTable, box: "valor.valor" }}>
+        {result ? (
+          <RoundingMenu label="valor de mercado" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
+            <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{money(result.value)}</span>
+          </RoundingMenu>
+        ) : null}
       </CaptureSlot>
+      <StatisticFormulas
+        choice={choice}
+        table={homologationTable}
+        rowKey={machineryStatisticRowKey}
+        text={(key) => {
+          const extra = choice.extra?.find((item) => item.id === key);
+          return (extra && stats ? extraStatisticText(extra, stats, homologatedValues) : null) ?? "—";
+        }}
+        readOnly={readOnly}
+        onChange={(printedStatistics) => change((current) => ({ ...current, printedStatistics }))}
+      />
+      <CaptureSlot at={{ table: homologationTable, box: ADDITIONAL_AMOUNT_ROW }}>
+        <span data-additional-amount="">
+          <CommitCell
+            ariaLabel="Monto adicional a considerar ($)"
+            className="w-32 border-input bg-background"
+            numeric
+            disabled={readOnly}
+            value={draft.additionalAmount}
+            display={shownNumber(draft.additionalAmount, money)}
+            placeholder="0"
+            title="Se suma a la mediana redondeada y se imprime sobre el valor comparativo de mercado cuando no es cero."
+            onCommit={(additionalAmount) => change((current) => ({ ...current, additionalAmount }))}
+          />
+        </span>
+      </CaptureSlot>
+      {!result && !input.ok ? (
+        <CaptureSlot at={{ table: homologationTable, part: "after" }} fallback>
+          <p className="text-sm text-muted-foreground" data-machinery-values="">{input.reason}</p>
+        </CaptureSlot>
+      ) : null}
 
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: homologationTable, part: "notes" }} fallback>
@@ -1195,6 +1296,9 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     </PanelFrame>
   );
 }
+
+/** The row of the boxes of the homologation that prints a statistic. */
+const machineryStatisticRowKey = (key: string) => `valores.${key}`;
 
 const isExtraFactor = (key: string) => EXTRA_FACTOR_KEY.test(key);
 

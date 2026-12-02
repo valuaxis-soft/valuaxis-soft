@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
+import { editLockRefusal } from "@/features/edit-lock/edit-lock.service";
 import { valuationErrorResponse } from "@/features/valuations/services/valuation-error-response";
 import {
   deleteValuationTemplate,
@@ -35,6 +36,8 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/pla
     if (!body.ok) return body.response;
 
     const { id } = await params;
+    const held = await editLockRefusal(request, { object: "PLANTILLA", id }, auth.user);
+    if (held) return held;
     const template = await updateValuationTemplate(auth.user.organizationId, id, body.data);
     return template ? NextResponse.json({ data: template }) : notFound();
   } catch (error) {
@@ -42,12 +45,14 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/pla
   }
 }
 
-export async function DELETE(_request: Request, { params }: RouteContext<"/api/plantillas/[id]">) {
+export async function DELETE(request: Request, { params }: RouteContext<"/api/plantillas/[id]">) {
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.editValuations);
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
+    const held = await editLockRefusal(request, { object: "PLANTILLA", id }, auth.user);
+    if (held) return held;
     return (await deleteValuationTemplate(auth.user.organizationId, id)) ? new NextResponse(null, { status: 204 }) : notFound();
   } catch (error) {
     return internalError("TEMPLATE_DELETE", error, "No se pudo eliminar la plantilla.");

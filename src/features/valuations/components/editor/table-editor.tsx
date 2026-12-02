@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import type { TableContent } from "@/features/valuations/model";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
+import { systemFormulaText } from "@/features/valuations/services/live-formulas";
+import { CellNotice } from "./cell-notice";
 import { LIVE_WARNING_CLASS } from "@/features/valuations/components/calculation/live-cell";
 import {
   ensureTableV2,
@@ -61,8 +63,11 @@ import {
   updateHeaderGroupTitle,
   canGroupTableHeaders,
   headerGroupChoice,
+  headerGroupColumns,
   headerGroupEdge,
+  headerGroupOfColumn,
   columnDropSide,
+  moveColumnBesideHeaderGroup,
   moveColumnIntoHeaderGroup,
   moveColumnOutOfHeaderGroup,
   moveHeaderGroupBy,
@@ -93,8 +98,10 @@ import {
   unreadFormulaReason,
   formulaToText,
   isFormulaText,
+  shiftedFormulaText,
 } from "../../services/formula-references";
 import {
+  editCellAtEnd,
   FormulaReferenceText,
   formulaReferenceCellStyle,
   useFormulaEditing,
@@ -104,10 +111,12 @@ import {
 import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
+import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
 import { useCellLists } from "./cell-list-context";
-import { CellSelectionBar, selectionLabel } from "./cell-selection-bar";
+import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-selection-bar";
+import { ConfigHint } from "./editor-config-panel";
 import { ROW_ACTIONS_COLUMN, useCaptureColumnWidths } from "./use-capture-column-widths";
 import { useCellSelection, type CellSelectionApi } from "./use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint } from "../../services/cell-selection";
@@ -151,6 +160,7 @@ import {
   calculatedRowReasons,
   isCalculatedCell,
   lockedCellReason,
+  type CalculatedTableLock,
   useCalculatedTable,
 } from "./calculated-table-context";
 
@@ -208,6 +218,8 @@ import {
   Columns3,
   GripVertical,
   Rows3,
+  Eye,
+  EyeOff,
   Trash2,
   X,
   Check,
@@ -472,6 +484,26 @@ function pastMiddle(event: DragMoveEvent | DragOverEvent | DragEndEvent): boolea
   return event.collisions?.[0]?.data?.pastMiddle === true;
 }
 
+/** Whether the pointer is over the title of the double header the column under it belongs to: out of the group, not in it. */
+function overGroupTitle(event: DragMoveEvent | DragOverEvent | DragEndEvent): boolean {
+  return event.collisions?.[0]?.data?.above === true;
+}
+
+/**
+ * Where a column dragged over a header lands: beside a column (and so in its
+ * double header), or beside a whole double header, out of it, when the
+ * pointer is on its title's row (video 9.3, 02:50: the column went in a group
+ * it was only passed over).
+ */
+type ColumnDrop = { kind: "column"; side: DropSide } | { kind: "group"; groupId: string; side: DropSide };
+function columnDropOf(table: TableV2, columnId: string, overId: string, event: DragMoveEvent | DragEndEvent): ColumnDrop {
+  const group = canGroupTableHeaders(table) ? headerGroupOfColumn(table, overId) : undefined;
+  if (!group || !overGroupTitle(event)) return { kind: "column", side: columnDropSide(table, columnId, overId, pastMiddle(event)) };
+  const members = headerGroupColumns(table, group.id);
+  const at = members.indexOf(overId) + (pastMiddle(event) ? 0.5 : 0);
+  return { kind: "group", groupId: group.id, side: at >= members.length / 2 - 0.25 ? "after" : "before" };
+}
+
 /**
  * A wide table scrolls sideways only at its very edge while a column is
  * dragged: with the library's fifth of its width on each side, in the split view
@@ -485,6 +517,7 @@ const NO_SHIFT: SortingStrategy = () => null;
 /** The header under the pointer, by its left and right edges; the nearest one when the pointer is past them all. */
 function headerUnderPointer(
   x: number,
+  y: number,
   containers: Parameters<CollisionDetection>[0]["droppableContainers"],
   rects: Parameters<CollisionDetection>[0]["droppableRects"],
 ): ReturnType<CollisionDetection> {
@@ -497,7 +530,7 @@ function headerUnderPointer(
   }
   if (!best) return [];
   const rect = rects.get(best.container.id)!;
-  return [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance, pastMiddle: x > rect.left + rect.width / 2 } }];
+  return [{ id: best.container.id, data: { droppableContainer: best.container, value: best.distance, pastMiddle: x > rect.left + rect.width / 2, above: y < rect.top } }];
 }
 
 /**
@@ -512,6 +545,8 @@ function HeaderGroupTitle(props: {
   tableV2: TableV2;
   readOnly: boolean;
   isDragging: boolean;
+  /** Where a column being dragged would land: in it, or beside it. */
+  drop?: DropSide | "inside";
   onRename: () => void;
   onMove: (direction: -1 | 1) => void;
   onColumns: () => void;
@@ -534,7 +569,12 @@ function HeaderGroupTitle(props: {
     </>
   );
   return (
-    <TableHead colSpan={props.colSpan} className={cn("p-0 text-center", CALC_HEAD, props.isDragging && "opacity-50")} data-header-group={group.id}>
+    <TableHead colSpan={props.colSpan} className={cn(
+      "p-0 text-center", CALC_HEAD, props.isDragging && "opacity-50",
+      props.drop === "inside" && "shadow-[inset_0_0_0_2px_var(--primary)]",
+      props.drop === "before" && "border-l-4 border-l-primary",
+      props.drop === "after" && "border-r-4 border-r-primary",
+    )} data-header-group={group.id} data-header-group-drop={props.drop}>
       <ContextMenu>
         <ContextMenuTrigger>
           <div className="flex items-center justify-center gap-1 rounded px-2 py-1 text-xs font-semibold">
@@ -660,8 +700,8 @@ function SortableColumnHeader({
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,
-    zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.5 : undefined,
+    // Carried whole over the headers it passes: see-through, its name and theirs read as one (video 9.3, 02:50: «salieron dos títulos»).
+    ...(isDragging ? { zIndex: 50, position: "relative" as const, opacity: 0.96, boxShadow: "0 8px 20px rgb(0 0 0 / 0.18)" } : {}),
   };
 
   // Its double header: «Sacar de…» when it is under one, «Meter en…» the nearest one otherwise (video 8.13, 22:00).
@@ -819,9 +859,18 @@ type CellStructureActions = {
 /** Whether the field of the capture in that cell holds a formula now; false while the page is not in the browser. */
 function capturedFieldHasFormula(address: { table: string; row: string; column: string }) {
   if (typeof document === "undefined") return false;
-  const field = document.querySelector<HTMLElement>(`[data-capture-slot="${window.CSS.escape(captureSlotKey(address))}"] [data-formula]`);
-  return Boolean(field?.dataset.formula?.trim().startsWith("="));
+  const field = document.querySelector<HTMLInputElement>(`[data-capture-slot="${window.CSS.escape(captureSlotKey(address))}"] input`);
+  return Boolean(field?.dataset.formula?.trim().startsWith("=") || (field?.dataset.systemFormula && !field.value));
 }
+
+/** Why a figure whose formula is shown is not written in its cell. */
+const lockedFormulaNote = (lock: CalculatedTableLock | null) => (lock?.capture
+  ? "Vinculada con Costos: se calcula sola y se cambia en las celdas que lee."
+  : "Vinculada: toma su valor de las celdas que lee; cámbialo en ellas.");
+/** A figure that is only read answers nothing in the bar. */
+const readOnlyHandlers = (field: HTMLElement) => ({
+  insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
+});
 
 function EditableTableCell({
   row,
@@ -858,7 +907,7 @@ function EditableTableCell({
   onStartSelection: (rowId: string, columnId: string, operation: FormulaSelectionOperation) => void;
   structure: CellStructureActions;
 }) {
-  const { index, highlights } = useFormulaEditing();
+  const { index, highlights, begin, end } = useFormulaEditing();
   const presentation = useNumberPresentation();
   const cell = row.cells[column.id];
   const isFormula = cell?.kind === "formula";
@@ -921,6 +970,17 @@ function EditableTableCell({
       }),
     })));
   };
+  // The reference of a row of a capture table: at each key «1», on the way to «13», was already another row's.
+  const isRowRef = calculatedTable?.capture?.refColumn?.(column.id) ?? false;
+  const [typedRef, setTypedRef] = useState<string | null>(null);
+  const commitRef = () => {
+    const ref = typedRef;
+    setTypedRef(null);
+    if (ref === null || (cell?.kind === "value" && ref.trim() === cell.value.trim())) return;
+    const problem = calculatedTable?.capture?.refProblem?.(row.id, ref) ?? null;
+    if (problem) toast.error(problem, { id: `row-ref-${tableId}` });
+    else setValue(ref.trim());
+  };
   const applyFormulaText = (text: string) => {
     const compiled = compileFormula(text, { index, table: tableV2 });
     if (compiled.ok) {
@@ -933,6 +993,7 @@ function EditableTableCell({
   const { inputRef, draftText, writingFormula, references, change, onFocus, onBlur, onKeyDown, onMouseDown, start } = useFormulaField({
     fieldKey,
     homeTableId: tableId,
+    label: `${columnLetter(columnIndex)}${rowIndex + 1} · ${column.name.trim()}`,
     storedFormulaText: () => formulaText ?? (unreadFormula && cell?.kind === "value" ? cell.value : null),
     onCommit: (text) => {
       if (!isFormulaText(text)) {
@@ -970,12 +1031,28 @@ function EditableTableCell({
     : unreadReason ? `Esta fórmula no se pudo leer: ${unreadReason} En el dictamen se imprime «—».`
     : numericProblem ? `${numericProblem}: lo escrito no entra en los cálculos.`
     : formulaText ?? (hidden ? "Oculta en el dictamen" : undefined);
+  // What the cell has to say is a notice over the page, whole and closable, in every table (video 9.3, 06:00); a formula or a hint stays a tooltip.
+  const notice = draftText !== null ? null
+    : missingData ? MISSING_DATA_HINT
+      : list?.warning ? list.warning
+        : (result && !result.ok) || unreadReason || numericProblem ? title ?? null : null;
+  const noticeTone = unreadFormula || numericProblem || missingData ? "error" as const : "warning" as const;
+  // The formula behind a figure the calculation gives, to be read in the bar when its cell is entered.
+  const lockedFormula = locked
+    ? calculatedTable?.capture?.formula?.(row.id, column.id) ?? systemFormulaText({ tableId, rowId: row.id, columnId: column.id }, index) ?? calculatedTable?.cellFormula?.(row.id, column.id) ?? null
+    : null;
+  const lockedLabel = `${columnLetter(columnIndex)}${rowIndex + 1} · ${column.name.trim()}`;
   // The color of the reference that names this cell, in the formula being written anywhere.
   const referenceColor = highlights.get(tableId)?.get(formulaCellKey(row.id, column.id));
   const overlayRef = useRef<HTMLSpanElement | null>(null);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (formulaMode) return;
+    if (event.key === "Escape" && typedRef !== null) {
+      event.preventDefault();
+      setTypedRef(null);
+      return;
+    }
     const offered = suggestions.length > 0;
     if (offered && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
@@ -998,7 +1075,7 @@ function EditableTableCell({
     }
   };
 
-  const shownValue = draftText
+  const shownValue = draftText ?? typedRef
     ?? (isFormula ? displayValue : cell?.kind === "value" ? ((factor || formatted) && !focused ? displayValue : cell.value) : "");
   // A formula is written in a field as wide as it needs, over the cells beside it: the whole formula is in view.
   const formulaWidth = writingFormula && draftText !== null ? Math.min(Math.max(draftText.length + 3, 24), 96) : null;
@@ -1038,18 +1115,29 @@ function EditableTableCell({
     }
     const text = captureFieldText(field);
     const shown = field instanceof HTMLSelectElement ? field.selectedOptions[0]?.textContent?.trim() ?? "" : field.value;
+    // The cell the system calculates while it is empty: its own column is filled with what is typed over it (video 9.3, 08:10).
+    const computed = field.dataset.noFill === "computed";
     const fields = (along: "row" | "column") => {
       const cells = along === "row"
         ? Array.from(ownCell?.parentElement?.children ?? [])
         : Array.from(ownCell?.closest("tbody")?.querySelectorAll(`:scope > tr > td[data-grid-col="${columnIndex}"]`) ?? []);
       return cells.filter((cell) => cell !== ownCell).flatMap((cell) => {
         const target = captureFieldLike(cell, field);
-        return target && captureFieldTakesFill(target) ? [target] : [];
+        return target && (captureFieldTakesFill(target) || (along === "column" && computed && !target.disabled && target.dataset.noFill === "computed")) ? [target] : [];
       });
+    };
+    const gridPlace = (element: Element) => {
+      const cell = element.closest<HTMLElement>("td[data-grid-row]");
+      return { row: Number(cell?.dataset.gridRow ?? 0), column: Number(cell?.dataset.gridCol ?? 0) };
     };
     const writeAll = (targets: Array<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
       const written = targets.map((target) => ({ field: target, previous: captureFieldText(target) }));
-      targets.forEach((target) => writeCaptureCell(target, text));
+      const from = gridPlace(field);
+      targets.forEach((target) => {
+        const to = gridPlace(target);
+        // A formula goes with the cells of each row, as dragging it down a spreadsheet does.
+        writeCaptureCell(target, isFormulaText(text) ? shiftedFormulaText(text, { rows: to.row - from.row, columns: to.column - from.column }) : text);
+      });
       notifyCaptureWrite(written, "llenadas");
     };
     switch (action) {
@@ -1079,7 +1167,11 @@ function EditableTableCell({
         writeCaptureCell(field, "");
         return;
       case "edit-formula":
-        window.setTimeout(() => field.focus(), 80);
+        // Entered to be changed, as F2 does: a click on another cell writes its reference.
+        window.setTimeout(() => {
+          field.focus();
+          window.setTimeout(() => field.dispatchEvent(new window.KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })), 60);
+        }, 80);
         return;
       case "fill-column-empty":
       case "fill-row-empty":
@@ -1107,6 +1199,16 @@ function EditableTableCell({
     if (styleActions && action === "clear-format") {
       styleActions.clearFormat();
       return;
+    }
+    // Rows and columns are the table's, also on a cell of the capture: as the header's menus and the buttons above the table do.
+    switch (action) {
+      case "insert-row-above": structure.insertRowAbove(row.id); return;
+      case "insert-row-below": structure.insertRowBelow(row.id); return;
+      case "delete-row": structure.deleteRow(row.id); return;
+      case "insert-column-left": structure.insertColumnLeft(column.id); return;
+      case "insert-column-right": structure.insertColumnRight(column.id); return;
+      case "delete-column": structure.deleteColumn(column.id); return;
+      default: break;
     }
     if (captured) {
       await runCaptureAction(action);
@@ -1140,12 +1242,6 @@ function EditableTableCell({
         else setValue(action === "paste-values" ? pasteValuesText(pasted.text) ?? pasted.text : pasted.text);
         return;
       }
-      case "insert-row-above": structure.insertRowAbove(row.id); return;
-      case "insert-row-below": structure.insertRowBelow(row.id); return;
-      case "delete-row": structure.deleteRow(row.id); return;
-      case "insert-column-left": structure.insertColumnLeft(column.id); return;
-      case "insert-column-right": structure.insertColumnRight(column.id); return;
-      case "delete-column": structure.deleteColumn(column.id); return;
       case "edit-formula": enterCell(); return;
       case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id))); return;
       case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id))); return;
@@ -1153,7 +1249,20 @@ function EditableTableCell({
       case "fill-row": {
         // As Excel's fill: every cell of the column or row, what they hold replaced, asked first (video 7.4, 10:26); Ctrl+Z undoes it.
         const along = action === "fill-row" ? "row" : "column";
-        const fill = along === "row" ? fillRowWithFormula : fillColumnWithFormula;
+        const fillWith = along === "row" ? fillRowWithFormula : fillColumnWithFormula;
+        // A row copied along never writes over its own reference: «Normal» in its # made it another installation (video 9.2, 21:13).
+        const fill: typeof fillWith = (v2, fromRow, fromColumn, options) => {
+          const filled = fillWith(v2, fromRow, fromColumn, options);
+          const capture = calculatedTable?.capture;
+          if (along !== "row" || !capture?.refColumn) return filled;
+          return {
+            ...filled,
+            rows: filled.rows.map((item, index) => (item.id !== fromRow ? item : {
+              ...item,
+              cells: Object.fromEntries(Object.entries(item.cells).map(([id, value]) => [id, id !== fromColumn && capture.refColumn?.(id) ? v2.rows[index].cells[id] : value])),
+            })),
+          };
+        };
         const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true })));
         const replaced = fillReplacedCount(tableV2, row.id, column.id, along);
         if (replaced) confirmDelete({ ...fillReplaceConfirmation(replaced, along, isFormula ? "fórmula" : "valor"), onConfirm: write });
@@ -1210,7 +1319,8 @@ function EditableTableCell({
             // The field of the calculation's capture, in the cell of its datum: typed here, it is the calculation's.
             <CaptureSlotTarget address={captureAddress} className="flex min-h-7 min-w-0 items-center [&_input]:min-w-12" />
           ) : (
-          <div className="relative flex h-7 items-center">
+          <CellNotice text={notice} tone={noticeTone}>
+          <div className="relative flex h-7 min-w-0 flex-1 items-center">
             <div
               className={cn(
                 "flex h-7 min-w-0 flex-1 items-center",
@@ -1242,24 +1352,35 @@ function EditableTableCell({
                     closeSuggestions();
                     return;
                   }
+                  if (isRowRef) {
+                    setTypedRef(event.target.value);
+                    return;
+                  }
                   setValue(event.target.value);
                   const box = event.currentTarget.getBoundingClientRect();
                   setAnchor({ left: box.left, top: box.bottom, width: box.width });
                   setTyped(event.target.value);
                   setSuggestionIndex(0);
                 }}
-                onFocus={formulaMode || locked ? () => setFocused(true) : (event) => {
+                onFocus={formulaMode || locked ? (event) => {
+                  setFocused(true);
+                  if (!locked || formulaMode) return;
+                  begin({ fieldKey, homeTableId: tableId, label: lockedLabel, readOnly: { text: lockedFormula ?? displayValue, note: lockedFormula ? `${lockedFormulaNote(calculatedTable)}` : lockedCellReason(calculatedTable) } }, readOnlyHandlers(event.currentTarget));
+                } : (event) => {
                   setFocused(true);
                   onFocus(event);
                 }}
                 onBlur={(event) => {
                   setFocused(false);
                   closeSuggestions();
+                  commitRef();
                   if (!locked) onBlur(event);
+                  // The bar stays while its text is being read or copied.
+                  else if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
                 }}
                 onKeyDown={locked ? undefined : handleKeyDown}
                 // Trying to write in a gray cell says why it is not written here (video 8.6, 0:10).
-                onDoubleClick={locked ? () => toast.info(missingData ? MISSING_DATA_HINT : lockedCellReason(calculatedTable), { id: "locked-cell", duration: 10_000 }) : undefined}
+                onDoubleClick={locked ? () => toast.info(missingData ? MISSING_DATA_HINT : lockedCellReason(calculatedTable), { id: "locked-cell", duration: 10_000 }) : editCellAtEnd}
                 onMouseDown={locked ? undefined : onMouseDown}
                 onScroll={(event) => {
                   // The colored text follows the field when a long formula scrolls in it.
@@ -1276,10 +1397,11 @@ function EditableTableCell({
                   numericProblem && draftText === null && "border border-destructive ring-1 ring-destructive/40 text-destructive dark:text-red-400",
                   locked && "cursor-default rounded-sm bg-muted/70 tabular-nums",
                   missingData && "ring-1 ring-destructive/60 text-destructive dark:text-red-400",
+                  notice && "pl-4",
                   list?.warning && cn(LIVE_WARNING_CLASS, "rounded-sm"),
                 )}
                 data-cell-warning={list?.warning ?? undefined}
-                title={list?.warning ? list.warning : locked ? (missingData ? MISSING_DATA_HINT : calculatedTable?.capture ? CAPTURE_CELL_HINT : calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT) : title}
+                title={notice ? undefined : locked ? (missingData ? MISSING_DATA_HINT : calculatedTable?.capture ? CAPTURE_CELL_HINT : calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT) : title}
                 // Bold, italic, underline and alignment chosen on a selection, as the dictamen prints them.
                 style={cellStyleCss(cellStyle)}
               />
@@ -1296,10 +1418,8 @@ function EditableTableCell({
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
             )}
           </div>
+          </CellNotice>
           )}
-          {unreadReason && draftText === null && !formulaMode ? (
-            <p className="px-1 pb-0.5 text-left text-[10px] leading-tight whitespace-normal text-destructive dark:text-red-400" data-unread-formula="">{unreadReason.replace(/(?<=\.) .*$/, "")}</p>
-          ) : null}
           {suggestions.length > 0 && anchor && focused ? createPortal(
             <ul
               className="fixed z-50 max-h-48 overflow-y-auto rounded-md border bg-popover py-1 text-xs text-popover-foreground shadow-md"
@@ -1579,6 +1699,8 @@ export function TableEditorItem({
   const [overColId, setOverColId] = useState<string | null>(null);
   // The side of the header under the pointer a column is dropped on: before it or after it.
   const [overSide, setOverSide] = useState<DropSide>("before");
+  // The double header it would go in, or beside.
+  const [overGroup, setOverGroup] = useState<{ id: string; outside: boolean } | null>(null);
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const [overRowId, setOverRowId] = useState<string | null>(null);
 
@@ -1594,7 +1716,7 @@ export function TableEditorItem({
     const droppableContainers = args.droppableContainers.filter((container) => columnIdSet.has(String(container.id)) === draggingColumn);
     // A column lands on the header under the pointer across the table, in either row of a double header (video 8.13,
     // 22:29: «lo suelto y no se mueve; se metió aquí abajo»): the nearest center mixed the two rows.
-    if (draggingColumn && args.pointerCoordinates) return headerUnderPointer(args.pointerCoordinates.x, droppableContainers, args.droppableRects);
+    if (draggingColumn && args.pointerCoordinates) return headerUnderPointer(args.pointerCoordinates.x, args.pointerCoordinates.y, droppableContainers, args.droppableRects);
     return closestCenter({ ...args, droppableContainers });
   }, [columnIdSet, isColumnDrag]);
 
@@ -1615,10 +1737,13 @@ export function TableEditorItem({
     const activeId = String(event.active.id);
     const overId = event.over ? String(event.over.id) : null;
     if (!overId || overId === activeId || !columnIdSet.has(activeId) || !columnIdSet.has(overId)) return;
-    setOverSide(columnDropSide(tableV2, activeId, overId, pastMiddle(event)));
+    const drop = columnDropOf(tableV2, activeId, overId, event);
+    setOverSide(drop.side);
+    setOverGroup(drop.kind === "group" ? { id: drop.groupId, outside: true } : headerGroupOfColumn(tableV2, overId) ? { id: headerGroupOfColumn(tableV2, overId)!.id, outside: false } : null);
   }, [columnIdSet, tableV2]);
 
   const handleDragCancel = useCallback(() => {
+    setOverGroup(null);
     setActiveColId(null);
     setOverColId(null);
     setActiveRowId(null);
@@ -1632,17 +1757,23 @@ export function TableEditorItem({
    */
   const offerHeaderGroupEdge = useCallback((moved: TableV2, columnId: string) => {
     const edge = headerGroupEdge(moved, columnId);
-    if (!edge) return;
+    // In the middle of a double header it was not under before, too: it says where it went and how to take it out.
+    const joined = headerGroupOfColumn(moved, columnId);
+    const choice = edge ?? (joined && joined.id !== headerGroupOfColumn(tableV2, columnId)?.id ? { group: joined, inside: true } : null);
+    if (!choice) return;
     const name = moved.columns.find((column) => column.id === columnId)?.name.trim() || "La columna";
-    toast.info(edge.inside ? `«${name}» quedó dentro de «${edge.group.title}».` : `«${name}» quedó fuera de «${edge.group.title}», a su lado.`, {
+    toast.info(choice.inside ? `«${name}» quedó dentro de «${choice.group.title}».` : `«${name}» quedó fuera de «${choice.group.title}», a su lado.`, {
       id: `header-group-edge-${table.id}`,
-      description: edge.inside ? "Si la querías fuera del encabezado doble, sácala sin moverla de lugar." : "Si la querías bajo el encabezado doble, métela sin moverla de lugar.",
+      duration: 12_000,
+      description: `${choice.inside
+        ? edge ? "Si la querías fuera del encabezado doble, sácala sin moverla de lugar." : "Si la querías fuera del encabezado doble, sácala: queda a su lado."
+        : "Si la querías bajo el encabezado doble, métela sin moverla de lugar."} Ctrl+Z lo deshace. Al arrastrar: sobre el título del grupo queda fuera; sobre sus columnas, dentro.`,
       action: {
-        label: edge.inside ? "Sacarla" : "Meterla",
-        onClick: () => onUpdate(table.id, v2Updater((v2) => (edge.inside ? moveColumnOutOfHeaderGroup(v2, columnId) : moveColumnIntoHeaderGroup(v2, columnId, edge.group.id)))),
+        label: choice.inside ? "Sacarla" : "Meterla",
+        onClick: () => onUpdate(table.id, v2Updater((v2) => (choice.inside ? moveColumnOutOfHeaderGroup(v2, columnId) : moveColumnIntoHeaderGroup(v2, columnId, choice.group.id)))),
       },
     });
-  }, [table.id, onUpdate]);
+  }, [table.id, tableV2, onUpdate]);
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     handleDragCancel();
@@ -1658,10 +1789,11 @@ export function TableEditorItem({
     }
     if (columnIdSet.has(activeId)) {
       // The column goes before or after the one it is dropped on (columnDropSide), and takes its zone.
-      const side = columnDropSide(tableV2, activeId, overId, pastMiddle(event));
-      onUpdate(table.id, v2Updater((v2) => moveTableColumnBeside(v2, activeId, overId, side)));
+      const drop = columnDropOf(tableV2, activeId, overId, event);
+      const move = (v2: TableV2) => (drop.kind === "group" ? moveColumnBesideHeaderGroup(v2, activeId, drop.groupId, drop.side) : moveTableColumnBeside(v2, activeId, overId, drop.side));
+      onUpdate(table.id, v2Updater(move));
       // Left at the edge of a double header, in or out of it: the other choice is offered, without dragging again.
-      offerHeaderGroupEdge(moveTableColumnBeside(tableV2, activeId, overId, side), activeId);
+      offerHeaderGroupEdge(move(tableV2), activeId);
       return;
     }
     const fromIndex = tableV2.rows.findIndex((r) => r.id === activeId);
@@ -1846,8 +1978,8 @@ export function TableEditorItem({
     readOnly,
     formulaMode,
     capability: resolveColumnCapability(columnId, tableV2.schema),
-    isOver: overColId === columnId,
-    dropSide: overColId === columnId ? overSide : undefined,
+    isOver: overColId === columnId && !overGroup?.outside,
+    dropSide: overColId === columnId && !overGroup?.outside ? overSide : undefined,
     isDragging: activeColId === columnId,
     cellStyle: getColumnWidth(columnId),
     onUpdate,
@@ -1856,6 +1988,9 @@ export function TableEditorItem({
 
   // "Espacio antes/después" of "Formato de la tabla" shows here too, as the dictamen prints it.
   const print = tablePrintLayout(tableV2);
+  // The heights of "Formato de la tabla" in the editor too, in their proportions and always easy to click.
+  const rowPx = editorRowPx(print.rowHeight);
+  const headerPx = editorRowPx(print.headerHeight);
 
   /* ---- Selection of cells, headers and the title (video 5.7) ---- */
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -1868,21 +2003,49 @@ export function TableEditorItem({
     const compiled = compileFormula(text, { index: formulaIndex, table: tableV2 });
     return compiled.ok ? compiled.formula : null;
   };
-  const pasteCells = (plan: Array<{ point: GridPoint; text: string }>) => {
-    const writes = plan.filter((item) => item.point.row >= 0 && displayColumns[item.point.col]).map((item) => ({ ...cellAt(item.point), text: item.text }));
-    if (!writes.length) return;
-    // One change of the table: one «Deshacer» takes the whole paste back.
-    onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, writes, compile)));
-    toast.success(writes.length === 1 ? "Se pegó 1 celda" : `Se pegaron ${writes.length} celdas`);
-  };
-  const hasContent = (point: GridPoint) => {
-    const cell = tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""];
-    return cell?.kind === "formula" || (cell?.kind === "value" && cell.value !== "");
-  };
   // A figure the calculation writes (or that comes linked from it) is not cleared here: it would come back at once (video 8.6, 0:50).
   const lockedPoint = (point: GridPoint) => {
     const { rowId, columnId } = cellAt(point);
     return isCalculatedCell(calculated, rowId, columnId);
+  };
+  const pasteCells = (plan: Array<{ point: GridPoint; text: string }>) => {
+    const targets = plan.filter((item) => item.point.row >= 0 && displayColumns[item.point.col]);
+    const cellElement = (point: GridPoint) => document.querySelector<HTMLElement>(`[data-table-editor="${window.CSS.escape(table.id)}"] td[data-grid-row="${point.row}"][data-grid-col="${point.col}"]`);
+    // What the calculation captures goes in its own fields; a figure it gives (or that is linked) takes nothing. It is told how
+    // many were really pasted, and where (video 9.3, 32:50: «se pegaron 10 celdas… pero yo no vi dónde»).
+    const captured: Array<{ field: HTMLInputElement | HTMLTextAreaElement; previous: string; text: string; point: GridPoint }> = [];
+    const own: Array<{ rowId: string; columnId: string; text: string; point: GridPoint }> = [];
+    for (const { point, text } of targets) {
+      const field = captureMenuField(cellElement(point));
+      if (field) {
+        if (!field.disabled && !(field instanceof HTMLSelectElement)) captured.push({ field, previous: captureFieldText(field), text: text.trim(), point });
+      } else if (!cellElement(point)?.querySelector("[data-capture-slot]") && !lockedPoint(point)) {
+        own.push({ ...cellAt(point), text, point });
+      }
+    }
+    const pasted = captured.length + own.length;
+    const skipped = targets.length - pasted;
+    const skippedText = skipped === 1 ? "1 celda la calcula el sistema o viene vinculada: no se escribió." : `${skipped} celdas las calcula el sistema o vienen vinculadas: no se escribieron.`;
+    if (!pasted) {
+      toast.info("No se pegó nada aquí.", { description: skipped ? `${skippedText} Pega en las celdas en blanco.` : "Elige primero la celda donde empieza lo copiado.", duration: 10_000 });
+      return;
+    }
+    // One change of the table: one «Deshacer» takes the whole paste back.
+    if (own.length) onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, own, compile)));
+    captured.forEach(({ field, text }) => writeCaptureCell(field, text));
+    [...captured, ...own].forEach(({ point }, index) => {
+      const element = cellElement(point);
+      if (index === 0) element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      element?.animate?.([{ boxShadow: "inset 0 0 0 2px var(--primary)" }, { boxShadow: "inset 0 0 0 2px transparent" }], { duration: 2400, easing: "ease-out" });
+    });
+    toast.success(pasted === 1 ? "Se pegó 1 celda" : `Se pegaron ${pasted} celdas`, {
+      description: [skipped ? skippedText : "", "Quedan marcadas un momento en la tabla."].filter(Boolean).join(" "),
+      ...(captured.length && !own.length ? { duration: 10_000, action: { label: "Deshacer", onClick: () => captured.forEach(({ field, previous }) => { if (field.isConnected) writeCaptureCell(field, previous); }) } } : {}),
+    });
+  };
+  const hasContent = (point: GridPoint) => {
+    const cell = tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""];
+    return cell?.kind === "formula" || (cell?.kind === "value" && cell.value !== "");
   };
   /** What empties a cell the calculation captures: its field, or the mark of its rating; null for any other cell. */
   const captureCleaner = (point: GridPoint): (() => void) | null => {
@@ -1909,7 +2072,8 @@ export function TableEditorItem({
   const selection = useCellSelection({
     containerRef: sectionRef,
     shape,
-    paused: readOnly || Boolean(formulaMode) || formulaSession !== null,
+    // A formula only being looked at leaves the selection as in a spreadsheet; one being written takes the clicks.
+    paused: readOnly || Boolean(formulaMode) || (formulaSession !== null && !formulaSession.viewing && !formulaSession.readOnly),
     withTitle: true,
     readCell: (point) => {
       if (!point) return tableV2.title;
@@ -1981,6 +2145,10 @@ export function TableEditorItem({
     },
   };
   const removal = calculated?.tableRemoval?.() ?? null;
+  const tableHint = `Para calcular, escribe = en una celda, por ejemplo =B2*C2 o =SUMA(A1:A5); «10%» vale 0.10.${calculated?.capture ? " Las cifras en gris las calcula el sistema; lo demás que escribas en las columnas del tipo entra al enfoque de costos." : calculated?.inPlace ? " Las celdas en blanco son la captura del cálculo: escribe en ellas. Las cifras en gris las calcula el sistema; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : calculated ? " Las cifras en gris las escribe el cálculo y se cambian en su panel; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : ""}`;
+  // Out of the dictamen, still here (video 9.3, 20:34): its figures stay in the calculation and in the formulas that read them.
+  const hidden = table.enabled === false;
+  const toggleHidden = () => (calculated?.onHiddenChange ? calculated.onHiddenChange(!hidden) : onUpdate(table.id, (current) => ({ ...current, enabled: hidden })));
   const lockedTable = Boolean(calculated) && !removal;
   const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat };
   const titleStyle = tableCellStyle(tableV2, TITLE_STYLE_KEY);
@@ -1989,7 +2157,7 @@ export function TableEditorItem({
     <TableSelectionContext.Provider value={selectionContext}>
     <section
       ref={sectionRef}
-      className={cn("rounded-lg border bg-muted/20 p-4 outline-none", selection.dragging && "select-none")}
+      className={cn("rounded-lg border bg-muted/20 p-4 outline-none", hidden && "border-dashed border-muted-foreground/40 opacity-70", selection.dragging && "select-none")}
       style={{ marginTop: print.spacingBefore, marginBottom: print.spacingAfter }}
       onKeyDown={(event) => {
         handleKeyDown(event);
@@ -2000,6 +2168,31 @@ export function TableEditorItem({
       tabIndex={-1}
       data-table-editor={table.id}
     >
+      {/* What to do with the cells selected floats over the table's top edge: selecting never moves the table under the mouse. How to select is in the «?» of its title. */}
+      {!formulaMode && selection.count ? (
+        <div className="relative z-30 h-0">
+          <div className="absolute inset-x-0 bottom-0">
+            <CellSelectionBar
+              count={selection.count}
+              label={selectionLabel(selection.points.length, selection.titleSelected)}
+              readOnly={readOnly}
+              marks={selectionActions.marks}
+              align={selectionActions.align}
+              current={firstSelectedCell?.format ?? firstSelectedColumn?.format}
+              unitsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
+              decimalsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
+              onMark={selectionActions.mark}
+              onAlign={selectionActions.alignTo}
+              onUnit={selectionActions.unit}
+              onDecimals={selectionActions.decimals}
+              onClearFormat={selectionActions.clearFormat}
+              onCopy={selectionActions.copy}
+              onClearContents={selection.points.some((point) => point.row >= 0 && hasContent(point)) ? selectionActions.clearContents : undefined}
+              onDone={selection.clear}
+            />
+          </div>
+        </div>
+      ) : null}
       {/* Table title + toolbar */}
       <div className="mb-3 flex items-center justify-between gap-3">
         {/* The title is selected with the cells too (Ctrl/⌘+clic or Shift+clic, or Ctrl/⌘+A): bold, italic, alignment. */}
@@ -2026,6 +2219,11 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
+          {!readOnly ? (
+            <ConfigHint label="Cómo se usa la tabla">
+              {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}
+            </ConfigHint>
+          ) : null}
           <Button type="button" size="icon" variant="outline" aria-label="Agregar columna" disabled={readOnly} title="Agregar columna" onClick={() => onAddColumn(table.id)}>
             <Columns3 />
           </Button>
@@ -2033,13 +2231,26 @@ export function TableEditorItem({
             <Rows3 />
           </Button>
           <TableFormatControl table={tableV2} readOnly={readOnly} generated={Boolean(calculated) && !calculated?.capture} onChange={(updater) => onUpdate(table.id, v2Updater(updater))} open={formatOpen} onOpenChange={setFormatOpen} />
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label={`${hidden ? "Mostrar" : "Ocultar"} ${tableV2.title} en el dictamen`}
+            aria-pressed={hidden}
+            title={hidden ? "Mostrar la tabla en el dictamen" : "Ocultar la tabla en el dictamen"}
+            disabled={readOnly}
+            data-hide-table={table.id}
+            onClick={toggleHidden}
+          >
+            {hidden ? <Eye /> : <EyeOff />}
+          </Button>
           {/* A disabled button takes no pointer events: the reason hangs from what wraps it. */}
-          <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Quitar tabla"} className="inline-flex">
+          <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Eliminar tabla"} className="inline-flex">
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              aria-label={`Quitar ${tableV2.title}`}
+              aria-label={`Eliminar ${tableV2.title}`}
               disabled={readOnly || lockedTable}
               aria-description={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : undefined}
               data-remove-table={table.id}
@@ -2054,6 +2265,8 @@ export function TableEditorItem({
           </span>
         </div>
       </div>
+
+      {hidden ? <p className="mb-2 text-xs font-medium text-highlight-strong" data-table-hidden="">Oculta: no sale en el dictamen.</p> : null}
 
       {/* Too wide for the page even at the smallest letter: it suggests the page on its side. */}
       <TablePageFitNotice table={tableV2} formulaResults={formulaResults} readOnly={readOnly} />
@@ -2087,29 +2300,6 @@ export function TableEditorItem({
         </div>
       )}
 
-      {/* How to select and what to do with the cells selected, in one place (video 5.7). */}
-      {!formulaMode && (
-        <CellSelectionBar
-          count={selection.count}
-          label={selectionLabel(selection.points.length, selection.titleSelected)}
-          readOnly={readOnly}
-          hint={`Para calcular, escribe = en una celda, por ejemplo =B2*C2 o =SUMA(A1:A5); «10%» vale 0.10.${calculated?.capture ? " Las cifras en gris las calcula el sistema; lo demás que escribas en las columnas del tipo entra al enfoque de costos." : calculated?.inPlace ? " Las celdas en blanco son la captura del cálculo: escribe en ellas. Las cifras en gris las calcula el sistema; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : calculated ? " Las cifras en gris las escribe el cálculo y se cambian en su panel; los encabezados, el formato y las columnas y filas que agregues son tuyos y se conservan al recalcular." : ""}`}
-          marks={selectionActions.marks}
-          align={selectionActions.align}
-          current={firstSelectedCell?.format ?? firstSelectedColumn?.format}
-          unitsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
-          decimalsLocked={selectedBodyCells.length ? undefined : ONLY_BODY_FORMAT_HINT}
-          onMark={selectionActions.mark}
-          onAlign={selectionActions.alignTo}
-          onUnit={selectionActions.unit}
-          onDecimals={selectionActions.decimals}
-          onClearFormat={selectionActions.clearFormat}
-          onCopy={selectionActions.copy}
-          onClearContents={selection.points.some((point) => point.row >= 0 && hasContent(point)) ? selectionActions.clearContents : undefined}
-          onDone={selection.clear}
-        />
-      )}
-
       {/* Table grid */}
       <div className="overflow-x-auto">
         <DndContext
@@ -2124,8 +2314,8 @@ export function TableEditorItem({
         >
             {/* «Ajustar al contenido»: as narrow as its columns in the editor too, not only in the dictamen (video 8.10, 24:52). */}
             <Table
-              className="table-fixed text-xs"
-              style={{ minWidth: tableMinWidth, ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) }}
+              className={cn("table-fixed text-xs", rowPx !== undefined && "[&_tbody_.h-7]:h-(--table-row-px) [&_tbody_.min-h-7]:min-h-(--table-row-px) [&_tbody_td]:py-0", headerPx !== undefined && "[&_thead_textarea]:min-h-(--table-header-px)")}
+              style={{ minWidth: tableMinWidth, ...(rowPx !== undefined ? { "--table-row-px": `${rowPx}px` } : {}), ...(headerPx !== undefined ? { "--table-header-px": `${headerPx}px` } : {}), ...(print.frame && print.frameHeader ? { border: frameBorder(print.frame) } : {}), ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) } as CSSProperties}
               data-width-mode={tableV2.schema?.widthMode ?? "page"}
             >
               <colgroup>
@@ -2154,6 +2344,7 @@ export function TableEditorItem({
                             tableV2={tableV2}
                             readOnly={readOnly || Boolean(formulaMode)}
                             isDragging={activeColId === `${GROUP_DRAG_PREFIX}${cell.group.id}`}
+                            drop={overGroup?.id === cell.group.id ? (overGroup.outside ? overSide : "inside") : undefined}
                             onRename={() => ctxRenameGroupTitle(cell.group.id, cell.group.title)}
                             onMove={(direction) => onUpdate(table.id, v2Updater((v2) => moveHeaderGroupBy(v2, cell.group.id, direction)))}
                             onColumns={() => window.setTimeout(() => setFormatOpen(true), 80)}
@@ -2185,7 +2376,8 @@ export function TableEditorItem({
                 )}
                 </SortableContext>
               </TableHeader>
-              <TableBody>
+              {/* The frame as the dictamen prints it: around the rows, or around the titles too («Encerrar también los títulos»). */}
+              <TableBody style={print.frame && !print.frameHeader ? { border: frameBorder(print.frame) } : undefined}>
                 <SortableContext items={rowIds} strategy={verticalListSortingStrategy}>
                   {tableV2.rows.map((row, rowIndex) => (
                     <SortableRow

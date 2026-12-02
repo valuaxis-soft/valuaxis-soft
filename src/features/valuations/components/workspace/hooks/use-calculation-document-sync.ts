@@ -17,7 +17,7 @@ import { canConclude, conclusionEngineConfig, conclusionInput, type ConclusionCa
 import { COST_TEMPLATE_BLOCK_IDS, costDocumentBlocks } from "@/features/valuations/calculation/cost-document";
 import { FACTOR_ANNEX_PREFIX, FACTOR_ANNEX_TEMPLATE_BLOCK_IDS, factorJustificationBlocks, marketsInReport } from "@/features/valuations/calculation/factor-justification-document";
 import { costEngineConfig, toCostEngineInput, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
-import { incomeDocumentBlocks, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
+import { incomeDocumentBlocks, incomeTemplateShown, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
 import { incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
 import { isMachineryCostBlock, isMachineryMarketBlock, machineryCostBlocks, machineryMarketBlocks } from "@/features/valuations/calculation/machinery-document";
 import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "@/features/valuations/calculation/machinery-types";
@@ -86,7 +86,7 @@ export function useCalculationDocumentSync({
   vehicle?: boolean;
   valuationId: string | null;
 }) {
-  const updateBySection = (groupKey: string, update: (key: string, section: AppSection) => AppSection) => {
+  const updateBySection = (groupKey: string, update: (key: string, section: AppSection) => AppSection, options: { baseline?: boolean } = {}) => {
     updateSections((current) => {
       let changed = false;
       const next = current.map((section) => {
@@ -95,7 +95,7 @@ export function useCalculationDocumentSync({
         return updated;
       });
       return changed ? next : current;
-    }, { groupKey, follows: true });
+    }, { groupKey, follows: true, ...options });
   };
 
   // The construction types and the installations are captured in their tables of the construction section.
@@ -180,7 +180,9 @@ export function useCalculationDocumentSync({
    * pages then, in place of the template's blocks, as long as nothing was
    * written in those (24 nov 2026: «Bloques de la plantilla», «Por capturar»
    * and «tasa adoptada» confused the appraiser, and its tables could not be
-   * formatted before the first result).
+   * formatted before the first result). That first writing is not the
+   * appraiser's change: the editor starts from it (`baseline`) instead of
+   * saying «Cambios pendientes» on a first visit.
    */
   const applyIncome = (calculation: IncomeCalculationDto, options: { shown?: boolean } = {}) => {
     if (!canEdit || calculation.locked) return;
@@ -190,10 +192,11 @@ export function useCalculationDocumentSync({
     const blocks = input.ok
       ? incomeDocumentBlocks(calculation, computeIncomeApproach(input.input, incomeEngineConfig(calculation)))
       : incomeDocumentBlocks(calculation, null, input.reason);
+    const incomeSection = sections.find((section) => getCanonicalSectionKey(section.id) === "INGRESOS");
     updateBySection("motor-ingresos", (key, section) =>
       key === "INGRESOS" && (calculation.configured || incomeTemplateUntouched(section))
         ? withIncomeBlocks(section, blocks)
-        : section);
+        : section, { baseline: !calculation.configured && incomeSection !== undefined && incomeTemplateShown(incomeSection) });
   };
 
   const applyMachinery = (calculation: MachineryCalculationDto) => {

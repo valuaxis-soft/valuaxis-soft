@@ -1,3 +1,5 @@
+import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
+import type { FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { Prisma } from "@prisma/client";
 import {
@@ -29,6 +31,8 @@ import { COVER_IMAGE_FOCUS_CENTER, normalizeCoverImageFocus, type CoverImageFocu
 import { readOwnKindNames } from "@/features/valuations/services/property-kinds";
 import { readAppraisalSubject, type AppraisalClass } from "@/features/valuations/services/appraisal-subject";
 import { savedTitle } from "@/features/valuations/services/block-title";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { statusView, type StatusCatalog } from "@/features/firm/valuation-statuses";
 import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
 import { readSaveMark } from "@/features/valuations/services/save-marks.service";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
@@ -58,7 +62,11 @@ export type ValuationListItem = {
 };
 
 export type ValuationDetail = ValuationListItem & {
-  /** Concluded valuations are locked until they are reopened. */
+  /** Its title, its own name in the firm's lists and its own status (valuation-labels.service.ts). */
+  title: string;
+  ownName: string | null;
+  ownStatus: string | null;
+  /** Concluded valuations are locked. */
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
@@ -105,6 +113,8 @@ export type ValuationSectionDto = {
   documentTitle?: string;
   /** The document's colours, on the carátula section. */
   palette?: SectionMetadata["palette"];
+  /** The document's letter and size, on the carátula section. */
+  typography?: SectionMetadata["typography"];
   freeBlockOrder?: boolean;
   /** The carátula's choices of what prints: the advertisers' data and the legend of AI tools. */
   advertiserData?: boolean;
@@ -117,6 +127,7 @@ export type ValuationSectionDto = {
   pageBreak?: SectionMetadata["pageBreak"];
   excludedFromReport?: SectionMetadata["excludedFromReport"];
   captureHeaders?: SectionMetadata["captureHeaders"];
+  pendingBlocks?: SectionMetadata["pendingBlocks"];
   /** A section the appraiser added. */
   custom?: boolean;
   /** The appraiser renamed the tab. */
@@ -150,6 +161,7 @@ export type ValuationBlockDto = {
   /** The carátula's company header block: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
   photoGrid?: BlockMetadata["photoGrid"];
+  awaitingCalculation?: boolean;
   /** The block of the concluded value (or the conclusion's subbloque of the chart): it prints the chart of the values. */
   valueChart?: boolean;
   /** The conclusion's subbloque of the chart: its style. */
@@ -159,6 +171,9 @@ export type ValuationBlockDto = {
   valueTitle?: string;
   /** A block the calculation writes: the subbloques the appraiser deleted. */
   removedApartados?: string[];
+  hiddenApartados?: string[];
+  hiddenTables?: string[];
+  removedTables?: string[];
   /** A block the calculation writes: the titles the appraiser gave it and its subbloques. */
   ownTitles?: OwnTitles;
   concepts: ValuationConceptDto[];
@@ -189,6 +204,8 @@ export type ValuationConceptDto = {
   calculationKey?: string;
   headerDate?: "valuation" | "validity";
   coverLine?: boolean;
+  /** A formula shown: how it prints. */
+  formulaDisplay?: FormulaDisplay;
 };
 
 export type ValuationTableDto = {
@@ -356,37 +373,32 @@ export async function setValuationArchived(id: string, organizationId: number, a
   return { id, archived };
 }
 
-/** Number of active valuations of the organization per lowercase status key; the archived ones are not counted. */
-export async function countValuationsByStatus(organizationId: number): Promise<Record<string, number>> {
+/** Number of active valuations of the organization per status of the firm (a stage or its own); the archived ones are not counted. */
+export async function countValuationsByStatus(organizationId: number, catalog?: StatusCatalog): Promise<Record<string, number>> {
   const groups = await prisma.avaluo.groupBy({
-    by: ["IdEstadoAvaluo"],
+    by: ["IdEstadoAvaluo", "SEstadoPropio"],
     where: { IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null, DFechaArchivo: null },
     _count: { _all: true },
   });
   if (groups.length === 0) return {};
 
-  const statuses = await prisma.estadoAvaluo.findMany({
-    where: { IdEstadoAvaluo: { in: groups.map((group) => group.IdEstadoAvaluo) } },
-    select: { IdEstadoAvaluo: true, SClave: true },
-  });
-  const keyById = new Map(statuses.map((status) => [status.IdEstadoAvaluo, status.SClave.toLowerCase()]));
+  const [statuses, firmStatuses] = await Promise.all([
+    prisma.estadoAvaluo.findMany({
+      where: { IdEstadoAvaluo: { in: groups.map((group) => group.IdEstadoAvaluo) } },
+      select: { IdEstadoAvaluo: true, SClave: true },
+    }),
+    catalog ?? getValuationDisplay(organizationId).then((display) => display.statuses),
+  ]);
+  const keyById = new Map(statuses.map((status) => [status.IdEstadoAvaluo, status.SClave]));
 
   const counts: Record<string, number> = {};
   for (const group of groups) {
-    const key = keyById.get(group.IdEstadoAvaluo);
-    if (key) counts[key] = (counts[key] ?? 0) + group._count._all;
+    const stored = keyById.get(group.IdEstadoAvaluo);
+    if (!stored) continue;
+    const { key } = statusView(firmStatuses, stored, group.SEstadoPropio);
+    counts[key] = (counts[key] ?? 0) + group._count._all;
   }
   return counts;
-}
-
-/** Active valuation status catalog, in display order, with lowercase keys. */
-export async function listValuationStatuses(): Promise<Array<{ key: string; name: string }>> {
-  const statuses = await prisma.estadoAvaluo.findMany({
-    where: { BActivo: true },
-    select: { SClave: true, SNombre: true },
-    orderBy: [{ IOrden: "asc" }, { IdEstadoAvaluo: "asc" }],
-  });
-  return statuses.map((status) => ({ key: status.SClave.toLowerCase(), name: status.SNombre }));
 }
 
 export async function getValuationByPublicId(
@@ -490,6 +502,9 @@ async function mapValuationDetail(
     appraisalKind: valuation.tipoAvaluo.SClave.toLowerCase(),
     ...ownKindNamesOf(valuation.propiedadSujeto?.JCaracteristicas, valuation.tipoInmueble.SClave),
     status: valuation.estadoAvaluo.SClave.toLowerCase(),
+    title: valuation.STitulo,
+    ownName: valuation.SNombrePropio,
+    ownStatus: valuation.SEstadoPropio,
     locked: valuation.BBloqueado,
     printVersion,
     saveMark,
@@ -627,6 +642,7 @@ function sectionStructureDto(metadata: SectionMetadata) {
     ...(metadata.pageBreak ? { pageBreak: metadata.pageBreak } : {}),
     ...(metadata.excludedFromReport?.length ? { excludedFromReport: metadata.excludedFromReport } : {}),
     ...(metadata.captureHeaders ? { captureHeaders: metadata.captureHeaders } : {}),
+    ...(metadata.pendingBlocks ? { pendingBlocks: metadata.pendingBlocks } : {}),
   };
 }
 
@@ -726,6 +742,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.titleBand ? { titleBand: sectionMetadata.titleBand } : {}),
     ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
+    ...(sectionMetadata.typography ? { typography: sectionMetadata.typography } : {}),
     ...(sectionMetadata.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),
@@ -866,9 +883,10 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     ...(blockMetadata.coverImageRemoved ? { coverImageRemoved: blockMetadata.coverImageRemoved } : {}),
     ...(blockMetadata.coverImageCaptions ? { coverImageCaptions: blockMetadata.coverImageCaptions } : {}),
     ...(blockMetadata.photoGrid ? { photoGrid: blockMetadata.photoGrid } : {}),
+    ...(blockMetadata.awaitingCalculation ? { awaitingCalculation: true } : {}),
     ...(blockMetadata.valueChart ? { valueChart: true } : {}),
     ...(blockMetadata.valueTitle ? { valueTitle: blockMetadata.valueTitle } : {}),
-    ...(blockMetadata.removedApartados ? { removedApartados: blockMetadata.removedApartados } : {}),
+    ...visibilityListsOf(blockMetadata),
     ...(blockMetadata.ownTitles ? { ownTitles: blockMetadata.ownTitles } : {}),
     concepts: conceptNodes.map((child) => mapConceptNode(child, read)),
     subBlocks: subBlockNodes.map((child) => {
@@ -975,7 +993,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
       const stored = decodeStoredTable({
         id: tableId,
         title: read(table, table.SNombre),
-        enabled: jsonRecord(table.JConfiguracion)?.enabled !== false,
+        enabled: jsonRecord(table.JConfiguracion)?.hidden !== true,
         schema,
         columns: columns.map((column) => {
           const config = jsonRecord(column.JConfiguracion);
@@ -1015,7 +1033,7 @@ function mapNodeTables(node: Pick<DbNode, "tablasDocumentos">, read: TextReader)
         columnKeys: JSON.stringify(columns.map((column) => column.SClave)),
         rows: JSON.stringify(rows),
         boundaryDistanceFormats: boundaryDistanceFormats.length ? JSON.stringify(boundaryDistanceFormats) : undefined,
-        enabled: true,
+        enabled: stored.enabled !== false,
         ...(schema ? { schema } : {}),
       };
     });

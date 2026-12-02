@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     const result = await saveValuation({
       title: input.title,
       clientName: input.clientName,
+      ownName: input.ownName,
       appraisalTypeId: input.appraisalTypeId,
       propertyTypeId: input.propertyTypeId,
       operationTypeId: input.operationTypeId,

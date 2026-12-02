@@ -17,12 +17,22 @@ export function normalizeEditorSections(sections: AppSection[]) {
 }
 
 /**
- * Name shown in tabs and headings. Hidden sections have no number (numbering
- * skips them) and their stored label is only the section key.
+ * Name shown in tabs, the sections menu and headings. Hidden sections have no
+ * number (numbering skips them) and their stored label is only the section
+ * key. A chapter whose blocks print several numerals shows them all, first to
+ * last («VII–VIII. ENF. COSTOS»), as the dictamen prints them: with only the
+ * first, the menu read VII and then IX, as if VIII were missing (video 9.2).
  */
-export function sectionDisplayName(section: Pick<AppSection, "enabled" | "label" | "title">) {
+export function sectionDisplayName(section: Pick<AppSection, "enabled" | "label" | "title"> & { blocks?: ReadonlyArray<Pick<Block, "annex" | "sectionLabel">> }) {
   if (section.enabled === false) return `${section.title} · oculta`;
-  return section.label ? `${section.label}. ${section.title}` : section.title;
+  if (!section.label) return section.title;
+  return `${chapterNumerals(section.label, section.blocks ?? [])}. ${section.title}`;
+}
+
+/** The numerals a chapter prints, first to last; an annex prints only its label. */
+function chapterNumerals(label: string, blocks: ReadonlyArray<Pick<Block, "annex" | "sectionLabel">>) {
+  const last = blocks.findLast((block) => !block.annex && block.sectionLabel)?.sectionLabel;
+  return last && last !== label ? `${label}–${last}` : label;
 }
 
 /** The block without the annex mark: it belongs to a chapter. */

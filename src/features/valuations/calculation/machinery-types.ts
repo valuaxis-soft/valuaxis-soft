@@ -176,7 +176,13 @@ export type MachineryOfferDto = {
   economic: number;
   /** The factors the appraiser added to the homologation, by their key (`MachineryFactorColumn`); a missing one is 1. */
   extraFactors: Record<string, number>;
+  /** Figures of its row of the homologation typed over the ones it gives. */
+  figures?: Partial<Record<MachineryFigure, number>>;
 };
+
+/** The figures of an offer the homologation gives. */
+export const MACHINERY_FIGURES = { onSite: "precio", resultant: "fre", value: "valor" } as const;
+export type MachineryFigure = keyof typeof MACHINERY_FIGURES;
 
 /**
  * A free row of the block «CARACTERÍSTICAS TÉCNICAS» (Cabina, Kilómetros,
@@ -422,6 +428,12 @@ export function toMachineryMarketEngineInput(market: MachineryMarketDto): { ok: 
         ...offerFactorsFor(row, columns),
       })),
       rounding: market.rounding,
+      ...(offers.some((row) => row.figures) ? {
+        typed: Object.fromEntries(offers.flatMap((row) => (Object.keys(MACHINERY_FIGURES) as MachineryFigure[]).flatMap((name) => {
+          const value = row.figures?.[name];
+          return typeof value === "number" ? [[`meh.mercado.${row.ref}.${MACHINERY_FIGURES[name]}`, value] as const] : [];
+        }))),
+      } : {}),
       ...(market.additionalAmount ? { additionalAmount: market.additionalAmount } : {}),
     },
   };

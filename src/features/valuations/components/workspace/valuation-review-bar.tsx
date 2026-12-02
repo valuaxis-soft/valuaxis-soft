@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, History, Loader2, RefreshCw, Send, Undo2 } from "lucide-react";
+import { ChevronDown, CircleCheck, History, Loader2, RefreshCw, Send, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -14,16 +14,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ValuationStatusBadge } from "@/features/dashboard/components/valuation-status-badge";
+import { STATUS_COLOR_CLASSES } from "@/features/dashboard/valuation-status";
+import { assignableStatuses, stageOf, statusView, type StatusCatalog } from "@/features/firm/valuation-statuses";
 import { ValuationHistoryDialog } from "@/features/valuations/components/history/valuation-history-dialog";
 import type { SaveStatus } from "@/features/valuations/components/feedback/save-status-indicator";
 import { api, SessionExpiredError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 
 type ReviewAction = "enviar" | "aprobar" | "regresar";
 
-const SENDABLE = new Set(["nuevo", "en_edicion", "reabierto"]);
+const SENDABLE = new Set(["nuevo", "en_edicion"]);
 const dateTime = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Mexico_City" });
 
 const DIALOG: Record<ReviewAction, { title: string; description: string; label: string; placeholder: string; confirm: string; required: boolean }> = {
@@ -63,8 +67,10 @@ export function ValuationReviewBar({
   valuationId,
   folio,
   initialStatus,
+  initialOwnStatus,
   initialApprovedAt,
   locked,
+  statuses,
   canSend,
   canReview,
   canExport,
@@ -78,6 +84,10 @@ export function ValuationReviewBar({
   valuationId: string;
   folio: string;
   initialStatus: string;
+  /** The firm's own status it has, by its key. */
+  initialOwnStatus: string | null;
+  /** The firm's statuses. */
+  statuses: StatusCatalog;
   initialApprovedAt: Date | null;
   locked: boolean;
   /** AVALUO_EDITAR. */
@@ -89,7 +99,8 @@ export function ValuationReviewBar({
   hasUnsavedChanges: boolean;
   onSave: () => Promise<boolean>;
 }) {
-  const [status, setStatus] = useState(initialStatus);
+  const [status, setStatus] = useState(stageOf(initialStatus));
+  const [ownStatus, setOwnStatus] = useState(initialOwnStatus);
   const [approvedAt, setApprovedAt] = useState<Date | null>(initialApprovedAt);
   const [previousSave, setPreviousSave] = useState(saveStatus);
   const [dialog, setDialog] = useState<ReviewAction | null>(null);
@@ -142,14 +153,51 @@ export function ValuationReviewBar({
     }
   };
 
+  const giveStatus = async (key: string) => {
+    setPending(true);
+    try {
+      const saved = await api.valuations.setStatus(valuationId, key);
+      setOwnStatus(saved.ownStatus);
+      toast.success(`${folio} quedó «${saved.view.label}».`);
+    } catch (error) {
+      toast.error(error instanceof SessionExpiredError ? "Tu sesión expiró. Vuelve a iniciar sesión." : error instanceof Error ? error.message : "No se pudo cambiar el estado.");
+    } finally {
+      setPending(false);
+    }
+  };
+
   const inReview = status === "en_revision";
+  const view = statusView(statuses, status, ownStatus);
+  // The stages change with the review and the conclusion; inside one, the firm's own are chosen here.
+  const assignable = locked || !canSend ? [] : assignableStatuses(statuses, status);
   const config = dialog ? DIALOG[dialog] : null;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-review-bar="" data-status={status}>
       <span className="inline-flex items-center gap-2">
         <span className="text-xs text-muted-foreground">Estado</span>
-        <ValuationStatusBadge status={status} />
+        {assignable.length > 1 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button type="button" disabled={pending} title="Cambiar el estado" className="inline-flex items-center gap-1 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" data-status-menu="" />
+              }
+            >
+              <ValuationStatusBadge view={view} />
+              <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-52">
+              <DropdownMenuRadioGroup value={view.key} onValueChange={(key: string) => void giveStatus(key)}>
+                {assignable.map((item) => (
+                  <DropdownMenuRadioItem key={item.key} value={item.key} closeOnClick>
+                    <span aria-hidden="true" className={cn("size-2 rounded-full", STATUS_COLOR_CLASSES[item.color].dot)} />
+                    {item.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : <ValuationStatusBadge view={view} />}
       </span>
       {inReview && approvedAt ? (
         <span className="inline-flex items-center gap-1 text-xs text-success-strong" data-review-approved="">

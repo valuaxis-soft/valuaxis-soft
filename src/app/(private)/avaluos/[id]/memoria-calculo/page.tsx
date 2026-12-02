@@ -67,6 +67,7 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
             letterhead={loaded.letterhead}
             memory={loaded.memory}
             palette={pages.palette}
+            typography={pages.typography}
             propertyKind={loaded.propertyKind}
             unaccreditedNotice={unaccreditedNotice}
           />

@@ -1,7 +1,8 @@
 "use client";
 
 import { Merge, Settings2, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,7 @@ import {
   DEFAULT_TABLE_TITLE,
   TABLE_DECIMALS_MAX,
   TABLE_INDENT_MAX,
+  TABLE_ROW_HEIGHT_PX,
   TABLE_SPACING_MAX,
   canGroupTableHeaders,
   getDisplayColumns,
@@ -24,12 +26,23 @@ import {
   setTablePrintLayout,
   setTableWidthMode,
   tableDecimals,
+  tableLineFormat,
   tablePrintLayout,
   ungroupTableHeaders,
   type TableAlign,
+  type TableFrame,
+  type TableRowHeight,
   type TableV2,
 } from "@/features/valuations/services/table";
+import {
+  DEFAULT_CUSTOM_ROW_HEIGHT,
+  FRAME_OPTIONS,
+  ROW_HEIGHT_OPTIONS,
+  RULE_OPTIONS,
+} from "@/features/valuations/services/table-line-format";
+import { countScopeTables } from "@/features/valuations/services/table-format-scope";
 import { columnLetter } from "@/features/valuations/services/formula-references";
+import { useTableFormatScope } from "./table-format-scope-context";
 
 /**
  * How the table prints: as wide as the page or as its content, its decimals,
@@ -37,7 +50,9 @@ import { columnLetter } from "@/features/valuations/services/formula-references"
  * it sits (video 5.3 and 5.7), and a double header (one title over several
  * columns, as merging the cells above them). The same for every table, the
  * ones the calculation writes (`generated`) too: their double headers are kept
- * in their layout, and their decimals are those of their figures.
+ * in their layout, and their decimals are those of their figures. Heights of
+ * the titles and the rows, frame and lines too, which can be given to every
+ * table of the section or of the document (videos 9.2 and 9.3).
  */
 export function TableFormatControl({
   table,
@@ -76,7 +91,7 @@ export function TableFormatControl({
       {/* A gear with its name, where the appraiser looks for it (video 7.3, 00:00: the ⅄ alone was not found). */}
       <PopoverTrigger
         render={
-          <Button type="button" size="sm" variant="outline" aria-label="Formato de la tabla" title="Formato de la tabla: título, ancho, espacio, sangría, decimales y encabezado doble" disabled={readOnly} data-table-format="">
+          <Button type="button" size="sm" variant="outline" aria-label="Formato de la tabla" title="Formato de la tabla: título, ancho, espacio, sangría, alto de títulos y filas, marco, líneas, decimales y encabezado doble" disabled={readOnly} data-table-format="">
             <Settings2 data-icon="inline-start" />
             Formato de la tabla
           </Button>
@@ -111,6 +126,8 @@ export function TableFormatControl({
             <NativeSelectOption value="content">Ajustar al contenido</NativeSelectOption>
           </NativeSelect>
         </Field>
+
+        <TableLinesFields table={table} generated={generated} onChange={onChange} />
 
         <div className="grid grid-cols-2 gap-2">
           <PixelField
@@ -246,6 +263,107 @@ export function TableFormatControl({
 
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Heights, frame and lines, and giving them to the other tables. */
+function TableLinesFields({ table, generated, onChange }: { table: TableV2; generated: boolean; onChange: (updater: (table: TableV2) => TableV2) => void }) {
+  const print = tablePrintLayout(table);
+  const scope = useTableFormatScope();
+  const own = generated ? "Automático (del cálculo)" : "Automático";
+  const frameId = useId();
+  const rulesId = useId();
+  const frameHeaderId = useId();
+  const applyTo = (target: "section" | "document") => {
+    if (!scope) return;
+    scope.apply(table.id, target, tableLineFormat(table));
+    const count = countScopeTables(scope.sections, table.id, target);
+    toast.success(`Alto, marco y líneas aplicados a ${count} ${count === 1 ? "tabla" : "tablas"} ${target === "section" ? "de la sección" : "del documento"}.`, { description: "Se deshace con Ctrl+Z." });
+  };
+  return (
+    <div className="grid grid-cols-2 gap-2" data-table-lines="">
+      <RowHeightField label="Alto de títulos" automatic={own} value={print.headerHeight} onChange={(headerHeight) => onChange((current) => setTablePrintLayout(current, { headerHeight }))} />
+      <RowHeightField label="Alto de filas" automatic={own} value={print.rowHeight} onChange={(rowHeight) => onChange((current) => setTablePrintLayout(current, { rowHeight }))} />
+      <Field className="gap-1">
+        <FieldLabel className="text-xs" htmlFor={frameId}>Marco de la tabla</FieldLabel>
+        <NativeSelect id={frameId} className="w-full" value={print.frame ?? "auto"} onChange={(event) => onChange((current) => setTablePrintLayout(current, { frame: event.target.value === "auto" ? null : (event.target.value as TableFrame) }))}>
+          <NativeSelectOption value="auto">Automático</NativeSelectOption>
+          {FRAME_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
+      <Field orientation="horizontal" className="col-span-2 gap-2">
+        <Checkbox
+          id={frameHeaderId}
+          checked={print.frameHeader === true}
+          disabled={print.frame === "none"}
+          onCheckedChange={(checked) => onChange((current) => setTablePrintLayout(current, { frameHeader: checked === true ? true : null }))}
+        />
+        <FieldLabel className="text-xs font-normal" htmlFor={frameHeaderId}>
+          Encerrar también los títulos de las columnas en el marco
+        </FieldLabel>
+      </Field>
+      <Field className="gap-1">
+        <FieldLabel className="text-xs" htmlFor={rulesId}>Líneas entre filas</FieldLabel>
+        <NativeSelect id={rulesId} className="w-full" value={print.rules ?? "auto"} onChange={(event) => onChange((current) => setTablePrintLayout(current, { rules: event.target.value === "auto" ? null : (event.target.value as TableFrame) }))}>
+          <NativeSelectOption value="auto">Automático</NativeSelectOption>
+          {RULE_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
+      <FieldDescription className="col-span-2">
+        «Compacto» deja la tabla tan delgada como las del enfoque de ingresos. Con «Otro valor» escribes el alto en puntos de la página (px); una fila con más texto crece lo que necesita.
+      </FieldDescription>
+      {scope ? (
+        <div className="col-span-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" className="h-auto py-1 whitespace-normal" onClick={() => applyTo("section")}>Aplicar a la sección</Button>
+          <Button type="button" size="sm" variant="outline" className="h-auto py-1 whitespace-normal" onClick={() => applyTo("document")}>Aplicar a todo el documento</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The height of the titles or of the rows: as the format prints it, one of three or a value in px. */
+function RowHeightField({ label, automatic, value, onChange }: { label: string; automatic: string; value: TableRowHeight | undefined; onChange: (value: TableRowHeight | null) => void }) {
+  const id = useId();
+  const custom = typeof value === "number";
+  // While a value is typed, what is typed shows; it is applied when it is a height a row can have.
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Field className="gap-1">
+      <FieldLabel className="text-xs" htmlFor={id}>{label}</FieldLabel>
+      <NativeSelect
+        id={id}
+        className="w-full"
+        value={value === undefined ? "auto" : custom ? "custom" : value}
+        onChange={(event) => {
+          const chosen = event.target.value;
+          setDraft(null);
+          onChange(chosen === "auto" ? null : chosen === "custom" ? DEFAULT_CUSTOM_ROW_HEIGHT : (chosen as TableRowHeight));
+        }}
+      >
+        <NativeSelectOption value="auto">{automatic}</NativeSelectOption>
+        {ROW_HEIGHT_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
+        <NativeSelectOption value="custom">Otro valor (px)</NativeSelectOption>
+      </NativeSelect>
+      {custom ? (
+        <Input
+          type="number"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={`${label} en puntos de la página`}
+          className="tabular-nums"
+          min={TABLE_ROW_HEIGHT_PX.min}
+          max={TABLE_ROW_HEIGHT_PX.max}
+          value={draft ?? value}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            const typed = Number(event.target.value);
+            if (Number.isFinite(typed) && typed >= TABLE_ROW_HEIGHT_PX.min && typed <= TABLE_ROW_HEIGHT_PX.max) onChange(Math.round(typed));
+          }}
+          onBlur={() => setDraft(null)}
+        />
+      ) : null}
+    </Field>
   );
 }
 

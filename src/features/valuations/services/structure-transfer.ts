@@ -50,8 +50,10 @@ import { getCaratulaBlockKind } from "./caratula-blocks";
 import { COMPANY_HEADER_BLOCK_ID } from "./caratula-company-header";
 import { isRelationManagedImageSection } from "./image-source";
 import { followsSigners } from "./document-signers";
+import type { FormulaDisplay } from "./formula-notation";
 import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
-import type { FormulaExpression, FormulaOperand, TableFormula, TableRow, TableSchema } from "./table";
+import { withBoxCells } from "../calculation/conclusion-boxes";
+import type { FormulaExpression, FormulaOperand, TableBoxes, TableFormula, TableRow, TableSchema } from "./table";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
 
 /* ================================================================== */
@@ -564,6 +566,9 @@ function copiedText(text: string, context: CopyContext): string {
 
 const withoutPersonalText = (text: string, context: CopyContext) => withoutContactData(withoutNames(text, context.options.personalNames));
 
+const withoutPeople = (display: FormulaDisplay, context: CopyContext): FormulaDisplay =>
+  display.legend && context.options.withoutPersonalData ? { ...display, legend: withoutPersonalText(display.legend, context) } : display;
+
 /** A title that names a person's datum, or a concept filled with who signs: its value is personal. */
 const isPersonalConcept = (concept: Concept) => isPersonalDataTitle(concept.label) || followsSigners(concept);
 
@@ -585,7 +590,10 @@ function keepsOwnValue(concept: Concept, value: string, context: CopyContext): b
 }
 
 function copyConcept(concept: Concept, context: CopyContext): Concept {
-  const value = context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
+  // A formula shown is the method's, not a datum of the property: it comes with every copy, without names like any text.
+  const shown = concept.formulaDisplay ? withoutPeople(concept.formulaDisplay, context) : undefined;
+  const value = shown ? concept.value
+    : context.options.withoutPersonalData && isPersonalConcept(concept) ? "" : copiedText(concept.value, context);
   const own = keepsOwnValue(concept, value, context);
   const copy: Concept = {
     ...concept,
@@ -593,6 +601,7 @@ function copyConcept(concept: Concept, context: CopyContext): Concept {
     labelKey: copyKey(concept.labelKey, context, own),
     valueKey: copyKey(concept.valueKey, context, own),
     value: blankOrTheirs(concept, value, context),
+    ...(shown ? { formulaDisplay: shown } : {}),
   };
   if (concept.formula) {
     if (keepsFormula(concept.formula, context)) copy.formula = remapFormula(concept.formula, context);
@@ -630,6 +639,9 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
     const first = firstColumn ? row.cells?.[firstColumn] : undefined;
     return personal && first?.kind === "value" && isPersonalDataTitle(first.value);
   };
+  // A method's settings (its weights, its exponent, its factors) are not the property's data: they come without it too.
+  const settings = new Set((table.schema as TableSchema | undefined)?.settingColumns ?? []);
+  const isSetting = (columnId: string) => !context.options.includeData && settings.has(columnId);
   const keptValue = (row: TableRow, columnId: string, value: string) =>
     blankColumns.has(columnId) || (columnId !== firstColumn && personalRow(row)) ? "" : copiedText(value, context);
   const results = (table as unknown as { formulaResults?: Record<string, { ok: boolean; value?: unknown }> }).formulaResults;
@@ -646,16 +658,18 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
         ? { ...cell, formula: remapFormula(cell.formula, context) }
         : {
             kind: "value" as const,
-            value: keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
+            value: cell.kind === "value" && isSetting(columnId) ? cell.value : keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
             ...(cell.format ? { format: cell.format } : {}),
           },
     ])),
   }));
   // Without data the table keeps its headers, its formula rows and one empty row to start from.
-  const kept = context.options.includeData ? remapped : remapped.filter(rowHasFormula);
+  const holdsSetting = (row: TableRow) => Object.entries(row.cells ?? {}).some(([columnId, cell]) => settings.has(columnId) && cell.kind === "value" && cell.value.trim() !== "");
+  const kept = context.options.includeData ? remapped : remapped.filter((row) => rowHasFormula(row) || holdsSetting(row));
   const finalRows = kept.length || !remapped.length ? kept : [remapped[0]];
   const stored = table.schema as TableSchema | undefined;
-  const schema = context.options.includeData && !personal ? stored : stored && schemaWithoutData(stored, context);
+  const boxResults = (table as unknown as { boxResults?: BoxResults }).boxResults ?? {};
+  const schema = context.options.includeData && !personal ? stored && schemaWithBoxes(stored, context, boxResults) : stored && schemaWithoutData(stored, context);
   const copiedSchema = schema?.resultGroups
     ? {
         ...schema,
@@ -670,12 +684,24 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
         })),
       }
     : schema;
-  const { formulaResults: _derived, ...content } = table as TableContent & { formulaResults?: unknown };
+  const { formulaResults: _derived, boxResults: _boxes, ...content } = table as TableContent & { formulaResults?: unknown; boxResults?: unknown };
   return {
     ...content,
     id,
     rows: finalRows as unknown as TableContent["rows"],
     ...(copiedSchema ? { schema: copiedSchema } : {}),
+  };
+}
+
+/** The table's settings with the formulas of the rows of its boxes pointing at the copies of what they read. */
+function schemaWithBoxes(schema: TableSchema, context: CopyContext, results: BoxResults): TableSchema {
+  const own = schema.ownBoxes ? copiedBoxes(schema.ownBoxes, context, results) : null;
+  const layout = schema.generated ? copiedBoxes(schema.generated.layout, context, results) : null;
+  if (!own && !layout) return schema;
+  return {
+    ...schema,
+    ...(own ? { ownBoxes: own } : {}),
+    ...(layout && schema.generated ? { generated: { ...schema.generated, layout: { ...schema.generated.layout, ...layout } } } : {}),
   };
 }
 
@@ -685,12 +711,46 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
  * keeps its former cells in `generated`.
  */
 function schemaWithoutData(schema: TableSchema, context: CopyContext): TableSchema {
-  const { generated: _cells, notes, summaryBoxes, ...rest } = schema;
+  const { generated, notes, summaryBoxes: written, ownBoxes, ...rest } = schema;
+  const summaryBoxes = written?.map((box) => ({ ...box, rows: box.rows.map((row) => ({ ...row, value: isPersonalDataTitle(row.label) ? "" : copiedText(row.value, context) })) }));
+  const arrangement = generated ? copiedBoxes(generated.layout, context, {}) : null;
   return {
     ...rest,
+    ...(ownBoxes ? { ownBoxes: copiedBoxes(ownBoxes, context, {}) ?? ownBoxes } : {}),
+    // How its boxes are arranged comes, over the boxes without their figures: the calculation writes the rest again.
+    ...(generated && arrangement ? {
+      generated: {
+        source: { id: generated.source.id, title: "", version: 2 as const, columns: generated.source.columns, rows: [], schema: { zones: [], ...(summaryBoxes ? { summaryBoxes } : {}) } },
+        layout: arrangement,
+      },
+    } : {}),
     ...(notes && context.options.includeData ? { notes: notes.map((note) => ({ ...note, text: copiedText(note.text, context) })) } : {}),
-    ...(summaryBoxes ? { summaryBoxes: summaryBoxes.map((box) => ({ ...box, rows: box.rows.map((row) => ({ ...row, value: isPersonalDataTitle(row.label) ? "" : copiedText(row.value, context) })) })) } : {}),
+    ...(summaryBoxes ? { summaryBoxes } : {}),
   };
+}
+
+type BoxResults = Record<string, { ok: boolean; value?: unknown }>;
+
+/** How the boxes of a table are arranged, with the rows of the appraiser's as the copy takes them; null when nothing is. */
+function copiedBoxes(boxes: TableBoxes, context: CopyContext, results: BoxResults): TableBoxes | null {
+  const { boxLabels, boxRows, boxes: arrangement, boxFrame } = boxes;
+  if (!boxLabels && !boxRows && !arrangement && !boxFrame) return null;
+  const personal = context.options.withoutPersonalData === true;
+  const labelOf = (text: string) => (personal ? withoutPersonalText(text, context) : text);
+  const kept: TableBoxes = {
+    ...(boxLabels ? { boxLabels: Object.fromEntries(Object.entries(boxLabels).map(([key, text]) => [key, labelOf(text)])) } : {}),
+    ...(boxRows ? { boxRows } : {}),
+    ...(arrangement ? { boxes: arrangement } : {}),
+    ...(boxFrame ? { boxFrame } : {}),
+  };
+  return withBoxCells(kept, (row, key) => {
+    const { cell, ...written } = row;
+    const label = labelOf(row.label);
+    if (cell?.kind === "formula" && keepsFormula(cell.formula, context)) return { ...written, label, value: "", cell: { ...cell, formula: remapFormula(cell.formula, context) } };
+    const result = results[key];
+    const figure = cell?.kind === "formula" ? (result?.ok && context.options.includeData ? String(result.value ?? "") : "") : row.value;
+    return { ...written, label, value: personal && isPersonalDataTitle(row.label) ? "" : copiedText(figure, context) };
+  });
 }
 
 /** An image with its captions and name without the people's data, when those stay. */

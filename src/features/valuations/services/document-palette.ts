@@ -171,8 +171,16 @@ export function documentPaletteVars(palette?: DocumentPalette | null): Record<st
     // too, one tint for all of them: grey-blue rows under green or terracotta titles read as another document.
     "--doc-zebra": tint(pastel, 0.35),
     "--doc-zebra-strong": tint(pastel, 0.6),
+    "--doc-on-zebra-strong": readableTextOn(tint(pastel, 0.6)),
   };
 }
+
+/**
+ * The colour of the frame of a box of a table, as the dictamen prints it
+ * (document-table.tsx, BOX_RULE): the palette's rule, its colour of always
+ * without one. The editor draws the box in it too.
+ */
+export const BOX_RULE_COLOR = "var(--doc-rule, #A9BCD6)";
 
 /** The colours a palette prints with, for a sample of it beside its choice. */
 export function documentPaletteSample(palette?: DocumentPalette | null) {

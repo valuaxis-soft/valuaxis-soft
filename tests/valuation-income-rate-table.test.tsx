@@ -19,6 +19,7 @@ import {
   INCOME_TEMPLATE_BLOCK_IDS,
   incomeCaptureBlocks,
   incomeDocumentBlocks,
+  incomeTemplateShown,
   incomeTemplateUntouched,
 } from "../src/features/valuations/calculation/income-document";
 import { DEFAULT_ANNUITY, DEFAULT_DEDUCTIONS, DEFAULT_MARKET_RATE, toIncomeEngineInput, type IncomeCalculationDto } from "../src/features/valuations/calculation/income-types";
@@ -200,11 +201,17 @@ test("the template's income blocks give way to the pages only while nothing was 
   });
   assert.equal(incomeTemplateUntouched(template("")), true);
   assert.equal(incomeTemplateUntouched(template("8.5 % según mercado")), false);
+  // Writing the pages for the first time settles the document (video 9.2: no «Cambios pendientes» on a first visit);
+  // once they are there, or with something written in the template's blocks, it is a change.
+  assert.equal(incomeTemplateShown(template("")), true);
+  assert.equal(incomeTemplateShown(template("8.5 % según mercado")), false);
+  assert.equal(incomeTemplateShown({ blocks: incomeDocumentBlocks(tch, resultOf(tch)) }), false);
 });
 
 test("the rate tables print whole on one page: they move to the next page instead of breaking after PROYECTO", () => {
   const blocks = incomeDocumentBlocks(tch, resultOf(tch));
-  for (const id of [INCOME_CAPTURE.rating.table, INCOME_CAPTURE.rateToUse.table]) {
+  // «Tasa a utilizar» is a box since video 9.3: whole by itself.
+  for (const id of [INCOME_CAPTURE.rating.table, INCOME_CAPTURE.rateResult.table]) {
     const table = tableIn(blocks, id);
     assert.equal(table.schema?.keepTogether, true, id);
     const html = renderToStaticMarkup(createElement(DocumentTable, { variant: "report", table: table as unknown as TableContent }));

@@ -29,8 +29,26 @@
  *    - The calculation memory goes in two columns, with margins of its own;
  *      one issued before keeps its text and its layout
  *      (issued-calculation-memory-document.tsx).
+ * 3. Videos 9.2 and 9.3 (1 Dec 2026), one rule for the whole round:
+ *    - The boxes over and under a table print as the editor arranges them:
+ *      one to three in a line, as wide as each other, with a thicker frame
+ *      and the format of each row; the closing tables of the income approach
+ *      print as boxes (calculation/conclusion-boxes.ts).
+ *    - A frame closes the rows of every table, not its title nor its headers.
+ *    - A formula whose every cell and concept is empty prints nothing, not a
+ *      zero nor «CERO PESOS», in a concept and in a cell of a table
+ *      (valuation-formulas.ts, getCellDisplayValue).
+ *    - A box with no row with a name or a figure prints nothing, not an empty
+ *      frame (printedBoxLines).
+ *    - The calculation memory says when the valuation was started and when it
+ *      was concluded, and by whom.
+ * 4. QA of videos 9.2 and 9.3 (2 Dec 2026): the boxes of a line of two or
+ *    three are as wide as what each holds, sharing the line by it, and one
+ *    that does not fit beside the others goes to the next line, so a long
+ *    label («Superficie rentable del sujeto (m²):») reads on one line
+ *    (document-table.tsx, ConclusionBoxes).
  */
-export const CURRENT_PRINT_VERSION = 2;
+export const CURRENT_PRINT_VERSION = 4;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

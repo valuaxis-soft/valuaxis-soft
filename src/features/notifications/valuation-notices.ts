@@ -4,6 +4,8 @@
  * is logged; it never fails the action that triggered it.
  */
 import type { AuthUser } from "@/features/auth/model";
+import { getValuationDisplay } from "@/features/firm/valuation-display.service";
+import { nameOfValuation, namedValuationSelect } from "@/features/valuations/services/valuation-name";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { getEmailService } from "@/infrastructure/email/email.service";
 import { buildPublicAppUrl } from "@/lib/public-url";
@@ -18,8 +20,7 @@ export async function notifyResponsible(
     const valuation = await prisma.avaluo.findFirst({
       where: { UIdentificadorPublico: valuationPublicId, IdOrganizacion: actor.organizationId },
       select: {
-        SFolio: true,
-        STitulo: true,
+        ...namedValuationSelect,
         organizacion: { select: { SNombre: true } },
         usuarioResponsable: { select: { IdUsuario: true, SNombre: true, SCorreo: true, BActivo: true } },
       },
@@ -38,7 +39,7 @@ export async function notifyResponsible(
       recipientName: responsible.SNombre,
       actorName: actor.name,
       folio: valuation.SFolio,
-      title: valuation.STitulo,
+      title: nameOfValuation(valuation, await getValuationDisplay(actor.organizationId)).name,
       organizationName: valuation.organizacion.SNombre,
       valuationUrl: buildPublicAppUrl(`/workspace?id=${valuationPublicId}`).toString(),
     });

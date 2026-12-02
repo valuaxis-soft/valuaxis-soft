@@ -4,6 +4,8 @@ import { getUserPreferences } from "@/features/account/user-preferences.service"
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
 import { getCustomUnits, getLetterhead } from "@/features/firm/firm.service";
+import { EditLockGate } from "@/features/edit-lock/components/edit-lock-gate";
+import { canReleaseEditLock, currentEditLock } from "@/features/edit-lock/edit-lock.service";
 import { TemplateEditor } from "@/features/valuations/components/template-editor";
 import { getValuationCreationCatalogs } from "@/features/valuations/services/valuation-catalogs.service";
 import { getValuationTemplate } from "@/features/valuations/services/valuation-template.service";
@@ -25,6 +27,7 @@ export default async function TemplateEditorPage({ params, searchParams }: {
   const user = await requireSession(`/organizacion/plantillas/${id}/editar`);
   if (!hasPermission(user, AUTH_PERMISSIONS.editValuations)) redirect("/dashboard");
 
+  const holder = await currentEditLock({ object: "PLANTILLA", id }, user);
   const [template, letterhead, customUnits, preferences, catalogs] = await Promise.all([
     getValuationTemplate(user.organizationId, id),
     getLetterhead(user.organizationId),
@@ -37,6 +40,18 @@ export default async function TemplateEditorPage({ params, searchParams }: {
   return (
     // The editor needs a fixed-height shell, as in /workspace: its panels scroll on their own.
     <div className="flex h-dvh flex-col overflow-y-auto overscroll-none">
+      <EditLockGate
+        key={id}
+        object="PLANTILLA"
+        id={id}
+        enabled
+        initialHolder={holder}
+        title={`Plantilla: ${template.name}`}
+        previewHref={null}
+        backHref="/organizacion/plantillas"
+        backLabel="Volver a Plantillas"
+        canRelease={canReleaseEditLock(user)}
+      >
       <TemplateEditor
         currentUser={user}
         template={template}
@@ -47,6 +62,7 @@ export default async function TemplateEditorPage({ params, searchParams }: {
         appraisalTypes={catalogs.appraisalTypes}
         propertyTypes={catalogs.propertyTypes}
       />
+      </EditLockGate>
     </div>
   );
 }

@@ -38,6 +38,8 @@ export type CalculatedTableLock = {
   rowRemovable?: (rowId: string) => boolean;
   /** A text of the calculation the appraiser may rewrite or clear; its figures are not. */
   editableText?: (columnId: string) => boolean;
+  /** Hiding the table in the dictamen: kept with its block, as the calculation writes the table again. */
+  onHiddenChange?: (hidden: boolean) => void;
   /** What the trash of the table does, when its calculation lets it be taken out. */
   tableRemoval?: () => { title: string; description: string; confirmLabel: string; run: () => void } | null;
   /**
@@ -46,6 +48,8 @@ export type CalculatedTableLock = {
    * columns of the system are locked.
    */
   capture?: CaptureTableLock;
+  /** The formula of a figure the calculation writes, in words, when the table holds none of its own (the rate's result). */
+  cellFormula?: (rowId: string, columnId: string) => string | null;
 };
 
 export type CaptureTableLock = {
@@ -55,6 +59,12 @@ export type CaptureTableLock = {
   rowRemoval: (rowId: string) => DeleteConfirmation | null;
   /** Why the table is not removed. */
   removeHint: string;
+  /** The reference of a row (its #, T-1…): it is one of a kind, so it is taken when its cell is left and not at each key. */
+  refColumn?: (columnId: string) => boolean;
+  /** Why a reference cannot be the one of that row; null when it can. */
+  refProblem?: (rowId: string, ref: string) => string | null;
+  /** The formula a figure of the system is computed with, as the table names its cells. */
+  formula?: (rowId: string, columnId: string) => string | null;
 };
 
 const CalculatedTableContext = createContext<CalculatedTableLock | null>(null);

@@ -17,6 +17,12 @@ export const NAV_LINKS = [
   { href: "#preguntas", label: "Preguntas" },
 ] as const;
 
+/** The pages of the site outside the landing, for the header of those pages. */
+export const SITE_LINKS = [
+  { href: "/", label: "Inicio" },
+  { href: "/blog", label: "Blog" },
+] as const;
+
 export const PROOF_POINTS = [
   { value: "3", label: "enfoques de valor: mercado, costos e ingresos" },
   { value: "12", label: "variables por regresión lineal múltiple" },
@@ -112,7 +118,7 @@ export const TEAM_FEATURES = [
   },
   {
     title: "Bitácora de cada acción",
-    description: "Inicios de sesión, cambios de permisos y cada avalúo creado, concluido, reabierto o exportado quedan registrados.",
+    description: "Inicios de sesión, cambios de permisos y cada avalúo creado, concluido o exportado quedan registrados.",
   },
 ] as const;
 
@@ -133,7 +139,7 @@ export const FAQS = [
   {
     question: "¿Cuándo se descuenta un avalúo?",
     answer:
-      "Al crearlo. Concluirlo, cancelarlo o reabrirlo para corregir algo no descuenta otro. Los de prueba se usan antes que los pagados, y los pagados no vencen.",
+      "Al crearlo. Concluirlo o cancelarlo no descuenta otro. Los de prueba se usan antes que los pagados, y los pagados no vencen.",
   },
   {
     question: "¿Necesito instalar algo?",

@@ -2,7 +2,6 @@
 
 import { upperCaseTyped } from "./upper-case-field";
 import { Badge } from "@/components/ui/badge";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { stripLeadingRomanNumeral } from "@/features/valuations/components/datos-generales-display";
@@ -22,7 +21,8 @@ import {
   sectionReportSwitches,
   withReportSwitch,
 } from "@/features/valuations/services/report-approaches";
-import { ConfigSwitch, EditorConfigPanel } from "./editor-config-panel";
+import { CaptureSlotTarget, SECTION_CONFIG_SLOT } from "./capture-host";
+import { ConfigHint, ConfigSwitch, EditorConfigPanel } from "./editor-config-panel";
 
 const ANNEX_TITLE_MAX = 60;
 
@@ -72,32 +72,46 @@ export function SectionDocumentSettings({
   const firstBlockBreaks = pageBreak === "continue" && firstBlock !== undefined && resolvePageBreak(firstBlock) === "new-page";
   const id = (name: string) => `section-${section.id}-${name}`;
 
+  const summary = [
+    ...switches.map((entry) => `${reportSwitchIncluded(section, entry) ? "En el informe" : "Fuera del informe"}${switches.length > 1 ? `: ${entry.label.toLowerCase()}` : ""}`),
+    ...(choosesRole ? [role === "annex" ? "Anexo" : "Capítulo"] : []),
+    SECTION_PAGE_BREAK_LABELS[pageBreak],
+  ].join(" · ");
+
   return (
-    <EditorConfigPanel title="Configuración de la sección">
-      {switches.length ? (
-        <div className="grid gap-2" data-report-approaches="">
-          {switches.map((entry) => (
-            <ConfigSwitch
-              key={entry.key}
-              checked={reportSwitchIncluded(section, entry)}
-              disabled={readOnly}
-              // Named when the section has more than one, or when its one is not the section's only approach (machinery's market).
-              label={switches.length > 1 || entry.approaches.length > 1 ? `Agregar al informe valuatorio: ${entry.label.toLowerCase()}` : "Agregar al informe valuatorio"}
-              description={reportSwitchIncluded(section, entry)
-                ? "Se imprime en el dictamen y entra a la conclusión."
-                : "No se imprime ni entra a la conclusión; sus cálculos se conservan."}
-              onCheckedChange={(included) => onUpdateSection(section.id, { excludedFromReport: withReportSwitch(section, entry, included) })}
-            />
-          ))}
-        </div>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-3">
+    <EditorConfigPanel
+      title="Configuración de la sección"
+      fold={{ id: "seccion", summary }}
+      actions={<CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "after" }} className="flex min-w-0 max-w-full flex-wrap items-center gap-1 empty:hidden" />}
+    >
+      {/* In few lines (video 9.3, 10:53: «no abarcar tanto»): what each choice does is behind its «?». */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {switches.length ? (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2" data-report-approaches="">
+            {switches.map((entry) => (
+              <ConfigSwitch
+                key={entry.key}
+                compact
+                checked={reportSwitchIncluded(section, entry)}
+                disabled={readOnly}
+                // Named when the section has more than one, or when its one is not the section's only approach (machinery's market).
+                label={switches.length > 1 || entry.approaches.length > 1 ? `Agregar al informe valuatorio: ${entry.label.toLowerCase()}` : "Agregar al informe valuatorio"}
+                description={reportSwitchIncluded(section, entry)
+                  ? "Se imprime en el dictamen y entra a la conclusión."
+                  : "No se imprime ni entra a la conclusión; sus cálculos se conservan."}
+                onCheckedChange={(included) => onUpdateSection(section.id, { excludedFromReport: withReportSwitch(section, entry, included) })}
+              />
+            ))}
+          </div>
+        ) : null}
         {choosesRole ? (
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor={id("role")}>Tipo de sección</FieldLabel>
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <label htmlFor={id("role")} className="text-sm font-medium">Tipo de sección</label>
+            <ConfigHint label="Qué es el tipo de sección">Las secciones después de la conclusión son anexos, salvo que elijas otra cosa.</ConfigHint>
             <NativeSelect
               id={id("role")}
-              className="w-full"
+              size="sm"
+              className="min-w-0"
               value={role}
               disabled={readOnly}
               onChange={(event) => {
@@ -107,28 +121,34 @@ export function SectionDocumentSettings({
               <NativeSelectOption value="chapter">Capítulo (número romano)</NativeSelectOption>
               <NativeSelectOption value="annex">Anexo («ANEXO n»)</NativeSelectOption>
             </NativeSelect>
-            <FieldDescription>Las secciones después de la conclusión son anexos, salvo que elijas otra cosa.</FieldDescription>
-          </Field>
+          </div>
         ) : null}
         {role === "annex" ? (
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor={id("annex-title")}>Rótulo del anexo</FieldLabel>
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <label htmlFor={id("annex-title")} className="text-sm font-medium">Rótulo del anexo</label>
+            <ConfigHint label="Qué es el rótulo del anexo">Se imprime en lugar del número romano. Vacío, se numera solo.</ConfigHint>
             <Input
               id={id("annex-title")}
+              className="h-7 w-44"
               maxLength={ANNEX_TITLE_MAX}
               placeholder={section.annexTitle ? "ANEXO" : section.label || "ANEXO"}
               value={section.annexTitle ?? ""}
               disabled={readOnly}
               onChange={(event) => onUpdateSection(section.id, { annexTitle: upperCaseTyped(event) || undefined })}
             />
-            <FieldDescription>Se imprime en lugar del número romano. Vacío, se numera solo.</FieldDescription>
-          </Field>
+          </div>
         ) : null}
-        <Field className="gap-1.5">
-          <FieldLabel htmlFor={id("page-break")}>Inicio de la sección</FieldLabel>
+        <div className="flex min-w-0 max-w-full items-center gap-2">
+          <label htmlFor={id("page-break")} className="text-sm font-medium">Inicio de la sección</label>
+          <ConfigHint label="Dónde empieza la sección">
+            {pageBreak === "continue"
+              ? `En el dictamen empieza justo debajo de la sección anterior, sin dejar hueco.${firstBlockBreaks ? ` El salto de página de su primer bloque (${stripLeadingRomanNumeral(firstBlock.title)}) no se aplica.` : ""}`
+              : "En el dictamen empieza en una página nueva."}
+          </ConfigHint>
           <NativeSelect
             id={id("page-break")}
-            className="w-full"
+            size="sm"
+            className="min-w-0"
             value={pageBreak}
             disabled={readOnly}
             onChange={(event) => {
@@ -140,13 +160,10 @@ export function SectionDocumentSettings({
               <NativeSelectOption key={value} value={value}>{SECTION_PAGE_BREAK_LABELS[value]}</NativeSelectOption>
             ))}
           </NativeSelect>
-          <FieldDescription>
-            {pageBreak === "continue"
-              ? `En el dictamen empieza justo debajo de la sección anterior, sin dejar hueco.${firstBlockBreaks ? ` El salto de página de su primer bloque (${stripLeadingRomanNumeral(firstBlock.title)}) no se aplica.` : ""}`
-              : "En el dictamen empieza en una página nueva."}
-          </FieldDescription>
-        </Field>
+        </div>
       </div>
+      {/* What its calculation configures and does not print. */}
+      <CaptureSlotTarget address={{ table: SECTION_CONFIG_SLOT, part: "before" }} className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t pt-2 empty:hidden" />
     </EditorConfigPanel>
   );
 }

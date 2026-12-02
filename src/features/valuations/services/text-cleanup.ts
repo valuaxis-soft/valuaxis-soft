@@ -32,12 +32,13 @@ export function cleanText(value: string): string {
 }
 
 /** Whether the concept holds a text the cleanup applies to: never a figure, a date, a phone or a formula. */
-export function takesTextCleanup(concept: Pick<Concept, "type" | "valueFormat" | "formula">): boolean {
+export function takesTextCleanup(concept: Pick<Concept, "type" | "valueFormat" | "formula" | "formulaDisplay">): boolean {
+  if (concept.formulaDisplay) return false;
   const type = concept.type ?? "text";
   return (type === "text" || type === "longText" || type === "paragraph") && !isNumericConcept(concept) && !concept.formula;
 }
 
 /** Whether cleaning the concept's text changes it. */
-export function hasTextToClean(concept: Pick<Concept, "type" | "valueFormat" | "formula" | "value">): boolean {
+export function hasTextToClean(concept: Pick<Concept, "type" | "valueFormat" | "formula" | "formulaDisplay" | "value">): boolean {
   return takesTextCleanup(concept) && cleanText(concept.value) !== concept.value;
 }
