@@ -273,6 +273,7 @@ function TableLinesFields({ table, generated, onChange }: { table: TableV2; gene
   const own = generated ? "Automático (del cálculo)" : "Automático";
   const frameId = useId();
   const rulesId = useId();
+  const frameHeaderId = useId();
   const applyTo = (target: "section" | "document") => {
     if (!scope) return;
     scope.apply(table.id, target, tableLineFormat(table));
@@ -289,6 +290,17 @@ function TableLinesFields({ table, generated, onChange }: { table: TableV2; gene
           <NativeSelectOption value="auto">Automático</NativeSelectOption>
           {FRAME_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
         </NativeSelect>
+      </Field>
+      <Field orientation="horizontal" className="col-span-2 gap-2">
+        <Checkbox
+          id={frameHeaderId}
+          checked={print.frameHeader === true}
+          disabled={print.frame === "none"}
+          onCheckedChange={(checked) => onChange((current) => setTablePrintLayout(current, { frameHeader: checked === true ? true : null }))}
+        />
+        <FieldLabel className="text-xs font-normal" htmlFor={frameHeaderId}>
+          Encerrar también los títulos de las columnas en el marco
+        </FieldLabel>
       </Field>
       <Field className="gap-1">
         <FieldLabel className="text-xs" htmlFor={rulesId}>Líneas entre filas</FieldLabel>

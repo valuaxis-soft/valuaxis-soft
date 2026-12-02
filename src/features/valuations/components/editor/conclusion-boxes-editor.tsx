@@ -22,9 +22,12 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
+  BOX_FRAME_PX,
   arrangeBoxes,
+  boxFrameOf,
   boxRowReferenceId,
   printsOnlyBoxes,
+  withBoxFrame,
   withBoxHidden,
   withBoxMoved,
   withBoxRemoved,
@@ -220,6 +223,7 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </h5>
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {actions}
+          {bottom ? <BoxFrameSelect /> : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
               <Plus data-icon="inline-start" /> Agregar recuadro de conclusión
@@ -252,6 +256,35 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </p>
       ) : null}
     </section>
+  );
+}
+
+const BOX_FRAME_OPTIONS = [
+  { value: "", label: "Marco normal" },
+  { value: "thin", label: "Marco delgado" },
+  { value: "medium", label: "Marco medio" },
+  { value: "thick", label: "Marco grueso" },
+] as const;
+
+/** How thick the frame of the boxes of the table prints (video 9.2, 20:05: «esa línea muy delgadita»): all of them, above and below. */
+function BoxFrameSelect() {
+  const { table, readOnly, change } = useBoxes();
+  const chosen = boxFrameOf(table) ?? "";
+  return (
+    <select
+      aria-label="Grosor del marco de los recuadros"
+      title="Grosor del marco de los recuadros de esta tabla, como se imprime"
+      className="h-6 rounded-md border border-input bg-background px-1.5 text-xs"
+      disabled={readOnly}
+      value={chosen}
+      data-box-frame-select=""
+      onChange={(event) => {
+        const value = event.target.value;
+        change((layout) => withBoxFrame(layout, value === "thin" || value === "medium" || value === "thick" ? value : null));
+      }}
+    >
+      {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
   );
 }
 
@@ -336,6 +369,8 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   const editing = useBoxes();
   const { readOnly, change, arranged } = editing;
   const label = box.title || box.rows[0]?.label || "Recuadro";
+  const chosenFrame = boxFrameOf(editing.table);
+  const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: `recuadro|${box.id}`, disabled: readOnly, data: { kind: "box", box: box.id, label } satisfies DragData });
   const { setNodeRef: setBodyRef, isOver: overBody } = useDroppable({ id: `cuerpo|${box.id}`, data: { accepts: "row", box: box.id, row: null } satisfies DropData });
   const move = (target: BoxTarget) => change((layout) => withBoxMoved(layout, arranged, box.id, target));
@@ -380,6 +415,8 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
     <div
       ref={setDragRef}
       className={cn("group/box relative min-w-0 rounded-sm border-2 border-primary/25 bg-background", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
+      // The thickness chosen shows here as it prints.
+      style={frameWidth ? { borderWidth: frameWidth, borderColor: "var(--doc-rule, var(--color-primary))" } : undefined}
       data-box-editor={box.id}
       data-box-hidden={box.hidden ? "" : undefined}
     >

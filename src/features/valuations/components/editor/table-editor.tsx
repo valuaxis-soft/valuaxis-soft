@@ -2315,7 +2315,7 @@ export function TableEditorItem({
             {/* «Ajustar al contenido»: as narrow as its columns in the editor too, not only in the dictamen (video 8.10, 24:52). */}
             <Table
               className={cn("table-fixed text-xs", rowPx !== undefined && "[&_tbody_.h-7]:h-(--table-row-px) [&_tbody_.min-h-7]:min-h-(--table-row-px) [&_tbody_td]:py-0", headerPx !== undefined && "[&_thead_textarea]:min-h-(--table-header-px)")}
-              style={{ minWidth: tableMinWidth, ...(rowPx !== undefined ? { "--table-row-px": `${rowPx}px` } : {}), ...(headerPx !== undefined ? { "--table-header-px": `${headerPx}px` } : {}), ...(print.frame ? { border: frameBorder(print.frame) } : {}), ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) } as CSSProperties}
+              style={{ minWidth: tableMinWidth, ...(rowPx !== undefined ? { "--table-row-px": `${rowPx}px` } : {}), ...(headerPx !== undefined ? { "--table-header-px": `${headerPx}px` } : {}), ...(print.frame && print.frameHeader ? { border: frameBorder(print.frame) } : {}), ...(tableV2.schema?.widthMode === "content" ? { width: tableMinWidth } : {}) } as CSSProperties}
               data-width-mode={tableV2.schema?.widthMode ?? "page"}
             >
               <colgroup>
@@ -2376,7 +2376,8 @@ export function TableEditorItem({
                 )}
                 </SortableContext>
               </TableHeader>
-              <TableBody>
+              {/* The frame as the dictamen prints it: around the rows, or around the titles too («Encerrar también los títulos»). */}
+              <TableBody style={print.frame && !print.frameHeader ? { border: frameBorder(print.frame) } : undefined}>
                 <SortableContext items={rowIds} strategy={verticalListSortingStrategy}>
                   {tableV2.rows.map((row, rowIndex) => (
                     <SortableRow

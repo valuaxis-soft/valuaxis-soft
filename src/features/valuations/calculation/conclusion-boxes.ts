@@ -73,6 +73,21 @@ export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">):
   return table.columns.length === 2 && !table.schema?.hiddenColumns?.length && !table.schema?.headerGroups?.length;
 }
 
+/** How thick the frame of a table's boxes is: the appraiser's choice, or the 1.5 px they always had. */
+export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { thin: 1, medium: 2, thick: 3 };
+export const DEFAULT_BOX_FRAME_PX = 1.5;
+
+export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
+  const frame = boxLayoutOf(table).boxFrame;
+  return frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+}
+
+/** The boxes with the thickness of their frame chosen; null gives back the one of always. */
+export function withBoxFrame<L extends TableBoxes>(layout: L, frame: TableBoxes["boxFrame"] | null): L {
+  const { boxFrame: _frame, ...rest } = layout;
+  return (frame ? { ...rest, boxFrame: frame } : rest) as L;
+}
+
 /** Nothing of the grid of the table is shown: only its boxes. */
 export const printsOnlyBoxes = (table: TableV2) => table.schema?.boxesOnly === true || isBoxedTable(table);
 

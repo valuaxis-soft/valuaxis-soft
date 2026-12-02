@@ -261,7 +261,7 @@ export type BoxArrangement = {
 };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
-export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes">;
+export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame">;
 
 /**
  * A column the appraiser adds to a table the calculation writes: text or
@@ -362,6 +362,8 @@ export type GeneratedTableLayout = {
   boxRows?: Record<string, GeneratedBoxRows>;
   /** Where each box goes, the appraiser's own boxes and how their rows print. */
   boxes?: BoxArrangement;
+  /** How thick the frame of the boxes prints (video 9.2, 20:05); absent, as always (1.5 px). */
+  boxFrame?: Exclude<TableFrame, "none">;
   /** "Formato de la tabla": how wide it prints, over what the calculation set. */
   widthMode?: TableWidthMode;
   /** "Formato de la tabla": decimals its figures print with (0–4); the calculation's values are kept whole. */
@@ -404,6 +406,8 @@ export type TablePrintLayout = {
   /** The frame around the table and the lines between its rows; absent, as the format prints them. */
   frame?: TableFrame;
   rules?: TableRules;
+  /** The frame closes the titles of the columns too, not only the rows (video 9.2, 20:50); absent, only the rows. */
+  frameHeader?: boolean;
 };
 
 /** "compact": as tight as the rate table of the income approach; "normal" and "wide"; a number, the least height of the row in px. */
@@ -2048,6 +2052,7 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
   const rowHeight = rowHeightOf(schema?.rowHeight);
   const frame = frameOf(schema?.frame);
   const rules = frameOf(schema?.rules);
+  const frameHeader = schema?.frameHeader === true;
   return {
     ...(spacingBefore ? { spacingBefore } : {}),
     ...(spacingAfter ? { spacingAfter } : {}),
@@ -2057,20 +2062,22 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
     ...(rowHeight !== undefined ? { rowHeight } : {}),
     ...(frame ? { frame } : {}),
     ...(rules ? { rules } : {}),
+    ...(frameHeader ? { frameHeader } : {}),
   };
 }
 
 /** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
-export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules"] as const;
+export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules", "frameHeader"] as const;
 export type TableLineFormat = Pick<TablePrintLayout, (typeof TABLE_LINE_FORMAT_KEYS)[number]>;
 
 export function tableLineFormat(table: Pick<TableV2, "schema">): TableLineFormat {
-  const { headerHeight, rowHeight, frame, rules } = tablePrintLayout(table);
+  const { headerHeight, rowHeight, frame, rules, frameHeader } = tablePrintLayout(table);
   return {
     ...(headerHeight !== undefined ? { headerHeight } : {}),
     ...(rowHeight !== undefined ? { rowHeight } : {}),
     ...(frame ? { frame } : {}),
     ...(rules ? { rules } : {}),
+    ...(frameHeader ? { frameHeader } : {}),
   };
 }
 
@@ -2080,6 +2087,7 @@ export const lineFormatPatch = (format: TableLineFormat): TablePrintLayoutPatch 
   rowHeight: format.rowHeight ?? null,
   frame: format.frame ?? null,
   rules: format.rules ?? null,
+  frameHeader: format.frameHeader ?? null,
 });
 
 /** Printed tight: its rows were asked to be compact, or the calculation prints them so and nothing else was asked. */
@@ -2101,7 +2109,7 @@ export function mergeTablePrintLayout(layout: TablePrintLayout, patch: TablePrin
 export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch): TableV2 {
   const {
     spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
-    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, ...schema
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...schema
   } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
 }

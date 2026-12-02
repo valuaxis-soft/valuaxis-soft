@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/table";
 import type { TableContent } from "@/features/valuations/model";
 import { cn } from "@/lib/utils";
-import { arrangeBoxes, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
+import { BOX_FRAME_PX, arrangeBoxes, boxFrameOf, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
 import { boxRowPrintedText } from "../services/box-row-text";
 import {
   DEFAULT_TABLE_TITLE,
@@ -227,6 +227,9 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
+  // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05).
+  const chosenFrame = boxFrameOf(tableV2);
+  const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
   return (
     <div
       className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, only ? "" : position === "top" ? "mb-1.5" : compact ? "mt-1" : "mt-1.5")}
@@ -234,12 +237,12 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
     >
       {lines.map((line) => (line.boxes.length === 1 ? (
         <div className="flex" data-box-line="1" key={line.id}>
-          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} alone />
+          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} frameWidth={frameWidth} alone />
         </div>
       ) : (
         <div className="grid items-start gap-x-2.5" style={{ gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }} data-box-line={line.boxes.length} key={line.id}>
           {line.boxes.map((box) => (
-            <ConclusionBox box={box} className="min-w-0" textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} key={box.id} />
+            <ConclusionBox box={box} className="min-w-0" textOf={(row) => boxRowPrintedText(tableV2, row, formulaResults, presentation)} frameWidth={frameWidth} key={box.id} />
           ))}
         </div>
       )))}
@@ -247,10 +250,10 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   );
 }
 
-function ConclusionBox({ box, className, textOf, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; alone?: boolean }) {
+function ConclusionBox({ box, className, textOf, frameWidth, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; frameWidth?: number; alone?: boolean }) {
   const marked = box.rows.some((row) => row.mark !== undefined);
   return (
-    <div className={cn("border-[1.5px]", BOX_RULE, className)} data-conclusion-box={box.id}>
+    <div className={cn("border-[1.5px]", BOX_RULE, className)} style={frameWidth ? { borderWidth: frameWidth } : undefined} data-conclusion-box={box.id} data-box-frame={frameWidth}>
       {box.title ? <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p> : null}
       <table className="w-full border-collapse">
         <tbody>
@@ -591,10 +594,12 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   // Print rules, entry 3: the boxes as the editor arranges them, and every table closed by a frame around its rows.
   const boxed = printsWith(printVersion, 3);
   const framed = boxed && !plain;
-  // The frame chosen in «Formato de la tabla» goes where every table's does: around its rows.
+  // The frame chosen in «Formato de la tabla» goes where every table's does: around its rows; with
+  // «Encerrar también los títulos», around the titles of its columns too (video 9.2, 20:50).
   const frame = frameBorder(print.frame) ?? DEFAULT_FRAME;
   const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
   const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
+  const wholeFrame = framed && !halves && print.frameHeader === true;
   // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
   const lines = halves ? halvedLines(printable, fragment) : (fragment ? printable.slice(fragment.from, fragment.to) : printable).map((row) => ({ row, right: undefined }));
   const fitted = fit.kind === "fit" ? fit : undefined;
@@ -670,10 +675,11 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           (plain || (contentWidth && !fitted)) && print.align === "right" && "ml-auto",
           (columnWidths || fitted) && "table-fixed",
           tableV2.schema?.keepTogether && "break-inside-avoid",
-          framed && !halves && print.frame === undefined && TABLE_FRAME,
+          framed && !halves && !wholeFrame && print.frame === undefined && TABLE_FRAME,
         )}
         // Only this table takes the smaller letter it needs to fit the page.
-        style={fitted ? { fontSize: `${fitted.fontPx}px` } : undefined}
+        style={fitted || wholeFrame ? { ...(fitted ? { fontSize: `${fitted.fontPx}px` } : {}), ...(wholeFrame ? { border: frame } : {}) } : undefined}
+        data-table-frame-header={wholeFrame ? "" : undefined}
         data-split-table=""
         data-table-frame={framed ? print.frame ?? "" : undefined}
         // Kept whole on one page when it fits: the pagination moves it, and the print engine does not break it either.
@@ -690,7 +696,7 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
         {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact: tightHeader, halves: Boolean(halves) })}
-        <TableBody style={framed && !halves && print.frame !== undefined ? { border: frame } : undefined}>
+        <TableBody style={framed && !halves && !wholeFrame && print.frame !== undefined ? { border: frame } : undefined}>
           {lines.map(({ row, right }, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.

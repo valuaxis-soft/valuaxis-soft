@@ -429,6 +429,7 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
   if (filled(previous.boxLabels)) layout.boxLabels = previous.boxLabels;
   if (filled(previous.boxRows)) layout.boxRows = previous.boxRows;
   if (filled(previous.boxes)) layout.boxes = previous.boxes;
+  if (previous.boxFrame) layout.boxFrame = previous.boxFrame;
   if (previous.notes) layout.notes = previous.notes;
   // As typed, spaces too: the title is written key by key and a space at its end is the next word's (video 8.13, 00:10:
   // «no me deja dar espacio»). The dictamen prints it trimmed.
@@ -896,7 +897,7 @@ export function withTableFormat(
 ): GeneratedTableLayout {
   const {
     spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
-    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, ...rest
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...rest
   } = layout;
   const next: GeneratedTableLayout = { ...rest, ...mergeTablePrintLayout(layoutPrint(layout), format.print ?? {}) };
   if (format.hideCaption !== undefined) {

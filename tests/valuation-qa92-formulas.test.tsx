@@ -4,10 +4,19 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { costBoxFormula, marketBoxFormula, rateResultFormula } from "../src/features/valuations/calculation/box-formulas";
 import { NEW_VALUATION_PRECISION, withPrecision } from "../src/features/valuations/calculation/calculation-precision";
+import { boxFrameOf, withBoxFrame } from "../src/features/valuations/calculation/conclusion-boxes";
+import { generatedTable, moneyColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
+import { applyTableLayout, layoutFromTable } from "../src/features/valuations/calculation/generated-table-layout";
+import { DocumentTable } from "../src/features/valuations/components/document-table";
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
+import type { TableContent } from "../src/features/valuations/model";
+import { CURRENT_PRINT_VERSION } from "../src/features/valuations/services/print-version";
+import { ensureTableV2, setTablePrintLayout, tableLineFormat, tablePrintLayout, type GeneratedTableLayout, type TableV2 } from "../src/features/valuations/services/table";
 import { FormulaInput, roundedResultText } from "../src/features/valuations/components/calculation/formula-input";
 import { DEFAULT_ENGINE_CONFIG } from "../src/features/valuations/engine/config";
 import { computeCostApproach } from "../src/features/valuations/engine/costs";
@@ -95,4 +104,48 @@ test("A4: the cells of «Resultado del cálculo de tasa» tell how they come out
   assert.match(rateResultFormula("resultante", 6, ratings)!, /= 8\.5714 %$/);
   assert.match(rateResultFormula("resultante", 6, [1, null])!, /falta calificar/);
   assert.equal(rateResultFormula("suma", 0, ratings), null, "the concept's column is a text");
+});
+
+/* ------------------------------------------------------------------ */
+/*  A9: the frame of a table closes its titles; the boxes' frame        */
+/* ------------------------------------------------------------------ */
+
+const framedTable = (layout: GeneratedTableLayout = {}) => ensureTableV2(applyTableLayout(
+  generatedTable("motor-qa-tabla", "Tabla", [textColumn("Concepto"), moneyColumn("Valor")], [["a", "$ 10.00"], ["b", "$ 32.00"]], {
+    summaryBoxes: [{ id: "valor", position: "bottom", align: "end", rows: [{ label: "Valor:", value: "$ 42.00", emphasis: "total" }] }],
+  }),
+  layout,
+));
+const printed = (table: TableV2, version = CURRENT_PRINT_VERSION) =>
+  renderToStaticMarkup(createElement(PrintVersionProvider, { version }, createElement(DocumentTable, { variant: "report", table: table as unknown as TableContent })));
+
+test("A9: «Marco grueso» may close the titles of the columns too, and prints so; without it, only the rows as always", () => {
+  const thick = setTablePrintLayout(framedTable(), { frame: "thick" });
+  const rowsOnly = printed(thick);
+  assert.match(rowsOnly, /<tbody[^>]*style="border:3px solid/, "the frame around the rows");
+  assert.doesNotMatch(rowsOnly, /data-table-frame-header/);
+  const whole = setTablePrintLayout(thick, { frameHeader: true });
+  assert.deepEqual(tablePrintLayout(whole), { frame: "thick", frameHeader: true });
+  const html = printed(whole);
+  assert.match(html, /<table[^>]*style="border:3px solid[^"]*"[^>]*data-table-frame-header=""/, "the frame around the titles and the rows");
+  assert.doesNotMatch(html, /<tbody[^>]*style="border/, "not twice");
+  // It is given to the other tables with the rest of the lines, and taken off as chosen.
+  assert.deepEqual(tableLineFormat(whole), { frame: "thick", frameHeader: true });
+  assert.equal(tablePrintLayout(setTablePrintLayout(whole, { frameHeader: null })).frameHeader, undefined);
+  // A dictamen concluded before the frames (print rules < 3) prints as it did.
+  assert.doesNotMatch(printed(whole, 2), /data-table-frame-header/);
+});
+
+test("A9: the boxes of a table take the thickness of frame chosen; without it, the 1.5 px of always", () => {
+  const plain = framedTable();
+  assert.equal(boxFrameOf(plain), null);
+  assert.doesNotMatch(printed(plain), /data-box-frame=/);
+  const thick = framedTable(withBoxFrame({}, "thick"));
+  assert.equal(boxFrameOf(thick), "thick");
+  assert.match(printed(thick), /<div class="border-\[1\.5px\][^"]*"[^>]*style="border-width:3px"[^>]*data-conclusion-box="valor" data-box-frame="3"/);
+  assert.deepEqual(withBoxFrame({ boxFrame: "thick" }, null), {});
+  // Kept when the calculation writes the table again.
+  assert.equal(layoutFromTable(plain, plain, { boxFrame: "medium" }).boxFrame, "medium");
+  // A version concluded before the boxes (print rules < 3) prints its boxes of before.
+  assert.doesNotMatch(printed(thick, 2), /data-box-frame=/);
 });
