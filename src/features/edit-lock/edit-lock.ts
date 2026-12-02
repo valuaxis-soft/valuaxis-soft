@@ -81,11 +81,14 @@ export function deniedTitle(object: EditLockObject, holder: EditLockHolder): str
     : `Acceso denegado: otro usuario está dentro de ${OBJECT_NAME[object]} en este momento`;
 }
 
+/** A sentence ended once: «… 6:05 p.m.», never «p.m..». */
+const sentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
+
 /** What a save refused by the lock says. */
 export function refusalText(object: EditLockObject, holder: EditLockHolder, now = new Date()): string {
-  return holder.sameUser
-    ? `No se hizo el cambio: continuaste ${OBJECT_NAME[object]} en otra pestaña o equipo ${lockMoment(holder.since, now)}.`
-    : `No se hizo el cambio: ${holder.name || "otro usuario"} está dentro de ${OBJECT_NAME[object]} desde ${lockMoment(holder.since, now)}.`;
+  return sentence(holder.sameUser
+    ? `No se hizo el cambio: continuaste ${OBJECT_NAME[object]} en otra pestaña o equipo ${lockMoment(holder.since, now)}`
+    : `No se hizo el cambio: ${holder.name || "otro usuario"} está dentro de ${OBJECT_NAME[object]} desde ${lockMoment(holder.since, now)}`);
 }
 
 /** «Chrome en Windows» from the browser's own name for itself; empty when it is none of the usual ones. */

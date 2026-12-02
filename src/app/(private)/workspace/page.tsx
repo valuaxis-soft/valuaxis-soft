@@ -34,7 +34,7 @@ export default async function WorkspacePage({
   if (action === "new") {
     if (!hasPermission(user, AUTH_PERMISSIONS.createValuations)) redirect("/dashboard");
     const [catalogs, phoneBlock] = await Promise.all([getValuationCreationCatalogs(user.organizationId), phoneRequirementBlock(user.id)]);
-    return <CreateValuationForm catalogs={catalogs} identityParts={(await getValuationDisplay(user.organizationId)).parts} preselectedTemplate={params.plantilla ?? null} phoneRequired={phoneBlock?.message ?? null} />;
+    return <CreateValuationForm catalogs={catalogs} identityParts={(await getValuationDisplay(user.organizationId)).parts} preselectedTemplate={params.plantilla ?? null} phoneRequired={phoneBlock?.message ?? null} currentUserId={user.id} />;
   }
 
   if (!valuationId || !hasPermission(user, AUTH_PERMISSIONS.viewValuations)) redirect("/dashboard");
