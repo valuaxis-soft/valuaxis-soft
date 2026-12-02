@@ -365,6 +365,18 @@ export function cellAddress(table: TableV2, rowId: string, columnId: string): st
   return row === -1 || column === -1 ? null : positionText({ column, row });
 }
 
+/**
+ * The name of a row, for the formula bar of a figure in it: the text of its
+ * first column («Renta neta anual ($):» → «Renta neta anual ($)»); null when
+ * that cell holds a figure, a formula or nothing.
+ */
+export function rowName(table: TableV2, rowId: string): string | null {
+  const first = getDisplayColumns(table)[0];
+  const cell = first ? table.rows.find((row) => row.id === rowId)?.cells[first.id] : undefined;
+  const text = cell?.kind === "value" ? cell.value.trim().replace(/\s*:$/, "") : "";
+  return text && !/^[-+$\d.,\s%]+$/.test(text) ? text : null;
+}
+
 /** "$B$2", "B$2" or "B2": the address of a cell a formula reads, with the "$" it was written with. */
 function anchoredAddress(table: TableV2, corner: FormulaCellCorner): string | null {
   const row = table.rows.findIndex((item) => item.id === corner.rowId);

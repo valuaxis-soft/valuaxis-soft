@@ -844,7 +844,7 @@ export function IncomeCalculationPanel(props: {
             </CaptureSlot>
             {gross !== null && rate !== null ? (
               <CaptureSlot at={cellAt(INCOME_CAPTURE.deductions.amount)}>
-                <ComputedFigure formula={`= Porcentaje × Ingreso bruto mensual = ${percent(rate)} × ${money(gross)}`}>{money(rate * gross)}</ComputedFigure>
+                <ComputedFigure formula={`= Porcentaje × Ingreso bruto mensual = ${percent(rate)} × ${money(gross)}`} label={deduction.concept.trim() ? `${deduction.concept.trim()}: importe` : "Importe de la deducción"}>{money(rate * gross)}</ComputedFigure>
               </CaptureSlot>
             ) : null}
             {!readOnly ? (

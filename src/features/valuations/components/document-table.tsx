@@ -181,7 +181,7 @@ function renderSchemaHeader(
 
 /** Dark gray, as the text of the other sections: tables do not print in black. */
 const TABLE_TEXT = "text-[#333333]";
-/** Rules of the boxes: a soft blue gray of the document's palette, not black. */
+/** Rules of the boxes: a soft blue gray of the document's palette, not black (BOX_RULE_COLOR, which the editor draws them in). */
 const BOX_RULE = "border-[var(--doc-rule,#A9BCD6)]";
 /** A box or a cell marked with an X is shaded, as the appraiser asked, and prints so. */
 const MARKED = "bg-[var(--doc-pastel,#BDD7EE)] text-[color:var(--doc-ink-on-pastel,inherit)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
@@ -216,6 +216,15 @@ const ROW_SHADE = {
 } as const;
 
 /**
+ * A box of a line of two or three (print rules, entry 4): as wide as its rows
+ * read whole, the line's room shared among them by what each holds, and on
+ * the next line when it does not fit beside the others (QA of videos 9.2 and
+ * 9.3: «Superficie rentable del sujeto (m²):» went to two lines in a third of
+ * the page). Only a box wider than the page wraps its labels.
+ */
+const FITTED_BOX = "max-w-full flex-[1_1_auto]";
+
+/**
  * The boxes over or under a table as the editor arranges them («recuadros de
  * conclusión», print rules, entry 3): one to three in a line, as wide as each
  * other, each closed by its frame, its rows with the format chosen. They
@@ -223,6 +232,8 @@ const ROW_SHADE = {
  */
 function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: TableV2; position: TableSummaryBox["position"]; formulaResults: Map<string, FormulaResult> }) {
   const presentation = useNumberPresentation();
+  // Print rules, entry 4: each box of a line as wide as what it holds, the one that does not fit on the next line.
+  const fitted = printsWith(usePrintVersion(), 4);
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
   const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
   if (!lines.length) return null;
@@ -241,9 +252,15 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
           <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} frameWidth={frameWidth} alone />
         </div>
       ) : (
-        <div className="grid items-start gap-x-2.5" style={{ gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }} data-box-line={line.boxes.length} key={line.id}>
+        <div
+          className={fitted ? "flex flex-wrap items-start gap-x-2.5 gap-y-1.5" : "grid items-start gap-x-2.5"}
+          style={fitted ? undefined : { gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }}
+          data-box-line={line.boxes.length}
+          data-box-line-fit={fitted ? "" : undefined}
+          key={line.id}
+        >
           {line.boxes.map((box) => (
-            <ConclusionBox box={box} className="min-w-0" textOf={textOf} frameWidth={frameWidth} key={box.id} />
+            <ConclusionBox box={box} className={fitted ? FITTED_BOX : "min-w-0"} textOf={textOf} frameWidth={frameWidth} key={box.id} />
           ))}
         </div>
       )))}

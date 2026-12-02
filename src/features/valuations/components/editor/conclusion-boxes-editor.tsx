@@ -48,7 +48,9 @@ import {
   type BoxView,
 } from "@/features/valuations/calculation/conclusion-boxes";
 import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
+import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowText } from "@/features/valuations/services/box-row-text";
+import { BOX_RULE_COLOR } from "@/features/valuations/services/document-palette";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
@@ -318,13 +320,16 @@ function Zone({ id, target, label }: { id: string; target: BoxTarget; label: str
   );
 }
 
-const LINE_COLUMNS = ["", "", "@md:grid-cols-2", "@xl:grid-cols-3"] as const;
-
+/**
+ * A line of two or three boxes shares its room by what each box holds, as the
+ * dictamen prints it (print rules, entry 4): a box as wide as its rows read
+ * whole, and on the next line when it does not fit beside the others.
+ */
 function LineRow({ line }: { line: BoxLineView }) {
   const alone = line.boxes.length === 1;
   return (
     <div
-      className={cn("grid min-w-0 items-start gap-1.5", LINE_COLUMNS[line.boxes.length])}
+      className={cn("min-w-0 items-start gap-1.5", alone ? "grid" : "flex flex-wrap")}
       data-box-line={line.boxes.length}
       data-box-line-align={alone ? line.align : undefined}
     >
@@ -334,7 +339,7 @@ function LineRow({ line }: { line: BoxLineView }) {
           box={box}
           line={line}
           index={index}
-          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : undefined}
+          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : "max-w-full flex-[1_1_auto]"}
         />
       ))}
     </div>
@@ -414,9 +419,9 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   return (
     <div
       ref={setDragRef}
-      className={cn("group/box relative min-w-0 rounded-sm border-2 border-primary/25 bg-background", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
-      // The thickness chosen shows here as it prints.
-      style={frameWidth ? { borderWidth: frameWidth, borderColor: "var(--doc-rule, var(--color-primary))" } : undefined}
+      className={cn("group/box relative min-w-0 rounded-sm border-2 bg-background", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
+      // The frame in the colour it prints in, the document's palette's (QA of videos 9.2 and 9.3: navy here, light blue printed), and the thickness chosen.
+      style={{ borderColor: BOX_RULE_COLOR, ...(frameWidth ? { borderWidth: frameWidth } : {}) }}
       data-box-editor={box.id}
       data-box-hidden={box.hidden ? "" : undefined}
     >
@@ -806,7 +811,7 @@ function CalculatedBoxFigure({ table, rowKey, name, text, shaded }: { table: str
       data-box-formula={formula ?? undefined}
       onFocus={formula ? (event) => {
         const field = event.currentTarget;
-        begin({ fieldKey, label: name || "Cifra calculada", readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
+        begin({ fieldKey, label: name || COMPUTED_FIGURE_TITLE, readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
           insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
         });
       } : undefined}
