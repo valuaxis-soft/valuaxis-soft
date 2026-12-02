@@ -24,6 +24,7 @@ import { acceptFindings, buildFindingsPrompt } from "../src/features/blog/ai-dra
 import { findingTopic, indicatorsTopic, isoWeek } from "../src/features/blog/ai-drafts/blog-topics";
 import { decodeEntities, parseDofFeed, relevantDofItems } from "../src/features/blog/ai-drafts/dof-feed";
 import { BlogAiContent } from "../src/features/blog/components/blog-ai-content";
+import { BlogCardGrid } from "../src/features/blog/components/blog-card";
 import { EconomicMonitor } from "../src/features/blog/components/economic-monitor";
 import { banxicoDate, inegiDate, parseBanxico, parseInegi, readIndicatorSources, sourceNumber } from "../src/features/blog/indicators/indicator-clients";
 import { INDICATOR_SERIES, indicatorChange, indicatorSeries, periodLabel } from "../src/features/blog/indicators/indicator-series";
@@ -304,4 +305,21 @@ test("the gateway composes a long draft with the drafting model and its schema; 
     else process.env.ANTHROPIC_BASE_URL = before;
     await server.close();
   }
+});
+
+test("the covers of «Sigue leyendo» are asked for with the page, and a cover not yet drawn shows the brand's panel, not a flat block", () => {
+  const card = (slug: string) => ({
+    slug, title: `Publicación inventada ${slug}`, summary: "Resumen inventado.", category: "ECONOMIA" as const, publishedAt: "2026-12-02T12:00:00.000Z",
+    coverUrl: `/blog/${slug}/portada`, coverAlt: "", eventStart: null, eventEnd: null, eventVenue: null,
+  });
+  const posts = [card("uno"), card("dos")];
+  const foot = renderToStaticMarkup(<BlogCardGrid posts={posts} headingLevel="h3" eager />);
+  assert.equal(foot.match(/loading="eager"/g)?.length, 2);
+  assert.doesNotMatch(foot, /loading="lazy"/);
+  // The panel under each image: its contour lines and its category.
+  assert.equal(foot.match(/<span aria-hidden="true" class="absolute inset-x-5[^"]*">Economía e indicadores<\/span><img /g)?.length, 2);
+  // The list of /blog keeps lazy loading after its first cover.
+  const list = renderToStaticMarkup(<BlogCardGrid posts={posts} priority />);
+  assert.equal(list.match(/loading="eager"/g)?.length, 1);
+  assert.equal(list.match(/loading="lazy"/g)?.length, 1);
 });
