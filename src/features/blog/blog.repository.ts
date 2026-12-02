@@ -129,7 +129,7 @@ export const findPublicPost = cache(async (slug: string): Promise<BlogPostView |
   return row ? toView(row) : null;
 });
 
-/** Any post as its page would show it, for the operator's preview. */
+/** Any post as its page would show it, for the publisher's preview. */
 export async function findPostForPreview(publicId: string): Promise<BlogPostView | null> {
   const row = await prisma.publicacionBlog.findUnique({ where: { UIdentificadorPublico: publicId }, select: viewSelect });
   return row ? toView(row) : null;

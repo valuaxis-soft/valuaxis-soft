@@ -6,7 +6,7 @@ import type { BlogPostView } from "../blog.repository";
 import { BlogContent } from "./blog-content";
 import { BlogCover, BlogEventFacts } from "./blog-card";
 
-/** A post as the site shows it; the operator's preview uses the same one. */
+/** A post as the site shows it; the publisher's preview uses the same one. */
 export function BlogArticle({ post }: { post: BlogPostView }) {
   const category = blogCategory(post.category);
   // The day it was published says it all unless it changed on another day.

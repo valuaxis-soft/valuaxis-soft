@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AUTH_PUBLIC_PATHS } from "../src/features/auth/constants/auth.constants";
+import { safeRedirectPath } from "../src/security/validation/redirect-safety";
+import { isBlogPublisher } from "../src/features/blog/blog-access";
 import { blogListHref } from "../src/features/blog/blog-categories";
 import { parseBlogListParams } from "../src/features/blog/blog-list-params";
 import { blogPlainText, parseBlogMarkdown, safeLink } from "../src/features/blog/blog-markdown";
@@ -191,4 +193,14 @@ test("the blog is public and the site links to it, also away from the landing", 
   const footer = renderToStaticMarkup(<SiteFooter />);
   assert.match(footer, /href="\/blog"/);
   assert.doesNotMatch(footer, /href="#/, "the footer is also under other pages: its anchors go to the landing");
+});
+
+test("who publishes is only who is in BLOG_PUBLISHER_EMAILS, apart from the operators", () => {
+  const list = " Autor@Example.test ,otra@example.test,";
+  assert.equal(isBlogPublisher("AUTOR@example.TEST", list), true);
+  assert.equal(isBlogPublisher("x-autor@example.test", list), false);
+  assert.equal(isBlogPublisher("autor@example.test", ""), false, "empty: nobody publishes");
+  assert.equal(isBlogPublisher("autor@example.test", undefined), false);
+  assert.equal(isBlogPublisher(null, list), false);
+  assert.equal(safeRedirectPath("/publicaciones/abc"), "/publicaciones/abc", "after signing in, back to the post being written");
 });

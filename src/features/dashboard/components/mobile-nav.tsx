@@ -11,7 +11,7 @@ import { forgetLocalDrafts } from "@/features/valuations/components/workspace/mo
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { NAV_ICONS } from "@/features/dashboard/components/nav-icons";
 import { Avatar, roleLabel } from "@/features/dashboard/components/user-menu";
-import { OPERATOR_BLOG_HREF } from "@/features/blog/blog-categories";
+import { BLOG_ADMIN_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
 import { NEW_VALUATION_HREF, type AppNavigation, type NavItem, type NavKey } from "@/features/dashboard/navigation";
@@ -29,6 +29,7 @@ export function MobileNav({
   role,
   initials,
   operator = false,
+  publisher = false,
 }: {
   navigation: AppNavigation;
   active?: NavKey;
@@ -38,6 +39,8 @@ export function MobileNav({
   initials: string;
   /** The platform operator: "Usuarios de la plataforma" under "Tu cuenta". */
   operator?: boolean;
+  /** Who writes the public blog (BLOG_PUBLISHER_EMAILS): «Blog del sitio», and nothing else of the operator. */
+  publisher?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -132,9 +135,9 @@ export function MobileNav({
                   </span>
                 </Link>
               ) : null}
-              {operator ? (
+              {publisher ? (
                 <Link
-                  href={OPERATOR_BLOG_HREF}
+                  href={BLOG_ADMIN_HREF}
                   onClick={() => setOpen(false)}
                   className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                 >

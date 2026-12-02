@@ -1,7 +1,7 @@
 /**
- * Writing the blog (/operador/blog): only the platform operator gets here (the
- * routes check it). Every change leaves its trace in the audit log; nothing is
- * published by itself except what the operator scheduled, and nothing is
+ * Writing the blog (/publicaciones): only who publishes (BLOG_PUBLISHER_EMAILS)
+ * gets here; the routes check it. Every change leaves its trace in the audit log; nothing is
+ * published by itself except what the publisher scheduled, and nothing is
  * erased: a deleted post waits in the trash.
  */
 import { randomUUID } from "node:crypto";
@@ -39,7 +39,7 @@ export class BlogPostError extends Error {
   }
 }
 
-type Operator = Pick<AuthUser, "id" | "organizationId">;
+type Publisher = Pick<AuthUser, "id" | "organizationId">;
 type Origin = { ip: string | null; userAgent: string | null };
 
 const select = {
@@ -126,7 +126,7 @@ export async function findPostDraft(id: string): Promise<BlogPostDraft | null> {
 
 export type BlogPostListItem = Pick<BlogPostDraft, "id" | "title" | "slug" | "category" | "status" | "publishedAt" | "updatedAt" | "deleted">;
 
-/** Every post for the operator, or the trash; the last one touched first. */
+/** Every post for the publisher, or the trash; the last one touched first. */
 export async function listPostDrafts(scope: { deleted: boolean }): Promise<BlogPostListItem[]> {
   const rows = await prisma.publicacionBlog.findMany({
     where: { DFechaEliminacion: scope.deleted ? { not: null } : null },
@@ -150,11 +150,11 @@ export const countDeletedPosts = () => prisma.publicacionBlog.count({ where: { D
 
 const isDuplicateSlug = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-function audit(operator: Operator, origin: Origin, row: { UIdentificadorPublico: string; STitulo: string }, typeKey: string, action: string, metadata: Record<string, string | null> = {}) {
+function audit(publisher: Publisher, origin: Origin, row: { UIdentificadorPublico: string; STitulo: string }, typeKey: string, action: string, metadata: Record<string, string | null> = {}) {
   return recordAuditEvent({
     typeKey,
-    organizationId: operator.organizationId,
-    userId: operator.id,
+    organizationId: publisher.organizationId,
+    userId: publisher.id,
     entity: BLOG_AUDIT_ENTITY,
     entityId: row.UIdentificadorPublico,
     action,
@@ -169,7 +169,7 @@ const searchText = (post: { title: string; summary: string; tags: readonly strin
   normalizeBlogSearch([post.title, post.summary, post.tags.join(" "), blogCategory(post.category)?.label ?? "", post.eventVenue, post.sourceName, blogPlainText(post.content)].join(" "));
 
 /** A new draft: its title and category; the rest is written in the editor. */
-export async function createPost(operator: Operator, input: { title: string; category: BlogCategoryKey }, origin: Origin) {
+export async function createPost(publisher: Publisher, input: { title: string; category: BlogCategoryKey }, origin: Origin) {
   const base = slugify(input.title);
   for (let attempt = 1; attempt <= 50; attempt += 1) {
     const slug = attempt === 1 ? base : `${base}-${attempt}`;
@@ -183,12 +183,12 @@ export async function createPost(operator: Operator, input: { title: string; cat
           SCategoria: input.category,
           SAutor: BLOG_DEFAULT_AUTHOR,
           SBusqueda: searchText({ ...input, summary: "", tags: [], content: "", eventVenue: "", sourceName: "" }),
-          IdUsuarioCreacion: operator.id,
-          IdUsuarioModificacion: operator.id,
+          IdUsuarioCreacion: publisher.id,
+          IdUsuarioModificacion: publisher.id,
         },
         select,
       });
-      await audit(operator, origin, row, "CREACION", "BLOG_POST_CREATE", { categoria: input.category });
+      await audit(publisher, origin, row, "CREACION", "BLOG_POST_CREATE", { categoria: input.category });
       return { id: row.UIdentificadorPublico };
     } catch (error) {
       if (!isDuplicateSlug(error)) throw error;
@@ -200,7 +200,7 @@ export async function createPost(operator: Operator, input: { title: string; cat
 /** What the stored post still needs to be public (problemsSentence says it). */
 const rowProblems = (row: Row) => publishProblems({ ...toDraft(row), hasCover: Boolean(row.portada) });
 
-export async function savePost(operator: Operator, id: string, input: BlogPostInput, origin: Origin): Promise<BlogPostDraft> {
+export async function savePost(publisher: Publisher, id: string, input: BlogPostInput, origin: Origin): Promise<BlogPostDraft> {
   const row = await findRow(id, { deleted: false });
   if (input.slug !== row.SSlug && slugLocked(row)) {
     throw new BlogPostError("La dirección ya no se cambia: la publicación ya se pudo leer y las ligas compartidas dejarían de abrir.", 400);
@@ -231,7 +231,7 @@ export async function savePost(operator: Operator, id: string, input: BlogPostIn
         SSeoDescripcion: input.seoDescription || null,
         JEtiquetas: input.tags,
         SBusqueda: searchText(isEventCategory(input.category) ? input : { ...input, eventVenue: "" }),
-        IdUsuarioModificacion: operator.id,
+        IdUsuarioModificacion: publisher.id,
         DFechaModificacion: new Date(),
       },
     });
@@ -240,25 +240,25 @@ export async function savePost(operator: Operator, id: string, input: BlogPostIn
     if (isDuplicateSlug(error)) throw new BlogPostError("Otra publicación (quizá en la papelera) ya usa esa dirección. Escribe otra.", 409);
     throw error;
   }
-  await audit(operator, origin, { ...row, STitulo: input.title }, "MODIFICACION", "BLOG_POST_SAVE", { estado: row.SEstado });
+  await audit(publisher, origin, { ...row, STitulo: input.title }, "MODIFICACION", "BLOG_POST_SAVE", { estado: row.SEstado });
   return toDraft(await findRow(id, { deleted: false }));
 }
 
 /** Publishes, schedules, takes down or brings back from the trash. */
-export async function changePostState(operator: Operator, id: string, input: BlogPostAction, origin: Origin): Promise<BlogPostDraft> {
+export async function changePostState(publisher: Publisher, id: string, input: BlogPostAction, origin: Origin): Promise<BlogPostDraft> {
   const row = await findRow(id, { deleted: input.action === "restaurar" });
   const now = new Date();
   const status = blogStatus(row.SEstado, row.DFechaPublicacion, now);
 
   if (input.action === "restaurar") {
     // It comes back out of sight: whoever restores it decides when to publish it again.
-    await writeState(row, { DFechaEliminacion: null }, operator);
-    await audit(operator, origin, row, "RESTAURACION", "BLOG_POST_RESTORE");
+    await writeState(row, { DFechaEliminacion: null }, publisher);
+    await audit(publisher, origin, row, "RESTAURACION", "BLOG_POST_RESTORE");
   } else if (input.action === "despublicar") {
-    if (status === "PROGRAMADA") await writeState(row, { SEstado: "BORRADOR", DFechaPublicacion: null }, operator);
-    else if (status === "PUBLICADA") await writeState(row, { SEstado: "DESPUBLICADA" }, operator);
+    if (status === "PROGRAMADA") await writeState(row, { SEstado: "BORRADOR", DFechaPublicacion: null }, publisher);
+    else if (status === "PUBLICADA") await writeState(row, { SEstado: "DESPUBLICADA" }, publisher);
     else throw new BlogPostError("La publicación no está en el sitio.", 400);
-    await audit(operator, origin, row, "CAMBIO_ESTADO", "BLOG_POST_UNPUBLISH", { de: status });
+    await audit(publisher, origin, row, "CAMBIO_ESTADO", "BLOG_POST_UNPUBLISH", { de: status });
   } else {
     const problems = rowProblems(row);
     if (problems.length) throw new BlogPostError(`Para publicar: ${problemsSentence(problems).replace(/^Falta/, "falta")}`, 400);
@@ -270,21 +270,21 @@ export async function changePostState(operator: Operator, id: string, input: Blo
       if (at.getTime() - now.getTime() > 366 * 86_400_000) throw new BlogPostError("Programa la publicación para dentro de un año o menos.", 400);
       // Taken down and scheduled again: its first date stays behind, and its address with it.
       if (slugLocked(row, now)) throw new BlogPostError("Esta publicación ya estuvo en el sitio: vuelve a publicarla directamente.", 400);
-      await writeState(row, { SEstado: "PUBLICADA", DFechaPublicacion: at }, operator);
-      await audit(operator, origin, row, "CAMBIO_ESTADO", "BLOG_POST_SCHEDULE", { de: status, fecha: at.toISOString() });
+      await writeState(row, { SEstado: "PUBLICADA", DFechaPublicacion: at }, publisher);
+      await audit(publisher, origin, row, "CAMBIO_ESTADO", "BLOG_POST_SCHEDULE", { de: status, fecha: at.toISOString() });
     } else {
       if (status === "PUBLICADA") throw new BlogPostError("La publicación ya está en el sitio.", 400);
       // Published again, it keeps its first date; from scheduled, its date is now.
       const first = row.DFechaPublicacion && row.DFechaPublicacion <= now ? row.DFechaPublicacion : now;
-      await writeState(row, { SEstado: "PUBLICADA", DFechaPublicacion: first }, operator);
-      await audit(operator, origin, row, "CAMBIO_ESTADO", "BLOG_POST_PUBLISH", { de: status });
+      await writeState(row, { SEstado: "PUBLICADA", DFechaPublicacion: first }, publisher);
+      await audit(publisher, origin, row, "CAMBIO_ESTADO", "BLOG_POST_PUBLISH", { de: status });
     }
   }
   return toDraft(await findRow(id, { deleted: false }));
 }
 
 /** To the trash and off the site at once. */
-export async function deletePost(operator: Operator, id: string, origin: Origin) {
+export async function deletePost(publisher: Publisher, id: string, origin: Origin) {
   const row = await findRow(id, { deleted: false });
   const status = blogStatus(row.SEstado, row.DFechaPublicacion);
   await writeState(
@@ -293,25 +293,25 @@ export async function deletePost(operator: Operator, id: string, origin: Origin)
       DFechaEliminacion: new Date(),
       ...(status === "PROGRAMADA" ? { SEstado: "BORRADOR", DFechaPublicacion: null } : status === "PUBLICADA" ? { SEstado: "DESPUBLICADA" } : {}),
     },
-    operator,
+    publisher,
   );
-  await audit(operator, origin, row, "ELIMINACION_LOGICA", "BLOG_POST_DELETE", { estado: status });
+  await audit(publisher, origin, row, "ELIMINACION_LOGICA", "BLOG_POST_DELETE", { estado: status });
 }
 
 /** Only over the state just read: two clicks, or two people, never apply over each other. */
-async function writeState(row: Row, data: Prisma.PublicacionBlogUncheckedUpdateManyInput, operator: Operator) {
+async function writeState(row: Row, data: Prisma.PublicacionBlogUncheckedUpdateManyInput, publisher: Publisher) {
   const { count } = await prisma.publicacionBlog.updateMany({
     where: { IdPublicacionBlog: row.IdPublicacionBlog, DFechaModificacion: row.DFechaModificacion },
-    data: { ...data, IdUsuarioModificacion: operator.id, DFechaModificacion: new Date() },
+    data: { ...data, IdUsuarioModificacion: publisher.id, DFechaModificacion: new Date() },
   });
   if (!count) throw new BlogPostError("La publicación cambió mientras tanto. Recarga la página e inténtalo de nuevo.", 409);
 }
 
-/** Replaces the cover with an image of the operator's own. */
-export async function replaceCover(operator: Operator, id: string, file: File, origin: Origin): Promise<BlogPostDraft> {
+/** Replaces the cover with an image of the publisher's own. */
+export async function replaceCover(publisher: Publisher, id: string, file: File, origin: Origin): Promise<BlogPostDraft> {
   const row = await findRow(id, { deleted: false });
   const organization = await prisma.organizacion.findUniqueOrThrow({
-    where: { IdOrganizacion: operator.organizationId },
+    where: { IdOrganizacion: publisher.organizationId },
     select: { UIdentificadorPublico: true },
   });
   const filePublicId = randomUUID();
@@ -327,8 +327,8 @@ export async function replaceCover(operator: Operator, id: string, file: File, o
       const stored = await tx.archivo.create({
         data: {
           UIdentificadorPublico: filePublicId,
-          IdOrganizacion: operator.organizationId,
-          IdUsuarioCarga: operator.id,
+          IdOrganizacion: publisher.organizationId,
+          IdUsuarioCarga: publisher.id,
           IdTipoArchivo: fileType.IdTipoArchivo,
           SBucket: upload.bucket,
           SClaveObjeto: upload.key,
@@ -343,36 +343,36 @@ export async function replaceCover(operator: Operator, id: string, file: File, o
         },
       });
       if (row.portada) await tx.archivo.update({ where: { IdArchivo: row.portada.IdArchivo }, data: { BActivo: false, DFechaEliminacion: new Date() } });
-      await writeCover(tx, row, stored.IdArchivo, operator);
+      await writeCover(tx, row, stored.IdArchivo, publisher);
     });
   } catch (error) {
     await discard(upload.key);
     throw error;
   }
   if (row.portada) await discard(row.portada.SClaveObjeto);
-  await audit(operator, origin, row, "CARGA_ARCHIVO", "BLOG_POST_COVER", { archivo: filePublicId });
+  await audit(publisher, origin, row, "CARGA_ARCHIVO", "BLOG_POST_COVER", { archivo: filePublicId });
   return toDraft(await findRow(id, { deleted: false }));
 }
 
-export async function removeCover(operator: Operator, id: string, origin: Origin): Promise<BlogPostDraft> {
+export async function removeCover(publisher: Publisher, id: string, origin: Origin): Promise<BlogPostDraft> {
   const row = await findRow(id, { deleted: false });
   if (row.portada) {
     const { IdArchivo, SClaveObjeto } = row.portada;
     await prisma.$transaction(async (tx) => {
-      await writeCover(tx, row, null, operator);
+      await writeCover(tx, row, null, publisher);
       await tx.archivo.update({ where: { IdArchivo }, data: { BActivo: false, DFechaEliminacion: new Date() } });
     });
     await discard(SClaveObjeto);
-    await audit(operator, origin, row, "MODIFICACION", "BLOG_POST_COVER_REMOVE");
+    await audit(publisher, origin, row, "MODIFICACION", "BLOG_POST_COVER_REMOVE");
   }
   return toDraft(await findRow(id, { deleted: false }));
 }
 
 /** The cover travels apart from the text: it keeps the date of the last save, so the text being written is not taken for an old one. */
-async function writeCover(tx: Prisma.TransactionClient, row: Row, fileId: bigint | null, operator: Operator) {
+async function writeCover(tx: Prisma.TransactionClient, row: Row, fileId: bigint | null, publisher: Publisher) {
   const { count } = await tx.publicacionBlog.updateMany({
     where: { IdPublicacionBlog: row.IdPublicacionBlog, DFechaModificacion: row.DFechaModificacion },
-    data: { IdArchivoPortada: fileId, IdUsuarioModificacion: operator.id, DFechaModificacion: row.DFechaModificacion },
+    data: { IdArchivoPortada: fileId, IdUsuarioModificacion: publisher.id, DFechaModificacion: row.DFechaModificacion },
   });
   if (!count) throw new BlogPostError("La publicación cambió mientras tanto. Inténtalo de nuevo.", 409);
 }

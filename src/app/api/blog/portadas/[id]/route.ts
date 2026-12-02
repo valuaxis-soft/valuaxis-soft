@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/features/auth/session";
 import { findCover } from "@/features/blog/blog.repository";
-import { isPlatformOperator } from "@/features/operator/operator-access";
+import { isBlogPublisher } from "@/features/blog/blog-access";
 import { storageProvider } from "@/infrastructure/storage/storage-provider";
 import { internalError } from "@/lib/api-response";
 
@@ -10,7 +10,7 @@ const notFound = () => NextResponse.json({ error: "Imagen no encontrada." }, { s
 
 /**
  * The cover of a post: a redirect to a freshly signed address. Public only
- * while a published post shows it; of a draft, only for the operator. No other
+ * while a published post shows it; of a draft, only for who publishes. No other
  * stored file can be asked for here.
  */
 export async function GET(request: Request, { params }: RouteContext<"/api/blog/portadas/[id]">) {
@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/blog/
     if (!cover) return notFound();
     if (!cover.isPublic) {
       const user = await getCurrentUser();
-      if (!user?.emailVerified || !isPlatformOperator(user.email)) return notFound();
+      if (!user?.emailVerified || !isBlogPublisher(user.email)) return notFound();
     }
     const url = await storageProvider.getPrivateDownloadUrl(cover.key);
     return NextResponse.redirect(new URL(url, request.url), {

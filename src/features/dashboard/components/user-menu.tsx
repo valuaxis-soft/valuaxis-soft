@@ -15,7 +15,7 @@ import {
 import { forgetLocalDrafts } from "@/features/valuations/components/workspace/model/local-draft";
 import { logoutAction } from "@/features/auth/actions/logout.action";
 import { openCommandPalette } from "@/features/dashboard/components/command-palette";
-import { OPERATOR_BLOG_HREF } from "@/features/blog/blog-categories";
+import { BLOG_ADMIN_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ export function Avatar({ initials, className }: { initials: string; className?: 
 
 /**
  * The account menu: who is signed in, "Mi cuenta", the editor's autosave, the notifications to receive, "Ayuda y soporte", the shortcuts, "Recargar página", the theme and "Cerrar sesión".
- * The platform operator (OPERATOR_EMAILS) also gets "Usuarios de la plataforma", "Reportes de fallas" and "Blog del sitio"; the pages check it again on the server.
+ * The platform operator (OPERATOR_EMAILS) also gets "Usuarios de la plataforma" and "Reportes de fallas"; who publishes the blog (BLOG_PUBLISHER_EMAILS), "Blog del sitio". The pages check it again on the server.
  */
 export function UserMenu({
   name,
@@ -53,6 +53,7 @@ export function UserMenu({
   role,
   initials,
   operator = false,
+  publisher = false,
 }: {
   name: string;
   email: string;
@@ -60,6 +61,8 @@ export function UserMenu({
   role: string;
   initials: string;
   operator?: boolean;
+  /** Who writes the public blog (BLOG_PUBLISHER_EMAILS): «Blog del sitio», and nothing else of the operator. */
+  publisher?: boolean;
 }) {
   const logoutForm = useRef<HTMLFormElement>(null);
 
@@ -110,8 +113,8 @@ export function UserMenu({
               Reportes de fallas
             </DropdownMenuItem>
           ) : null}
-          {operator ? (
-            <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={OPERATOR_BLOG_HREF} />}>
+          {publisher ? (
+            <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={BLOG_ADMIN_HREF} />}>
               <Newspaper />
               Blog del sitio
             </DropdownMenuItem>

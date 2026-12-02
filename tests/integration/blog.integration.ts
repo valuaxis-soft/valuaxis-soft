@@ -1,5 +1,5 @@
 /**
- * The blog (/blog and /operador/blog): only OPERATOR_EMAILS write it, anyone
+ * The blog (/blog and /publicaciones): only BLOG_PUBLISHER_EMAILS write it, anyone
  * else gets 404; the public reads only what is published and whose date has
  * come; the trash gives back; every change is audited. Everything is invented.
  */
@@ -11,24 +11,29 @@ import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
 import sitemap from "../../src/app/sitemap";
 import { GET as coverRoute } from "../../src/app/api/blog/portadas/[id]/route";
-import { POST as createRoute } from "../../src/app/api/operador/blog/route";
-import { DELETE as deleteRoute, PUT as saveRoute } from "../../src/app/api/operador/blog/[id]/route";
-import { POST as stateRoute } from "../../src/app/api/operador/blog/[id]/estado/route";
-import { DELETE as removeCoverRoute, POST as uploadCoverRoute } from "../../src/app/api/operador/blog/[id]/portada/route";
+import { POST as createRoute } from "../../src/app/api/publicaciones/route";
+import { DELETE as deleteRoute, PUT as saveRoute } from "../../src/app/api/publicaciones/[id]/route";
+import { POST as stateRoute } from "../../src/app/api/publicaciones/[id]/estado/route";
+import { DELETE as removeCoverRoute, POST as uploadCoverRoute } from "../../src/app/api/publicaciones/[id]/portada/route";
 import { GET as rssRoute } from "../../src/app/blog/rss.xml/route";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import { BLOG_AUDIT_ENTITY, type BlogPostDraft } from "../../src/features/blog/blog-admin.service";
 import { findPublicPost, listLatestPosts, listPublicPosts } from "../../src/features/blog/blog.repository";
 import { rateLimits } from "../../src/security/rate-limit/rate-limiter";
+import { GET as userDirectoryExport } from "../../src/app/api/operador/usuarios/exportar/route";
+import { requireBlogPublisherPage } from "../../src/security/guards/blog-publisher-guard";
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
 import { createValuationFixture, prisma, TestCookieJar, withCookies } from "./support";
 
 type Fixture = Awaited<ReturnType<typeof createValuationFixture>>;
 const previousOperators = process.env.OPERATOR_EMAILS;
+const previousPublishers = process.env.BLOG_PUBLISHER_EMAILS;
 const tag = `zq${randomUUID().slice(0, 8)}`;
 
 let operator: TestCookieJar;
 let someoneElse: TestCookieJar;
+/** A platform operator who is not in the list of who publishes. */
+let platformOperator: TestCookieJar;
 let organization = "";
 let operatorId = 0;
 
@@ -46,11 +51,13 @@ async function signIn(fixture: Fixture) {
 }
 
 before(async () => {
-  const [own, other] = await Promise.all([createValuationFixture(), createValuationFixture()]);
+  const [own, other, runner] = await Promise.all([createValuationFixture(), createValuationFixture(), createValuationFixture()]);
   operator = await signIn(own);
   someoneElse = await signIn(other);
+  platformOperator = await signIn(runner);
+  process.env.OPERATOR_EMAILS = runner.user.email;
   operatorId = own.user.id;
-  process.env.OPERATOR_EMAILS = own.user.email;
+  process.env.BLOG_PUBLISHER_EMAILS = `otra@example.test, ${own.user.email.toUpperCase()}`;
   organization = (await prisma.organizacion.findUniqueOrThrow({ where: { IdOrganizacion: own.organizationId } })).UIdentificadorPublico;
 });
 
@@ -58,12 +65,13 @@ beforeEach(() => rateLimits.blogWrite.reset(`blog:${operatorId}`));
 
 after(async () => {
   process.env.OPERATOR_EMAILS = previousOperators;
+  process.env.BLOG_PUBLISHER_EMAILS = previousPublishers;
   await prisma.publicacionBlog.deleteMany({ where: { STitulo: { contains: tag } } });
   await rm(join(process.cwd(), "public", "organizaciones", organization), { recursive: true, force: true });
   await prisma.$disconnect();
 });
 
-const json = (method: string, body: unknown) => new Request("http://localhost/api/operador/blog", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const json = (method: string, body: unknown) => new Request("http://localhost/api/publicaciones", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const context = (id: string) => ({ params: Promise.resolve({ id }) });
 const data = async (response: Response) => ((await response.json()) as { data: BlogPostDraft }).data;
 const errorOf = async (response: Response) => ((await response.json()) as { error: string }).error;
@@ -95,9 +103,9 @@ const upload = async (id: string, file: File, jar = operator) => {
   return withCookies(jar, () => uploadCoverRoute(new Request("http://localhost/", { method: "POST", body: form }), context(id)));
 };
 
-test("only the platform operator writes: anyone else, signed in or not, gets 404", async () => {
+test("only who publishes writes: a platform operator, anyone else, signed in or not, gets 404", async () => {
   const id = await create(`Ajena ${tag}`);
-  for (const jar of [someoneElse, new TestCookieJar()]) {
+  for (const jar of [platformOperator, someoneElse, new TestCookieJar()]) {
     const attempts = [
       withCookies(jar, () => createRoute(json("POST", { title: "x", category: "DOF" }))),
       save(id, await fields(id), jar),
@@ -283,4 +291,42 @@ test("writing has a limit", async () => {
   const response = await withCookies(operator, () => createRoute(json("POST", { title: `De más ${tag}`, category: "METODOS" })));
   assert.equal(response.status, 429);
   assert.ok(response.headers.get("retry-after"));
+});
+
+/** What next/navigation throws: a redirect to where, or a 404. */
+async function pageOutcome(jar: TestCookieJar) {
+  try {
+    await withCookies(jar, () => requireBlogPublisherPage("/publicaciones"));
+    return "abre";
+  } catch (error) {
+    const digest = String((error as { digest?: string }).digest ?? "");
+    if (digest.startsWith("NEXT_REDIRECT")) return digest.split(";")[2];
+    if (digest.endsWith(";404")) return "404";
+    throw error;
+  }
+}
+
+test("the pages: who publishes opens them; the operator and anyone else get 404; without a session, the login", async () => {
+  assert.equal(await pageOutcome(operator), "abre");
+  assert.equal(await pageOutcome(platformOperator), "404");
+  assert.equal(await pageOutcome(someoneElse), "404");
+  assert.match(await pageOutcome(new TestCookieJar()), /^\/iniciar-sesion\?reason=required&redirectTo=%2Fpublicaciones$/);
+  const denied = await prisma.auditoria.count({ where: { SAccion: "BLOG_ACCESS_DENIED", IdUsuario: { not: null }, DFechaEvento: { gte: new Date(Date.now() - 60_000) } } });
+  assert.ok(denied >= 2, "who is turned away leaves a trace");
+});
+
+test("publishing opens nothing else: not the operator's pages", async () => {
+  const response = await withCookies(operator, () => userDirectoryExport(new Request("http://localhost/api/operador/usuarios/exportar")));
+  assert.equal(response.status, 404);
+});
+
+test("without the list nobody publishes", async () => {
+  const list = process.env.BLOG_PUBLISHER_EMAILS;
+  process.env.BLOG_PUBLISHER_EMAILS = "";
+  try {
+    assert.equal(await pageOutcome(operator), "404");
+    assert.equal((await withCookies(operator, () => createRoute(json("POST", { title: "x", category: "DOF" })))).status, 404);
+  } finally {
+    process.env.BLOG_PUBLISHER_EMAILS = list;
+  }
 });

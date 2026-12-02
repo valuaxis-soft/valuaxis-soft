@@ -29,7 +29,7 @@ export const requiresSource = (key: string) => key === "NOTICIAS" || key === "DO
 export const isEventCategory = (key: string) => key === "CONGRESOS";
 
 export const BLOG_HREF = "/blog";
-export const OPERATOR_BLOG_HREF = "/operador/blog";
+export const BLOG_ADMIN_HREF = "/publicaciones";
 
 export const blogPostHref = (slug: string) => `${BLOG_HREF}/${slug}`;
 

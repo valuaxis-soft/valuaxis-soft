@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { BlogPostListItem } from "../blog-admin.service";
-import { BLOG_CATEGORIES, OPERATOR_BLOG_HREF, blogCategory, blogPostHref, type BlogCategoryKey } from "../blog-categories";
+import { BLOG_CATEGORIES, BLOG_ADMIN_HREF, blogCategory, blogPostHref, type BlogCategoryKey } from "../blog-categories";
 import { BLOG_LIMITS, formatBlogDateTime } from "../blog-rules";
 import { BlogStatusBadge } from "./blog-status-badge";
 
@@ -48,8 +48,8 @@ export function NewPostButton() {
     setBusy(true);
     setError(null);
     try {
-      const { id } = await api.operatorBlog.create({ title: title.trim(), category });
-      router.push(`${OPERATOR_BLOG_HREF}/${id}`);
+      const { id } = await api.blogAdmin.create({ title: title.trim(), category });
+      router.push(`${BLOG_ADMIN_HREF}/${id}`);
     } catch (failure) {
       setError(messageOf(failure));
       setBusy(false);
@@ -94,7 +94,7 @@ export function NewPostButton() {
   );
 }
 
-/** The operator's list, or the trash: what each post is, and what can be done with it. */
+/** The publisher's list, or the trash: what each post is, and what can be done with it. */
 export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListItem[]; trash: boolean }) {
   const router = useRouter();
   const [removing, setRemoving] = useState<BlogPostListItem | null>(null);
@@ -133,7 +133,7 @@ export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListIte
                 {trash ? (
                   <span className="font-medium break-words">{post.title}</span>
                 ) : (
-                  <Link href={`${OPERATOR_BLOG_HREF}/${post.id}`} className="font-medium break-words text-primary underline-offset-4 hover:underline">{post.title}</Link>
+                  <Link href={`${BLOG_ADMIN_HREF}/${post.id}`} className="font-medium break-words text-primary underline-offset-4 hover:underline">{post.title}</Link>
                 )}
                 <p className="text-xs break-all text-muted-foreground">{blogPostHref(post.slug)}</p>
               </TableCell>
@@ -144,7 +144,7 @@ export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListIte
               <TableCell>
                 <div className="flex justify-end gap-1">
                   {trash ? (
-                    <Button variant="outline" disabled={busy !== null} onClick={() => void run(post, () => api.operatorBlog.setState(post.id, { action: "restaurar" }), "Publicación restaurada. Está fuera del sitio hasta que la publiques.")}>
+                    <Button variant="outline" disabled={busy !== null} onClick={() => void run(post, () => api.blogAdmin.setState(post.id, { action: "restaurar" }), "Publicación restaurada. Está fuera del sitio hasta que la publiques.")}>
                       <RotateCcw data-icon="inline-start" aria-hidden="true" />
                       Restaurar
                     </Button>
@@ -155,7 +155,7 @@ export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListIte
                           <ExternalLink aria-hidden="true" />
                         </a>
                       ) : null}
-                      <Link href={`${OPERATOR_BLOG_HREF}/${post.id}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }))} aria-label={`Editar «${post.title}»`} title="Editar">
+                      <Link href={`${BLOG_ADMIN_HREF}/${post.id}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }))} aria-label={`Editar «${post.title}»`} title="Editar">
                         <Pencil aria-hidden="true" />
                       </Link>
                       <Button variant="ghost" size="icon" disabled={busy !== null} aria-label={`Mandar «${post.title}» a la papelera`} title="Mandar a la papelera" onClick={() => setRemoving(post)}>
@@ -172,7 +172,7 @@ export function BlogPostList({ posts, trash }: { posts: readonly BlogPostListIte
       <TrashDialog
         post={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={(post) => void run(post, () => api.operatorBlog.remove(post.id), "Publicación en la papelera.")}
+        onConfirm={(post) => void run(post, () => api.blogAdmin.remove(post.id), "Publicación en la papelera.")}
       />
     </>
   );
