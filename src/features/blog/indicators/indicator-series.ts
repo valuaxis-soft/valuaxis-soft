@@ -5,9 +5,9 @@
  *
  * Banco de México SIE: keys checked on 2 Dec 2026 against its catalogue
  * (https://www.banxico.org.mx/SieAPIRest/service/v1/doc/catalogoSeries).
- * INEGI BIE: the keys are the usual ones of its indicator bank; INEGI's API
- * answers only with a token, so they are confirmed the first time
- * `pnpm blog:drafts --indicators-only` runs with INEGI_TOKEN (it prints each series).
+ * INEGI BIE-BISE: checked in production on 3 Dec 2026 with its token. The INPC
+ * is 910392 (base 2nd fortnight of July 2018 = 100): the older key 628194 stopped
+ * in July 2024 when the INEGI rearranged its bank.
  */
 
 export type IndicatorSource = "BANXICO" | "INEGI";
@@ -36,12 +36,19 @@ export const INDICATOR_SERIES: readonly IndicatorSeries[] = [
   { key: "BANXICO_TIIE28", source: "BANXICO", sourceKey: "SF60648", label: "TIIE a 28 días", shortLabel: "TIIE 28 días", unit: "% anual", frequency: "daily", decimals: 4, change: "points" },
   { key: "BANXICO_CETES28", source: "BANXICO", sourceKey: "SF60633", label: "Cetes a 28 días (rendimiento)", shortLabel: "Cetes 28 días", unit: "% anual", frequency: "weekly", decimals: 2, change: "points" },
   { key: "BANXICO_UDI", source: "BANXICO", sourceKey: "SP68257", label: "Valor de la UDI", shortLabel: "UDI", unit: "pesos por UDI", frequency: "daily", decimals: 6, change: "percent" },
-  { key: "INEGI_INPC", source: "INEGI", sourceKey: "628194", label: "Índice Nacional de Precios al Consumidor (INPC)", shortLabel: "INPC", unit: "índice, 2ª quincena de julio de 2018 = 100", frequency: "monthly", decimals: 3, change: "annual_percent" },
+  { key: "INEGI_INPC", source: "INEGI", sourceKey: "910392", label: "Índice Nacional de Precios al Consumidor (INPC)", shortLabel: "INPC", unit: "índice, 2ª quincena de julio de 2018 = 100", frequency: "monthly", decimals: 3, change: "annual_percent" },
   { key: "INEGI_IGAE", source: "INEGI", sourceKey: "737121", label: "Indicador Global de la Actividad Económica (IGAE)", shortLabel: "IGAE", unit: "índice, 2018 = 100", frequency: "monthly", decimals: 1, change: "annual_percent" },
   { key: "INEGI_PIB", source: "INEGI", sourceKey: "735879", label: "Producto Interno Bruto trimestral, a precios de 2018", shortLabel: "PIB trimestral", unit: "millones de pesos de 2018", frequency: "quarterly", decimals: 0, change: "annual_percent" },
 ];
 
 export const indicatorSeries = (key: string) => INDICATOR_SERIES.find((series) => series.key === key);
+
+/** Days after its reference date a value is still the latest one the source should have: past them, the series stopped (a key the source rebased) and is left out. */
+const STALE_AFTER_DAYS: Record<IndicatorFrequency, number> = { daily: 21, weekly: 35, monthly: 120, quarterly: 270 };
+
+/** The last value is too old to be told as the current one (the INPC of key 628194 stopped in July 2024 when the INEGI rearranged its bank). */
+export const isStaleIndicator = (series: Pick<IndicatorSeries, "frequency">, lastIsoDate: string, now: Date) =>
+  now.getTime() - new Date(`${lastIsoDate}T00:00:00Z`).getTime() > STALE_AFTER_DAYS[series.frequency] * 86_400_000;
 
 export const INDICATOR_SOURCES: Record<IndicatorSource, { name: string; url: string }> = {
   BANXICO: { name: "Banco de México, Sistema de Información Económica (SIE)", url: "https://www.banxico.org.mx/SieInternet/" },

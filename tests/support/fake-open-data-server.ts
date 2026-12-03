@@ -63,7 +63,7 @@ export async function startFakeOpenDataServer(options: { now?: Date; dof?: DofFi
     SP68257: { titulo: "Valor de UDIS (inventado)", datos: daily(now, 60, 8.5, 0.0005, 6) },
   };
   const inegi: Record<string, Array<{ TIME_PERIOD: string; OBS_VALUE: string }>> = {
-    "628194": monthly(now, 14, 140, 0.5),
+    "910392": monthly(now, 14, 140, 0.5),
     "737121": monthly(now, 14, 105, 0.1),
     "735879": [1, 2, 3, 4].flatMap((quarter) => [{ TIME_PERIOD: `${now.getUTCFullYear() - 1}/${pad(quarter)}`, OBS_VALUE: String(25_000_000 + quarter * 100_000) }]),
   };
