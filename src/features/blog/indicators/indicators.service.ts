@@ -6,7 +6,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { readIndicatorSources, type SourcesRead } from "./indicator-clients";
-import { INDICATOR_SERIES, indicatorChange, INDICATOR_SOURCES, type IndicatorChange, type IndicatorPoint, type IndicatorSeries } from "./indicator-series";
+import { INDICATOR_SERIES, indicatorChange, INDICATOR_SOURCES, isStaleIndicator, type IndicatorChange, type IndicatorPoint, type IndicatorSeries } from "./indicator-series";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -53,7 +53,7 @@ export type IndicatorSnapshot = {
 };
 
 /** The latest value of each series with data, its change and its recent history. */
-export async function readIndicatorSnapshots(): Promise<IndicatorSnapshot[]> {
+export async function readIndicatorSnapshots(now = new Date()): Promise<IndicatorSnapshot[]> {
   const rows = await prisma.indicadorEconomico.findMany({
     where: { SSerie: { in: INDICATOR_SERIES.map((series) => series.key) }, DFechaReferencia: { gte: new Date(Date.now() - 800 * 86_400_000) } },
     orderBy: { DFechaReferencia: "asc" },
@@ -63,6 +63,7 @@ export async function readIndicatorSnapshots(): Promise<IndicatorSnapshot[]> {
     const own = rows.filter((row) => row.SSerie === series.key);
     if (!own.length) return [];
     const points = own.map((row) => ({ date: row.DFechaReferencia.toISOString().slice(0, 10), period: row.SPeriodo, value: row.NValor.toNumber() }));
+    if (isStaleIndicator(series, points.at(-1)!.date, now)) return [];
     const consulted = own.reduce((latest, row) => (row.DFechaConsulta > latest ? row.DFechaConsulta : latest), own[0].DFechaConsulta);
     return [{
       series,

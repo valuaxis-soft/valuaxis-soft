@@ -621,7 +621,7 @@ Lo que hace está en [BLOG.md](BLOG.md#borradores-con-ia). Todo queda como **bor
    ```
 
    Sin uno de ellos, sus series se saltan y el resto funciona igual.
-2. **Primera vez: confirmar las series.** Las claves de Banxico se revisaron contra su catálogo; las del INEGI (INPC 628194, IGAE 737121, PIB 735879) no se pudieron consultar sin token. Correr una vez:
+2. **Primera vez: confirmar las series.** Las claves de Banxico se revisaron contra su catálogo; las del INEGI (INPC 910392, IGAE 737121, PIB 735879) se probaron en producción el 3 dic 2026. Correr una vez:
 
    ```bash
    docker exec -it valuos-app node --import tsx scripts/ops/borradores-blog.ts --indicators-only

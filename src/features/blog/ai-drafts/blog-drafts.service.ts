@@ -226,7 +226,7 @@ export async function runBlogDraftBatch(options: {
     console.error("[BLOG_AI_DRAFTS] indicators", error);
     notes.push("No se pudieron actualizar los indicadores; se usan los que ya estaban guardados.");
   }
-  const snapshots = await readIndicatorSnapshots();
+  const snapshots = await readIndicatorSnapshots(now);
 
   const covered = await recentlyCovered(now);
   const room = Math.min(options.maxDrafts ?? BLOG_AI_MAX_DRAFTS, BLOG_AI_MAX_PENDING - covered.pending);
@@ -267,6 +267,7 @@ export async function runBlogDraftBatch(options: {
       const search = await searchFindings(gateway, { today, count: Math.min(4, (room - topics.length) + 1), dof, covered: covered.titles.slice(0, 40), now });
       usage.push(search.usage);
       if (search.discarded) notes.push(`${search.discarded} hallazgos de la búsqueda se descartaron (sin liga confirmada, sin fecha o no recientes).`);
+      else if (!search.findings.length) notes.push("La búsqueda web no reportó publicaciones recientes nuevas.");
       for (const finding of search.findings) {
         const topic = findingTopic(finding, snapshots, now);
         if (covered.keys.has(topic.key) || topics.some((other) => other.key === topic.key)) continue;

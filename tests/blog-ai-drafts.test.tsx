@@ -20,14 +20,14 @@ import {
   type DraftAnswer,
   type DraftTopic,
 } from "../src/features/blog/ai-drafts/blog-draft-rules";
-import { acceptFindings, buildFindingsPrompt } from "../src/features/blog/ai-drafts/blog-findings";
+import { acceptFindings, buildFindingsPrompt, FINDINGS_SEARCH_LIMITS } from "../src/features/blog/ai-drafts/blog-findings";
 import { findingTopic, indicatorsTopic, isoWeek } from "../src/features/blog/ai-drafts/blog-topics";
 import { decodeEntities, parseDofFeed, relevantDofItems } from "../src/features/blog/ai-drafts/dof-feed";
 import { BlogAiContent } from "../src/features/blog/components/blog-ai-content";
 import { BlogCardGrid } from "../src/features/blog/components/blog-card";
 import { EconomicMonitor } from "../src/features/blog/components/economic-monitor";
 import { banxicoDate, inegiDate, parseBanxico, parseInegi, readIndicatorSources, sourceNumber } from "../src/features/blog/indicators/indicator-clients";
-import { INDICATOR_SERIES, indicatorChange, indicatorSeries, periodLabel } from "../src/features/blog/indicators/indicator-series";
+import { INDICATOR_SERIES, indicatorChange, indicatorSeries, isStaleIndicator, periodLabel } from "../src/features/blog/indicators/indicator-series";
 import type { IndicatorSnapshot } from "../src/features/blog/indicators/indicators.service";
 import { createAnthropicGateway } from "../src/infrastructure/ai/anthropic-gateway";
 import { startFakeAnthropicServer } from "./support/fake-anthropic-server";
@@ -322,4 +322,25 @@ test("the covers of «Sigue leyendo» are asked for with the page, and a cover n
   const list = renderToStaticMarkup(<BlogCardGrid posts={posts} priority />);
   assert.equal(list.match(/loading="eager"/g)?.length, 1);
   assert.equal(list.match(/loading="lazy"/g)?.length, 1);
+});
+
+test("the search for topics has room to find them and reports a page it could not open", () => {
+  // 3 Dec 2026, production: with 8 searches and 5 pages the search spent its budget and reported nothing.
+  assert.ok(FINDINGS_SEARCH_LIMITS.maxSearches >= 14);
+  assert.ok(FINDINGS_SEARCH_LIMITS.maxFetches >= 6);
+  const prompt = buildFindingsPrompt({ today: "2026-12-03", count: 3, dof: [], covered: [] });
+  assert.match(prompt.system, /Si una página no se deja abrir, repórtala de todos modos/);
+  assert.match(prompt.system, /Una lista vacía es solo para cuando de verdad no hay nada reciente/);
+});
+
+test("a series that stopped is not told as the current one, and the INPC reads the key that keeps running", () => {
+  // 3 Dec 2026, production: INPC key 628194 answered with its last value in July 2024.
+  const now = new Date("2026-12-03T12:00:00Z");
+  const inpc = indicatorSeries("INEGI_INPC")!;
+  assert.equal(inpc.sourceKey, "910392");
+  assert.equal(isStaleIndicator(inpc, "2024-07-01", now), true);
+  assert.equal(isStaleIndicator(inpc, "2026-10-01", now), false);
+  assert.equal(isStaleIndicator(indicatorSeries("INEGI_PIB")!, "2026-04-01", now), false);
+  assert.equal(isStaleIndicator(indicatorSeries("BANXICO_FIX")!, "2026-12-02", now), false);
+  assert.equal(isStaleIndicator(indicatorSeries("BANXICO_FIX")!, "2026-10-01", now), true);
 });
