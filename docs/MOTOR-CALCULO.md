@@ -160,6 +160,6 @@ La conservación entra dos veces, exactamente como el libro: dentro del factor d
 
 ## Pendiente
 
-- Maquinaria MEH: los métodos alternativos se arman como bloques del valuador («Método» en Métodos alternativos, con fórmulas vivas en sus tablas), pero el motor no los calcula ni llevan su valor a la conclusión (costo-capacidad, tercer renglón de la conclusión del libro), la tabla libre de características técnicas, las fotografías de sujeto y comparables en la hoja de mercado, la inspección física que da la calificación (se captura la calificación resultante) y los textos de carátula propios de maquinaria.
+- Maquinaria MEH: los métodos alternativos se arman como bloques del valuador («Método» en Métodos alternativos: regresión lineal con los coeficientes escritos o pegados de Excel, costo-capacidad, mexicano, Ross modificado, Marston y Agg, Helio de Caires; con fórmulas vivas en sus tablas), pero el motor no los calcula ni llevan su valor a la conclusión (costo-capacidad, tercer renglón de la conclusión del libro), la tabla libre de características técnicas, las fotografías de sujeto y comparables en la hoja de mercado, la inspección física que da la calificación (se captura la calificación resultante) y los textos de carátula propios de maquinaria.
 - En TR, como los libros, el ingreso de cada comparable sale de su renta homologada (03 §9.5); se revisa con el perito.
 - Métodos multicriterio, junto a la regresión y la programación por metas.

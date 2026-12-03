@@ -578,7 +578,14 @@ export function ValuationEditorPanel(props: {
               <PasteBlockButton section={section} />
               <ImportBlockButton section={section} />
               {section.custom || getCanonicalSectionKey(section.id) === "METODOS_ALTERNATIVOS" ? (
-                <AddMethodMenu readOnly={props.readOnly} onAdd={(block) => props.onAddBlock(section.id, block)} />
+                <AddMethodMenu
+                  readOnly={props.readOnly}
+                  onAdd={(block) => {
+                    props.onAddBlock(section.id, block);
+                    // A machinery valuation starts with the section hidden: adding a method is wanting it in the dictamen.
+                    if (section.enabled === false) props.onUpdateSection(section.id, { enabled: true });
+                  }}
+                />
               ) : null}
               <Button type="button" size="sm" disabled={props.readOnly} title="Agregar un bloque al final de la sección" onClick={() => props.onAddBlock(section.id)}>
                 <Plus />

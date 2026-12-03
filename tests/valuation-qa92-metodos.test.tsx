@@ -88,7 +88,8 @@ const cellsOf = (table: TableV2, column: number) => table.rows.map((row) => {
 
 test("A2b: a template without data keeps the weights, exponents, residual values and factor tables of the methods, not the property's figures", () => {
   const blocks = METHOD_TEMPLATES.map((method) => method.build(randomUUID));
-  const mexicano = blocks[1];
+  // The regression (method 1 of the automobile workbook) comes first.
+  const mexicano = blocks[2];
   // The property's figures, typed in the valuation the template is saved from.
   const van = mexicano.apartados.at(-1)!;
   const table = structuredClone(ensureTableV2(van.tables[0])) as TableV2;
@@ -97,7 +98,7 @@ test("A2b: a template without data keeps the weights, exponents, residual values
   const template = buildDocumentTemplate([section(blocks)], { includeImages: false, includeData: false });
   // And a valuation made from it.
   for (const sections of [template.sections, stripClientDataFromSections(template.sections, { includeImages: false, valuationTexts: template.valuationTexts })]) {
-    const [costoCapacidad, mex, ross, marston, helio] = sections[0].blocks;
+    const [, costoCapacidad, mex, ross, marston, helio] = sections[0].blocks;
     const vanTable = tablesOf(mex).at(-1)!;
     assert.deepEqual([cellsOf(vanTable, 0)[0], cellsOf(vanTable, 5)[0], cellsOf(vanTable, 6)[0], cellsOf(vanTable, 7)[0]], ["", "40%", "40%", "20%"]);
     const [fc, fo] = tablesOf(mex);
