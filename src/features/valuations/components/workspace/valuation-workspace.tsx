@@ -57,7 +57,8 @@ import { ConstructionCaptureAccess, ConstructionCaptureProvider } from "@/featur
 import { withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
 import { CostCalculationPanel } from "@/features/valuations/components/calculation/cost-calculation-panel";
 import { IncomeCalculationPanel } from "@/features/valuations/components/calculation/income-calculation-panel";
-import { MachineryCostPanel, MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
+import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
+import { MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
 import { MarketCalculationPanel } from "@/features/valuations/components/calculation/market-calculation-panel";
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
