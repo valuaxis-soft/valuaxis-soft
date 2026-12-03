@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
 import { api } from "@/lib/api-client";
 import { printsAdvertiserData } from "@/features/valuations/services/advertiser-data";
 import {
@@ -121,7 +122,7 @@ export function useCalculationDocumentSync({
   const applyFactorAnnex = () => {
     // A market left out of the dictamen ("Agregar al informe") is left out of the annex too; the machinery market goes after them.
     const machineryMarket = lastMachinery.current?.applies && lastMachinery.current.configured.market ? lastMachinery.current.market : null;
-    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket, { vehicle });
+    const blocks = factorJustificationBlocks(marketsInReport([...marketsByType.current.values()], excludedReportApproaches(sections)), machineryMarket, { vehicle, goods: valuedGoodsOf(machinery, vehicle) });
     updateBySection("motor-anexo-factores", (key, section) =>
       key === "HOMOLOGACION"
         ? replaceGeneratedBlocks(section, (block) => block.id.startsWith(FACTOR_ANNEX_PREFIX), blocks, { placeholderIds: FACTOR_ANNEX_TEMPLATE_BLOCK_IDS })
@@ -131,7 +132,7 @@ export function useCalculationDocumentSync({
   const applyMarket = (calculation: MarketCalculationDto, result: MarketApproachResult | null, annex = true) => {
     if (!canEdit || calculation.locked) return;
     const type = calculation.settings.comparableType;
-    const mainBlocks = marketDocumentBlocks(calculation, result, { advertiserData });
+    const mainBlocks = marketDocumentBlocks(calculation, result, { advertiserData, goods: valuedGoodsOf(machinery, vehicle) });
     const photoBlocks = marketPhotoBlocks(calculation);
     // Every market writes its own pages: land and buildings, for sale in the market section and for rent in the rent market.
     const [sectionKey, placeholders] = isRentComparableType(type)
@@ -190,8 +191,8 @@ export function useCalculationDocumentSync({
     const input = toIncomeEngineInput(calculation);
     // Without a result the blocks print what was captured and why the value is not there yet, instead of a dash in every line.
     const blocks = input.ok
-      ? incomeDocumentBlocks(calculation, computeIncomeApproach(input.input, incomeEngineConfig(calculation)))
-      : incomeDocumentBlocks(calculation, null, input.reason);
+      ? incomeDocumentBlocks(calculation, computeIncomeApproach(input.input, incomeEngineConfig(calculation)), undefined, { goods: valuedGoodsOf(machinery, vehicle) })
+      : incomeDocumentBlocks(calculation, null, input.reason, { goods: valuedGoodsOf(machinery, vehicle) });
     const incomeSection = sections.find((section) => getCanonicalSectionKey(section.id) === "INGRESOS");
     updateBySection("motor-ingresos", (key, section) =>
       key === "INGRESOS" && (calculation.configured || incomeTemplateUntouched(section))

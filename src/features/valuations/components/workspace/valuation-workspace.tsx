@@ -1,5 +1,6 @@
 "use client";
 
+import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -736,7 +737,9 @@ export function ValuationWorkspace({
               <MarketCalculationPanel
                 valuationId={valuationId}
                 advertiserData={printsAdvertiserData(sections)}
-                types={RENT_COMPARABLE_TYPES}
+                // A machine or a vehicle rents units, not land: its one rent market, named for it (video 9.11, 16:53).
+                types={machinery ? MACHINERY_RENT_TYPES : RENT_COMPARABLE_TYPES}
+                goods={valuedGoodsOf(machinery, vehicle)}
                 readOnly={!canEdit}
                 canReview={canReview}
                 suggestedSubjectAreas={calculationSync.suggestedSubjectAreas}
@@ -747,7 +750,7 @@ export function ValuationWorkspace({
                 report={marketReportOf(section)}
               />
             ) : getCanonicalSectionKey(section.id) === "INGRESOS" ? (
-              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} />
+              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} goods={valuedGoodsOf(machinery, vehicle)} />
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
               <div className="grid gap-3">
                 <ConclusionMismatchList {...mismatchActions} />
