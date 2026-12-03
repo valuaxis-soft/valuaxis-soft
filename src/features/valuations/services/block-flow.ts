@@ -5,7 +5,9 @@
  * of content rows and Apartados (SubBlocks) within a Block. It stores
  * NO business data — only references to existing row IDs and apartado IDs.
  *
- * Format (`version: 2`): structural rows, each holding 1–2 cell items.
+ * Format (`version: 2`): structural rows, each a content row or one or two
+ * sides of subbloques; a side holds up to three subbloques stacked (video
+ * 9.7: a long one on one side, two short ones on the other).
  *
  * When absent, the current visual order is:
  *   1. Every direct ContentLayout row in existing order
@@ -79,11 +81,12 @@ export function isBlockFlowV2(value: unknown): value is BlockFlowV2 {
  *
  * Valid:
  *  - CONTENT ROW: exactly 1 item with type === "content-row"
- *  - APARTADO ROW: 1–2 items, all with type === "apartado"
+ *  - APARTADO ROW: 1–2 sides of items with type === "apartado", each side
+ *    a stack of up to 3 when there are two sides
  *
  * Invalid (rejected/normalized away):
  *  - empty row (0 items)
- *  - 3+ apartados
+ *  - 3+ sides, or a side of 4+ apartados, or a stack with nothing beside it
  *  - mixed content-row + apartado
  *  - 2 content-row refs
  *  - duplicate refs within same row
@@ -102,9 +105,13 @@ export function isValidStructuralRow(row: BlockFlowStructuralRow): boolean {
     return row.items.length === 1;
   }
 
-  // Apartado row: 1–2 apartado items
+  // Apartado row: 1–2 sides, each a stack of up to 3; a stack only beside another side
   if (hasApartado) {
-    if (row.items.length > 2) return false;
+    const sides = apartadoSides(row);
+    if (sides.length > MAX_APARTADO_SIDES) return false;
+    if (sides.some((side) => side.length > MAX_STACKED_APARTADOS)) return false;
+    if (sides.length === 1 && sides[0].length > 1) return false;
+    if ((row.items[0] as BlockFlowApartadoRef).stacked) return false;
     // Check for duplicate apartado IDs
     const ids = row.items.map((item) => {
       const it = item as Record<string, unknown>;
@@ -149,6 +156,81 @@ export function newStructuralRowId(): string {
 }
 
 /* ================================================================== */
+/*  SIDES — subbloques side by side, and stacked on a side             */
+/* ================================================================== */
+
+/** Subbloques side by side in a row: two at most. */
+export const MAX_APARTADO_SIDES = 2;
+
+/** Subbloques stacked on one side of a row, beside the other side (video 9.7, 16:53): three at most. */
+export const MAX_STACKED_APARTADOS = 3;
+
+/**
+ * The sides of an apartado row, left to right, each with its subbloques top
+ * to bottom. A `stacked` ref goes under the one before it; the first ref
+ * always starts a side.
+ */
+export function apartadoSides(row: Pick<BlockFlowStructuralRow, "items">): BlockFlowApartadoRef[][] {
+  const sides: BlockFlowApartadoRef[][] = [];
+  for (const item of row.items) {
+    if (item.type !== "apartado") continue;
+    if (item.stacked && sides.length > 0) sides[sides.length - 1].push(item);
+    else sides.push([item]);
+  }
+  return sides;
+}
+
+const plainRef = (item: BlockFlowApartadoRef): BlockFlowApartadoRef => ({ type: "apartado", apartadoId: item.apartadoId });
+
+/** The refs of a row laid out in these sides: the first of each side starts it, the rest are stacked under it. */
+function itemsOfSides(sides: BlockFlowApartadoRef[][]): BlockFlowApartadoRef[] {
+  return sides.flatMap((side) => side.map((item, index) => (index === 0 ? plainRef(item) : { ...plainRef(item), stacked: true as const })));
+}
+
+/** The subbloque shares its row with others: beside one, or stacked beside one. */
+export function sharesStructuralRow(row: Pick<BlockFlowStructuralRow, "items">): boolean {
+  return row.items.filter((item) => item.type === "apartado").length > 1;
+}
+
+/**
+ * A row of these subbloques as it may stand: two sides at most, three
+ * stacked at most a side, and a stack with nothing beside it laid out as one
+ * row per subbloque, in the same order. What does not fit goes to rows of
+ * its own after it, in order. The row keeps its id.
+ */
+function settleApartadoRow(id: string, items: BlockFlowApartadoRef[]): BlockFlowStructuralRow[] {
+  const sides = apartadoSides({ items });
+  if (sides.length === 0) return [];
+  const kept = sides.slice(0, MAX_APARTADO_SIDES).map((side) => side.slice(0, MAX_STACKED_APARTADOS));
+  const keptIds = new Set(kept.flat().map((item) => item.apartadoId));
+  const overflow = items.filter((item) => !keptIds.has(item.apartadoId));
+  const own = (item: BlockFlowApartadoRef): BlockFlowStructuralRow => ({ id: apartadoStructuralId(item.apartadoId), items: [plainRef(item)] });
+  const rows: BlockFlowStructuralRow[] = kept.length === 1 && kept[0].length > 1
+    ? kept[0].map((item, index) => (index === 0 ? { id, items: [plainRef(item)] } : own(item)))
+    : [{ id, items: itemsOfSides(kept) }];
+  return [...rows, ...overflow.map(own)];
+}
+
+/**
+ * The flow without this subbloque: the one stacked under it takes its place
+ * at the top of its side, and a stack left alone becomes rows; an emptied row
+ * goes. The same flow when it does not hold it.
+ */
+export function flowWithoutApartado(flow: BlockFlowV2, apartadoId: string): BlockFlowV2 {
+  const row = findApartadoRow(flow.rows, apartadoId);
+  if (!row) return flow;
+  return { version: 2, rows: flow.rows.flatMap((current) => (current === row ? settleApartadoRow(row.id, withoutApartado(row, apartadoId)) : [current])) };
+}
+
+/** The refs of an apartado row without this subbloque; the one stacked under it takes its place at the top of its side. */
+function withoutApartado(row: BlockFlowStructuralRow, apartadoId: string): BlockFlowApartadoRef[] {
+  const sides = apartadoSides(row)
+    .map((side) => side.filter((item) => item.apartadoId !== apartadoId))
+    .filter((side) => side.length > 0);
+  return itemsOfSides(sides);
+}
+
+/* ================================================================== */
 /*  INTERNAL HELPERS                                                    */
 /* ================================================================== */
 
@@ -182,7 +264,8 @@ function extractLiveApartadoIds(block: Block): string[] {
  *
  *  - Remove empty rows
  *  - Remove mixed content-row + apartado rows → split into separate rows
- *  - Remove rows with 3+ apartados → keep first 2, extras become singleton rows
+ *  - Remove rows with 3+ sides or 4+ stacked → extras become singleton rows
+ *  - A stack with nothing beside it → one row per subbloque
  *  - Remove duplicate refs within a row (keep first)
  *  - Remove rows that become empty after cleanup
  */
@@ -233,25 +316,8 @@ function normalizeStructuralRow(
       }
     }
 
-    if (deduped.length === 0) return [];
-    // Keep max 2; extras become singleton rows
-    if (deduped.length <= 2) {
-      return [{ id: row.id, items: deduped }];
-    }
-    // 3+ apartados: first row gets 2, rest become singletons
-    const result: BlockFlowStructuralRow[] = [
-      { id: row.id, items: deduped.slice(0, 2) },
-    ];
-    for (let i = 2; i < deduped.length; i++) {
-      const item = deduped[i];
-      if (item.type === "apartado") {
-        result.push({
-          id: apartadoStructuralId(item.apartadoId),
-          items: [item],
-        });
-      }
-    }
-    return result;
+    // Max 2 sides of up to 3 stacked; extras become singleton rows
+    return settleApartadoRow(row.id, deduped as BlockFlowApartadoRef[]);
   }
 
   return [];
@@ -267,7 +333,7 @@ function normalizeStructuralRow(
  *  - Remove stale apartado refs
  *  - Remove duplicates across rows (keep first occurrence)
  *  - Remove empty/invalid structural rows
- *  - Enforce max 2 Apartados per row
+ *  - Enforce max 2 sides per row, 3 Apartados stacked per side
  *  - Split malformed mixed rows safely
  *  - Append missing live content rows
  *  - Append missing live apartados deterministically
@@ -304,9 +370,14 @@ export function normalizeBlockFlowV2(
           kept.push(item);
         }
       }
-      if (kept.length > 0) {
-        normalizedRows.push({ id: r.id, items: kept });
-      }
+      if (kept.length === 0) continue;
+      if (kept[0].type === "apartado") {
+        // A stale subbloque leaves its column to the one under it, and may leave a stack alone.
+        const sides = apartadoSides(r)
+          .map((side) => side.filter((item) => kept.includes(item)))
+          .filter((side) => side.length > 0);
+        normalizedRows.push(...settleApartadoRow(r.id, itemsOfSides(sides)));
+      } else normalizedRows.push({ id: r.id, items: kept });
     }
   }
 
@@ -402,8 +473,12 @@ export type BlockFlowV2ApartadoTarget =
   | {
       type: "apartado";
       apartadoId: string;
-      placement: "left" | "right";
+      /** Beside it (a side of its own), or stacked over or under it on its side. */
+      placement: BlockFlowApartadoPlacement;
     };
+
+/** Where a subbloque goes from another one: beside it, or stacked over or under it. */
+export type BlockFlowApartadoPlacement = "left" | "right" | "above" | "below";
 
 export type BlockFlowV2ApartadoDescriptor = {
   apartadoId: string;
@@ -432,47 +507,20 @@ function findApartadoRow(
 }
 
 /**
- * Extract the apartado ref from a row and return the remaining row.
- * If the row becomes empty, returns null for the remaining row.
- */
-function extractApartadoFromRow(
-  row: BlockFlowStructuralRow,
-  apartadoId: string,
-): { extracted: BlockFlowApartadoRef; remaining: BlockFlowStructuralRow | null } {
-  const extracted = row.items.find(
-    (item) => item.type === "apartado" && item.apartadoId === apartadoId,
-  ) as BlockFlowApartadoRef | undefined;
-
-  if (!extracted) {
-    throw new Error(`Apartado ${apartadoId} not found in row ${row.id}`);
-  }
-
-  const remaining = row.items.filter(
-    (item) => !(item.type === "apartado" && item.apartadoId === apartadoId),
-  );
-
-  if (remaining.length === 0) {
-    return { extracted, remaining: null };
-  }
-
-  return {
-    extracted,
-    remaining: { ...row, items: remaining },
-  };
-}
-
-/**
  * Move an Apartado natively within a BlockFlowV2.
  *
  * Supports:
  *  - BEFORE/AFTER a structural row (content or apartado)
- *  - LEFT/RIGHT of another Apartado (pairing into a structural row)
+ *  - LEFT/RIGHT of another Apartado (a side of its own beside it)
+ *  - ABOVE/BELOW another Apartado that has another side beside it (stacked
+ *    on its side: a long subbloque on one side, two or three on the other)
  *
  * Movement rules:
- *  - Source apartado is extracted from its current row
+ *  - Source apartado is extracted from its current row; the one stacked
+ *    under it takes its place, and a stack left alone becomes rows
  *  - Empty source row is removed
  *  - Content rows do NOT accept lateral (left/right) apartado placement
- *  - Max 2 apartados per structural row enforced
+ *  - Max 2 sides per structural row, 3 apartados stacked per side
  *  - Paired apartados are never lost
  *
  * Never mutates the input flow.
@@ -482,79 +530,61 @@ export function moveBlockFlowV2Apartado(
   descriptor: BlockFlowV2ApartadoDescriptor,
 ): BlockFlowV2MoveResult {
   const { apartadoId, target } = descriptor;
+  const unchanged = { flow, changed: false };
 
-  // Find and extract source
   const sourceRow = findApartadoRow(flow.rows, apartadoId);
-  if (!sourceRow) return { flow, changed: false };
+  if (!sourceRow) return unchanged;
+  if (target.type === "apartado" && target.apartadoId === apartadoId) return unchanged;
 
-  // Same-position check: if target is the same apartado, no-op
-  if (target.type === "apartado" && target.apartadoId === apartadoId) {
-    return { flow, changed: false };
-  }
-
-  const { extracted, remaining: sourceRemaining } = extractApartadoFromRow(sourceRow, apartadoId);
-
-  // Build new rows: remove source row (if empty) or replace with remaining
-  const rowsWithoutSource = flow.rows.filter((r) => r.id !== sourceRow.id);
-  const rowsWithSourceRemaining = sourceRemaining
-    ? [...rowsWithoutSource.slice(0, flow.rows.indexOf(sourceRow)), sourceRemaining, ...rowsWithoutSource.slice(flow.rows.indexOf(sourceRow))]
-    : rowsWithoutSource;
+  const extracted: BlockFlowApartadoRef = { type: "apartado", apartadoId };
+  const sourceIndex = flow.rows.indexOf(sourceRow);
+  // The source row without it, in its place: none, one row, or a stack left alone laid out as rows.
+  const settled = settleApartadoRow(sourceRow.id, withoutApartado(sourceRow, apartadoId));
+  const rows = [...flow.rows.slice(0, sourceIndex), ...settled, ...flow.rows.slice(sourceIndex + 1)];
 
   // ---- BEFORE / AFTER a structural row ----
   if (target.type === "structural-row") {
-    const targetIdx = rowsWithSourceRemaining.findIndex((r) => r.id === target.rowId);
-    if (targetIdx < 0) return { flow, changed: false };
-
-    const newRow: BlockFlowStructuralRow = {
-      id: newStructuralRowId(),
-      items: [extracted],
-    };
-
-    const insertIdx = target.placement === "before" ? targetIdx : targetIdx + 1;
-    // Adjust insert index if source was before target and got removed
-    const adjustedIdx = sourceRow.id === target.rowId
-      ? insertIdx
-      : (flow.rows.indexOf(sourceRow) < targetIdx && !sourceRemaining ? insertIdx - 1 : insertIdx);
-
-    const newRows = [...rowsWithSourceRemaining];
-    newRows.splice(adjustedIdx, 0, newRow);
-
-    return { flow: { version: 2, rows: newRows }, changed: true };
+    const targetIdx = rows.findIndex((r) => r.id === target.rowId);
+    if (targetIdx < 0) return unchanged;
+    // Out of its own row: before all of what is left of it, or after all of it.
+    const insertIdx = target.rowId === sourceRow.id
+      ? (target.placement === "before" ? sourceIndex : sourceIndex + settled.length)
+      : (target.placement === "before" ? targetIdx : targetIdx + 1);
+    const next = [...rows];
+    next.splice(insertIdx, 0, { id: newStructuralRowId(), items: [extracted] });
+    return { flow: { version: 2, rows: next }, changed: true };
   }
 
-  // ---- LEFT / RIGHT of another Apartado ----
+  // ---- LEFT / RIGHT / ABOVE / BELOW another Apartado ----
   if (target.type === "apartado") {
-    const targetRow = findApartadoRow(rowsWithSourceRemaining, target.apartadoId);
-    if (!targetRow) return { flow, changed: false };
+    const targetRow = findApartadoRow(rows, target.apartadoId);
+    if (!targetRow) return unchanged;
+    if (targetRow.items.some((item) => item.type === "content-row")) return unchanged;
 
-    // Content rows do not accept lateral apartado placement
-    const isTargetContentRow = targetRow.items.some((item) => item.type === "content-row");
-    if (isTargetContentRow) return { flow, changed: false };
+    const sides = apartadoSides(targetRow);
+    const sideIdx = sides.findIndex((side) => side.some((item) => item.apartadoId === target.apartadoId));
+    if (sideIdx < 0) return unchanged;
 
-    // Max 2 apartados: reject if target row already has 2 (and source is not one of them)
-    const targetApartadoCount = targetRow.items.filter((item) => item.type === "apartado").length;
-    if (targetApartadoCount >= 2) return { flow, changed: false };
+    let nextSides: BlockFlowApartadoRef[][];
+    if (target.placement === "left" || target.placement === "right") {
+      if (sides.length >= MAX_APARTADO_SIDES) return unchanged;
+      nextSides = [...sides];
+      nextSides.splice(target.placement === "left" ? sideIdx : sideIdx + 1, 0, [extracted]);
+    } else {
+      // A stack goes only beside another side, and holds three at most.
+      const side = sides[sideIdx];
+      if (sides.length < MAX_APARTADO_SIDES || side.length >= MAX_STACKED_APARTADOS) return unchanged;
+      const at = side.findIndex((item) => item.apartadoId === target.apartadoId);
+      const stacked = [...side];
+      stacked.splice(target.placement === "above" ? at : at + 1, 0, extracted);
+      nextSides = sides.map((current, index) => (index === sideIdx ? stacked : current));
+    }
 
-    // Determine insertion index within the target row
-    const targetApartadoIdx = targetRow.items.findIndex(
-      (item) => item.type === "apartado" && item.apartadoId === target.apartadoId,
-    );
-    if (targetApartadoIdx < 0) return { flow, changed: false };
-
-    const insertIdx = target.placement === "left" ? targetApartadoIdx : targetApartadoIdx + 1;
-
-    // Create new row with the apartado inserted
-    const newTargetItems = [...targetRow.items];
-    newTargetItems.splice(insertIdx, 0, extracted);
-
-    const newRows = rowsWithSourceRemaining.map((r) =>
-      r.id === targetRow.id ? { ...r, items: newTargetItems } : r,
-    );
-
-    return { flow: { version: 2, rows: newRows }, changed: true };
+    const next = rows.map((r) => (r.id === targetRow.id ? { ...r, items: itemsOfSides(nextSides) } : r));
+    return { flow: { version: 2, rows: next }, changed: true };
   }
 
-  return { flow, changed: false };
+  return unchanged;
 }
 
 /* ================================================================== */
@@ -588,10 +618,8 @@ export function moveBlockFlowV2ApartadoOneStep(
   if (!sourceRow) return { flow, changed: false };
 
   const sourceRowIdx = flow.rows.indexOf(sourceRow);
-  const apartadoCount = sourceRow.items.filter(
-    (i) => i.type === "apartado",
-  ).length;
-  const isPaired = apartadoCount === 2;
+  // Beside or stacked with others: one step takes it out of the row.
+  const isPaired = sharesStructuralRow(sourceRow);
 
   let targetRowId: string;
   let placement: "before" | "after";
@@ -629,10 +657,8 @@ export function canMoveBlockFlowV2ApartadoOneStep(
   if (!sourceRow) return false;
 
   const sourceRowIdx = flow.rows.indexOf(sourceRow);
-  const apartadoCount = sourceRow.items.filter(
-    (i) => i.type === "apartado",
-  ).length;
-  const isPaired = apartadoCount === 2;
+  // Beside or stacked with others: one step takes it out of the row.
+  const isPaired = sharesStructuralRow(sourceRow);
 
   if (isPaired) return true;
 

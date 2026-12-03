@@ -252,7 +252,10 @@ const detectApartadoSlotCollision = (homeBlockId: string, acceptsBlock: (blockId
     let axis: DropSlotCandidate["axis"] | null = null;
     if (data?.kind === "block-flow-boundary" && blockId && acceptsBlock(blockId)) axis = "row";
     else if (data?.kind === "block-inside" && blockId && blockId !== homeBlockId && acceptsBlock(blockId)) axis = "area";
-    else if (id.startsWith("bfapartado-") && blockIdOfNode(container.node.current) === homeBlockId) axis = "column";
+    // Beside a subbloque of its own Block: its sides are columns, over and under it in a stack are rows.
+    else if (data?.kind === "apartado-side" && blockIdOfNode(container.node.current) === homeBlockId) {
+      axis = data.placement === "above" || data.placement === "below" ? "row" : "column";
+    }
     if (!axis) continue;
     candidates.push({ id, rect, axis });
     byId.set(id, container);

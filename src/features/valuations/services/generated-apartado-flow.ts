@@ -9,14 +9,15 @@
  * Pure: no React, no side effects.
  */
 import type { Block, BlockFlowStructuralRow, BlockFlowV2 } from "../model";
-import { apartadoStructuralId, contentRowStructuralId, isBlockFlowV2, resolveBlockFlowV2 } from "./block-flow";
+import { apartadoSides, apartadoStructuralId, contentRowStructuralId, flowWithoutApartado, isBlockFlowV2, moveBlockFlowV2Apartado, resolveBlockFlowV2 } from "./block-flow";
 import { resolveContentLayout } from "./content-layout";
 
-/** Where a subbloque is dropped on another: over it, under it, or beside it. */
-export type ApartadoSide = "before" | "after" | "left" | "right";
-
-/** Subbloques that fit in a row. */
-export const MAX_APARTADOS_PER_ROW = 2;
+/**
+ * Where a subbloque is dropped on another: in a row of its own over or under
+ * its row, beside it, or stacked over or under it in its column when another
+ * column stands beside it (video 9.7: two short ones beside a long one).
+ */
+export type ApartadoSide = "before" | "after" | "left" | "right" | "above" | "below";
 
 const holds = (row: BlockFlowStructuralRow, apartadoId: string) =>
   row.items.some((item) => item.type === "apartado" && item.apartadoId.toLowerCase() === apartadoId.toLowerCase());
@@ -27,21 +28,19 @@ const holds = (row: BlockFlowStructuralRow, apartadoId: string) =>
  */
 export function placeApartado(flow: BlockFlowV2, sourceId: string, targetId: string, side: ApartadoSide): BlockFlowV2 {
   if (sourceId.toLowerCase() === targetId.toLowerCase()) return flow;
-  const from = flow.rows.find((row) => holds(row, sourceId));
-  const moved = from?.items.find((item) => item.type === "apartado" && item.apartadoId.toLowerCase() === sourceId.toLowerCase());
-  if (!moved) return flow;
-  const rest = flow.rows
-    .map((row) => (holds(row, sourceId) ? { ...row, items: row.items.filter((item) => item !== moved) } : row))
-    .filter((row) => row.items.length > 0);
+  const idOf = (id: string) => flow.rows.flatMap((row) => row.items).find((item) => item.type === "apartado" && item.apartadoId.toLowerCase() === id.toLowerCase());
+  const moved = idOf(sourceId);
+  const target = idOf(targetId);
+  if (moved?.type !== "apartado" || target?.type !== "apartado") return flow;
+  if (side !== "before" && side !== "after") {
+    // Beside it, or stacked in its column: two columns at most, three stacked at most.
+    const result = moveBlockFlowV2Apartado(flow, { apartadoId: moved.apartadoId, target: { type: "apartado", apartadoId: target.apartadoId, placement: side } });
+    return result.changed ? result.flow : flow;
+  }
+  const rest = flowWithoutApartado(flow, moved.apartadoId).rows;
   const at = rest.findIndex((row) => holds(row, targetId));
   if (at === -1) return flow;
-  if (side === "left" || side === "right") {
-    const row = rest[at];
-    if (row.items.length >= MAX_APARTADOS_PER_ROW) return flow;
-    const items = side === "left" ? [moved, ...row.items] : [...row.items, moved];
-    return { version: 2, rows: rest.map((item) => (item === row ? { ...row, items } : item)) };
-  }
-  const own: BlockFlowStructuralRow = { id: apartadoStructuralId(sourceId), items: [moved] };
+  const own: BlockFlowStructuralRow = { id: apartadoStructuralId(sourceId), items: [{ type: "apartado", apartadoId: moved.apartadoId }] };
   const place = side === "before" ? at : at + 1;
   const ids = new Set(rest.map((row) => row.id));
   // Its own id again, unless the row it left beside another kept it.
@@ -49,7 +48,19 @@ export function placeApartado(flow: BlockFlowV2, sourceId: string, targetId: str
   return { version: 2, rows: [...rest.slice(0, place), row, ...rest.slice(place)] };
 }
 
-/** The rows of subbloques of a block, as it is arranged: the ids of each row, left to right. */
+/**
+ * The rows of subbloques of a block, as it is arranged: by row its columns,
+ * left to right, and by column its subbloques, top to bottom.
+ */
+export function apartadoRowSides(block: Block): string[][][] {
+  const flow = resolveBlockFlowV2(block);
+  if (!flow) return block.apartados.map((apartado) => [[apartado.id]]);
+  return flow.rows
+    .map((row) => apartadoSides(row).map((side) => side.map((item) => item.apartadoId)))
+    .filter((row) => row.length > 0);
+}
+
+/** The rows of subbloques of a block, as it is arranged: the ids of each row, left to right (a column top to bottom). */
 export function apartadoRows(block: Block): string[][] {
   const flow = resolveBlockFlowV2(block);
   if (!flow) return block.apartados.map((apartado) => [apartado.id]);

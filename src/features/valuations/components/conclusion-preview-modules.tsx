@@ -7,7 +7,7 @@
  * amount in words, and the signatures of the carátula under FIRMAS.
  */
 import { VALUE_CHART_WIDTH, type Apartado, type Block, type CaratulaFormData, type Concept, type ValueChartStyle } from "../model";
-import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { apartadoSides, resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { isSignatureConcept } from "@/features/valuations/services/document-signers";
 import { printsWith } from "@/features/valuations/services/print-version";
 import { usePrintVersion } from "./print-version-context";
@@ -343,8 +343,8 @@ function conclusionApartadoHead(block: Block, caratula: Pick<CaratulaFormData, "
   // The subbloques that share their row with another one shown: the chart beside the values.
   const enabledIds = new Set(block.apartados.filter((apartado) => apartado.enabled !== false).map((apartado) => apartado.id));
   const paired = new Set((resolveBlockFlowV2(block)?.rows ?? [])
-    .filter((row) => row.items.length === 2 && row.items.every((item) => item.type === "apartado" && enabledIds.has(item.apartadoId)))
-    .flatMap((row) => row.items.flatMap((item) => (item.type === "apartado" ? [item.apartadoId] : []))));
+    .filter((row) => apartadoSides(row).filter((side) => side.some((item) => enabledIds.has(item.apartadoId))).length > 1)
+    .flatMap((row) => row.items.flatMap((item) => (item.type === "apartado" && enabledIds.has(item.apartadoId) ? [item.apartadoId] : []))));
   // The subbloques that print, in order: the concluded value keeps with the signature that follows it.
   const printed = getBlockFlowApartadoOrder(block).filter((apartado) => apartado.enabled !== false);
   const signsNext = (subBlock: Apartado) => {

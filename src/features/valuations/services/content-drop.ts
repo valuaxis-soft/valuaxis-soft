@@ -24,7 +24,9 @@ import type {
 } from "../model";
 import {
   insertContentRowIntoBlockFlowV2,
+  moveBlockFlowV2Apartado,
   moveContentColumnToBlockFlowBoundary,
+  type BlockFlowApartadoPlacement,
   removeContentRowsFromBlockFlowV2,
   resolveBlockFlowV2,
 } from "./block-flow";
@@ -279,6 +281,36 @@ export function planApartadoBoundarySlots(flow: BlockFlowV2, apartadoId: string 
   return planBoundarySlots(flow, homeIndex);
 }
 
+const APARTADO_PLACEMENTS: readonly BlockFlowApartadoPlacement[] = ["left", "right", "above", "below"];
+
+/** The subbloques of a flow as they stand: rows, sides and stacks, without the ids of the rows. */
+const flowArrangement = (flow: BlockFlowV2) => JSON.stringify(flow.rows.map((row) => row.items));
+
+/**
+ * Where a subbloque dragged in its own Block may go beside the others (video
+ * 9.7: the left side showed no place to drop it, the right one only at the
+ * very edge): by subbloque, the sides it may take (left, right) and the
+ * places in a stack beside another side (above, below), each one a real
+ * move. The same everywhere: every section, every subbloque.
+ */
+export function planApartadoSideSlots(flow: BlockFlowV2, apartadoId: string): Map<string, BlockFlowApartadoPlacement[]> {
+  const before = flowArrangement(flow);
+  const plan = new Map<string, BlockFlowApartadoPlacement[]>();
+  for (const row of flow.rows) {
+    for (const item of row.items) {
+      if (item.type !== "apartado" || item.apartadoId === apartadoId) continue;
+      const open = APARTADO_PLACEMENTS.filter((placement) => {
+        // Over one stacked under another is the same place as under that one: one line for it.
+        if (placement === "above" && item.stacked) return false;
+        const result = moveBlockFlowV2Apartado(flow, { apartadoId, target: { type: "apartado", apartadoId: item.apartadoId, placement } });
+        return result.changed && flowArrangement(result.flow) !== before;
+      });
+      if (open.length) plan.set(item.apartadoId, open);
+    }
+  }
+  return plan;
+}
+
 /** One slot before the first row and one after each row; those around row `homeIndex` change nothing. */
 function planBoundarySlots(flow: BlockFlowV2, homeIndex: number): BlockBoundarySlotPlan[] {
   const boundary = (boundaryIndex: number): ContentDropSlotState =>
@@ -335,7 +367,7 @@ function blockArrangement(layout: ContentLayout, flow: BlockFlowV2 | undefined):
     (flow?.rows ?? []).map((structuralRow) =>
       structuralRow.items.map((item) =>
         item.type === "apartado"
-          ? `apartado:${item.apartadoId}`
+          ? `apartado:${item.apartadoId}${item.stacked ? ":stacked" : ""}`
           : (rowsById.get(item.rowId)?.columns ?? []).map((col) => `${col.items[0]?.type}:${col.items[0]?.id}`),
       ),
     ),

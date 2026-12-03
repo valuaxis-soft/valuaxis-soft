@@ -139,7 +139,7 @@ import {
 } from "@/features/valuations/services/caratula-blocks";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
-import { resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
+import { apartadoSides, resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
 import { apartadoRows, placeApartado } from "@/features/valuations/services/generated-apartado-flow";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import {
@@ -1506,7 +1506,7 @@ function ContentApartadoEditor({
 
 /** The subbloque shares its row with another: the chart of the values beside them. */
 function sharesItsRow(block: Block, apartadoId: string) {
-  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => row.items.length === 2 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
+  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => apartadoSides(row).length > 1 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
 }
 
 /** «Quitar espacios y renglones de más» of the chosen texts; what is not a text stays as it is. */
