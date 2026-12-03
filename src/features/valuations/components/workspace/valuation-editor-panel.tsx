@@ -27,7 +27,7 @@ import {
   ApartadoTransferMenu,
   BlockTransferMenu,
   blockTitleStyleChoice,
-  MoveConceptsButton,
+  useSelectionTransfer,
   PasteApartadoButton,
   PasteBlockButton,
 } from "../editor/structure-transfer-actions";
@@ -793,6 +793,8 @@ function SortableBlockEditor(props: {
   });
   const locks = blockToolbarLocks(toolbar);
   const confirmDelete = useConfirmDelete();
+  // Images and tables are chosen with its concepts, to move, copy, duplicate or delete them together.
+  const blockSelection = useSelectionTransfer({ sectionId: section.id, blockId: block.id }, block);
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title (subbloques: ContentApartadoEditor).
   const printBlockTitle = {
     printed: !block.titleHidden,
@@ -1003,9 +1005,7 @@ function SortableBlockEditor(props: {
           onCleanText={(conceptIds) => props.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
           onDuplicate={(conceptIds) => props.onDuplicateConcepts(section.id, block.id, conceptIds)}
           onRemove={(conceptIds) => props.onRemoveConcepts(section.id, block.id, conceptIds)}
-          renderMove={(conceptIds, done) => (
-            <MoveConceptsButton source={{ sectionId: section.id, blockId: block.id }} conceptIds={conceptIds} onMoved={done} />
-          )}
+          {...blockSelection}
         >
           {caratulaBlockKind === "assumptions" ? (
             <LongTextConceptEditor
@@ -1323,6 +1323,8 @@ function ContentApartadoEditor({
   move: { onMoveUp: () => void; onMoveDown: () => void; canMoveUp: boolean; canMoveDown: boolean };
 }) {
   const croquisGenerator = useCroquisGenerator();
+  // Images and tables are chosen with its concepts, to move, copy, duplicate or delete them together.
+  const subBlockSelection = useSelectionTransfer({ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }, subBlock);
   // The chart of the values draws what prints: a concept linked to another, as it shows.
   const shownConcepts = (concepts: Concept[]) => concepts.map((concept) => resolveEffectiveConcept(concept, allWorkspaceConcepts));
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title.
@@ -1420,13 +1422,7 @@ function ContentApartadoEditor({
         onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch, subBlock.id)}
         onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds, subBlock.id)}
         onRemove={(conceptIds) => editor.onRemoveConcepts(section.id, block.id, conceptIds, subBlock.id)}
-        renderMove={(conceptIds, done) => (
-          <MoveConceptsButton
-            source={{ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }}
-            conceptIds={conceptIds}
-            onMoved={done}
-          />
-        )}
+        {...subBlockSelection}
       >
       {subBlock.valueChart ? (
         <ValueChartStyleControl

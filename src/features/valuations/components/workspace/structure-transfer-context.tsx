@@ -5,15 +5,20 @@ import { toast } from "sonner";
 
 import type { Apartado, AppSection, Block } from "@/features/valuations/model";
 import {
+  copyContentTo,
   duplicateApartado,
   duplicateBlock,
+  duplicateContent,
   moveApartadoTo,
   moveBlockToSection,
   moveConceptGroupToDrop,
   moveConceptsTo,
+  moveContentTo,
   pasteApartado,
+  removeContent,
   pasteBlock,
   type ContainerAddress,
+  type ContentRef,
   type TransferPosition,
   type TransferResult,
 } from "@/features/valuations/services/structure-transfer";
@@ -45,6 +50,11 @@ type StructureTransfer = {
   moveBlock: (sectionId: string, blockId: string, destinationSectionId: string) => void;
   moveApartado: (source: Required<ContainerAddress>, destination: BlockAddress, position?: TransferPosition) => void;
   moveConcepts: (source: ContainerAddress, conceptIds: string[], destination: ContainerAddress, position?: TransferPosition) => boolean;
+  /** Concepts, images and tables chosen together: moved, copied, duplicated or deleted in one step (video 9.9, 01:31). */
+  moveContent: (source: ContainerAddress, refs: ContentRef[], destination: ContainerAddress, position?: TransferPosition) => boolean;
+  copyContent: (source: ContainerAddress, refs: ContentRef[], destination: ContainerAddress, position?: TransferPosition) => boolean;
+  duplicateContent: (source: ContainerAddress, refs: ContentRef[]) => boolean;
+  removeContent: (source: ContainerAddress, refs: ContentRef[]) => boolean;
   /** Drops the chosen concepts where one of them was dragged to, together and in their order. */
   dropConceptGroup: (sectionId: string, source: ContentDropSource, conceptIds: string[], target: ContentDropTarget, rules: ContentMoveRules) => boolean;
   pasteBlock: (sectionId: string) => void;
@@ -132,6 +142,12 @@ export function StructureTransferProvider({
     },
     moveConcepts: (source, conceptIds, destination, position) =>
       apply((current) => moveConceptsTo(current, source, conceptIds, destination, position), conceptIds.length === 1 ? "Concepto movido." : "Conceptos movidos."),
+    moveContent: (source, refs, destination, position) =>
+      apply((current) => moveContentTo(current, source, refs, destination, position), "Selección movida."),
+    copyContent: (source, refs, destination, position) =>
+      apply((current) => copyContentTo(current, source, refs, destination, position), "Selección copiada."),
+    duplicateContent: (source, refs) => apply((current) => duplicateContent(current, source, refs), "Selección duplicada."),
+    removeContent: (source, refs) => apply((current) => removeContent(current, source, refs)),
     dropConceptGroup: (sectionId, source, conceptIds, target, rules) =>
       apply((current) => moveConceptGroupToDrop(current, sectionId, source, conceptIds, target, rules)),
     pasteBlock: (sectionId) => {

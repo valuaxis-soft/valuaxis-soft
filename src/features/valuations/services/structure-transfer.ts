@@ -30,6 +30,7 @@ import type {
   Concept,
   ContentLayout,
   ContentLayoutColumnV2,
+  ContentLayoutItemRef,
   ContentLayoutRowV2,
   ImageContent,
   TableContent,
@@ -191,7 +192,69 @@ export function moveConceptsTo(
   /** Where they land; without one they go to the end, and never to the container they are in. */
   position?: TransferPosition,
 ): TransferResult {
-  if (!position && sameContainer(source, destination)) return unchanged(sections, "Los conceptos ya están ahí.");
+  return moveContentTo(sections, source, conceptIds.map((id) => ({ type: "concept", id })), destination, position);
+}
+
+/** Concepts, images and tables of one Block or Apartado, chosen together («Seleccionar», video 9.9, 01:31). */
+export type ContentRef = ContentLayoutItemRef;
+
+const refKey = (ref: ContentRef) => `${ref.type}:${ref.id}`;
+
+const CARATULA_ITEMS_REASON = "La carátula lleva solo conceptos y subbloques: las imágenes y tablas no van ahí.";
+const RELATION_IMAGES_REASON = "Las imágenes de Datos generales se suben en esa sección: no se mueven ni se copian ahí desde otra.";
+const PINNED_REASON = "Una de las tablas seleccionadas tiene un lugar fijo en su subbloque: no se mueve. Puedes copiarla.";
+
+/** The chosen refs the container holds, in its arrays. */
+function heldRefs(container: Block | Apartado, refs: readonly ContentRef[]): Set<string> {
+  const held = new Set([
+    ...container.concepts.map((item) => `concept:${item.id}`),
+    ...container.images.map((item) => `image:${item.id}`),
+    ...container.tables.map((item) => `table:${item.id}`),
+  ]);
+  return new Set(refs.map(refKey).filter((key) => held.has(key)));
+}
+
+/** Why the chosen items cannot go from `source` to `destination` (another container), or null. */
+function contentDestinationReason(source: ContainerAddress, destination: ContainerAddress, chosen: ReadonlySet<string>): string | null {
+  const types = new Set([...chosen].map((key) => key.split(":")[0]));
+  if (isCaratula({ id: destination.sectionId }) && (types.has("image") || types.has("table"))) return CARATULA_ITEMS_REASON;
+  if (types.has("image") && destination.sectionId !== source.sectionId && isRelationManagedImageSection(destination.sectionId)) return RELATION_IMAGES_REASON;
+  return null;
+}
+
+/** The chosen columns out of the layout, row by row in document order, and what stays. */
+function splitChosenRows(container: Block | Apartado, chosen: ReadonlySet<string>) {
+  const isChosen = (column: ContentLayoutColumnV2) => {
+    const item = column.items[0];
+    return Boolean(item && chosen.has(refKey(item)));
+  };
+  const movedRows: ContentLayoutColumnV2[][] = [];
+  const remainingRows: ContentLayoutRowV2[] = [];
+  for (const row of resolveContentLayout(container).rows) {
+    const moved = row.columns.filter(isChosen);
+    const kept = row.columns.filter((column) => !isChosen(column));
+    if (moved.length) movedRows.push(moved);
+    if (kept.length) remainingRows.push({ ...row, columns: kept });
+  }
+  return { movedRows, remainingRows };
+}
+
+/**
+ * Moves the chosen concepts, images and tables of a container to another
+ * one (or to another place of its own), together, in one step: they keep
+ * their order and the rows they share, as «Mover a…» of the concepts.
+ * The carátula takes no images nor tables, the images of Datos generales are
+ * uploaded there, and a table with a fixed place stays in it.
+ */
+export function moveContentTo(
+  sections: AppSection[],
+  source: ContainerAddress,
+  refs: readonly ContentRef[],
+  destination: ContainerAddress,
+  position?: TransferPosition,
+): TransferResult {
+  const onlyConcepts = refs.every((ref) => ref.type === "concept");
+  if (!position && sameContainer(source, destination)) return unchanged(sections, onlyConcepts ? "Los conceptos ya están ahí." : "Ya están ahí.");
   const from = findContainer(sections, source);
   const to = findContainer(sections, destination);
   if (!from || !to) return unchanged(sections, MISSING_REASON);
@@ -200,22 +263,27 @@ export function moveConceptsTo(
     : null;
   if (fromLock) return unchanged(sections, fromLock);
 
-  const chosen = new Set(conceptIds.filter((id) => from.container.concepts.some((concept) => concept.id === id)));
-  if (!chosen.size) return unchanged(sections, "No hay conceptos seleccionados.");
+  const chosen = heldRefs(from.container, refs);
+  if (!chosen.size) return unchanged(sections, onlyConcepts ? "No hay conceptos seleccionados." : "No hay nada seleccionado.");
+  if (!sameContainer(source, destination)) {
+    const reason = contentDestinationReason(source, destination, chosen);
+    if (reason) return unchanged(sections, reason);
+    const { pinnedItems } = contentMoveRulesForSection(from.section);
+    if ([...chosen].some((key) => key.startsWith("table:") && pinnedItems.has(contentItemKey("table", key.slice("table:".length))))) return unchanged(sections, PINNED_REASON);
+  }
 
   // The chosen rows, in document order, out of the source layout.
-  const layout = resolveContentLayout(from.container);
-  const movedRows: ContentLayoutColumnV2[][] = [];
-  const remainingRows: ContentLayoutRowV2[] = [];
-  for (const row of layout.rows) {
-    const moved = row.columns.filter((column) => isChosenConcept(column, chosen));
-    const kept = row.columns.filter((column) => !isChosenConcept(column, chosen));
-    if (moved.length) movedRows.push(moved);
-    if (kept.length) remainingRows.push({ ...row, columns: kept });
-  }
-  const order = movedRows.flatMap((columns) => columns.map((column) => column.items[0].id));
-  const byId = new Map(from.container.concepts.map((concept) => [concept.id, concept]));
-  const moving = order.map((id) => byId.get(id)).filter((concept): concept is Concept => Boolean(concept));
+  const { movedRows, remainingRows } = splitChosenRows(from.container, chosen);
+  const order = movedRows.flatMap((columns) => columns.map((column) => column.items[0]));
+  const ofType = <T extends { id: string }>(items: T[], type: ContentRef["type"]) => {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    // Those of the layout in its order, then any the layout did not show.
+    const ordered = order.flatMap((item) => (item.type === type && byId.has(item.id) ? [byId.get(item.id)!] : []));
+    return [...ordered, ...items.filter((item) => chosen.has(`${type}:${item.id}`) && !ordered.includes(item))];
+  };
+  const moving = ofType(from.container.concepts, "concept");
+  const movingImages = ofType(from.container.images, "image");
+  const movingTables = ofType(from.container.tables, "table");
 
   // A full link reads from its first concept in document order: settle it before the order changes.
   const allConcepts = sections.flatMap((section) => section.blocks.flatMap((block) => [
@@ -235,20 +303,93 @@ export function moveConceptsTo(
 
   next = mapContainer(next, source, (container) => ({
     ...container,
-    concepts: container.concepts.filter((concept) => !chosen.has(concept.id)),
+    concepts: container.concepts.filter((concept) => !chosen.has(`concept:${concept.id}`)),
+    images: container.images.filter((image) => !chosen.has(`image:${image.id}`)),
+    tables: container.tables.filter((table) => !chosen.has(`table:${table.id}`)),
     contentLayout: { version: 2, rows: remainingRows },
   }));
   const moved = moving.map(settle);
   next = mapContainer(next, destination, (container) => ({
     ...placeRows(container, freshRows(resolveContentLayout(container), movedRows), position ?? AT_END),
     concepts: [...container.concepts, ...moved],
+    images: [...container.images, ...movingImages],
+    tables: [...container.tables, ...movingTables],
   }));
   return { changed: true, sections: next };
 }
 
-function isChosenConcept(column: ContentLayoutColumnV2, chosen: ReadonlySet<string>) {
-  const item = column.items[0];
-  return item?.type === "concept" && chosen.has(item.id);
+/**
+ * Copies of the chosen concepts, images and tables of a container, under new
+ * ids, placed in another container or in their own (`position`; without one,
+ * at the end). Their rows and order come with them; a formula among them
+ * reads the copies of what it read among them, and the rest as before.
+ */
+export function copyContentTo(
+  sections: AppSection[],
+  source: ContainerAddress,
+  refs: readonly ContentRef[],
+  destination: ContainerAddress,
+  position?: TransferPosition,
+): TransferResult {
+  const from = findContainer(sections, source);
+  const to = findContainer(sections, destination);
+  if (!from || !to) return unchanged(sections, MISSING_REASON);
+  const lock = blockLockReason(from.section, source.blockId) ?? blockLockReason(to.section, destination.blockId);
+  if (lock) return unchanged(sections, lock);
+  const chosen = heldRefs(from.container, refs);
+  if (!chosen.size) return unchanged(sections, "No hay nada seleccionado.");
+  const reason = contentDestinationReason(source, destination, chosen);
+  if (reason) return unchanged(sections, reason);
+
+  // Only what was chosen, with its rows, copied as a subbloque of its own would be.
+  const { movedRows } = splitChosenRows(from.container, chosen);
+  const part: Apartado = {
+    id: "copy",
+    title: "",
+    enabled: true,
+    concepts: from.container.concepts.filter((item) => chosen.has(`concept:${item.id}`)),
+    images: from.container.images.filter((item) => chosen.has(`image:${item.id}`)),
+    tables: from.container.tables.filter((item) => chosen.has(`table:${item.id}`)),
+    contentLayout: { version: 2, rows: movedRows.map((columns, index) => ({ id: `copy-${index}`, columns })) },
+  };
+  const copy = copyApartadoWith(part, createCopyContext(part, sections, {}));
+  const rows = resolveContentLayout(copy).rows.map((row) => row.columns);
+  const next = mapContainer(sections, destination, (container) => ({
+    ...placeRows(container, freshRows(resolveContentLayout(container), rows), position ?? AT_END),
+    concepts: [...container.concepts, ...copy.concepts],
+    images: [...container.images, ...copy.images],
+    tables: [...container.tables, ...copy.tables],
+  }));
+  return { changed: true, sections: next };
+}
+
+/** A copy of the chosen items right after the last row that holds one of them («Duplicar» of a selection). */
+export function duplicateContent(sections: AppSection[], address: ContainerAddress, refs: readonly ContentRef[]): TransferResult {
+  const found = findContainer(sections, address);
+  if (!found) return unchanged(sections, MISSING_REASON);
+  const chosen = heldRefs(found.container, refs);
+  const last = [...resolveContentLayout(found.container).rows].reverse()
+    .find((row) => row.columns.some((column) => column.items[0] && chosen.has(refKey(column.items[0]))));
+  return copyContentTo(sections, address, refs, address, last ? { placement: "after", anchor: { type: "row", rowId: last.id } } : AT_END);
+}
+
+/** The container without the chosen items, in one step («Eliminar» of a selection). */
+export function removeContent(sections: AppSection[], address: ContainerAddress, refs: readonly ContentRef[]): TransferResult {
+  const found = findContainer(sections, address);
+  if (!found) return unchanged(sections, MISSING_REASON);
+  const chosen = heldRefs(found.container, refs);
+  if (!chosen.size) return unchanged(sections, "No hay nada seleccionado.");
+  const { remainingRows } = splitChosenRows(found.container, chosen);
+  return {
+    changed: true,
+    sections: mapContainer(sections, address, (container) => ({
+      ...container,
+      concepts: container.concepts.filter((item) => !chosen.has(`concept:${item.id}`)),
+      images: container.images.filter((item) => !chosen.has(`image:${item.id}`)),
+      tables: container.tables.filter((item) => !chosen.has(`table:${item.id}`)),
+      contentLayout: { version: 2, rows: remainingRows },
+    })),
+  };
 }
 
 /** The rows, under row and column ids the layout does not use yet. */
@@ -1081,6 +1222,12 @@ export function conceptDestinations(sections: AppSection[], source: ContainerAdd
   return destinations;
 }
 
+/** Every Block and Apartado the chosen concepts, images and tables may go to together (the carátula takes concepts only). */
+export function contentDestinations(sections: AppSection[], source: ContainerAddress, refs: readonly ContentRef[]): TransferDestination[] {
+  const chosen = new Set(refs.map(refKey));
+  return conceptDestinations(sections, source).filter((destination) => destination.here || !contentDestinationReason(source, destination.address, chosen));
+}
+
 /** The sections a Block may move to: the carátula only for a Block of concepts and subbloques. */
 export function blockDestinationSections(sections: AppSection[], sectionId: string, block?: Block): AppSection[] {
   return sections.filter((section) => section.id !== sectionId && !(block && destinationContentReason(section, block)));
@@ -1118,12 +1265,13 @@ function shortName(text: string | undefined, fallback: string): string {
 export function transferPositions(
   sections: AppSection[],
   destination: ContainerAddress,
-  moving: { conceptIds?: readonly string[]; apartadoId?: string } = {},
+  moving: { conceptIds?: readonly string[]; apartadoId?: string; refs?: readonly ContentRef[] } = {},
 ): TransferPositionOption[] {
   const found = findContainer(sections, destination);
   if (!found) return [];
   const { container } = found;
   const movingConcepts = new Set(moving.conceptIds ?? []);
+  const movingItems = new Set((moving.refs ?? []).map(refKey));
   const layout = resolveContentLayout(container);
   const rowsById = new Map(layout.rows.map((row) => [row.id, row]));
   const names = new Map<string, string>([
@@ -1137,7 +1285,7 @@ export function transferPositions(
     const row = rowsById.get(rowId);
     if (!row) return;
     const items = row.columns.flatMap((column) => column.items.slice(0, 1));
-    const staying = items.filter((item) => !(item.type === "concept" && movingConcepts.has(item.id)));
+    const staying = items.filter((item) => !(item.type === "concept" && movingConcepts.has(item.id)) && !movingItems.has(refKey(item)));
     if (!staying.length) return;
     options.push({
       key: `row:${rowId}`,
