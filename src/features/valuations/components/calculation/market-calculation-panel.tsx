@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Search, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
@@ -491,6 +491,10 @@ function MarketTypePanel(props: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [editing, setEditing] = useState<ComparableDto | "nuevo" | null>(null);
+  /** «Buscar comparables» is opened from over the table and lives outside it: a table written again does not close it (video 9.4, 00:37). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** The order before a run of moves with the arrows: one notice for the run, whose «Deshacer» puts it all back (video 9.5, 15:50). */
+  const orderRun = useRef<{ before: string[]; timer: number } | null>(null);
   // Data read from a pasted listing, waiting in the form of a new comparable.
   const [prefill, setPrefill] = useState<{ reading: ListingReading; listingText: string; images: PendingImages } | null>(null);
   const ai = useAiAssist();
@@ -702,22 +706,54 @@ function MarketTypePanel(props: {
   });
   const snapshot = (): MarketSnapshot | null => (session.current ? snapshotOf(session.current.view) : null);
 
-  /** The comparables in a new order (dragged or sorted): references 1..n follow it; «Deshacer» puts the order back. */
-  const reorderComparables = async (ids: string[], message: string) => {
+  /**
+   * The comparables in a new order (dragged, sorted or moved with the arrows):
+   * references 1..n follow it; «Deshacer» puts the order back. One notice,
+   * replaced at each move, short and with a close button, so a run of moves
+   * does not stack notices over the rows (video 9.5, 15:50); the row moved is
+   * marked a moment and kept in view (video 9.6, 00:00).
+   */
+  const reorderComparables = async (ids: string[], message: string, moved?: string) => {
     const current = session.current;
     if (!current || readOnly) return;
-    const before = current.view.comparables.map((item) => item.id);
-    if (ids.join(",") === before.join(",")) return;
+    const now = current.view.comparables.map((item) => item.id);
+    if (ids.join(",") === now.join(",")) return;
+    const before = orderRun.current?.before ?? now;
     const byId = new Map(current.view.comparables.map((item) => [item.id, item]));
     setCalculation((view) => (view ? { ...view, comparables: ids.flatMap((id, index) => (byId.has(id) ? [{ ...byId.get(id)!, reference: index + 1 }] : [])) } : view));
+    if (moved) markMovedRow(moved);
     const ok = await run(() => api.market.reorderComparables(valuationId, type, ids));
-    if (ok) {
-      toast.success(message, {
-        description: "El dictamen los numera en este orden; lo que escribiste en sus renglones de las tablas del dictamen se mueve con cada comparable.",
-        duration: 12000,
-        action: { label: "Deshacer", onClick: () => void reorderComparables(before, "Orden anterior restaurado.") },
-      });
-    }
+    if (!ok) return;
+    if (orderRun.current) window.clearTimeout(orderRun.current.timer);
+    const duration = 6000;
+    orderRun.current = { before, timer: window.setTimeout(() => { orderRun.current = null; }, duration) };
+    toast.success(message, {
+      id: `orden-comparables-${type}`,
+      description: "El dictamen los numera en este orden; lo que escribiste en sus renglones se mueve con cada comparable.",
+      duration,
+      closeButton: true,
+      action: {
+        label: "Deshacer",
+        onClick: () => {
+          if (orderRun.current) window.clearTimeout(orderRun.current.timer);
+          orderRun.current = null;
+          void reorderComparables(before, "Orden anterior restaurado.");
+        },
+      },
+    });
+  };
+
+  /** The row of the table of comparables a comparable moved to: marked a moment and scrolled into view when it left it. */
+  const markMovedRow = (comparableId: string) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const row = panelRef.current?.ownerDocument.querySelector(`[data-comparable-row-id="${CSS.escape(comparableId)}"]`)?.closest("tr");
+      if (!row) return;
+      // Only the last one moved is lit: a run of moves follows one row.
+      for (const lit of row.ownerDocument.querySelectorAll("tr[data-row-moved]")) lit.removeAttribute("data-row-moved");
+      row.scrollIntoView({ block: "nearest" });
+      row.setAttribute("data-row-moved", "");
+      window.setTimeout(() => row.removeAttribute("data-row-moved"), 2200);
+    }));
   };
 
   /**
@@ -1206,7 +1242,9 @@ function MarketTypePanel(props: {
               </>
             ) : null}
             {/* Searching only reads: a concluded valuation can still look, but not add. */}
-            <SearchComparablesDialog key={type} valuationId={valuationId} type={type} readOnly={readOnly} onAdded={applyServerState} googleMaps={props.googleMaps} />
+            <Button type="button" size="sm" variant="outline" onClick={() => setSearchOpen(true)} data-search-open="">
+              <Search data-icon="inline-start" /> Buscar comparables
+            </Button>
             {comparables.length ? (
               <a className={cn(buttonVariants({ variant: "ghost", size: "sm" }))} href={`/api/avaluos/${valuationId}/mercado/comparables/exportar?tipo=${type}`} download>
                 <FileDown data-icon="inline-start" /> Exportar Excel
@@ -1279,7 +1317,7 @@ function MarketTypePanel(props: {
                 const ids = comparables.map((item) => item.id);
                 const [moved] = ids.splice(index, 1);
                 ids.splice(index + by, 0, moved);
-                void reorderComparables(ids, "Orden de los comparables guardado.");
+                void reorderComparables(ids, "Orden de los comparables guardado.", comparable.id);
               }}
               onDelete={() => confirmDeleteComparable({
                 title: `¿Eliminar el comparable ${comparable.reference}?`,
@@ -1641,6 +1679,18 @@ function MarketTypePanel(props: {
           attributesHint="Lo que agregues aquí se vuelve una característica de este mercado: aparece en todas sus fichas y en la tabla 2.1, y se imprime. Una superficie con su nombre («Sup. común», 12) se imprime en m²."
         />
       ) : null}
+      <SearchComparablesDialog
+        key={type}
+        valuationId={valuationId}
+        type={type}
+        readOnly={readOnly}
+        onAdded={applyServerState}
+        googleMaps={props.googleMaps}
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        trigger={false}
+        marketFolios={comparables.map((comparable) => comparable.folio)}
+      />
     </section>
   );
 }
@@ -1765,7 +1815,7 @@ function ComparableRowActions(props: {
 }) {
   const { comparable, readOnly } = props;
   return (
-    <span className="flex items-center gap-0.5" data-comparable-actions={formatComparableId(comparable.folio) ?? comparable.id}>
+    <span className="flex items-center gap-0.5" data-comparable-actions={formatComparableId(comparable.folio) ?? comparable.id} data-comparable-row-id={comparable.id}>
       <span
         className={cn(
           "rounded-sm px-1.5 py-0.5 text-xs whitespace-nowrap",

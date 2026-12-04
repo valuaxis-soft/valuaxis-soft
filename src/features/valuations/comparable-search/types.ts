@@ -7,6 +7,8 @@
 import type { ComparableInputPayload } from "../calculation/market-schemas";
 import type { ComparableType } from "../calculation/market-types";
 import type { StreetType } from "../calculation/comparable-card";
+import type { ReviewTone } from "../calculation/comparable-review";
+import type { ValidityStatus } from "../calculation/comparable-validity";
 import type { ReusedComparableEvidence } from "../calculation/market.service";
 
 /** Filters of the search form beside the text; each one left out does not filter. */
@@ -38,6 +40,8 @@ export type ComparableSearchFilters = {
   constructionType?: string;
   /** «Tipo de inmueble» (comparable-kinds): a key of Valuaxis or of the firm. */
   kind?: string;
+  /** «Estatus» (video 9.5, 10:40): only the valid comparables, or only the expired ones. */
+  validity?: ValidityStatus;
 };
 
 export type ComparableSearchQuery = {
@@ -56,7 +60,7 @@ export type ComparableSearchQuery = {
 /** What a source may know when it searches. It never receives more than its own tenant. */
 export type ComparableSearchContext = {
   organizationId: number;
-  /** The valuation the search is for: its own comparables are never an answer. */
+  /** The valuation the search is for: its own comparables are answers too, marked with the markets that have them (video 9.5, 12:01). */
   valuationId: number;
   /** Aborted when the source runs out of time; pass it to fetch. */
   signal: AbortSignal;
@@ -77,7 +81,25 @@ export type ComparableSearchResult = {
   folio?: number | null;
   /** A small image to recognize it: its first photo. */
   thumbnailUrl?: string | null;
+  /**
+   * What the list says of it without opening its card (video 9.4, 07:40:
+   * «debería decir terreno en venta, su estatus… vigente, no vigente, no
+   * revisado»): its market, its kind, its validity and its review.
+   */
+  status?: ComparableHitStatus;
+  /** The markets of the valuation searched from that already have it: shown marked, not hidden (video 9.5, 12:01). */
+  inValuation?: ComparableType[];
   comparable: FoundComparable;
+};
+
+export type ComparableHitStatus = {
+  type: ComparableType;
+  /** «Casa habitación», «Terreno / Lote»; null when nothing says it. */
+  kindLabel: string | null;
+  validUntil: string;
+  expired: boolean;
+  /** The state of its review, with the firm's name and colour for it. */
+  review: { key: string; label: string; tone: ReviewTone };
 };
 
 export interface ComparableSearchSource {

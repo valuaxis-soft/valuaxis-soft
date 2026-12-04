@@ -458,3 +458,17 @@ article[data-document-page] .light,
   outline-offset: 2px;
   border-radius: var(--radius-sm, 0.25rem);
 }
+
+/* A row just moved with its arrows (video 9.6, 00:00: «que se marque este que cambió de posición»): tinted a moment. */
+tr[data-row-moved] > td {
+  background-color: color-mix(in oklch, var(--highlight) 28%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  tr[data-row-moved] > td {
+    animation: vx-row-moved 2.2s ease-out forwards;
+  }
+}
+@keyframes vx-row-moved {
+  0%, 55% { background-color: color-mix(in oklch, var(--highlight) 32%, transparent); }
+  100% { background-color: transparent; }
+}

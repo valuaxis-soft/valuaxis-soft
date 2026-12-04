@@ -3,7 +3,7 @@
  * time limit and its own failure: one that breaks or takes too long is
  * reported next to the results of the others, and never fails the search.
  */
-import { rankAndDeduplicate, withinRanges } from "./normalize";
+import { identityKeys, rankAndDeduplicate, withinRanges } from "./normalize";
 import { foundComparableSchema } from "./schemas";
 import type {
   ComparableSearchContext,
@@ -21,7 +21,7 @@ class SourceTimeoutError extends Error {}
 
 type Options = {
   timeoutMs?: number;
-  /** Comparables the valuation already has: they are not offered again. */
+  /** Comparables the market searched for already has: offered marked as in it, never hidden (video 9.5, 12:01). */
   existing?: Pick<FoundComparable, "location" | "area" | "price" | "url">[];
   /** Where the real error of a failed source goes; the appraiser only reads that it failed. */
   onError?: (sourceId: string, error: unknown) => void;
@@ -76,7 +76,11 @@ export async function runComparableSearch(
   };
   const outcomes = (await Promise.all(sources.map((source) => runSource(source, query, context, settings))))
     .filter((outcome) => outcome !== null);
-  const results = rankAndDeduplicate(query.text, outcomes.flatMap((outcome) => outcome.hits), options.existing).slice(0, query.limit);
+  const existing = new Set((options.existing ?? []).flatMap(identityKeys));
+  const results = rankAndDeduplicate(query.text, outcomes.flatMap((outcome) => outcome.hits)).slice(0, query.limit).map((hit) =>
+    (!hit.inValuation?.includes(query.type) && identityKeys(hit.comparable).some((key) => existing.has(key))
+      ? { ...hit, inValuation: [...(hit.inValuation ?? []), query.type] }
+      : hit));
   return {
     results,
     // What each source contributed to the list shown, after duplicates.

@@ -10,7 +10,7 @@
  * Pure: no React, no database.
  */
 import { kindOfComparable } from "./comparable-kinds";
-import { URBAN_PROXIMITY_LABELS } from "./comparable-card";
+import { URBAN_PROXIMITY_LABELS, formatComparableId } from "./comparable-card";
 import { EMPTY, figure, money, squareMetres } from "./generated-content";
 import {
   characteristicFieldsOf,
@@ -44,6 +44,8 @@ const count = (value: number | null | undefined) => (value === null || value ===
  * manzanero) is where the factor of location comes from (video 8.9, 08:50).
  */
 const CARD_FIELDS: readonly CardField[] = [
+  // The number of the firm's base (C-00091): a column only when asked for (video 9.4, 08:05).
+  { key: "folio", label: "ID", text: (comparable) => formatComparableId(comparable.folio), figure: true },
   { key: "sourceName", label: "Fuente o portal", text: (comparable) => comparable.sourceName },
   { key: "contactPhone", label: "Teléfono", text: (comparable) => comparable.contactPhone, figure: true },
   { key: "contactName", label: "Contacto", text: (comparable) => comparable.contactName },

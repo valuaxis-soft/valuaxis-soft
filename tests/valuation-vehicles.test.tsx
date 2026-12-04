@@ -251,7 +251,7 @@ test("a machine or a vehicle is never labelled with a real estate market: card h
     price: 379_000, bedrooms: null, bathrooms: null, sourceName: null, url: null, thumbnailUrl: null, updatedOn: "2026-11-20", validUntil: "2027-05-20", expired: false,
   } satisfies ComparablePinDto;
   assert.match(comparablePinCardHtml({ ...pin, assetClass: "MAQUINARIA" }), /C-00012 · Maquinaria y equipo en venta/);
-  assert.match(comparablePinCardHtml(pin), /C-00012 · Inmuebles en venta/);
+  assert.match(comparablePinCardHtml(pin), /C-00012 · Casas en venta \(sin tipo\)/);
 });
 
 /* ------------------------------------------------------------------ */
