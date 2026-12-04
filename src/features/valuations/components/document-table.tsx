@@ -209,6 +209,9 @@ function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["posit
 const LONG_VALUE = 28;
 
 /** The background of a row in the colours of the palette, with the letter that reads over it; printed as chosen (print rules, entry 3). */
+/** «Tamaño» of a row or a title of a box (video 9.15, 03:31): larger than the table's letter. */
+const BOX_TEXT_SIZE = { normal: undefined, large: "1.25em", xlarge: "1.5em" } as const;
+
 const ROW_SHADE = {
   none: "",
   pastel: "bg-[var(--doc-zebra-strong,#E2E8F0)] text-[color:var(--doc-on-zebra-strong,inherit)]",
@@ -295,7 +298,19 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
       data-box-frame={frameWidth}
       data-box-relief={relief}
     >
-      {box.title ? <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p> : null}
+      {box.title ? (
+        // Print rules, entry 5: its title with the format chosen (video 9.15, 02:37); bold, as always, otherwise.
+        framedOnly ? (
+          <p
+            className={cn("border-b px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", BOX_RULE, box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
+            style={BOX_TEXT_SIZE[box.titleStyle.size] ? { fontSize: BOX_TEXT_SIZE[box.titleStyle.size] } : undefined}
+            data-conclusion-box-title=""
+            data-box-title-shade={box.titleStyle.shade === "none" ? undefined : box.titleStyle.shade}
+          >
+            {box.title}
+          </p>
+        ) : <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p>
+      ) : null}
       <table className="w-full border-collapse">
         <tbody>
           {box.rows.map((row) => {
@@ -305,6 +320,9 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
               <tr
                 className={cn("[-webkit-print-color-adjust:exact] [print-color-adjust:exact]", ROW_SHADE[row.style.shade], row.style.italic && "italic", row.style.underline && "underline", ruled && cn("border-b last:border-b-0", BOX_RULE))}
                 data-box-shade={row.style.shade === "none" ? undefined : row.style.shade}
+                // Print rules, entry 5: a row larger when asked, its value the most (video 9.15, 03:31).
+                style={framedOnly && BOX_TEXT_SIZE[row.style.size] ? { fontSize: BOX_TEXT_SIZE[row.style.size] } : undefined}
+                data-box-row-size={framedOnly && row.style.size !== "normal" ? row.style.size : undefined}
                 key={row.key}
               >
                 {marked ? <td className={cn("w-6 px-1 py-px text-center font-bold", ruled && cn("border-r", BOX_RULE), row.mark && MARKED)}>{row.mark ? "x" : ""}</td> : null}
@@ -851,9 +869,11 @@ function usePrintFit({
   const { typography } = usePagePresentation();
   const fonts = useLoadedFonts(Boolean(typography?.typeface));
   const measure = useMemo(() => (fonts >= 0 ? canvasTextMeasure(fontFamily) : textWidthEm), [fontFamily, fonts]);
-  const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation), [tableV2, formulaResults, presentation]);
+  // Print rules, entry 5: a cell in bold is measured in bold, so its word does not break (video 9.15, 01:32).
+  const measureBold = printsWith(usePrintVersion(), 5);
+  const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation, { measureBold }), [tableV2, formulaResults, presentation, measureBold]);
   const textScale = textScaleOf(typography);
-  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
+  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}:${column.bold?.map(Number).join("") ?? ""}`).join("||")}`;
   // Steps taken after layout, for this content and width only.
   const [overflow, setOverflow] = useState<{ key: string; fromStep: number }>({ key: "", fromStep: 0 });
   const measured = fragment?.fitStep;

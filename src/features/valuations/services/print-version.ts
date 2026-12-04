@@ -58,6 +58,15 @@
  *    - A table that leaves its frame on «Automático» takes the document's
  *      («Marco de las tablas», Formato del documento), with no frame unless
  *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).
+ *    - A cell in bold is measured in bold when the table's columns share the
+ *      page, so its longest word is not broken in two («Retroexcavador/a»,
+ *      video 9.15, 01:32; table-print-fit.ts).
+ *    - The title of a box prints with the format chosen for it (bold or not,
+ *      italics, underline, shade, size), and a row of a box with its size
+ *      (video 9.15, 02:37 and 03:31); before, every title printed bold and
+ *      every row at the table's letter. The unit, decimals, «En letra» and
+ *      rounding of a row's figure (video 9.15, 04:26–06:06) only exist once
+ *      chosen, so a dictamen concluded before has none of them.
  *    Concepts:
  *    - A concept in pesos («MXN») prints its unit: «$4,660,990.00 MXN»
  *      (video 9.8, 04:18); «MXN M.N.» prints as before.

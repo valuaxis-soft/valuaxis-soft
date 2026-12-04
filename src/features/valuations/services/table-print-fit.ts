@@ -14,6 +14,7 @@
  */
 import { DEFAULT_NUMBER_PRESENTATION, type NumberPresentation } from "./number-presentation";
 import { columnWidthOf, printableColumns, printableRows, type FormulaResult, type TableV2 } from "./table";
+import { cellStyleKey, tableCellStyle } from "./table-cell-style";
 import { getCellPrintedValue } from "./table-formula-engine";
 
 /** The letter of every table of the document (TABLE_TEXT_SIZE). */
@@ -50,6 +51,8 @@ export type PrintFitColumn = {
   header: string;
   /** The values the column prints, as printed. */
   cells: string[];
+  /** Which of `cells` print in bold, measured so: a bold word wider than its column broke in two (video 9.15, 01:32). */
+  bold?: boolean[];
   /** Figures kept on one line. */
   noWrap?: boolean;
   /** A width the appraiser set, in px. */
@@ -133,18 +136,19 @@ function cellsEm(column: PrintFitColumn, measure: TextMeasure) {
   let min = 0;
   let preferred = 0;
   const wrapLimit = measure("a".repeat(WRAPPED_CELL_CHARS), false);
-  for (const cell of column.cells) {
+  column.cells.forEach((cell, index) => {
     const text = cell.trim();
-    const full = measure(text, false);
+    const bold = column.bold?.[index] === true;
+    const full = measure(text, bold);
     if (column.noWrap) {
       min = Math.max(min, full);
       preferred = Math.max(preferred, full);
     } else {
-      const word = longestWordEm(text, false, measure);
+      const word = longestWordEm(text, bold, measure);
       min = Math.max(min, word);
       preferred = Math.max(preferred, Math.max(word, Math.min(full, wrapLimit)));
     }
-  }
+  });
   return { min, preferred };
 }
 
@@ -251,16 +255,22 @@ export function printFitColumns(
   table: TableV2,
   formulaResults: Map<string, FormulaResult>,
   presentation: NumberPresentation = DEFAULT_NUMBER_PRESENTATION,
+  /** Print rules, entry 5: the cells in bold are measured in bold. */
+  options: { measureBold?: boolean } = {},
 ): PrintFitColumn[] {
   const rows = printableRows(table);
   const extraRows = new Set(table.schema?.generated?.layout.extraRows?.map((row) => row.id) ?? []);
   return printableColumns(table).map((column) => {
     const noWrap = table.schema?.columnPresentation?.[column.id]?.noWrap === true;
     const width = columnWidthOf(table, column.id);
+    // A row of the appraiser's own wraps even in a column of figures: it asks as a text.
+    const shown = rows.filter((row) => !noWrap || !extraRows.has(row.id));
+    const columnBold = table.schema?.columnPresentation?.[column.id]?.bold === true;
+    const bold = options.measureBold ? shown.map((row) => tableCellStyle(table, cellStyleKey(row.id, column.id)).bold ?? columnBold) : [];
     return {
       header: column.name.trim() || "No se proporcionó",
-      // A row of the appraiser's own wraps even in a column of figures: it asks as a text.
-      cells: rows.filter((row) => !noWrap || !extraRows.has(row.id)).map((row) => getCellPrintedValue(table, row.id, column.id, formulaResults, presentation)),
+      cells: shown.map((row) => getCellPrintedValue(table, row.id, column.id, formulaResults, presentation)),
+      ...(bold.some(Boolean) ? { bold } : {}),
       ...(noWrap ? { noWrap } : {}),
       ...(width ? { width } : {}),
     };

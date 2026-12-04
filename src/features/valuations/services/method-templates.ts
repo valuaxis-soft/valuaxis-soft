@@ -23,7 +23,7 @@ export type MethodTemplate = { key: string; name: string; build: (newId: () => s
 /** `setting`: the method's, not the property's (a weight, an exponent, a residual value): a template keeps it. */
 type Column = { name: string; format?: TableCellFormat; align?: "left" | "center" | "right"; width?: number; setting?: true };
 /** `settings`: a table of the method's factors, every column its setting. */
-type TableInput = { title: string; printsTitle?: boolean; narrow?: boolean; settings?: true; columns: Column[]; rows: string[][] };
+type TableInput = { title: string; printsTitle?: boolean; narrow?: boolean; settings?: true; goalProgram?: "comparables" | "coefficients"; columns: Column[]; rows: string[][] };
 /** `tablesPerRow`: its tables side by side, as the workbook sets the factors. */
 type PartInput = { title: string; formula?: string; text?: string; tables?: TableInput[]; tablesPerRow?: 1 | 2; result?: { label: string; formula: string } };
 
@@ -53,6 +53,7 @@ function tableOf(input: TableInput, newId: () => string): TableContent {
       ...(input.printsTitle ? {} : { hideCaption: true }),
       ...(input.narrow ? { widthMode: "content" as const } : {}),
       ...(settingColumns.length ? { settingColumns } : {}),
+      ...(input.goalProgram ? { goalProgram: input.goalProgram } : {}),
       columnPresentation: Object.fromEntries(columns.map((column, at) => [column.id, { align: input.columns[at].align ?? "center", ...(input.columns[at].width ? { width: input.columns[at].width } : {}) }])),
     },
   };
@@ -218,6 +219,95 @@ function regressionBlock(newId: () => string): Block {
         ]],
       }],
       result: { label: "VALOR DEL EQUIPO A VALOR NETO DE REPOSICIÓN (VNR)", formula: `=REDONDEAR([${REGRESSION_APPLIED}]!${letter(REGRESSION_VARIABLES.length + 1)}1,-4)` },
+    },
+  ], newId);
+}
+
+/** Comparables of the goal programming: the course works with six to fifteen (engine/goal-programming.ts). */
+const GOAL_ROWS = 10;
+const GOAL_COMPARABLES = "Comparables de la programación por metas";
+const GOAL_COEFFICIENTS = "Coeficientes de la programación por metas";
+const GOAL_DEVIATIONS = "Desviaciones de los comparables";
+const GOAL_APPLIED = "Aplicación de los pesos al sujeto";
+
+/**
+ * «Programación por metas» (video 9.15, 06:08: «programación por metas, cómo
+ * lo encuentro… debería de encontrarlo en esta sección»), as the alternative
+ * methods of a property solve it in LINGO: the price of each comparable is the
+ * goal, the weights b of its criteria make the sum of the deviations p and n
+ * as small as possible, no constant, every b ≥ 0, and the subject is
+ * Σ b·X. «Resolver como LINGO» over its table of weights solves it on the
+ * server and writes them; they may be written by hand too (from LINGO). The
+ * deviations and the value are formulas of its tables, rounded to tens of
+ * thousands as the regression. `variables`: its criteria, the regression's
+ * of the automobile workbook unless others are given.
+ */
+export function goalProgrammingBlock(newId: () => string, variables: readonly string[] = REGRESSION_VARIABLES): Block {
+  const k = variables.length;
+  // Y in B, the criteria from C on; the subject in the first row.
+  const criterion = (j: number, row: number) => `[${GOAL_COMPARABLES}]!${letter(j + 2)}${row}`;
+  const weight = (j: number) => `[${GOAL_COEFFICIENTS}]!$B$${j + 1}`;
+  const fitted = (row: number) => variables.map((_, j) => `${weight(j)}*${criterion(j, row)}`).join("+");
+  return methodBlock("MÉTODO DE PROGRAMACIÓN POR METAS", [
+    { title: "Fórmula a utilizar", formula: "programacion-metas" },
+    {
+      title: "Metodología",
+      text: "I. Buscar al menos 6 comparables (de 6 a 15) en fuentes confiables y calificar sus criterios con números.\nII. Escribir el precio de cada comparable (la meta) y sus criterios; en el primer renglón, los criterios del sujeto.\nIII. «Resolver como LINGO» calcula los pesos que hacen mínima la suma de las desviaciones; también se pueden escribir los que da LINGO.",
+    },
+    DESCRIPTION,
+    {
+      title: "Información de comparables",
+      tables: [{
+        title: GOAL_COMPARABLES,
+        goalProgram: "comparables",
+        columns: [{ name: "REF.", width: 44, setting: true }, { name: "Y · Precio (meta)", format: MONEY, align: "right" }, ...variables.map((name, j) => ({ name: `X${j + 1} · ${name}`, format: number(2) }))],
+        rows: [
+          ["SUJ", "", ...variables.map(() => "")],
+          ...Array.from({ length: GOAL_ROWS }, (_, index) => [`C${index + 1}`, "", ...variables.map(() => "")]),
+        ],
+      }],
+    },
+    {
+      title: "Resultados de la programación por metas",
+      text: "Peso de cada criterio (b), el que hace mínima la suma de las desviaciones de los comparables, como lo resuelve LINGO: sin constante y ningún peso negativo.",
+      tables: [{
+        title: GOAL_COEFFICIENTS,
+        goalProgram: "coefficients",
+        narrow: true,
+        columns: [{ name: "Criterio", align: "left", setting: true }, { name: "Peso (b)", format: number(4), align: "right" }],
+        rows: variables.map((name, j) => [`X${j + 1} · ${name} (b${j + 1})`, ""]),
+      }, {
+        title: GOAL_DEVIATIONS,
+        columns: [
+          { name: "REF.", width: 44, setting: true },
+          { name: "Precio (Y)", format: MONEY, align: "right" },
+          { name: "Estimado (∑ b·X)", format: MONEY, align: "right" },
+          { name: "p (por debajo)", format: MONEY, align: "right" },
+          { name: "n (por encima)", format: MONEY, align: "right" },
+        ],
+        rows: [
+          ...Array.from({ length: GOAL_ROWS }, (_, index) => {
+            const row = index + 2;
+            return [`C${index + 1}`, `=[${GOAL_COMPARABLES}]!B${row}`, `=${fitted(row)}`, `=MAX(0,B${index + 1}-C${index + 1})`, `=MAX(0,C${index + 1}-B${index + 1})`];
+          }),
+          ["∑ (p + n)", "", "", `=SUMA(D1:E${GOAL_ROWS})`, ""],
+        ],
+      }],
+    },
+    {
+      title: "Aplicando la fórmula",
+      tables: [{
+        title: GOAL_APPLIED,
+        columns: [
+          ...variables.map((_, j) => ({ name: `b${j + 1}·X${j + 1}`, format: MONEY, align: "right" as const })),
+          { name: "Y", format: MONEY, align: "right" },
+        ],
+        rows: [[
+          ...variables.map((_, j) => `=${weight(j)}*${criterion(j, 1)}`),
+          `=SUMA(A1:${letter(k - 1)}1)`,
+        ]],
+      }],
+      result: { label: "VALOR DEL EQUIPO A VALOR NETO DE REPOSICIÓN (VNR)", formula: `=REDONDEAR([${GOAL_APPLIED}]!${letter(k)}1,-4)` },
     },
   ], newId);
 }
@@ -408,4 +498,6 @@ export const METHOD_TEMPLATES: readonly MethodTemplate[] = [
       },
     ], newId),
   },
+  // Method 2 of the workbook's statistics (video 9.15, 06:08), after the ones of the machinery workbook.
+  { key: "programacion-metas", name: "Programación por metas", build: (newId) => goalProgrammingBlock(newId) },
 ];

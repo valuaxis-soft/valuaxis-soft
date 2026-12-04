@@ -19,6 +19,7 @@ import {
 } from "./concept-value-format";
 import { roundDecimal, parseDecimal } from "../calculation/free-formula";
 import { boxFormulaRows, boxRowReferenceId, namedBoxRows } from "../calculation/conclusion-boxes";
+import { roundIfSet } from "../engine/rounding";
 import { canonicalTable } from "./formula-references";
 import type { FormulaResult, TableFormula, TableV2 } from "./table";
 import {
@@ -202,7 +203,11 @@ export function applyValuationFormulas(sections: AppSection[], options: { blankA
   // The figures of the boxes are named as the concepts are; the formulas of their own rows read their table.
   for (const table of tables.values()) {
     for (const row of namedBoxRows(table)) {
-      if (!row.formula) concepts.set(referenceKey(row.id), { kind: "value", value: readSourceNumber(row.value) });
+      if (row.formula) continue;
+      const source = readSourceNumber(row.value);
+      // A «Redondeo» chosen on the row: what reads it reads it rounded (video 9.15, 04:26).
+      const value = source.kind === "number" && row.rounding !== undefined ? { ...source, value: roundIfSet(source.value, row.rounding) } : source;
+      concepts.set(referenceKey(row.id), { kind: "value", value });
     }
     for (const { key, cell } of boxFormulaRows(table)) {
       const id = boxRowReferenceId(table.id, key);

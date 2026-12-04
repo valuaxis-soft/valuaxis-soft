@@ -38,6 +38,7 @@ import {
   UnsavedChangesExitDialog,
 } from "@/features/valuations/components/workspace/valuation-workspace-dialogs";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { BoxTransferScope } from "@/features/valuations/components/editor/box-transfer-context";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -705,6 +706,7 @@ export function ValuationWorkspace({
     <ConclusionSourcesScope value={calculationSync.conclusionSources} expected={conclusionExpected}>
       {enabledSections.map((section) => (
         <TabsContent value={section.id} key={section.id}>
+          <BoxTransferScope section={section} readOnly={!canEdit} onSections={updateSections}>
           <ValuationEditorPanel
             section={section}
             calculationPanel={withLiveFormulaOwner(section, !valuationId ? (template ? <TemplateCalculationNote section={section} /> : undefined) : machinery && getCanonicalSectionKey(section.id) === "COSTOS" ? (
@@ -825,6 +827,7 @@ export function ValuationWorkspace({
             onPrincipalCoverImageUpload={images.handlePrincipalCoverImageUpload}
             valuationId={valuationId}
           />
+          </BoxTransferScope>
         </TabsContent>
       ))}
     </ConclusionSourcesScope>

@@ -42,6 +42,8 @@ import type { ConclusionCalculationDto, ConclusionSettingsDto } from "@/features
 import type { IncomeCalculationDto, IncomeInputDto } from "@/features/valuations/calculation/income-types";
 import type { MachineryCalculationDto, MachineryInputDto } from "@/features/valuations/calculation/machinery-types";
 import type { StatisticalCalculationDto } from "@/features/valuations/calculation/statistical-types";
+import type { GoalProgramRequest } from "@/features/valuations/calculation/goal-program-request";
+import type { GoalProgrammingOutcome } from "@/features/valuations/engine/goal-programming";
 import type { TeamRole } from "@/features/team/team-rules";
 import type { MyInvitationDto, SentInvitationDto, TeamDto } from "@/features/team/team.service";
 import type { ComparableReviewSettingsInput, FirmSettingsInput } from "@/features/firm/firm-schemas";
@@ -641,6 +643,11 @@ export const api = {
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
+  },
+  /** «Resolver como LINGO» of the goal programming block of «Método» (video 9.15). */
+  goalProgram: {
+    solve: (id: ApiId, input: GoalProgramRequest) =>
+      request<GoalProgrammingOutcome>(`/avaluos/${id}/programacion-metas`, { method: "POST", body: JSON.stringify(input) }),
   },
   statistical: {
     get: (id: ApiId, type: ComparableType, read: MarkedPart["read"] = "first") => request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico?tipo=${type}`, undefined, { id, part: `ESTADISTICO:${type}`, read }),

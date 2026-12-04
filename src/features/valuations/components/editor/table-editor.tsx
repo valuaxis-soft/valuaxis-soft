@@ -936,6 +936,8 @@ function EditableTableCell({
   structure: CellStructureActions;
 }) {
   const { index, highlights, begin, end } = useFormulaEditing();
+  // A reference to another table moves along the copy too, unless fixed with «$» (video 9.15, 00:54).
+  const tablesOf = (id: string) => index.tableById.get(id)?.table;
   const presentation = useNumberPresentation();
   const cell = row.cells[column.id];
   const isFormula = cell?.kind === "formula";
@@ -1291,8 +1293,8 @@ function EditableTableCell({
         return;
       }
       case "edit-formula": enterCell(); return;
-      case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id))); return;
-      case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id))); return;
+      case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id, { tablesOf }))); return;
+      case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id, { tablesOf }))); return;
       case "fill-column":
       case "fill-row": {
         // As Excel's fill: every cell of the column or row, what they hold replaced, asked first (video 7.4, 10:26); Ctrl+Z undoes it.
@@ -1311,7 +1313,7 @@ function EditableTableCell({
             })),
           };
         };
-        const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true })));
+        const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true, tablesOf })));
         const replaced = fillReplacedCount(tableV2, row.id, column.id, along);
         if (replaced) confirmDelete({ ...fillReplaceConfirmation(replaced, along, isFormula ? "fórmula" : "valor"), onConfirm: write });
         else write();
