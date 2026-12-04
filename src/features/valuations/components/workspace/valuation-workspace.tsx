@@ -17,7 +17,8 @@ import { PrintVersionProvider } from "@/features/valuations/components/print-ver
 import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
-import type { PageNumbering } from "@/features/valuations/services/page-numbering";
+import { pageNumberOffsetOf, resolvePageNumbering, type PageNumbering } from "@/features/valuations/services/page-numbering";
+import { PageNumberOffsetProvider } from "@/features/valuations/components/document-preview-page";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { documentPaletteVars } from "@/features/valuations/services/document-palette";
 import { printsAdvertiserData } from "@/features/valuations/services/advertiser-data";
@@ -87,6 +88,7 @@ import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuat
 import { SaveConflictDialog } from "./save-conflict-dialog";
 import { documentImageRefs } from "@/features/valuations/services/document-images";
 import { LocalDraftNotice } from "./local-draft-notice";
+import { DocumentPageCountProbe, type DocumentPart } from "./document-page-count-probe";
 import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
 import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
 import { useLocalDraft } from "./hooks/use-local-draft";
@@ -434,6 +436,13 @@ export function ValuationWorkspace({
     canPrevious: navigationCanPrevious,
     canNext: navigationCanNext,
   } = previewNavigation;
+  // The pages of the rest of the dictamen, for the preview to number the section's pages as they print (QA of video 9.6).
+  const [documentParts, setDocumentParts] = useState<DocumentPart[]>([]);
+  const previewShownIds = useMemo(() => previewGroup?.map((section) => section.id) ?? [previewSection.id], [previewGroup, previewSection.id]);
+  const pageNumberOffset = useMemo(
+    () => pageNumberOffsetOf(documentParts, previewShownIds, resolvePageNumbering(pagePresentation.pageNumbers, printVersion)),
+    [documentParts, pagePresentation.pageNumbers, previewShownIds, printVersion],
+  );
   const externalPreviewPayload = useMemo<ExternalPreviewPayload>(() => ({
     activeSection: previewSection,
     caratula,
@@ -443,6 +452,7 @@ export function ValuationWorkspace({
     principalCoverImage,
     numberPresentation,
     pagePresentation,
+    pageNumberOffset,
     printVersion,
     // The window browses the document too: it asks this editor for the previous or next section.
     navigation: {
@@ -474,6 +484,7 @@ export function ValuationWorkspace({
     pagePresentation,
     printVersion,
     principalCoverImage,
+    pageNumberOffset,
   ]);
 
   // Sections of the appraiser's own: added at the end of the strip, renamed from the tab, removed from the editor.
@@ -833,7 +844,23 @@ export function ValuationWorkspace({
     </ConclusionSourcesScope>
   );
 
+  const pageCountProbe = workspaceComposition.showPreview || splitLayout === "external" ? (
+    <DocumentPageCountProbe
+      sections={sections}
+      unaccreditedNotice={unaccreditedNotice !== null}
+      printVersion={printVersion}
+      shown={previewShownIds}
+      onParts={setDocumentParts}
+      caratula={caratula}
+      letterhead={letterhead}
+      meta={meta}
+      principalCoverImage={principalCoverImage}
+      documentHeaderImage={documentHeaderImage}
+    />
+  ) : null;
+
   const previewPanel = (
+    <PageNumberOffsetProvider offset={pageNumberOffset}>
     <ValuationPreviewPanel
       activeSection={previewSection}
       group={previewGroup}
@@ -844,6 +871,7 @@ export function ValuationWorkspace({
       principalCoverImage={principalCoverImage}
       documentHeaderImage={documentHeaderImage}
     />
+    </PageNumberOffsetProvider>
   );
 
   return (
@@ -868,6 +896,7 @@ export function ValuationWorkspace({
       onShowSection={handleActiveSectionChange}
     >
     {valuationId ? <SaveConflictDialog valuationId={valuationId} /> : null}
+    {pageCountProbe}
     <DeleteConfirmProvider onUndo={canEdit ? () => void undo() : undefined}>
     <ConstructionCaptureProvider value={calculationSync.constructionCapture}>
     <CroquisGeneratorProvider

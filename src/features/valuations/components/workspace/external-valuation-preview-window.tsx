@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { NumberPresentationProvider } from "@/features/valuations/components/number-presentation-context";
 import { Button } from "@/components/ui/button";
 import { ReportPreview } from "@/features/valuations/components/report-preview";
+import { PageNumberOffsetProvider } from "@/features/valuations/components/document-preview-page";
 import { DEFAULT_NUMBER_PRESENTATION } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
 import { PrintVersionProvider } from "@/features/valuations/components/print-version-context";
@@ -276,6 +277,7 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
         <NumberPresentationProvider presentation={payload.numberPresentation ?? DEFAULT_NUMBER_PRESENTATION}>
         <PagePresentationProvider presentation={payload.pagePresentation ?? DEFAULT_PAGE_PRESENTATION}>
         <PrintVersionProvider version={payload.printVersion ?? CURRENT_PRINT_VERSION}>
+        <PageNumberOffsetProvider offset={payload.pageNumberOffset ?? null}>
           <ReportPreview
             navigation={navigation}
             caratula={payload.caratula}
@@ -286,6 +288,7 @@ export function ExternalValuationPreviewWindow({ valuationId }: { valuationId: s
             section={payload.activeSection}
             group={payload.group}
           />
+        </PageNumberOffsetProvider>
         </PrintVersionProvider>
         </PagePresentationProvider>
         </NumberPresentationProvider>

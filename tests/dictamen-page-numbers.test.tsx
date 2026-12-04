@@ -21,6 +21,7 @@ import {
   lowerRoman,
   pageNumberKind,
   pageNumberLabels,
+  pageNumberOffsetOf,
   readPageNumbering,
   resolvePageNumbering,
   type PageNumberKind,
@@ -113,4 +114,39 @@ test("video 9.6, 24:15: from print rule 5 the parts of the conclusion go half as
   assert.ok(tight(5) > 0);
   assert.equal(tight(4), 0);
   assert.ok(items.slice(1).every((item) => item.continuesPrevious || item.startOnNewPage), "every part sits close to the one before it");
+});
+
+// QA of video 9.6: the preview of Costos said «Página 1 de 2» for the pages 5 and 6 of the dictamen.
+const documentParts = [
+  { ids: ["caratula"], kind: "cover" as const, pages: 1 },
+  { ids: ["antecedentes", "caracteristicas"], kind: "body" as const, pages: 4 },
+  { ids: ["costos"], kind: "body" as const, pages: 2 },
+  { ids: ["conclusion"], kind: "body" as const, pages: 3 },
+  { ids: ["anexo"], kind: "annex" as const, pages: 2 },
+];
+
+test("the preview of a section numbers its pages as the dictamen prints them", () => {
+  const offset = pageNumberOffsetOf(documentParts, ["costos"], DEFAULT_PAGE_NUMBERING);
+  assert.deepEqual(offset, { mainBefore: 4, mainOthers: 7, romanBefore: 0, romanOthers: 0 });
+  assert.deepEqual(pageNumberLabels(["body", "body"], DEFAULT_PAGE_NUMBERING, offset), ["Página 5 de 9", "Página 6 de 9"]);
+  // The carátula and the annexes counted, as every page printed before.
+  const legacy = pageNumberOffsetOf(documentParts, ["costos"], LEGACY_PAGE_NUMBERING);
+  assert.deepEqual(pageNumberLabels(["body", "body"], LEGACY_PAGE_NUMBERING, legacy), ["Página 6 de 12", "Página 7 de 12"]);
+  // A section that goes on the pages of the one before it is numbered with its part.
+  const joined = pageNumberOffsetOf(documentParts, ["caracteristicas"], DEFAULT_PAGE_NUMBERING);
+  assert.deepEqual(pageNumberLabels(["body", "body", "body", "body"], DEFAULT_PAGE_NUMBERING, joined).at(-1), "Página 4 de 9");
+});
+
+test("the annexes in roman numerals count apart, after the annexes before them", () => {
+  const roman = { ...DEFAULT_PAGE_NUMBERING, annexes: "roman" as const };
+  const parts = [...documentParts, { ids: ["anexo-2"], kind: "annex" as const, pages: 1 }];
+  const offset = pageNumberOffsetOf(parts, ["anexo-2"], roman);
+  assert.deepEqual(pageNumberLabels(["annex"], roman, offset), ["Página iii de iii"]);
+});
+
+test("while the rest of the dictamen is not laid out, the preview counts from its own first page", () => {
+  const pending = documentParts.map((part) => (part.ids[0] === "conclusion" ? { ...part, pages: null } : part));
+  assert.equal(pageNumberOffsetOf(pending, ["costos"], DEFAULT_PAGE_NUMBERING), null);
+  assert.equal(pageNumberOffsetOf(documentParts, ["no-impresa"], DEFAULT_PAGE_NUMBERING), null);
+  assert.deepEqual(pageNumberLabels(["body", "body"], DEFAULT_PAGE_NUMBERING, null), ["Página 1 de 2", "Página 2 de 2"]);
 });
