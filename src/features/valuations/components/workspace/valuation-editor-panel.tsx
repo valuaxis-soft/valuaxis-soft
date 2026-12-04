@@ -128,6 +128,7 @@ import type {
   ConceptValueFormat,
   ContentLayout,
   ImageContent,
+  Letterhead,
   PrincipalCoverImage,
   Apartado,
   TableContent,
@@ -333,6 +334,8 @@ export function ValuationEditorPanel(props: {
   onUpdateCaratula?: (patch: Partial<CaratulaFormData>) => void;
   onUpdateMeta?: (patch: Partial<ValuationMeta>) => void;
   documentHeaderImage?: ImageContent | null;
+  /** The firm's data: «Encabezado del documento» shows them where the valuation has none (video 9.7, 11:48). */
+  letterhead?: Letterhead | null;
   documentHeaderImageUploading?: boolean;
   onDocumentHeaderImageRemove?: () => void;
   onDocumentHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -616,6 +619,7 @@ export function ValuationEditorPanel(props: {
                 readOnly={props.readOnly}
                 onUpdate={props.onUpdateCaratula}
                 headerImage={props.documentHeaderImage ?? null}
+                letterhead={props.letterhead}
                 headerImageUploading={props.documentHeaderImageUploading ?? false}
                 onHeaderImageRemove={props.onDocumentHeaderImageRemove}
                 onHeaderImageUpload={props.onDocumentHeaderImageUpload}

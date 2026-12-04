@@ -109,6 +109,15 @@ export function toggleTableMark(table: TableV2, keys: string[], mark: StyleMark,
   return withStyles(table, patchCellStyles(table.schema?.cellStyles, keys.map((key) => ({ key, patch: { [mark]: on === defaultOn(key) ? null : on } }))));
 }
 
+/**
+ * N, K or S on the title of a table (video 9.6, 20:22: «a las leyendas…
+ * negrita, cursiva»), from Ctrl/⌘+B, I, U in its field or its right-click
+ * menu. The title prints bold, so N first takes the bold off.
+ */
+export function toggleTitleMark(table: TableV2, mark: StyleMark): TableV2 {
+  return toggleTableMark(table, [TITLE_STYLE_KEY], mark, () => mark === "bold");
+}
+
 /** The keys among `keys` that are body cells (not headers, nor the title), as row and column ids. */
 export function bodyCellsOf(table: Pick<TableV2, "rows" | "columns">, keys: string[]): Array<{ rowId: string; columnId: string }> {
   const rows = new Set(table.rows.map((row) => row.id));

@@ -134,9 +134,11 @@ import {
   setTableCellStyles,
   tableCellStyle,
   toggleTableMark,
+  toggleTitleMark,
   writeCellTexts,
   type StyleMark,
 } from "../../services/table-cell-style";
+import { textMarkOfShortcut } from "@/features/valuations/services/text-marks";
 import {
   CaptureSlotTarget,
   captureFieldLike,
@@ -232,6 +234,13 @@ import { cn } from "@/lib/utils";
 /* ================================================================== */
 /*  V2 updater wrapper                                                 */
 /* ================================================================== */
+
+/** N, K and S of the title's right-click menu, with their keys. */
+const TITLE_MARKS: ReadonlyArray<[StyleMark, string, string]> = [
+  ["bold", "Negrita", "Ctrl+B"],
+  ["italic", "Cursiva", "Ctrl+I"],
+  ["underline", "Subrayado", "Ctrl+U"],
+];
 
 function v2Updater(fn: (table: TableV2) => TableV2): (current: TableContent) => TableContent {
   return (current) => {
@@ -2225,10 +2234,24 @@ export function TableEditorItem({
                 style={cellStyleCss(titleStyle)}
                 aria-label="Título de la tabla"
                 data-table-title={table.id}
+                onKeyDown={(event) => {
+                  // Ctrl/⌘+B, I, U on the title, as on a concept or a caption (video 9.6, 20:22).
+                  const mark = textMarkOfShortcut(event);
+                  if (!mark || readOnly) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)));
+                }}
               />
             </ContextMenuTrigger>
             {!readOnly ? (
               <ContextMenuContent className="w-72" aria-label="Menú del título de la tabla">
+                {TITLE_MARKS.map(([mark, label, keys]) => (
+                  <ContextMenuItem key={mark} data-title-mark={mark} onClick={() => onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)))}>
+                    {label}
+                    <span className="ml-auto text-xs text-muted-foreground">{keys}</span>
+                  </ContextMenuItem>
+                ))}
                 <MenuGroups groups={[tableFormatGroup(tableFormat)]} parts={CONTEXT_PARTS} handlers={{ onAction: (action) => void tableFormat.run(action) }} />
               </ContextMenuContent>
             ) : null}

@@ -56,6 +56,10 @@
  *      order and his bold lines; each signature as wide as its longest line,
  *      up to the page, so the specialty reads on one line
  *      (caratula-preview-modules.tsx, SignatureLines).
+ *    - The carátula's title of the property prints as the appraiser wrote
+ *      it, not forced into capitals; the captions of the images and the
+ *      titles of the tables print the bold, italics and underline he gave
+ *      them (caratula-preview-modules.tsx, image-captions).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

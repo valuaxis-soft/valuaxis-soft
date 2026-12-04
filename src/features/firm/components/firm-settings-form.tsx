@@ -1,6 +1,7 @@
 "use client";
 
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -43,6 +44,15 @@ const toForm = (settings: FirmSettingsDto): FormState => ({
   folioPrefix: settings.folioPrefix,
 });
 
+/**
+ * Whether the form holds changes not saved yet (video 9.7, 02:00: the data
+ * typed at the top were not saved and nothing said so; the button is at the
+ * end of the page, under other cards with their own «Guardar»).
+ */
+export function firmFormChanged(form: FormState, settings: FirmSettingsDto): boolean {
+  return JSON.stringify(form) !== JSON.stringify(toForm(settings));
+}
+
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof SessionExpiredError ? "Tu sesión expiró. Vuelve a iniciar sesión." : error instanceof Error ? error.message : fallback;
 
@@ -53,6 +63,16 @@ export function FirmSettingsForm() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "logo" | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const changed = Boolean(settings && form && firmFormChanged(form, settings));
+
+  // Leaving with changes not saved asks first, as the editor does.
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed]);
 
   useEffect(() => {
     let active = true;
@@ -97,6 +117,8 @@ export function FirmSettingsForm() {
       setSettings(next);
       setForm(toForm(next));
       toast.success("Datos del despacho guardados.");
+      // The pages kept by the browser (an open valuation's header) read them again.
+      router.refresh();
     } catch (error) {
       toast.error(errorMessage(error, "No se pudieron guardar los datos."));
     } finally {
@@ -234,10 +256,15 @@ export function FirmSettingsForm() {
 
       <CustomUnitsCard />
 
-      <div className="flex justify-end">
+      {/* While something is not saved the bar stays in sight at the foot of the screen, wherever the page is. */}
+      <div
+        className={changed ? "sticky bottom-3 z-20 flex flex-wrap items-center justify-end gap-3 rounded-lg border bg-background/95 p-3 shadow-lift backdrop-blur" : "flex justify-end"}
+        data-firm-save-bar={changed ? "pendiente" : "guardado"}
+      >
+        {changed ? <p className="mr-auto text-sm font-medium text-highlight-strong" role="status">Hay cambios sin guardar en los datos del despacho.</p> : null}
         <Button type="submit" disabled={busy !== null}>
           {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null}
-          Guardar
+          Guardar datos del despacho
         </Button>
       </div>
     </form>

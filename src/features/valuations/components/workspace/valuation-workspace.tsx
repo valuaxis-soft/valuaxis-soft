@@ -812,6 +812,7 @@ export function ValuationWorkspace({
             onUpdateCaratula={updateCaratula}
             onUpdateMeta={updateMeta}
             documentHeaderImage={documentHeaderImage}
+            letterhead={letterhead}
             documentHeaderImageUploading={images.uploadingDocumentHeaderImage}
             onDocumentHeaderImageRemove={images.removeDocumentHeaderImage}
             onDocumentHeaderImageUpload={images.handleDocumentHeaderImageUpload}

@@ -48,10 +48,12 @@ export function CaratulaCoverModule({
   const wording = appraisedGoodWording(meta.propertyKind);
   const size = normalizeCoverImageSize(caratula.tamanoImagenPrincipal);
   const coverLayout = coverImageLayout(caratula.enfoqueImagenPrincipal, size);
+  // The title prints as the appraiser wrote it (video 9.7, 00:11); one concluded before, in capitals.
+  const asWritten = printsWith(usePrintVersion(), 5);
   return (
     <>
       <section className="text-center">
-        <h1 className="text-base font-black uppercase leading-tight text-slate-700">
+        <h1 className={cn("text-base font-black leading-tight text-slate-700", !asWritten && "uppercase")} data-cover-title>
           {caratula.tituloInmueble || wording.pendingTitle}
         </h1>
         <p className="text-sm font-semibold leading-tight text-slate-600">{meta.location || "Ubicación pendiente"}</p>
