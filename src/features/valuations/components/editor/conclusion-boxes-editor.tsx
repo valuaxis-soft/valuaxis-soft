@@ -400,7 +400,7 @@ function BoxFrameSelect() {
     <>
       <select
         aria-label="Marco de los recuadros"
-        title="Marco de los recuadros de esta tabla, como se imprime"
+        title="Marco de los recuadros de esta tabla, como se imprime. Automático: el «Marco de las tablas» de Formato del documento (Carátula), o el de siempre si no tiene"
         className={BOX_SELECT}
         disabled={readOnly}
         value={chosen}
@@ -414,7 +414,7 @@ function BoxFrameSelect() {
       </select>
       <select
         aria-label="Ancho de los recuadros"
-        title="Repartir el renglón entre sus recuadros, o que cada uno mida lo que lleva"
+        title="Con varios recuadros en un renglón: repartirlo entre ellos, o que cada uno mida lo que lleva. Uno solo en su renglón mide siempre lo que lleva."
         className={BOX_SELECT}
         disabled={readOnly}
         value={style.fit ? "fit" : ""}

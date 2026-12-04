@@ -54,7 +54,11 @@
  *      the width its rows need, so «Cifra en letras» reads on one line
  *      (video 9.11, 03:01).
  *    - The boxes print the frame chosen (none too), their width fitted to
- *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43).
+ *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43);
+ *      on «Automático» they take the document's «Marco de las tablas» once
+ *      it has one (video 9.10, 01:02), and a box with a long value sizes its
+ *      figures' column by it, so the amount in words is not wrapped by the
+ *      short figures (QA of 4 Dec 2026).
  *    - A table that leaves its frame on «Automático» takes the document's
  *      («Marco de las tablas», Formato del documento), with no frame unless
  *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).

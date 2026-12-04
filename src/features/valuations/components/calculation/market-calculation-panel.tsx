@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWi
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
-import { comparableTypeLabel, isMovableGoods, movablePageWords, type ValuedGoods } from "@/features/valuations/calculation/goods-wording";
+import { comparableTypeLabel, goodsMarketReason, isMovableGoods, movablePageWords, type ValuedGoods } from "@/features/valuations/calculation/goods-wording";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,6 +37,7 @@ import {
   characteristicFieldsOf,
   comparableFormValues,
   factorKey,
+  factorSlotName,
   homologationBasisOf,
   homologatesAgainstLotOrSubject,
   isComparableComplete,
@@ -1539,7 +1540,7 @@ function MarketTypePanel(props: {
               ) : null}
             </p>
           ) : live?.reason ? (
-            <p className="text-sm text-muted-foreground">{live.reason}</p>
+            <p className="text-sm text-muted-foreground">{goodsMarketReason(live.reason, type, goods)}</p>
           ) : null}
           {result?.adoptedOutsideLimits ? (
             <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
@@ -1582,7 +1583,8 @@ function MarketTypePanel(props: {
           key={liveSettings.comparableType}
           memoryKey={`${valuationId}:${liveSettings.comparableType}`}
           readOnly={readOnly}
-          filled={Boolean(draft.justification.trim()) || comparables.some((comparable) => comparable.factorJustification?.trim())}
+          filled={Boolean(draft.justification.trim()) || comparables.some((comparable) => comparable.factorJustification?.trim())
+            || Object.values(liveSettings.factorJustifications ?? {}).some((text) => text.trim())}
           shown={liveSettings.showFactorJustification !== false}
           onShownChange={(shown) => patchSettings({ showFactorJustification: shown })}
         >
@@ -1592,7 +1594,33 @@ function MarketTypePanel(props: {
               <Textarea id="market-justification" rows={2} className="bg-background" value={draft.justification} onChange={setDraftField("justification")} />
             </Field>
           </fieldset>
-          {comparables.map((comparable) => (
+          {/* By comparable or by factor, as each appraiser works it (video 9.5, 04:20: «si lo quieren manejar por factor o por comparables»). */}
+          <fieldset disabled={readOnly} className="flex flex-wrap items-center gap-3 text-xs" data-justification-by="">
+            <legend className="sr-only">Escribir la justificación</legend>
+            <span className="text-muted-foreground">Escribirla:</span>
+            {([["comparable", "Por comparable"], ["factor", "Por factor"]] as const).map(([value, text]) => (
+              <label key={value} className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name={`justification-by-${liveSettings.comparableType}`}
+                  value={value}
+                  className="accent-primary"
+                  checked={(liveSettings.justificationBy === "factor" ? "factor" : "comparable") === value}
+                  onChange={() => patchSettings({ justificationBy: value === "factor" ? "factor" : null })}
+                />
+                {text}
+              </label>
+            ))}
+          </fieldset>
+          {liveSettings.justificationBy === "factor" ? liveSettings.factorSlots.map((slot) => (
+            <FactorSlotJustification
+              key={`${factorKey(slot)}:${liveSettings.factorJustifications?.[factorKey(slot)] ?? ""}`}
+              name={factorSlotName(slot)}
+              text={liveSettings.factorJustifications?.[factorKey(slot)] ?? ""}
+              readOnly={readOnly}
+              onCommit={(text) => patchSettings((settings) => ({ factorJustifications: withJustificationLabel(settings.factorJustifications, factorKey(slot), text, 2000) }))}
+            />
+          )) : comparables.map((comparable) => (
             <ComparableJustification
               key={`${comparable.id}:${comparable.factorJustification ?? ""}`}
               comparable={comparable}
@@ -1760,10 +1788,32 @@ function useKeptEditorScroll(root: RefObject<HTMLElement | null>, key: string) {
 }
 
 /** "Comparable 1" and its text; sent when the appraiser leaves the field. */
-/** The names of the justifications with this one written; emptied, it prints «Comparable N» again. */
-function withJustificationLabel(labels: Record<string, string> | undefined, comparableId: string, label: string): Record<string, string> {
+/** The names of the justifications with this one written; emptied, it prints «Comparable N» again (and a factor's text goes). */
+function withJustificationLabel(labels: Record<string, string> | undefined, comparableId: string, label: string, max = 80): Record<string, string> {
   const { [comparableId]: _previous, ...others } = labels ?? {};
-  return label.trim() ? { ...others, [comparableId]: label.trim() } : others;
+  return label.trim() ? { ...others, [comparableId]: label.trim().slice(0, max) } : others;
+}
+
+/** One factor's justification, under its name in the homologation («Negociación»); sent when the appraiser leaves it. */
+function FactorSlotJustification(props: { name: string; text: string; readOnly: boolean; onCommit: (text: string) => void }) {
+  const [value, setValue] = useState(props.text);
+  return (
+    <Field>
+      <FieldLabel className="text-sm font-semibold text-primary">{props.name}</FieldLabel>
+      <Textarea
+        aria-label={`Justificación del factor ${props.name}`}
+        rows={2}
+        className="bg-background"
+        disabled={props.readOnly}
+        value={value}
+        data-factor-justification={props.name}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          if (value.trim() !== props.text.trim()) props.onCommit(value);
+        }}
+      />
+    </Field>
+  );
 }
 
 /**

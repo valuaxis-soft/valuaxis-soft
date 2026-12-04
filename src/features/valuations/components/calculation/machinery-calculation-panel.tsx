@@ -23,6 +23,7 @@ import {
   type MachineryFactorColumn,
   type MachineryLinkTable,
   type MachineryMarketDto,
+  type MachineryMarketSubject,
   type MachineryFigure,
   type MachineryOfferDto,
 } from "@/features/valuations/calculation/machinery-types";
@@ -117,6 +118,8 @@ type MarketDraft = {
   ageFormula: MachineryAgeFormula | null;
   /** «Valor homologado a utilizar» as typed; empty, the median. */
   adoptedValue: string;
+  /** The subject's data typed in its column of the characteristics; empty, the cost capture's. */
+  subject: MachineryMarketSubject;
 };
 
 const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTexts({
@@ -138,6 +141,7 @@ const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTe
   showJustification: market.showJustification !== false,
   ageFormula: market.ageFormula ?? null,
   adoptedValue: market.adoptedValue === null || market.adoptedValue === undefined ? "" : String(market.adoptedValue),
+  subject: market.subject ?? {},
 }, market.formulas);
 function marketOf(draft: MarketDraft): MachineryMarketDto {
   const numbers = numbersOf({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, adoptedValue: draft.adoptedValue }, { usefulLife: null as number | null, additionalAmount: 0, adoptedValue: null as number | null });
@@ -159,9 +163,22 @@ function marketOf(draft: MarketDraft): MachineryMarketDto {
     ...(draft.showJustification ? {} : { showJustification: false }),
     ageFormula: draft.ageFormula,
     adoptedValue: numbers.adoptedValue,
+    ...(subjectTyped(draft.subject) ? { subject: draft.subject } : {}),
   };
   return { ...market, formulas: collectFormulas({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, adoptedValue: draft.adoptedValue, offers: draft.offers }, market) };
 }
+/** The subject's texts typed in the characteristics, with the row each one is in. */
+const SUBJECT_TEXTS: Array<{ key: "brand" | "model" | "year" | "hours"; row: (rows: ReturnType<typeof machineryCaptureRows>["characteristics"]) => string }> = [
+  { key: "brand", row: (rows) => rows.brand },
+  { key: "model", row: (rows) => rows.model },
+  { key: "year", row: (rows) => rows.year },
+  { key: "hours", row: (rows) => rows.hours },
+];
+
+/** Whether the appraiser typed any datum of the subject in the market's characteristics. */
+const subjectTyped = (subject: MachineryMarketSubject) =>
+  Object.values(subject).some((value) => (typeof value === "string" ? value.trim() !== "" : value !== null && value !== undefined));
+
 /** What is saved: the offers with a reference, and the characteristics with a concept, with the values of those offers. */
 const marketPayloadOf = (market: MachineryMarketDto): MachineryMarketDto => {
   const kept = withRef(market.offers);
@@ -431,6 +448,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
   const rows = machineryCaptureRows(market);
   const tableId = machineryMarketTableId;
+  const costSubject = subjectWithLife(calculation.cost.item, subjectLife);
+  const setSubject = (patch: MachineryMarketSubject) => change((current) => ({ ...current, subject: { ...current.subject, ...patch } }));
   const factors = machineryFactorColumns(market);
   const choice = machineryStatisticsOf(market);
   const stats = machineryStatistics(market, result);
@@ -720,6 +739,45 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
           ))}
         </Fragment>
       ))}
+
+      {/*
+        The subject's column (video 9.11, 00:00: «no me deja»): Marca, Modelo, Año, the use, Edad and V.U.T. are typed in
+        their cells; empty, each shows the cost capture's (or the lives of «Datos») in gray, and V.U.R. follows them.
+      */}
+      {SUBJECT_TEXTS.map(({ key, row: rowOf }) => {
+        const name = key === "hours" ? use.characteristic : label(key);
+        const given = costSubject[key];
+        return (
+          <CaptureSlot key={key} at={{ table: tableId("caracteristicas"), row: rowOf(rows.characteristics), column: machineryCharacteristicColumn.subject }}>
+            <CommitCell
+              ariaLabel={`Sujeto: ${name}`}
+              className={CAPTURE_TEXT_CELL}
+              disabled={readOnly}
+              value={draft.subject[key] ?? ""}
+              placeholder={given || undefined}
+              title={given ? `Vacía, la de Enf. Costos (${given}); escribe otra para este mercado.` : "Escribe el dato del sujeto."}
+              onCommit={(text) => setSubject({ [key]: text.slice(0, key === "year" ? 20 : 120) })}
+            />
+          </CaptureSlot>
+        );
+      })}
+      {(["age", "usefulLife"] as const).map((key) => {
+        const given = costSubject[key];
+        return (
+          <CaptureSlot key={key} at={{ table: tableId("caracteristicas"), row: rows.characteristics[key], column: machineryCharacteristicColumn.subject }}>
+            <CommitCell
+              ariaLabel={key === "age" ? "Edad, sujeto" : "V.U.T., sujeto"}
+              className={cn(CAPTURE_TEXT_CELL, "text-right")}
+              numeric
+              disabled={readOnly}
+              value={draft.subject[key] === null || draft.subject[key] === undefined ? "" : String(draft.subject[key])}
+              placeholder={given === null ? undefined : String(given)}
+              title={given === null ? "Escribe los años del sujeto: la V.U.R. se calcula con la edad y la V.U.T." : `Vacía, la de Enf. Costos o Datos (${given}); escribe otra para este mercado.`}
+              onCommit={(text) => setSubject({ [key]: parseDecimal(text) })}
+            />
+          </CaptureSlot>
+        );
+      })}
 
       {/* Over the technical characteristics: the useful life of the offers that do not carry their own. */}
       <CaptureSlot at={{ table: tableId("caracteristicas"), part: "before" }} fallback>
