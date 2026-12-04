@@ -319,3 +319,14 @@ test("QA of video 9.5: «El dictamen imprime» says what the table prints; a roa
   const typed = comparable({ location: "Av. Inventada 7, col. Centro, Arandas, Jalisco", address: { street: "Inventada", number: "7", neighborhood: "Centro", municipality: "Arandas", state: "Jalisco", streetType: "AVENIDA" } });
   assert.equal(printed(renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: typed })} />)), "Av. Inventada 7, col. Centro, Arandas, Jalisco");
 });
+
+test("QA of video 9.4: a comparable of the base general opened from the search carries no «Comparable n»: that number is a place in a valuation", () => {
+  const card = (valuation: ComparableCardDto["valuation"]): ComparableCardDto => ({
+    comparable: comparable({ reference: 1 }), type: "INMUEBLE_VENTA", valuation, validity: comparableValidity("2026-11-20", "2026-11-24"), warnings: [], uses: [], history: [],
+  });
+  const base = renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: comparable({ reference: 1 }), card: card(null), readOnly: true })} />);
+  assert.match(base, /En la base general, sin avalúo/);
+  assert.doesNotMatch(base, />Comparable 1</);
+  const captured = renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: comparable({ reference: 1 }), card: card({ id: "v1", folio: "PRUEBA-0001" } as ComparableCardDto["valuation"]) })} />);
+  assert.match(captured, />Comparable 1</, "in a valuation it keeps its number");
+});

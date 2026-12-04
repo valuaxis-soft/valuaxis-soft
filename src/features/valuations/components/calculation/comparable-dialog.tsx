@@ -1397,7 +1397,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
   return (
     <>
       <div className="grid gap-3 text-sm" data-comparable-sheet={comparable ? "editar" : "nuevo"}>
-        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={comparable?.reference ?? null} review={comparable?.review} where={where} />
+        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={card && !card.valuation ? null : comparable?.reference ?? null} review={comparable?.review} where={where} />
         {comparable?.updatedOn ? <ComparableValidityLine updatedOn={comparable.updatedOn} months={comparable.validityMonths ?? props.defaultValidityMonths} /> : null}
         {card ? <ComparableCardWarnings warnings={card.warnings} /> : null}
         {/* Matrix 1.5: the data «Pegar anuncio» proposed are not saved until «Guardar comparable». */}
