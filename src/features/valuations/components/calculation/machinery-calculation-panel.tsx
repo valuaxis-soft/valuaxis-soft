@@ -5,7 +5,6 @@ import { Fragment, useDeferredValue, useLayoutEffect, useMemo, useRef, useState 
 import { toast } from "sonner";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -45,7 +44,6 @@ import {
   MACHINERY_TABLE_FIELDS,
   isMachineryLinkedColumn,
   machineryColumnField,
-  machineryFieldDefaultLabel,
   machineryFieldLabel,
   machineryLinkableFields,
   withMachineryFieldLabel,
@@ -54,8 +52,7 @@ import {
 import { MARKET_TEMPLATE_BLOCK_IDS } from "@/features/valuations/calculation/market-document";
 import { offerLabelsOf, offerMarkOf, type OfferLevel, type PrintedStatistics } from "@/features/valuations/calculation/market-types";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
-import { formatComparableId } from "@/features/valuations/calculation/comparable-card";
-import { CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureInsertedRow } from "../editor/capture-host";
 import { ADOPTED_VALUE_OUTSIDE_MESSAGE } from "@/features/valuations/calculation/adopted-value-check";
 import { MachineryAgeFormulaConfig } from "./machinery-age-formula";
 import { useConfirmDelete } from "../editor/delete-confirm";
@@ -74,7 +71,9 @@ import { ageFormulaUsesRating, computeMachineryMarket, type MachineryAgeFormula 
 import { RoundingMenu } from "./rounding-menu";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { MachineryAiSearch } from "./machinery-ai-search";
+import { subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { offerFromListing } from "@/features/valuations/comparable-search/machinery-offers";
+import { AddOfferMenu, MachineryOfferFicha, type OfferCardPatch, type PastedListing } from "./machinery-offer-ficha";
 import { money, useMachineryCalculation, useMachinerySave, PanelFrame, PanelStatus, RatingSelect, withRef, type PanelProps, type FormProps } from "./machinery-panel-parts";
 
 
@@ -208,14 +207,15 @@ const newFactorKey = () => `x${Date.now().toString(36)}`;
 export function MachineryMarketPanel(props: PanelProps) {
   const { calculation, setCalculation, loadError } = useMachineryCalculation(props.valuationId, props.readOnly, props.onCalculation);
   if (!calculation) return <PanelStatus loadError={loadError} />;
-  return <MarketForm valuationId={props.valuationId} readOnly={props.readOnly || calculation.locked} calculation={calculation} onSaved={setCalculation} vehicle={props.vehicle} />;
+  return <MarketForm valuationId={props.valuationId} readOnly={props.readOnly || calculation.locked} calculation={calculation} onSaved={setCalculation} vehicle={props.vehicle} subjectLife={props.subjectLife} />;
 }
 
-function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = false }: FormProps) {
+function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = false, subjectLife = null }: FormProps) {
   const use = machineryUseLabels({ vehicle });
   const [draft, setDraft] = useState(() => marketDraftOf(calculation.market));
   const { saving, saveError, enqueueSave } = useMachinerySave("market", valuationId, marketPayloadOf(marketOf(marketDraftOf(calculation.market))), onSaved);
-  const [card, setCard] = useState<number | null>(null);
+  // The card open: of an offer (its place), or of a new one (null), maybe from a pasted listing.
+  const [card, setCard] = useState<{ index: number | null; listing?: PastedListing | null } | null>(null);
   const confirmDelete = useConfirmDelete();
 
   const market = marketOf(draft);
@@ -260,12 +260,12 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     const live = marketOf(pagesDraft);
     const liveInput = toMachineryMarketEngineInput(live);
     return {
-      blocks: machineryMarketBlocks(live, calculation.cost.item, liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true, additionalAmount: addingAmount }),
+      blocks: machineryMarketBlocks(live, subjectWithLife(calculation.cost.item, subjectLife), liveInput.ok ? computeMachineryMarket(liveInput.input) : null, { vehicle, capture: true, additionalAmount: addingAmount }),
       placeholderIds: MARKET_TEMPLATE_BLOCK_IDS,
       unprintedReason: live.offers.length ? "El dictamen lo imprime en cuanto se guarde una oferta." : "Este mercado no tiene ofertas: agrega la primera en «Datos de comparables» y el bloque entra al dictamen.",
       unprinted: pagesDraft.offerMark === null ? OFFER_UNPRINTED : undefined,
     };
-  }, [pagesDraft, calculation.cost.item, vehicle, addingAmount]);
+  }, [pagesDraft, calculation.cost.item, subjectLife, vehicle, addingAmount]);
   usePublishCapturePages(capturePages);
 
   const additionalAmountShown = addingAmount || (parseDecimal(draft.additionalAmount) ?? 0) !== 0;
@@ -340,6 +340,9 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     },
     linkable: () => machineryLinkableFields(latest.current, "resumen", fieldOptions),
     link: (key) => toggleLinked("resumen", key),
+    // A row inserted in the summary is an offer (video 9.9, 11:50: he typed in rows that were not offers and nothing printed).
+    takesRowInsert: () => !readOnly,
+    insertRows: (inserted) => insertOfferRows(inserted),
   });
   const contactTable = machineryMarketTableId("contacto");
   useCaptureColumns(contactTable, {
@@ -431,11 +434,52 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   const homologatedValues = result?.offers.map((row) => row.value) ?? [];
   const label = (key: string) => machineryFieldLabel(market, key, fieldOptions);
 
-  const addOffer = () => change((current) => ({
-    ...current,
-    offers: [...current.offers, offerTexts(emptyOffer(current.offers.length))],
-    characteristics: current.characteristics.map((row) => ({ ...row, values: [...row.values, ""] })),
-  }));
+  /** A new offer at `at` (the end by default), with its data; the references C1, C2… follow the order, its values of the characteristics are empty. */
+  const addOffer = (at?: number, patch: Partial<OfferTexts> = {}) => change((current) => {
+    const place = Math.min(Math.max(at ?? current.offers.length, 0), current.offers.length);
+    const offer = { ...offerTexts(emptyOffer(place)), ...patch };
+    return {
+      ...current,
+      offers: renumbered([...current.offers.slice(0, place), offer, ...current.offers.slice(place)]),
+      characteristics: current.characteristics.map((row) => ({ ...row, values: [...row.values.slice(0, place), "", ...row.values.slice(place)] })),
+    };
+  });
+  // React may run the edit of the table twice; the rows are added once.
+  const lastInsertedRows = useRef("");
+  /** Rows «Insertar fila» put in the summary: offers in their place, with what was typed in them. */
+  const insertOfferRows = (inserted: CaptureInsertedRow[]) => {
+    const key = JSON.stringify(inserted.map(({ after, cells }) => [after, cells]));
+    if (!inserted.length || key === lastInsertedRows.current) return;
+    lastInsertedRows.current = key;
+    window.setTimeout(() => { lastInsertedRows.current = ""; }, 0);
+    const table = capturePages.blocks.flatMap((block) => block.apartados.flatMap((apartado) => apartado.tables))
+      .find((item) => item.id.toLowerCase() === resumenTable.toLowerCase()) as unknown as { columns: { id: string }[] } | undefined;
+    const columnIds = table?.columns.map((column) => column.id) ?? [];
+    for (const row of inserted) {
+      // After the row of an offer; first, or last (after a row that is not an offer's too).
+      const rowIds = machineryCaptureRows(marketOf(latest.current)).resumen.map((id) => id.toLowerCase());
+      const after = row.after === null ? -1 : rowIds.indexOf(row.after.toLowerCase());
+      const at = row.after === null && !row.last ? 0 : !row.last && after >= 0 ? after + 1 : latest.current.offers.length;
+      const patch = Object.fromEntries(columnIds.flatMap((columnId, place) => {
+        const field = machineryColumnField(latest.current, "resumen", columnId);
+        const text = (row.cells[place] ?? "").trim();
+        return field && field !== "folio" && text ? [[field, text]] : [];
+      })) as Partial<OfferTexts>;
+      addOffer(at, patch);
+    }
+    const added = inserted.length;
+    toast.success(added === 1 ? "La fila nueva es una oferta del mercado." : `Las ${added} filas nuevas son ofertas del mercado.`, {
+      description: "Captura sus datos en las tablas o en su ficha («Ver ficha»): entran al cálculo y al dictamen.",
+    });
+  };
+  /** What the card saved writes in its offer, or the new offer it makes. */
+  const saveCard = (index: number | null, patch: OfferCardPatch) => {
+    if (index === null) {
+      addOffer(undefined, patch);
+      return;
+    }
+    setOffer(index, patch);
+  };
   const moveOffer = (index: number, by: -1 | 1) => change((current) => ({
     ...current,
     offers: renumbered(moved(current.offers, index, by)),
@@ -531,16 +575,17 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         <div className="flex flex-wrap items-center gap-2" data-machinery-offers-bar="">
           {!readOnly ? (
             <>
-              <Button type="button" size="sm" variant="outline" onClick={addOffer}>
-                <Plus data-icon="inline-start" /> Agregar oferta
-              </Button>
               {/* Audio of 26 nov 2026: the AI search also for machinery, for sale and for rent; its listings come in as offers. */}
               <MachineryAiSearch
                 valuationId={valuationId}
                 readOnly={readOnly}
                 onOffers={(chosen) => {
                   change((current) => {
-                    const offers = [...current.offers, ...chosen.map((choice, index) => offerTexts(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)))];
+                    // Each with the id of its card in the base, for «Ver ficha» (the mapping of the listing is the search's).
+                    const offers = [...current.offers, ...chosen.map((choice, index) => ({
+                      ...offerTexts(offerFromListing(choice.candidate, choice.item.folio, current.offers.length + index)),
+                      comparableId: choice.item.comparableId,
+                    }))];
                     return { ...current, offers, characteristics: current.characteristics.map((row) => ({ ...row, values: offers.map((_, at) => row.values[at] ?? "") })) };
                   });
                   toast.success(`${chosen.length} oferta${chosen.length === 1 ? "" : "s"} agregada${chosen.length === 1 ? "" : "s"}; sus fichas quedan en la base del despacho. Captura edad, V.U.T. y calificación.`);
@@ -555,10 +600,23 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
             </a>
           ) : null}
           {!draft.offers.length ? (
-            <p className="text-sm text-muted-foreground">Sin ofertas todavía: agrégalas aquí y sus datos se escriben en las tablas de abajo.</p>
+            <p className="text-sm text-muted-foreground">Sin ofertas todavía: agrégalas con «Agregar oferta», al pie del resumen de comparables, o con «Buscar con IA».</p>
           ) : null}
         </div>
       </CaptureSlot>
+      {/* Under the summary, where the offers are (video 9.9, 11:50): adding one opens its card, as a comparable of real estate. */}
+      {!readOnly ? (
+        <CaptureSlot at={{ table: resumenTable, part: "footer" }} fallback>
+          <span data-machinery-add-offer="">
+            <AddOfferMenu
+              valuationId={valuationId}
+              onCard={() => setCard({ index: null })}
+              onListing={(listing) => setCard({ index: null, listing })}
+              onRow={() => addOffer()}
+            />
+          </span>
+        </CaptureSlot>
+      ) : null}
 
       {/* Each offer in its rows of the tables of the dictamen: what it is, its contact and what homologates it are typed there. */}
       {draft.offers.map((row, index) => (
@@ -573,7 +631,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               last={index === draft.offers.length - 1}
               readOnly={readOnly}
               onMove={(by) => moveOffer(index, by)}
-              onOpen={() => setCard(index)}
+              onOpen={() => setCard({ index })}
               onDelete={() => confirmDelete({
                 title: `¿Eliminar la oferta ${row.ref || index + 1}?`,
                 description: "Se quita del mercado con sus factores, su contacto y sus características. Puedes regresarla con «Deshacer» en el aviso o con Ctrl+Z en el cálculo.",
@@ -827,15 +885,18 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         </FactorJustificationCapture>
       </CaptureSlot>
 
-      {card !== null && draft.offers[card] ? (
-        <MachineryOfferCard
-          offer={draft.offers[card]}
-          market={market}
+      {card && (card.index === null || draft.offers[card.index]) ? (
+        <MachineryOfferFicha
+          key={card.index ?? "nueva"}
+          valuationId={valuationId}
+          offer={card.index === null ? null : draft.offers[card.index]}
           vehicle={vehicle}
           readOnly={readOnly}
-          onClose={() => setCard(null)}
-          onChange={(patch) => setOffer(card, patch)}
+          listing={card.listing}
+          fieldLabel={(key) => label(key)}
           onRename={renameField}
+          onSaved={(patch) => saveCard(card.index, patch)}
+          onClose={() => setCard(null)}
         />
       ) : null}
     </PanelFrame>
@@ -884,71 +945,5 @@ function OfferRowActions(props: { reference: string; first: boolean; last: boole
         </Button>
       ) : null}
     </span>
-  );
-}
-
-/** The data of the card the appraiser types in it: all of the offer's, with the names they have in the market. */
-const CARD_FIELDS = ["description", "brand", "model", "year", "hours", "attachments", "date", "price", "contact", "company", "phone", "email", "link", "location", "notes", "fees", "installation", "age", "usefulLife"] as const;
-const NUMERIC_CARD_FIELDS = new Set<string>(["price", "fees", "installation", "age", "usefulLife"]);
-
-/**
- * «Ver ficha» of an offer: every datum of it in one place, also those no
- * table shows. The name of each datum is the market's: renamed here, the
- * columns and the rows of the characteristics read it too, and the other way
- * around (video 8.9).
- */
-function MachineryOfferCard(props: {
-  offer: OfferTexts;
-  market: MachineryMarketDto;
-  vehicle: boolean;
-  readOnly: boolean;
-  onClose: () => void;
-  onChange: (patch: Partial<OfferTexts>) => void;
-  onRename: (key: string, label: string) => void;
-}) {
-  const { offer } = props;
-  const options = { vehicle: props.vehicle };
-  const folio = formatComparableId(parseDecimal(offer.folio));
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl" data-machinery-offer-card="">
-        <DialogHeader>
-          <DialogTitle>Ficha de la oferta {offer.ref}</DialogTitle>
-          <DialogDescription>
-            {folio ? `Ficha ${folio} de la base del despacho. ` : ""}Escribe sobre el nombre de un dato para renombrarlo: las columnas y las características lo toman.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {CARD_FIELDS.map((key) => {
-            const name = machineryFieldLabel(props.market, key, options);
-            return (
-              <div key={key} className="grid gap-1">
-                <CommitCell
-                  ariaLabel={`Nombre de «${name}»`}
-                  disabled={props.readOnly}
-                  value={name}
-                  placeholder={machineryFieldDefaultLabel(key, options)}
-                  title="Escribe el nombre con el que se imprime; vacío, vuelve el del formato"
-                  className="h-6 border-transparent px-0 text-xs font-medium text-foreground hover:border-input focus-visible:border-input"
-                  onCommit={(text) => props.onRename(key, text)}
-                />
-                <CommitCell
-                  ariaLabel={`${name}, oferta ${offer.ref}`}
-                  disabled={props.readOnly}
-                  numeric={NUMERIC_CARD_FIELDS.has(key)}
-                  value={String(offer[key] ?? "")}
-                  className="border-input"
-                  onCommit={(text) => props.onChange({ [key]: NUMERIC_CARD_FIELDS.has(key) ? text : text.trim() } as Partial<OfferTexts>)}
-                />
-              </div>
-            );
-          })}
-          <div className="grid gap-1">
-            <span className="text-xs font-medium">{machineryFieldLabel(props.market, "rating", options)}</span>
-            <RatingSelect label={`Calificación de conservación, oferta ${offer.ref}`} value={offer.rating} onChange={(rating) => props.onChange({ rating })} />
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
