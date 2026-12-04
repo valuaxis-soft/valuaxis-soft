@@ -40,6 +40,7 @@ import {
   DocumentPageFooterProvider,
   PAGE_NUMBER_KIND_ATTRIBUTE,
   useDocumentPageNumbers,
+  usePageNumberOffset,
   type DocumentFlowItem,
 } from "./document-preview-page";
 import { pageNumberKind, resolvePageNumbering } from "@/features/valuations/services/page-numbering";
@@ -141,9 +142,9 @@ export function ReportPreview({
 
   // A section that prints nothing yet has no page: it says so instead of a blank viewer that reads as still loading (video 9.3, 27:00).
   const printsNothing = !isCaratula && !isDatosSection(props.section) && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
-  // The feet of the pages as they print, in the format the document chose; the count starts at the section's first page.
+  // The feet of the pages as they print, in the format the document chose, numbered as in the dictamen once the rest is laid out.
   const { pageNumbers } = usePagePresentation();
-  useDocumentPageNumbers(documentRef, resolvePageNumbering(pageNumbers, printVersion), `${props.section.id}:${printsNothing}`);
+  useDocumentPageNumbers(documentRef, resolvePageNumbering(pageNumbers, printVersion), `${props.section.id}:${printsNothing}`, usePageNumberOffset());
 
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">
@@ -386,8 +387,8 @@ export function sectionFlowItems(
   caratula?: Pick<CaratulaFormData, "firmas">,
   printVersion = CURRENT_PRINT_VERSION,
 ): DocumentFlowItem[] {
-  if (isDatosSection(section)) return datosFlowItems(section);
-  if (isTerrenoSection(section)) return terrenoFlowItems(section);
+  if (isDatosSection(section)) return datosFlowItems(section, printVersion);
+  if (isTerrenoSection(section)) return terrenoFlowItems(section, printVersion);
   if (isConstruccionSection(section)) return construccionFlowItemsInFlow(section, printVersion);
   const applyConceptLayout = PRE_MARKET_LAYOUT_SECTION_KEYS.has(getCanonicalSectionKey(section.id));
   return withUnaccreditedNotice(section, sectionBlockItems(section, applyConceptLayout, caratula, printVersion), unaccreditedNotice);
@@ -414,7 +415,7 @@ function tightConclusion(items: DocumentFlowItem[]): DocumentFlowItem[] {
  */
 function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, caratula?: Pick<CaratulaFormData, "firmas">, printVersion = CURRENT_PRINT_VERSION): DocumentFlowItem[] {
   const print = (block: Block, options?: { renderApartadoHead?: (subBlock: Apartado, displayLabel: string) => ApartadoHead | null }) =>
-    reportBlockFlowItems(block, applyConceptLayout, options);
+    reportBlockFlowItems(block, applyConceptLayout, { ...options, printVersion });
   const key = getCanonicalSectionKey(section.id);
   const conclusion = key === "CONCLUSIONES";
   // Video 8.16, 18:55: the long, narrow tables of the alternative methods go in two halves side by side.
@@ -558,7 +559,7 @@ function CaratulaPreview({
   };
   // The subbloques of the assumptions and the conclusion print after their texts, as in any block.
   const apartadoItems = (block: Block) =>
-    reportBlockFlowItems({ ...block, concepts: [], images: [], tables: [] }, true, { renderTitleBar: false, ...caratulaTitleOptions });
+    reportBlockFlowItems({ ...block, concepts: [], images: [], tables: [] }, true, { renderTitleBar: false, ...caratulaTitleOptions, printVersion });
 
   // The blocks print in the editor's order, each with its title, like any section (videos 5.2, 5.5 and 5.6).
   // The title of the value's box written by hand, kept with the carátula's header block (26 Nov 2026).
@@ -573,7 +574,7 @@ function CaratulaPreview({
       return [{ id: `caratula-conclusion-${block.id}`, node }, ...apartadoItems(block)];
     }
     // A block with nothing in it prints nothing, not even its title.
-    return caratulaBlockPrinting(block, section).prints ? reportBlockFlowItems(block, true, caratulaTitleOptions) : [];
+    return caratulaBlockPrinting(block, section).prints ? reportBlockFlowItems(block, true, { ...caratulaTitleOptions, printVersion }) : [];
   });
 
   // Build all items: fixed modules + editable blocks, paginated as one flow.
@@ -660,9 +661,11 @@ function reportBlockFlowItems(
     renderBlockTitle?: (block: Block) => ReactNode;
     renderApartadoTitle?: (block: Block, subBlock: Apartado, displayLabel: string) => ReactNode;
     renderApartadoHead?: (subBlock: Apartado, displayLabel: string) => ApartadoHead | null;
+    printVersion?: number;
   },
 ): DocumentFlowItem[] {
   return documentBlockFlowItems(block, {
+    printVersion: options?.printVersion,
     applyConceptLayout,
     renderTitleBar: options?.renderTitleBar ?? true,
     renderBlockTitle: options?.renderBlockTitle,

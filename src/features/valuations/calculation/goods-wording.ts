@@ -67,6 +67,17 @@ export function movablePageWords(type: ComparableType, goods: "maquinaria" | "ve
 }
 
 /**
+ * What a market still lacks, said for what is valued: a machine has no
+ * surface, it has units (video 9.11, 16:53; QA of 4 Dec 2026).
+ */
+export function goodsMarketReason(reason: string, type: ComparableType, goods?: ValuedGoods): string {
+  if (!isMovableGoods(goods)) return reason;
+  return reason
+    .replace("la superficie del sujeto", `las ${movablePageWords(type, goods).subjectArea.toLocaleLowerCase("es-MX")}`)
+    .replace("con superficie y precio", "con sus unidades y su precio");
+}
+
+/**
  * The rent markets of a machinery or vehicle valuation: one, the comparables
  * of similar equipment for rent; there is no land to rent (video 9.11:
  * «Agregar mercado de terrenos en renta» in a vehicle's valuation).

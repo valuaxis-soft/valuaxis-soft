@@ -84,17 +84,59 @@ const written = (format: PageNumberFormat, number: string, total: string) =>
   format === "page-of" ? `Página ${number} de ${total}` : format === "page" ? `Página ${number}` : number;
 
 /**
+ * The pages of the rest of the document around the part shown, for the
+ * preview of a section to number its pages as the dictamen prints them (QA of
+ * video 9.6: its foot said «Página 1 de 2» for pages 5 and 6): those of the
+ * main count and of the annexes' roman count, before it and in all.
+ */
+export type PageNumberOffset = { mainBefore: number; mainOthers: number; romanBefore: number; romanOthers: number };
+
+const countsInMain = (kind: PageNumberKind, numbering: PageNumbering) =>
+  kind === "cover" ? numbering.cover : kind === "body" || numbering.annexes === "continue";
+const countsInRoman = (kind: PageNumberKind, numbering: PageNumbering) => kind === "annex" && numbering.annexes === "roman";
+
+/**
+ * The offset of the part shown (`shown`, the ids of its sections) from the
+ * pages of every printed part of the document, in order; null while a part
+ * before it or after it has not been laid out yet.
+ */
+export function pageNumberOffsetOf(
+  parts: ReadonlyArray<{ ids: readonly string[]; kind: PageNumberKind; pages: number | null }>,
+  shown: readonly string[],
+  numbering: PageNumbering,
+): PageNumberOffset | null {
+  const at = parts.findIndex((part) => part.ids.some((id) => shown.includes(id)));
+  if (at === -1) return null;
+  const offset: PageNumberOffset = { mainBefore: 0, mainOthers: 0, romanBefore: 0, romanOthers: 0 };
+  for (const [index, part] of parts.entries()) {
+    if (index === at) continue;
+    if (part.pages === null) return null;
+    const before = index < at;
+    if (countsInMain(part.kind, numbering)) {
+      offset.mainOthers += part.pages;
+      if (before) offset.mainBefore += part.pages;
+    } else if (countsInRoman(part.kind, numbering)) {
+      offset.romanOthers += part.pages;
+      if (before) offset.romanBefore += part.pages;
+    }
+  }
+  return offset;
+}
+
+/**
  * The number each page prints, in order, or null where it prints none. The
  * count runs over the pages that print a number of the main count: the
  * carátula counts only when it prints its own, and the annexes only when they
- * go on with it; annexes in roman numerals take a count of their own.
+ * go on with it; annexes in roman numerals take a count of their own. With an
+ * `offset`, the pages are a part of the document and count after the ones
+ * before it, out of all.
  */
-export function pageNumberLabels(kinds: readonly PageNumberKind[], numbering: PageNumbering): Array<string | null> {
-  const main = (kind: PageNumberKind) => (kind === "cover" ? numbering.cover : kind === "body" || numbering.annexes === "continue");
-  const mainTotal = kinds.filter(main).length;
-  const romanTotal = numbering.annexes === "roman" ? kinds.filter((kind) => kind === "annex").length : 0;
-  let mainIndex = 0;
-  let romanIndex = 0;
+export function pageNumberLabels(kinds: readonly PageNumberKind[], numbering: PageNumbering, offset?: PageNumberOffset | null): Array<string | null> {
+  const main = (kind: PageNumberKind) => countsInMain(kind, numbering);
+  const mainTotal = kinds.filter(main).length + (offset?.mainOthers ?? 0);
+  const romanTotal = numbering.annexes === "roman" ? kinds.filter((kind) => kind === "annex").length + (offset?.romanOthers ?? 0) : 0;
+  let mainIndex = offset?.mainBefore ?? 0;
+  let romanIndex = offset?.romanBefore ?? 0;
   return kinds.map((kind) => {
     if (main(kind)) {
       mainIndex += 1;

@@ -323,7 +323,6 @@ export function moveContentTo(
 /*  IMAGES — "Mover a…"                                                */
 /* ================================================================== */
 
-const IMAGE_DATOS_REASON = "Las imágenes de Datos generales se guardan aparte: súbelas de nuevo donde las quieras.";
 const GENERATED_IMAGE_REASON = "Esta imagen la escribe el cálculo (las fichas de comparables): se ordena en su bloque, no se mueve.";
 
 /** Why an image cannot go from `source` to `destination`, or null. */
@@ -333,8 +332,8 @@ function imageMoveReason(sections: AppSection[], source: ContainerAddress, image
   if (!from || !to || !from.container.images.some((image) => image.id === imageId)) return MISSING_REASON;
   if (imageId.toLowerCase().startsWith("motor-")) return GENERATED_IMAGE_REASON;
   if (isCaratula(to.section)) return CARATULA_CONTENT_REASON;
-  const between = source.sectionId !== destination.sectionId;
-  if (between && (isRelationManagedImageSection(source.sectionId) || isRelationManagedImageSection(destination.sectionId))) return IMAGE_DATOS_REASON;
+  // A photo of Datos goes out of it with its file, as «Seleccionar conceptos → Mover a…» takes it (QA of video 9.6); into it, none.
+  if (source.sectionId !== destination.sectionId && isRelationManagedImageSection(destination.sectionId)) return RELATION_IMAGES_REASON;
   // Into a block the calculation writes it would not stay (it keeps only what its subbloques hold).
   if (!destination.apartadoId && isGeneratedBlock({ id: destination.blockId })) return LOCKED_BLOCK_REASON;
   return null;
@@ -1397,7 +1396,6 @@ export type ContentItem = { type: "table" | "image"; id: string };
 const CALCULATED_TABLE_REASON = "Esta tabla la escribe el cálculo: no se duplica ni se mueve.";
 const PINNED_TABLE_REASON = "Esta tabla se llena desde su lugar: no se mueve.";
 const DATOS_IMAGES_REASON = "Las imágenes de Datos generales se suben en esa sección: no se llevan ahí desde otra, ni de ahí a otra.";
-const DATOS_IMAGE_COPY_REASON = "Las imágenes de Datos generales se suben una por una: para otra, usa «Agregar → Imagen».";
 
 function holdsItem(container: Block | Apartado, item: ContentItem): boolean {
   return item.type === "table" ? container.tables.some((table) => table.id === item.id) : container.images.some((image) => image.id === item.id);
@@ -1408,17 +1406,17 @@ function rowOfItem(container: Block | Apartado, item: ContentItem): ContentLayou
   return resolveContentLayout(container).rows.find((row) => row.columns.some((column) => column.items.some((ref) => ref.type === item.type && ref.id === item.id)));
 }
 
-/** Why the item cannot be duplicated (or moved), or null. `copy`: also what keeps it from being copied. */
-export function contentItemLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem, copy = false): string | null {
+/**
+ * Why the item cannot be duplicated (or moved), or null. A photo of Datos
+ * generales is duplicated too: its copy keeps the file (image-source.ts), as
+ * «Duplicar» of «Seleccionar conceptos» does (QA of video 9.12, 06:52).
+ */
+export function contentItemLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem): string | null {
   const found = findContainer(sections, address);
   if (!found || !holdsItem(found.container, item)) return MISSING_REASON;
   if (item.type === "table" && !isOwnTable(item)) return CALCULATED_TABLE_REASON;
-  return copy ? imageCopyReason(address, item) : null;
+  return null;
 }
-
-/** Why a copy of the image cannot be made: in Datos generales each image is a file of its own service. */
-const imageCopyReason = (address: ContainerAddress, item: ContentItem) =>
-  item.type === "image" && isRelationManagedImageSection(address.sectionId) ? DATOS_IMAGE_COPY_REASON : null;
 
 /**
  * The container with `table` or `image` added, in a row of its own at
@@ -1443,7 +1441,7 @@ function withPlacedItem<T extends Block | Apartado>(container: T, added: { table
  * format; a formula that reads its own cells reads the copy's.
  */
 export function duplicateContentItem(sections: AppSection[], address: ContainerAddress, item: ContentItem): TransferResult {
-  const lock = contentItemLockReason(sections, address, item, true);
+  const lock = contentItemLockReason(sections, address, item);
   if (lock) return unchanged(sections, lock);
   const { container } = findContainer(sections, address)!;
   const row = rowOfItem(container, item);

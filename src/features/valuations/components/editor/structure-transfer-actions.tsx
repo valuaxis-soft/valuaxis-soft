@@ -542,7 +542,6 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
   });
   if (!transfer || !source) return null;
   const lock = transfer.readOnly ? READ_ONLY_LOCK : contentItemLockReason(transfer.sections, source, item);
-  const copyLock = lock ?? contentItemLockReason(transfer.sections, source, item, true);
   const name = ITEM_NAMES[item.type];
   const destinations = item.type === "image" ? imageDestinations(transfer.sections, source, item.id) : contentItemDestinations(transfer.sections, source);
   const options = moving ? containerOptions(destinations, pick) : [];
@@ -557,7 +556,7 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
           }
         />
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem disabled={Boolean(copyLock)} title={copyLock ?? undefined} onClick={() => transfer.duplicateItem(source, item)}>
+          <DropdownMenuItem disabled={Boolean(lock)} title={lock ?? undefined} onClick={() => transfer.duplicateItem(source, item)}>
             <CopyPlus />
             Duplicar
           </DropdownMenuItem>
@@ -570,7 +569,7 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
             <Table2 />
             Insertar tabla debajo
           </DropdownMenuItem>
-          {copyLock ? <p className="px-1.5 py-1 text-xs text-muted-foreground">{copyLock}</p> : null}
+          {lock ? <p className="px-1.5 py-1 text-xs text-muted-foreground">{lock}</p> : null}
         </DropdownMenuContent>
       </DropdownMenu>
       <DestinationPicker

@@ -175,6 +175,7 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
     landUse: filters.landUse ?? "",
     constructionType: filters.constructionType ?? "",
     validity: filters.validity ?? null,
+    review: filters.review ?? null,
   };
   const conditions = [
     ...comparableBaseConditions(params, today, firmMonths),

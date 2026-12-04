@@ -52,7 +52,7 @@ import {
 import { buildContentColumnDndId } from "./content-dnd-ids";
 import { ContentDragPreview } from "./content-layout-drag-preview";
 import { CONTENT_LAYOUT_V2_MAX_COLUMNS_PER_ROW } from "../../services/content-layout";
-import { ALIGN_CHOICES, CELL_STYLE_CHOICES } from "../../services/concept-cell-format";
+import { conceptFormatNote } from "../../services/concept-cell-format";
 
 /* ------------------------------------------------------------------ */
 /*  Generic container type                                            */
@@ -579,16 +579,6 @@ const ROW_TAG_NOTE: Record<ContentRowTagStyle, string> = {
   white: "Formato de celda del renglón: fondo blanco con recuadro",
   shaded: "Formato de celda del renglón: recuadro sombreado",
 };
-
-/** What a concept's own «Formato de celda» and «Alineación» say over it in the editor: they print, the editor shows them. */
-function conceptFormatNote(concept: Concept): string | null {
-  const parts = [
-    concept.cellStyle ? CELL_STYLE_CHOICES.find((choice) => choice.value === concept.cellStyle)?.label : undefined,
-    concept.cellStyle && concept.cellFit === "content" ? "ajustado al texto" : undefined,
-    concept.align ? `alineación: ${ALIGN_CHOICES.find((choice) => choice.value === concept.align)?.label.toLowerCase()}` : undefined,
-  ].filter(Boolean);
-  return parts.length ? `Formato de celda: ${parts.join(" · ")}` : null;
-}
 
 export function V2RowContent({
   row,

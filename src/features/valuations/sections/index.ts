@@ -3,7 +3,7 @@ import { appraisedGoodWording } from "../services/appraised-good-wording";
 import { isMachineryPropertyKind } from "../calculation/machinery-types";
 import { isVehicleEssence } from "../services/appraisal-subject";
 import { caratulaSection, machineryCaratulaSection, vehicleCaratulaSection } from "./caratula";
-import { conclusionesSection } from "./conclusiones";
+import { CONCLUSION_REASONING_TEXT, conclusionesSection } from "./conclusiones";
 import { consideracionesSection } from "./consideraciones";
 import { construccionSection } from "./construccion";
 import { costosSection } from "./costos";
@@ -78,9 +78,13 @@ export function getInitialSectionTemplate(sectionKey: string, propertyKind?: str
   const clone = structuredClone(template);
   const { concludedValueLabel } = appraisedGoodWording(propertyKind, essence);
   if (canonical !== "CONCLUSIONES" || concludedValueLabel === CONCLUDED_VALUE_LABEL) return clone;
-  const named = <T extends { concepts: Array<{ label: string }> }>(container: T): T => ({
+  // A machine is a «bien», not an «inmueble», in «Cómo se concluye» too (QA of 4 Dec 2026).
+  const reasoning = CONCLUSION_REASONING_TEXT.replace("del inmueble valuado", "del bien valuado");
+  const named = <T extends { concepts: Array<{ label: string; value: string }> }>(container: T): T => ({
     ...container,
-    concepts: container.concepts.map((concept) => (concept.label === CONCLUDED_VALUE_LABEL ? { ...concept, label: concludedValueLabel } : concept)),
+    concepts: container.concepts.map((concept) => (concept.label === CONCLUDED_VALUE_LABEL
+      ? { ...concept, label: concludedValueLabel }
+      : concept.value === CONCLUSION_REASONING_TEXT ? { ...concept, value: reasoning } : concept)),
   });
   // The concluded value is in its own subbloque since 27 Nov 2026.
   return { ...clone, blocks: clone.blocks.map((block) => ({ ...named(block), apartados: block.apartados.map(named) })) };

@@ -24,7 +24,7 @@ import { getValuationByPublicId } from "../../src/features/valuations/repositori
 import { importableBlocks, type DocumentTemplateContent } from "../../src/features/valuations/services/document-template";
 import { moveBlockToSection, pasteBlock } from "../../src/features/valuations/services/structure-transfer";
 import { templateTexts, textsToReview } from "../../src/features/valuations/services/template-texts";
-import type { ValuationTemplateSummary } from "../../src/features/valuations/services/valuation-template.service";
+import { copyTemplateToOrganization, type ValuationTemplateSummary } from "../../src/features/valuations/services/valuation-template.service";
 import { getValuationCreationCatalogs } from "../../src/features/valuations/services/valuation-catalogs.service";
 import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
@@ -609,4 +609,42 @@ test("a machinery template starts with the real estate sections hidden, as a mac
   const enabled = (sectionId: string) => detail.content.sections.find((section) => section.id === sectionId)?.enabled;
   assert.equal(enabled("terreno"), false);
   assert.equal(enabled("costos"), true);
+});
+
+/**
+ * Video 9.11 (14:38): the templates Álvaro shapes are given to the appraisers'
+ * firms as theirs, «no llevan datos… la estructura, los conceptos». The
+ * operator's `pnpm templates:share` copies them; another firm still never
+ * reads one of its own.
+ */
+test("video 9.11: a firm's template is given to another as its own, without data or images; one of that name stays", async () => {
+  const origin = await createValuationFixture();
+  const jar = await signIn(origin);
+  const customId = await captureDocument(origin);
+  const saved = await call(jar, postTemplate, "POST", "/api/plantillas", { name: "Casa base inventada", valuationId: origin.publicId, includeData: true, includeImages: true });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const templateId = (saved.body!.data as ValuationTemplateSummary).id;
+
+  const receiver = await createValuationFixture();
+  await signIn(receiver);
+  const copied = await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: origin.organizationId, toOrganizationId: receiver.organizationId });
+  assert.equal(copied.status, "copied");
+  const option = (await getValuationCreationCatalogs(receiver.organizationId)).templates.find((template) => template.label === "Casa base inventada");
+  assert.ok(option?.document, "the receiving firm starts valuations from it");
+  const row = await prisma.plantillaAvaluo.findFirstOrThrow({
+    where: { IdOrganizacion: receiver.organizationId, SNombre: "Casa base inventada" },
+    select: { versiones: { select: { JConfiguracionGeneral: true, IdUsuarioCreador: true } } },
+  });
+  const content = row.versiones[0].JConfiguracionGeneral as unknown as DocumentTemplateContent;
+  assert.equal(row.versiones[0].IdUsuarioCreador, receiver.user.id);
+  assert.equal(content.includeData, false);
+  assert.equal(content.includeImages, false);
+  assert.equal(content.coverImage, undefined, "the cover's file is the first firm's");
+  const custom = content.sections.find((section) => section.id === customId)!;
+  assert.deepEqual(custom.blocks[0].concepts.map((concept) => [concept.label, concept.value]), [["Plano", ""]], "the structure and the concepts, without the data");
+  assert.ok(content.sections.every((section) => section.blocks.every((block) => !block.images.length)));
+
+  // Given again: the firm keeps the one it has. And the origin's own template stays private to the origin.
+  assert.deepEqual(await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: origin.organizationId, toOrganizationId: receiver.organizationId }), { status: "name-taken", name: "Casa base inventada" });
+  assert.deepEqual(await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: receiver.organizationId, toOrganizationId: origin.organizationId }), { status: "not-found" });
 });

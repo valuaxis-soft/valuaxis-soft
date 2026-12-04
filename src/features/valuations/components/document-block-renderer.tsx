@@ -29,7 +29,7 @@ import type { DocumentFlowItem } from "./document-preview-page";
 import { SignatureLines } from "./caratula-preview-modules";
 import { useDocumentSignatures } from "./document-signatures-context";
 import { usePrintVersion } from "./print-version-context";
-import { printsWith } from "@/features/valuations/services/print-version";
+import { CURRENT_PRINT_VERSION, printsWith } from "@/features/valuations/services/print-version";
 import { isSignatureConcept, isJointSignature, printedSignatures } from "@/features/valuations/services/document-signers";
 
 /**
@@ -101,12 +101,16 @@ export function documentBlockFlowItems(
      */
     renderApartadoHead?: (subBlock: Apartado, displayLabel: string) => ApartadoHead | null;
     pairedApartadosClassName?: string;
+    /** The print rules of the document (print-version.ts); the current ones when omitted. */
+    printVersion?: number;
   },
 ): DocumentFlowItem[] {
   // A block whose content is all hidden or empty prints nothing: not its title either, nor the room
   // between its bands. A block with no content at all still prints its title, as a heading.
   if (blockPrintsNothing(block)) return [];
   const applyConceptLayout = options?.applyConceptLayout ?? false;
+  // Print rule 5: a column with «Espacio antes/después» flows by itself (column-flow.ts).
+  const spacedFlow = printsWith(options?.printVersion ?? CURRENT_PRINT_VERSION, 5);
   const renderTitleBar = options?.renderTitleBar ?? true;
   const renderBlockTitle = options?.renderBlockTitle;
   const renderContentRow = options?.renderContentRow;
@@ -184,7 +188,7 @@ export function documentBlockFlowItems(
   const blockContinuation = tableContinuations(printsTitle ? blockTitleText(block.title) : "", block);
 
   // «Quitar huecos por columna»: runs of the block's own rows of concepts print as groups.
-  const mergedBlockRows = mergeBlockContentRows(structuralRows, layoutRowsById, block);
+  const mergedBlockRows = mergeBlockContentRows(structuralRows, layoutRowsById, block, spacedFlow);
 
   // Each structural row as its own flow item
   for (const structuralRow of structuralRows) {
@@ -294,7 +298,7 @@ export function documentBlockFlowItems(
       }
       const apartadoRows = subBlock.presentationMode === "technical-list"
         ? []
-        : flowingRowsOf(resolveContentLayout(subBlock).rows.filter((layoutRow) => hasVisibleItems(layoutRow, subBlock)), subBlock);
+        : flowingRowsOf(resolveContentLayout(subBlock).rows.filter((layoutRow) => hasVisibleItems(layoutRow, subBlock)), subBlock, spacedFlow);
       const renderFurtherRow = (layoutRow: ContentLayoutRowV2, rowIndex: number, tableFragment?: DocumentTableFragment) => (
         <DocumentApartadoRows
           subBlock={subBlock}
@@ -494,8 +498,13 @@ function hasVisibleItems(layoutRow: ContentLayoutRowV2, container: ContentContai
 }
 
 /** The rows of a block or subbloque, the ones that flow by column merged into groups (column-flow.ts). */
-function flowingRowsOf(rows: ContentLayoutRowV2[], container: ContentContainer & Pick<Block, "conceptPresentation">): FlowingRow[] {
-  return mergeFlowingRows(rows, container.conceptPresentation?.columnGaps, (row) => visibleRowItems(row, container).every((itemRef) => itemRef.type === "concept"));
+function flowingRowsOf(rows: ContentLayoutRowV2[], container: ContentContainer & Pick<Block, "conceptPresentation">, spacedFlow: boolean): FlowingRow[] {
+  const concepts = new Map(container.concepts.map((concept) => [concept.id, concept]));
+  const spaced = (itemRef: ContentLayoutItemRef) => {
+    const concept = itemRef.type === "concept" ? concepts.get(itemRef.id) : undefined;
+    return Boolean(concept && conceptPrints(concept) && ((concept.spacingBefore ?? 0) > 0 || (concept.spacingAfter ?? 0) > 0));
+  };
+  return mergeFlowingRows(rows, container.conceptPresentation?.columnGaps, (row) => visibleRowItems(row, container).every((itemRef) => itemRef.type === "concept"), spacedFlow ? spaced : undefined);
 }
 
 /**
@@ -507,12 +516,13 @@ function mergeBlockContentRows(
   structuralRows: Array<{ id: string; items: Array<{ type: string; rowId?: string }> }>,
   layoutRowsById: Map<string, ContentLayoutRowV2>,
   block: Block,
+  spacedFlow: boolean,
 ): Map<string, FlowingRow | null> {
   const result = new Map<string, FlowingRow | null>();
-  if (!block.conceptPresentation?.columnGaps) return result;
+  if (!block.conceptPresentation?.columnGaps && !spacedFlow) return result;
   let run: Array<{ structuralId: string; row: ContentLayoutRowV2 }> = [];
   const close = () => {
-    const merged = flowingRowsOf(run.map((entry) => entry.row), block);
+    const merged = flowingRowsOf(run.map((entry) => entry.row), block, spacedFlow);
     let index = 0;
     for (const row of merged) {
       const rows = row.flowRows ?? [row];
@@ -710,7 +720,9 @@ function DocumentContentRow({
     return (
       <div
         className={cn(rowSpacing, "gap-x-4 gap-y-px")}
-        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows.length}, auto)` }}
+        // The rows take what their concepts need; what a flowing column holds beyond them goes to the last row
+        // (a flexible track), not spread over every row, so the columns that keep their rows do not move (QA 4 dic 2026).
+        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows.length - 1}, auto) 1fr` }}
         data-column-flow=""
       >
         {layoutRow.columns.map((_, columnIndex) => layoutRow.flowing![columnIndex] ? (
@@ -830,14 +842,15 @@ function DocumentConceptCell({
       {(className, style) => concept.align ? (
         // Aligned, the title and the value read as one line inside the concept's own space (video 9.8, 05:40).
         <div
-          className={cn(theme.conceptRow, ruled && !cellStyle && theme.conceptRule, className, layoutClass)}
+          // The value's size and leading on the line itself: inherited, the page's 16 px printed the value bigger (QA 4 dic 2026).
+          className={cn(theme.conceptValue, theme.conceptRow, ruled && !cellStyle && theme.conceptRule, className, layoutClass)}
           data-concept-tag={tagStyle}
           data-cell-style={cellStyle}
           data-concept-align={concept.align}
           style={{ ...style, textAlign: concept.align }}
         >
           {label ? <><strong className={theme.conceptLabel}>{label}</strong>{" "}</> : null}
-          <span className={cn(theme.conceptValue, "text-[length:inherit] [text-align:inherit]")}>
+          <span className={cn(theme.conceptValue, "[text-align:inherit]")}>
             <DocumentConceptValue concept={concept} fallback="—" />
           </span>
         </div>
@@ -957,6 +970,7 @@ function DocumentApartado({
     ? ""
     : apartadoDisplayLabel(block, orderedApartados, subBlock.id);
   const isTechnicalList = subBlock.presentationMode === "technical-list";
+  const spacedFlow = printsWith(usePrintVersion(), 5);
 
   return (
     // No indent: every apartado title starts at the left edge of the block's
@@ -977,7 +991,7 @@ function DocumentApartado({
       ) : (
         <ApartadoContentRows
           subBlock={subBlock}
-          rows={rows ?? flowingRowsOf(resolveContentLayout(subBlock).rows, subBlock)}
+          rows={rows ?? flowingRowsOf(resolveContentLayout(subBlock).rows, subBlock, spacedFlow)}
           firstRowIndex={0}
           applyConceptLayout={applyConceptLayout}
           tableFragment={tableFragment}

@@ -309,3 +309,24 @@ test("24 Nov 2026: a machine's card by its class, one «Año» (its data's), and
   assert.match(property, /id="cmp-anio"/);
   assert.doesNotMatch(property, /Datos de la máquina/);
 });
+
+test("QA of video 9.5: «El dictamen imprime» says what the table prints; a road stored without a type prints only its name", () => {
+  const printed = (html: string) => html.match(/data-location-preview[^>]*>.*?<span class="font-medium">([^<]*)<\/span>/)?.[1];
+  // Created from a listing whose road did not say its type: the table prints «Cañada de León…», and so does the help.
+  const untyped = comparable({ location: "Cañada Inventada 7, col. Bugambilias, Zapopan, Jalisco", address: { street: "Cañada Inventada", number: "7", neighborhood: "Bugambilias", municipality: "Zapopan", state: "Jalisco" } });
+  assert.equal(printed(renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: untyped })} />)), "Cañada Inventada 7, col. Bugambilias, Zapopan, Jalisco");
+  // A road with its type prints it in both.
+  const typed = comparable({ location: "Av. Inventada 7, col. Centro, Arandas, Jalisco", address: { street: "Inventada", number: "7", neighborhood: "Centro", municipality: "Arandas", state: "Jalisco", streetType: "AVENIDA" } });
+  assert.equal(printed(renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: typed })} />)), "Av. Inventada 7, col. Centro, Arandas, Jalisco");
+});
+
+test("QA of video 9.4: a comparable of the base general opened from the search carries no «Comparable n»: that number is a place in a valuation", () => {
+  const card = (valuation: ComparableCardDto["valuation"]): ComparableCardDto => ({
+    comparable: comparable({ reference: 1 }), type: "INMUEBLE_VENTA", valuation, validity: comparableValidity("2026-11-20", "2026-11-24"), warnings: [], uses: [], history: [],
+  });
+  const base = renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: comparable({ reference: 1 }), card: card(null), readOnly: true })} />);
+  assert.match(base, /En la base general, sin avalúo/);
+  assert.doesNotMatch(base, />Comparable 1</);
+  const captured = renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: comparable({ reference: 1 }), card: card({ id: "v1", folio: "PRUEBA-0001" } as ComparableCardDto["valuation"]) })} />);
+  assert.match(captured, />Comparable 1</, "in a valuation it keeps its number");
+});

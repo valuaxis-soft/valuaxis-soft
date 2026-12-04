@@ -95,6 +95,7 @@ const marketSchema = z.object({
   showJustification: z.boolean().optional(),
   ageFormula,
   adoptedValue: z.number().finite().min(0).max(1e12).nullable().optional(),
+  subject: z.object({ brand: text(120).optional(), model: text(120).optional(), year: text(20).optional(), hours: text(60).optional(), age: years.optional(), usefulLife: years.optional() }).nullable().optional(),
   usefulLife: years,
   offers: z.array(z.object({
     ref: ref("Cada oferta necesita su referencia."),

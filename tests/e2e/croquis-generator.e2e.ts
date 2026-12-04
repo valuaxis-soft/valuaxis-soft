@@ -74,6 +74,10 @@ async function seed(croquis: Partial<CroquisSettings> = {}) {
       location: { point: SUBJECT, address: "Calle Inventada 100, Zapopan", source: "pin" },
       croquis: {
         ...DEFAULT_CROQUIS_SETTINGS,
+        // The frames these tests measure pins and names in (macro 15, micro 17): the proposal for a new croquis
+        // became 13.25 and 15 with video 9.6, and a croquis framed before keeps its own.
+        macro: { offset: [0, 0], zoom: 15 },
+        micro: { offset: [0, 0], zoom: 17 },
         includeComparables: true,
         streets: { front: "Avenida Tabachines", streets: [{ name: "Avenida Mariano Otero", category: "principal" }], styles: DEFAULT_HIGHLIGHT_STYLES, names: true },
         lines: [{ id: "l1", color: "#7d10a8", weight: 6, points: [at(-150, 250), at(-190, 420), at(-60, 560)], name: LINE }],
@@ -903,6 +907,10 @@ test("video 9.6: the street's note only informs, a street taken away stays away,
   const proposed = await storedSettings(id);
   assert.deepEqual([proposed.macro, proposed.micro], [{ offset: [0, 0], zoom: 13.25 }, { offset: [0, 0], zoom: 15 }]);
   assert.match(await page.locator("[data-croquis-frame='macro']").innerText(), /zoom 13\.25/);
+  // 15 (QA, 4 Dec 2026): the note of the croquis on the map reads in one line, as tall as the other's button.
+  const note915 = (await page.locator("[data-croquis-frame-active]").boundingBox())!;
+  const other915 = (await page.locator("[data-croquis-frame='micro']").getByRole("button", { name: "Encuadrar en el mapa" }).boundingBox())!;
+  assert.ok(note915.height <= 32 && Math.abs(note915.height - other915.height) < 1, `one line: ${note915.height}px`);
   await page.locator("[data-croquis-frame='micro']").scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-encuadres-propuestos.png") });
 

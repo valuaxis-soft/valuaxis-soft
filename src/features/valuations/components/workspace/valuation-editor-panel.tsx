@@ -854,7 +854,8 @@ function SortableBlockEditor(props: {
     id: block.id,
     disabled: readOnly,
   });
-  const displayBlockLabel = block.enabled ? block.sectionLabel : "";
+  // A hidden section takes no number: its stored label is only its key («MERCADO_RENTAS»), never shown (QA of 4 Dec 2026).
+  const displayBlockLabel = block.enabled && section.enabled !== false ? block.sectionLabel : "";
   const showStructuralNumbering = !isCaratula;
   const blockFlowV2 = useMemo(() => resolveBlockFlowV2(block), [block]);
   const dragHandle = (
@@ -1656,7 +1657,7 @@ function GeneratedBlockEditor({
   // A block the dictamen does not have yet, or one taken into it before its first result: it prints nothing yet, and is edited as any block.
   const pending = Boolean(capture?.pending);
   const waiting = pending || block.awaitingCalculation === true;
-  const label = waiting ? pendingLabel : block.sectionLabel;
+  const label = section.enabled === false ? "" : waiting ? pendingLabel : block.sectionLabel;
   /** Pressed (or entered with the keyboard) where a control of its own starts, a pending block is taken first (`onTake`). */
   const takes = onTake ? {
     onPointerDownCapture: onTake,

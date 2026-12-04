@@ -45,6 +45,7 @@ import {
   COMPARABLE_TYPE_LABELS,
   marketScope,
   FACTOR_TYPE_LABELS,
+  factorJustificationEntries,
   MARKET_LABELS,
   characteristicFieldsOf,
   factorFormulaPath,
@@ -388,8 +389,12 @@ export function marketDocumentBlocks(
   const comparables = calculation.comparables.map((comparable) => printableAdvertiser(comparable, options.capture === true || options.advertiserData === true));
   // The structure of the calculation shows while it is empty, in the editor (video 8.7: «que sí se vea la estructura siempre, para que
   // no se pierdan») and in the dictamen too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»): its tables with «—».
+  // Only of a market the appraiser added (saved settings or comparables): one never added writes nothing, or every valuation
+  // printed the four markets, a machinery one with land columns, and its chapters moved the numbering (QA 4 dic 2026).
+  if (!options.capture && calculation.configured === false && !comparables.length) return [];
   const prefix = `${prefixFor(settings.comparableType)}-enfoque`;
   const page = pageOf(settings.comparableType, options.goods);
+  const movable = isMovableGoods(options.goods);
   const words = MARKET_LABELS[settings.comparableType];
   const byReference = new Map(result?.homologation.comparables.map((row) => [row.id, row]) ?? []);
   const reference = (comparable: ComparableDto) => String(comparable.reference);
@@ -436,13 +441,15 @@ export function marketDocumentBlocks(
     tables: [
       generatedTable(`${prefix}-tabla-caracteristicas`, "Comparables",
         [
-          figureColumn("REF."), textColumn("UBICACIÓN"), textColumn("USO DE SUELO", "center"),
-          textColumn("CARACTERÍSTICAS"), ...linkedColumns("caracteristicas"),
+          // A machine or a vehicle has no land use (video 9.11, 16:53): its column goes, the others keep their ids.
+          { ...figureColumn("REF."), id: generatedColumnId(0) }, { ...textColumn("UBICACIÓN"), id: generatedColumnId(1) },
+          ...(movable ? [] : [{ ...textColumn("USO DE SUELO", "center"), id: generatedColumnId(2) }]),
+          { ...textColumn("CARACTERÍSTICAS"), id: generatedColumnId(3) }, ...linkedColumns("caracteristicas"),
         ],
         comparables.map((comparable) => [
           reference(comparable),
           comparable.location,
-          landUseCell(comparable),
+          ...(movable ? [] : [landUseCell(comparable)]),
           characteristicsLine(comparable, fields, options.goods),
           ...linkedCells("caracteristicas", comparable),
         ]),
@@ -659,7 +666,9 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
   const general = withoutJustificationTitle(settings.justification?.trim() ?? "");
   const notes: TableNote[] = [
     ...(general ? [{ position: "table" as const, justification: true, text: general }] : []),
-    ...comparables.flatMap((comparable) => {
+    // Written by factor (video 9.5, 04:20): «Negociación: …», «Zona: …», in the order of the homologation.
+    ...factorJustificationEntries(settings).map(({ label, text }) => ({ position: "table" as const, justification: true, label: `${label}:`, text })),
+    ...(settings.justificationBy === "factor" ? [] : comparables).flatMap((comparable) => {
       const text = comparable.factorJustification?.trim();
       return text ? [{ position: "table" as const, justification: true, label: `${justificationLabelOf(settings, comparable)}:`, text }] : [];
     }),

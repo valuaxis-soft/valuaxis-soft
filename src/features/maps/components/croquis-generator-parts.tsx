@@ -141,8 +141,11 @@ export function CroquisFramesSection({
                 </Button>
               </span>
             ) : null}
+          </div>
+          {/* A line of its own, the same height whichever croquis is on the map: the note read in three lines beside the zoom (QA of video 9.6). */}
+          <div className="flex h-8 items-center" data-croquis-frame-place="">
             {kind === active ? (
-              <span className="inline-flex h-8 min-w-28 flex-1 items-center gap-1.5 text-[13px] leading-tight font-medium text-primary" role="status" data-croquis-frame-active="">
+              <span className="inline-flex h-8 items-center gap-1.5 text-[13px] whitespace-nowrap font-medium text-primary" role="status" data-croquis-frame-active="">
                 <Crosshair className="size-4 shrink-0" aria-hidden="true" />
                 En el mapa: muévelo para encuadrarlo
               </span>

@@ -54,7 +54,11 @@
  *      the width its rows need, so «Cifra en letras» reads on one line
  *      (video 9.11, 03:01).
  *    - The boxes print the frame chosen (none too), their width fitted to
- *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43).
+ *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43);
+ *      on «Automático» they take the document's «Marco de las tablas» once
+ *      it has one (video 9.10, 01:02), and a box with a long value sizes its
+ *      figures' column by it, so the amount in words is not wrapped by the
+ *      short figures (QA of 4 Dec 2026).
  *    - A table that leaves its frame on «Automático» takes the document's
  *      («Marco de las tablas», Formato del documento), with no frame unless
  *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).
@@ -73,6 +77,10 @@
  *    - A concept with a frame or a background keeps its text off the frame
  *      (video 9.7, 05:23).
  *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
+ *    - «Espacio antes» or «después» of a concept in a row of columns moves
+ *      only its column, with «Quitar huecos por columna» off too (video 9.8,
+ *      00:48; QA 4 Dec 2026): from the first row with such room, that column
+ *      flows by itself and the others keep their rows (column-flow.ts).
  *    - The room between the pieces of a section (blocks, subbloques and
  *      images) is half of what it was (video 9.6, 26:26).
  *    Editor (carátula, signatures and free text):
@@ -104,6 +112,9 @@
  *      document-image.tsx).
  *    - A lone image whose file does not load keeps its frame and says so,
  *      instead of a bare line under its title (document-image.tsx).
+ *    - An image of the template with no file (its example slot) prints
+ *      nothing; it printed a dotted frame with «No se proporcionó»
+ *      (document-image.tsx).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

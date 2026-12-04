@@ -143,6 +143,7 @@ export type ReviewSnapshot = ComparableReviewDto & { reviewedById: number | null
 type StoredConfiguration = Partial<Pick<MarketSettingsDto,
   | "factorSlots" | "adoptedUnitValue" | "rounding" | "offerLevel" | "offerLabels" | "offerMark" | "offerIntro" | "homologationBasis"
   | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification" | "justificationLabels"
+  | "justificationBy" | "factorJustifications"
   | "regression" | "showHomologationTable" | "showHomologationNote" | "homologationNote" | "homologate" | "additionalAmountInCalculation"
   | "showAdditionalAmount" | "printedStatistics" | "fieldLabels" | "linkedColumns" | "figures">> & {
   /**
@@ -393,6 +394,8 @@ async function loadCalculation(tx: Tx, versionId: number, type: ComparableType, 
         subjectCharacteristics: configuration.subjectCharacteristics ?? {},
         showFactorJustification: configuration.showFactorJustification ?? true,
         ...(configuration.justificationLabels ? { justificationLabels: configuration.justificationLabels } : {}),
+        ...(configuration.justificationBy === "factor" ? { justificationBy: "factor" as const } : {}),
+        ...(configuration.factorJustifications ? { factorJustifications: configuration.factorJustifications } : {}),
         regression: configuration.regression ?? null,
         showHomologationTable: configuration.showHomologationTable ?? true,
         showHomologationNote: configuration.showHomologationNote ?? true,
@@ -583,6 +586,8 @@ function storedConfiguration(settings: StoredConfiguration) {
     subjectCharacteristics: settings.subjectCharacteristics ?? {},
     ...(settings.showFactorJustification === undefined ? {} : { showFactorJustification: settings.showFactorJustification }),
     ...(settings.justificationLabels && Object.keys(settings.justificationLabels).length ? { justificationLabels: settings.justificationLabels } : {}),
+    ...(settings.justificationBy === "factor" ? { justificationBy: "factor" as const } : {}),
+    ...(settings.factorJustifications && Object.keys(settings.factorJustifications).length ? { factorJustifications: settings.factorJustifications } : {}),
     regression: settings.regression ?? null,
     ...(settings.showHomologationTable === undefined ? {} : { showHomologationTable: settings.showHomologationTable }),
     ...(settings.showHomologationNote === undefined ? {} : { showHomologationNote: settings.showHomologationNote }),
@@ -706,6 +711,9 @@ export async function saveMarketSettings(publicId: string, user: AuthUser, paylo
         subjectCharacteristics: payload.subjectCharacteristics ?? stored.subjectCharacteristics,
         showFactorJustification: payload.showFactorJustification ?? stored.showFactorJustification,
         justificationLabels: payload.justificationLabels ?? stored.justificationLabels,
+        // Null goes back to «by comparable»; absent (an older client) keeps what was stored.
+        justificationBy: payload.justificationBy === undefined ? stored.justificationBy : payload.justificationBy ?? undefined,
+        factorJustifications: payload.factorJustifications ?? stored.factorJustifications,
         regression: unlessOmitted(payload.regression, stored.regression),
         showHomologationTable: payload.showHomologationTable ?? stored.showHomologationTable,
         showHomologationNote: payload.showHomologationNote ?? stored.showHomologationNote,
