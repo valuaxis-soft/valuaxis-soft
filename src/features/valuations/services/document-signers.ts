@@ -93,6 +93,9 @@ function followedText(concept: Keyed, signatures: readonly ValuationSignature[])
   return (signature?.[followed.datum] ?? "").trim();
 }
 
+/** The text of a datum of a signer (`signer:f1:name`) or of a signature; null when the key names neither. */
+export const signerKeyText = (key: string, signatures: readonly ValuationSignature[]) => followedText({ calculationKey: key }, signatures);
+
 /** What a concept that follows the signers is linked to, in words: «Firma de Ing. …»; null when it follows none. */
 export function followedSignerLabel(concept: Keyed, signatures: readonly ValuationSignature[]): string | null {
   const signer = signatureSignerOf(concept) ?? signerDatumOf(concept)?.signer;

@@ -54,6 +54,12 @@ export type TableCellV2 =
       value: string;
       format?: TableCellFormat;
       calc?: CalculatedFigure;
+      /**
+       * The datum of the valuation the cell follows, brought with «Buscar
+       * texto» (video 9.12, 08:27): its text is written again whenever that
+       * datum changes (cell-links.ts). Typing in the cell takes it off.
+       */
+      link?: string;
     }
   | {
       kind: "formula";
@@ -1219,7 +1225,7 @@ export function duplicateTableRow(table: TableV2, rowIndex: number): TableV2 {
   for (const col of table.columns) {
     const cell = source.cells[col.id];
     if (cell?.kind === "value") {
-      cells[col.id] = { kind: "value", value: cell.value };
+      cells[col.id] = { kind: "value", value: cell.value, ...(cell.link ? { link: cell.link } : {}) };
     } else if (cell?.kind === "formula") {
       cells[col.id] = { ...cell, formula: formulaForRow(cell.formula, source.id, newRowId) };
     } else {

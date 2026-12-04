@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { AppSection, Block } from "@/features/valuations/model";
+import { conceptCellLink, conceptLinkText } from "@/features/valuations/services/cell-links";
 import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
 import { useDocumentSigners } from "./document-signers-context";
 import { formatConceptValueForDocument } from "@/features/valuations/services/concept-value-format";
@@ -77,8 +78,12 @@ type FormulaSessionHandlers = {
   insert: (text: string) => void;
   /** Replaces the formula being written with what is typed in the bar. */
   edit: (text: string) => void;
-  /** Writes a text of the valuation as the field's value, in place of the formula being written. */
-  setText: (text: string) => void;
+  /**
+   * Writes a text of the valuation as the field's value, in place of the
+   * formula being written; with `link`, what the text is taken from, for a
+   * field that can follow it (a cell, cell-links.ts).
+   */
+  setText: (text: string, link?: string) => void;
   apply: () => void;
   cancel: () => void;
   /** Empties the field: the calculation's formula comes back, or the formula is taken off. */
@@ -365,10 +370,10 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
           pickerOpenRef.current = false;
           setPickerOpen(false);
         }}
-        onPickText={(text) => {
+        onPickText={(text, link) => {
           pickerOpenRef.current = false;
           setPickerOpen(false);
-          handlersRef.current?.setText(text);
+          handlersRef.current?.setText(text, link);
         }}
         returnFocusTo={() => handlersRef.current?.input() ?? null}
       />
@@ -428,6 +433,7 @@ export function useFormulaField({
   label,
   valueText,
   onCommit,
+  onLinkedText,
 }: {
   fieldKey: string;
   homeTableId?: string;
@@ -447,6 +453,8 @@ export function useFormulaField({
   valueText?: () => string;
   /** What was written, when it differs from what the field showed on entering. */
   onCommit: (text: string) => void;
+  /** A text of «Buscar texto» the field follows from now on (`link`, cell-links.ts); without it the text is only copied. */
+  onLinkedText?: (text: string, link: string) => void;
 }) {
   const editing = useFormulaEditing();
   /** What the field shows on being entered: its formula, or the system's while it holds nothing. */
@@ -468,9 +476,9 @@ export function useFormulaField({
   const viewing = draft !== null && !editMode && draft.text === draft.initial && draft.initial.trim() !== "=";
 
   // What the bar's buttons and the clicks on other fields act on: the field as it is now.
-  const latestRef = useRef({ draft, onCommit });
+  const latestRef = useRef({ draft, onCommit, onLinkedText });
   useEffect(() => {
-    latestRef.current = { draft, onCommit };
+    latestRef.current = { draft, onCommit, onLinkedText };
   });
 
   /** Ends the writing and hands back what was written. The blur that follows finds nothing left to apply. */
@@ -515,10 +523,11 @@ export function useFormulaField({
         latestRef.current = { ...latestRef.current, draft: next };
         setDraft(next);
       },
-      setText: (text) => {
-        const apply = latestRef.current.onCommit;
+      setText: (text, link) => {
+        const { onCommit: apply, onLinkedText: follow } = latestRef.current;
         takeDraft();
-        apply(text);
+        if (link && follow) follow(text, link);
+        else apply(text);
         inputRef.current?.blur();
       },
       apply: () => {
@@ -791,6 +800,9 @@ const PICKER_COPY: Record<PickerKind, { title: string; description: string }> = 
   },
 };
 
+/** In a cell of a table, a concept or a signer's datum stays linked; a cell of another table is copied. */
+const CELL_TEXT_DESCRIPTION = "Elige un concepto o un dato de quien firma: la celda queda vinculada y cambia cuando cambie el original. Una celda de otra tabla se copia como texto.";
+
 function matches(query: string, ...texts: string[]) {
   const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const words = normalize(query).split(/\s+/).filter(Boolean);
@@ -814,7 +826,7 @@ function FormulaValuePicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (text: string) => void;
-  onPickText: (text: string) => void;
+  onPickText: (text: string, link?: string) => void;
   returnFocusTo: () => HTMLElement | null;
 }) {
   const [query, setQuery] = useState("");
@@ -838,13 +850,15 @@ function FormulaValuePicker({
   const signers = useDocumentSigners();
   const signerData = open ? signerEntries(signers.signatures).filter((entry) => matches(query, entry.label, entry.value, entry.signer, SIGNERS_PLACE, SIGNER_SEARCH_WORDS)) : [];
   const conceptId = session?.fieldKey.startsWith("concept:") ? session.fieldKey.slice("concept:".length) : null;
+  // A cell follows what it takes (video 9.12, 08:27); a concept is linked with «Vincular con…».
+  const inCell = session?.fieldKey.startsWith("cell:") ?? false;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl" finalFocus={() => returnFocusTo() ?? true}>
         <DialogHeader>
           <DialogTitle>{PICKER_COPY[kind].title}</DialogTitle>
-          <DialogDescription>{PICKER_COPY[kind].description}</DialogDescription>
+          <DialogDescription>{kind === "text" && inCell ? CELL_TEXT_DESCRIPTION : PICKER_COPY[kind].description}</DialogDescription>
         </DialogHeader>
         <Input autoFocus placeholder="Buscar por nombre, sección o bloque" value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
@@ -852,7 +866,7 @@ function FormulaValuePicker({
           {signerData.length ? (
             <section className="space-y-1" data-picker-section={SIGNERS_PLACE}>
               <h3 className="sticky top-0 z-10 rounded-md bg-primary px-2 py-1 text-xs font-semibold uppercase tracking-wide text-primary-foreground">{SIGNERS_PLACE}</h3>
-              <p className="px-2 text-xs text-muted-foreground">{conceptId ? "El concepto queda vinculado con el dato del valuador." : "Se copia como texto."}</p>
+              <p className="px-2 text-xs text-muted-foreground">{conceptId ? "El concepto queda vinculado con el dato del valuador." : inCell ? "La celda queda vinculada con el dato del valuador." : "Se copia como texto."}</p>
               {signerData.map((entry) => (
                 <button
                   key={entry.key}
@@ -860,7 +874,7 @@ function FormulaValuePicker({
                   className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                   data-picker-signer={entry.key}
                   onClick={() => {
-                    onPickText(entry.value);
+                    onPickText(entry.value, inCell ? entry.key : undefined);
                     if (conceptId) signers.linkDatum(conceptId, entry.key);
                   }}
                 >
@@ -887,7 +901,7 @@ function FormulaValuePicker({
                   className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                   onClick={() => {
                     if (kind === "text") {
-                      onPickText(formatConceptValueForDocument(entry.concept) || entry.concept.value);
+                      onPickText(conceptLinkText(entry.concept), inCell ? conceptCellLink(entry.concept) : undefined);
                       return;
                     }
                     const text = conceptReferenceText(index, entry.id);

@@ -7,6 +7,8 @@ import type { TableContent } from "@/features/valuations/model";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { CellNotice } from "./cell-notice";
+import { CellLinkStatus } from "./cell-link-status";
+import { withoutCellLink } from "@/features/valuations/services/cell-links";
 import { LIVE_WARNING_CLASS } from "@/features/valuations/components/calculation/live-cell";
 import {
   ensureTableV2,
@@ -1002,7 +1004,21 @@ function EditableTableCell({
       }
       applyFormulaText(text);
     },
+    // «Buscar texto» leaves the cell following what it took (video 9.12, 08:27).
+    onLinkedText: (text, link) => onUpdate(tableId, v2Updater((v2) => ({
+      ...v2,
+      rows: v2.rows.map((r) => {
+        if (r.id !== row.id) return r;
+        const format = r.cells[column.id]?.format;
+        return { ...r, cells: { ...r.cells, [column.id]: { kind: "value", value: text, link, ...(format ? { format } : {}) } } };
+      }),
+    }))),
   });
+  const cellLink = cell?.kind === "value" && cell.link ? cell.link : null;
+  const unlinkCell = () => onUpdate(tableId, v2Updater((v2) => ({
+    ...v2,
+    rows: v2.rows.map((r) => (r.id !== row.id || !r.cells[column.id] ? r : { ...r, cells: { ...r.cells, [column.id]: withoutCellLink(r.cells[column.id]) } })),
+  })));
   const reference = useFormulaReferenceTarget(fieldKey, (homeTableId) => cellReferenceText(index, tableId, tableV2, row.id, column.id, homeTableId));
   // The field of a capture is its panel's (a portal): React hands its clicks to the panel, not to this cell. While a
   // formula is being written, a click on it writes this cell's reference, as on any cell (video 8.7: «se abre el editor»).
@@ -1417,6 +1433,7 @@ function EditableTableCell({
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
             )}
+            {cellLink && !writingFormula ? <CellLinkStatus link={cellLink} readOnly={readOnly || locked} onUnlink={unlinkCell} /> : null}
           </div>
           </CellNotice>
           )}

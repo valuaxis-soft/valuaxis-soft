@@ -756,6 +756,16 @@ function copyConcept(concept: Concept, context: CopyContext): Concept {
 /** A table row is data when one of its cells holds a written value. */
 const rowHasFormula = (row: TableRow) => Object.values(row.cells ?? {}).some((cell) => cell?.kind === "formula");
 
+/**
+ * A cell of a copied table holding `value`: its format goes with it, and so
+ * does the datum it follows while it keeps its text (cell-links.ts); a cell
+ * left blank (no data, a person's datum) follows nothing.
+ */
+function copiedCell(cell: TableRow["cells"][string], value: string) {
+  const link = cell.kind === "value" && cell.link && value !== "" && value === cell.value ? cell.link : undefined;
+  return { kind: "value" as const, value, ...(cell.format ? { format: cell.format } : {}), ...(link ? { link } : {}) };
+}
+
 function copyTable(table: TableContent, context: CopyContext): TableContent {
   const id = context.tables.get(table.id) ?? `tbl-${newId()}`;
   const personal = context.options.includeData && context.options.withoutPersonalData;
@@ -797,11 +807,7 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
       columnId,
       cell.kind === "formula" && keepsFormula(cell.formula, context)
         ? { ...cell, formula: remapFormula(cell.formula, context) }
-        : {
-            kind: "value" as const,
-            value: cell.kind === "value" && isSetting(columnId) ? cell.value : keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value),
-            ...(cell.format ? { format: cell.format } : {}),
-          },
+        : copiedCell(cell, cell.kind === "value" && isSetting(columnId) ? cell.value : keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value)),
     ])),
   }));
   // Without data the table keeps its headers, its formula rows and one empty row to start from.

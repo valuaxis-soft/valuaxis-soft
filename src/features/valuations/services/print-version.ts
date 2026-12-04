@@ -47,8 +47,11 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
+ * 5. Video 9.12 (3 Dec 2026): a free text that starts with a lone «.» or «,»
+ *    followed by spaces (written only to keep them) prints that mark blank,
+ *    so the shaded labels show no stray dot (paragraph-spacer.ts).
  */
-export const CURRENT_PRINT_VERSION = 4;
+export const CURRENT_PRINT_VERSION = 5;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

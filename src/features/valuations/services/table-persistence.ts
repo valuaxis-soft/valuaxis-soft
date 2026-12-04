@@ -42,8 +42,8 @@ export function serializeTableForSave(table: TableContent): TableSavePayload {
 
 type StoredCellComplex =
   | { kind: "formula"; formula: TableFormula; format?: TableCellFormat }
-  /** A value with a format of its own carries its text here (see `encodeTableCell`). */
-  | { kind: "value"; format: TableCellFormat; value?: string };
+  /** A value with a format of its own, or linked to a datum, carries its text here (see `encodeTableCell`). */
+  | { kind: "value"; format?: TableCellFormat; value?: string; link?: string };
 
 export type StoredCell = {
   text: string | null;
@@ -64,8 +64,13 @@ export function encodeTableCell(cell: TableCellV2 | undefined): StoredCell {
   // The database keeps one value per cell (`devpware_celdas_tablas_documentos_un_valor_check`): a
   // value with a format of its own goes whole in the complex column, its text with its format.
   // Before 12 Nov 2026 it went in both and the save was rejected.
-  if (cell.format) {
-    return { text: null, complex: { kind: "value", format: cell.format, ...(cell.value === "" ? {} : { value: cell.value }) }, calculated: false };
+  // A cell linked to a datum of the valuation (cell-links.ts) keeps what it follows there too.
+  if (cell.format || cell.link) {
+    return {
+      text: null,
+      complex: { kind: "value", ...(cell.format ? { format: cell.format } : {}), ...(cell.value === "" ? {} : { value: cell.value }), ...(cell.link ? { link: cell.link } : {}) },
+      calculated: false,
+    };
   }
   return { text: cell.value === "" ? null : cell.value, complex: null, calculated: false };
 }
@@ -103,7 +108,8 @@ export function decodeTableCell(stored: StoredCellRecord): TableCellV2 {
     (stored.boolean === null ? null : stored.boolean ? "Si" : "No") ??
     stored.date ??
     "";
-  return { kind: "value", value, ...(format ? { format } : {}) };
+  const link = complex?.kind === "value" && typeof complex.link === "string" && complex.link ? complex.link : undefined;
+  return { kind: "value", value, ...(format ? { format } : {}), ...(link ? { link } : {}) };
 }
 
 /* ------------------------------------------------------------------ */
