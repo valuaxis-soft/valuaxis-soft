@@ -123,3 +123,31 @@ test("the preview window follows the text typed in a cell of Costos that also ta
   }
   await context.close();
 });
+
+test("video 9.7 (16:39): the window apart changes section with its arrows, there and back", { skip: SKIP, timeout: 300_000 }, async () => {
+  const id = await valuationWithConcept();
+  const context = await browser!.newContext({ viewport: { width: 1500, height: 950 } });
+  await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: world.a.valuador.token, url: origin }]);
+  const editor = await context.newPage();
+  await editor.goto(`${origin}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await editor.getByRole("tab", { name: /DATOS/ }).first().click({ timeout: 120_000 });
+    await editor.waitForTimeout(1500);
+    if (await editor.evaluate(() => [...document.querySelectorAll("textarea, input")].some((element) => (element as HTMLInputElement).value === "Marca inventada"))) break;
+  }
+  const window = await context.newPage();
+  await window.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  await window.getByText("Marca inventada").first().waitFor({ timeout: 60_000 });
+  const place = window.locator("header, [data-slot=card-header]").filter({ has: window.getByRole("button", { name: "Sección siguiente" }) }).first();
+  const before = await place.innerText();
+  assert.match(before, /DATOS/);
+  await window.getByRole("button", { name: "Sección siguiente" }).click();
+  await window.waitForFunction((text) => {
+    const button = [...document.querySelectorAll("button")].find((element) => element.getAttribute("aria-label") === "Sección siguiente");
+    return Boolean(button?.parentElement && !button.parentElement.textContent?.includes(text));
+  }, before.match(/[IVX]+\.\s*DATOS[^(]*/)?.[0]?.trim() ?? "DATOS", { timeout: 20_000 });
+  await window.getByRole("button", { name: "Sección anterior" }).click();
+  await window.getByText("Marca inventada").first().waitFor({ timeout: 20_000 });
+  if (process.env.E2E_SHOTS) await window.screenshot({ path: `${process.env.E2E_SHOTS}/9.7.22-ventana-aparte-cambia-de-seccion.png` });
+  await context.close();
+});
