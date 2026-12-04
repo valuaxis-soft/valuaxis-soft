@@ -5,9 +5,10 @@
  * 02-mercado-homologacion.md §3.5, so the results match the MEH book.
  */
 import { effectiveUsefulLife } from "./factors";
-import type { RoundingDigits } from "./config";
+import { ADOPTED_VALUE_TOLERANCE, type RoundingDigits } from "./config";
 import { roundIfSet } from "./rounding";
 import { Trace, type TypedFigures } from "./trace";
+import { evaluateFormula } from "../calculation/free-formula";
 
 /** Rating 1–10 → factor and legend, as in the MEH book (`B41`, `'ll. DATOS'!H195`). */
 export const MACHINERY_CONSERVATION = [
@@ -40,6 +41,91 @@ export function modeRating(ratings: number[]): number {
   return [...counts].sort(([ratingA, countA], [ratingB, countB]) => countB - countA || ratingA - ratingB)[0][0];
 }
 
+/**
+ * How the age factor (FEd) is worked out (videos 9.9, 26:14, and 9.11, 05:21:
+ * «especificar la fórmula… elijo sobre de esta… o yo ingreso mi propia
+ * fórmula»). Ross-Heidecke with the rating is the book's (B43) and the one
+ * every capture saved before used; the others are the columns of the
+ * automobile book (B38, B40) and the usual ones of the appraisal texts.
+ * «none» is the FEd column taken out of the homologation: it counts as 1.
+ */
+export const MACHINERY_AGE_METHODS = ["rossHeidecke", "linear", "parabola", "rossClassic", "indaabin", "custom", "none"] as const;
+export type MachineryAgeMethod = (typeof MACHINERY_AGE_METHODS)[number];
+export type MachineryAgeFormula = { method: MachineryAgeMethod; /** The appraiser's own, with E, VUT, VUR and Fcal: «=1-(E/(E+VUT))». */ expression?: string | null };
+export const DEFAULT_MACHINERY_AGE_FORMULA: MachineryAgeFormula = { method: "rossHeidecke" };
+
+/** Name and formula of each method, as the panel offers them and the dictamen prints them. */
+export const MACHINERY_AGE_METHOD_INFO: Record<Exclude<MachineryAgeMethod, "none" | "custom">, { name: string; formula: string; usesRating: boolean }> = {
+  rossHeidecke: { name: "Ross-Heidecke (exponente 1.4) con la calificación de conservación", formula: "FEd = [1 − (E / VUT)^1.4] × Fcal", usesRating: true },
+  linear: { name: "Línea recta", formula: "FEd = (VUT − E) / VUT", usesRating: false },
+  parabola: { name: "Parábola ajustada", formula: "FEd = 1 − E / (E + VUT)", usesRating: false },
+  rossClassic: { name: "Ross clásico", formula: "FEd = 1 − ½ × [E / VUT + (E / VUT)²]", usesRating: false },
+  indaabin: { name: "Línea recta con valor residual del 10 % (INDAABIN)", formula: "FEd = [0.10 × VUT + 0.90 × (VUT − E)] / VUT", usesRating: false },
+};
+
+const AGE_VARIABLE = /\b(VUT|VUR|FCAL|E)\b/gi;
+
+/** Whether a method reads the conservation rating (Fcal): Ross-Heidecke, and an own formula that names it. */
+export function ageFormulaUsesRating(formula: MachineryAgeFormula | null | undefined): boolean {
+  const chosen = formula ?? DEFAULT_MACHINERY_AGE_FORMULA;
+  if (chosen.method === "custom") return /\bFCAL\b/i.test(chosen.expression ?? "");
+  return chosen.method !== "none" && MACHINERY_AGE_METHOD_INFO[chosen.method].usesRating;
+}
+
+/** The appraiser's own formula with the figures of a row in place of E, VUT, VUR and Fcal; null when it does not read as one. */
+export function customAgeFactor(expression: string, values: { age: number; usefulLife: number; ratingFactor: number }): number | null {
+  const source = expression.trim().replace(/^(=\s*)+/, "");
+  if (!source) return null;
+  const figures: Record<string, number> = { E: values.age, VUT: values.usefulLife, VUR: Math.max(values.usefulLife - values.age, 0), FCAL: values.ratingFactor };
+  return evaluateFormula(source.replace(AGE_VARIABLE, (name) => `(${figures[name.toUpperCase()]})`));
+}
+
+/** The age factor of a row by the chosen method; the life is already the effective one (age + 1 past it). */
+export function machineryAgeFactor(formula: MachineryAgeFormula | null | undefined, age: number, life: number, ratingFactor: number): number {
+  const chosen = formula ?? DEFAULT_MACHINERY_AGE_FORMULA;
+  const ratio = age / life;
+  switch (chosen.method) {
+    case "rossHeidecke": return (1 - ratio ** 1.4) * ratingFactor;
+    case "linear": return (life - age) / life;
+    case "parabola": return 1 - age / (age + life);
+    case "rossClassic": return 1 - (ratio + ratio ** 2) / 2;
+    case "indaabin": return (0.1 * life + 0.9 * (life - age)) / life;
+    case "none": return 1;
+    case "custom": {
+      const value = customAgeFactor(chosen.expression ?? "", { age, usefulLife: life, ratingFactor });
+      if (value === null) throw new Error("La fórmula propia del factor de edad no se puede calcular: revísala (usa E, VUT, VUR y Fcal).");
+      return value;
+    }
+  }
+}
+
+/** The FEd of a row as a formula over its figures, as the editor shows it on entering the cell (video 9.3); null without one. */
+export function machineryAgeFactorCellFormula(formula: MachineryAgeFormula | null | undefined, age: number, life: number, ratingFactor: number): string | null {
+  const chosen = formula ?? DEFAULT_MACHINERY_AGE_FORMULA;
+  switch (chosen.method) {
+    case "rossHeidecke": return `=(1-(${age}/${life})^1.4)*${ratingFactor}`;
+    case "linear": return `=(${life}-${age})/${life}`;
+    case "parabola": return `=1-${age}/(${age}+${life})`;
+    case "rossClassic": return `=1-((${age}/${life})+(${age}/${life})^2)/2`;
+    case "indaabin": return `=(0.1*${life}+0.9*(${life}-${age}))/${life}`;
+    case "none": return null;
+    case "custom": {
+      const source = (chosen.expression ?? "").trim().replace(/^(=\s*)+/, "");
+      if (!source) return null;
+      const figures: Record<string, number> = { E: age, VUT: life, VUR: Math.max(life - age, 0), FCAL: ratingFactor };
+      return `=${source.replace(AGE_VARIABLE, (name) => String(figures[name.toUpperCase()]))}`;
+    }
+  }
+}
+
+/** What the trace says of the method. */
+const ageFormulaText = (formula: MachineryAgeFormula | null | undefined) => {
+  const chosen = formula ?? DEFAULT_MACHINERY_AGE_FORMULA;
+  if (chosen.method === "none") return "sin factor de edad (1)";
+  if (chosen.method === "custom") return `fórmula propia: ${chosen.expression ?? ""}`;
+  return MACHINERY_AGE_METHOD_INFO[chosen.method].formula;
+};
+
 /** Roundings of the MEH book, the starting ones: the physical value to thousands, the market value to tens of thousands. */
 export const MACHINERY_ROUNDING = { physicalValue: -3, market: -4 } as const satisfies Record<string, RoundingDigits>;
 
@@ -56,8 +142,8 @@ export type MachineryItemInput = {
   expenses: { concept: string; rate: number }[];
   age: number;
   usefulLife: number;
-  /** 1–10; its table factor multiplies the age factor. */
-  rating: number;
+  /** 1–10; its table factor multiplies the age factor (Ross-Heidecke); absent when the method does not read it. */
+  rating?: number;
   factors: MachineryFactors;
 };
 
@@ -83,6 +169,8 @@ export type MachineryCostInput = {
   conservationTwice: boolean;
   /** Excel ROUND digits of the physical value, the appraiser's choice; the book rounds to thousands (−3). */
   rounding?: RoundingDigits;
+  /** How the item's FEd is worked out; absent, the book's Ross-Heidecke. The attachments keep their straight line. */
+  ageFormula?: MachineryAgeFormula;
 };
 
 export type MachineryCostResult = {
@@ -128,13 +216,14 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
     key: "meh.bien.vrnInstalado", label: "V.R.N. instalado", formula: "vrnUnitario · (1 + gastos)",
     inputs: { vrnUnitario: newReplacementValue, gastos: expensesRate }, value: newReplacementValue * (1 + expensesRate),
   });
-  const ratingFactor = conservationFactor(item.rating);
+  const ratingFactor = item.rating === undefined ? 1 : conservationFactor(item.rating);
   // An age at or past the useful life takes a useful life of age + 1, as in the other approaches.
   const itemLife = effectiveUsefulLife(item.age, item.usefulLife, true);
   const ageFactor = trace.record({
-    key: "meh.bien.fed", label: "Factor de edad y conservación", formula: "(1 − (edad / vidaUtil)^1.4) · Fcal",
-    inputs: { edad: item.age, vidaUtil: itemLife, calificacion: item.rating, Fcal: ratingFactor },
-    value: (1 - (item.age / itemLife) ** 1.4) * ratingFactor,
+    key: "meh.bien.fed", label: "Factor de edad y conservación",
+    formula: input.ageFormula ? ageFormulaText(input.ageFormula) : "(1 − (edad / vidaUtil)^1.4) · Fcal",
+    inputs: { edad: item.age, vidaUtil: itemLife, calificacion: item.rating ?? null, Fcal: ratingFactor },
+    value: machineryAgeFactor(input.ageFormula, item.age, itemLife, ratingFactor),
   });
   const conservation = input.conservationTwice ? item.factors.conservation : 1;
   const resultantFactor = trace.record({
@@ -202,7 +291,8 @@ export type MachineryOfferInput = {
   age: number;
   /** The offer's own useful life (`M73`); the shared one when it has none. */
   usefulLife?: number;
-  rating: number;
+  /** Absent when the age method does not read the rating. */
+  rating?: number;
   factors: MachineryFactors;
   /** Factors the appraiser added to the homologation, after the book's; they multiply the FRe too. */
   extra?: { label: string; value: number }[];
@@ -217,12 +307,24 @@ export type MachineryMarketInput = {
   additionalAmount?: number;
   /** Figures the appraiser typed over the calculation's, by the key of their step. */
   typed?: TypedFigures;
+  /** How the FEd of the offers is worked out; absent, the book's Ross-Heidecke. */
+  ageFormula?: MachineryAgeFormula;
+  /**
+   * «Valor homologado a utilizar» the appraiser adopts (video 9.12, 01:01: «yo
+   * lo quería cerrar en 700»), as a real estate market's; absent, the median.
+   * It is rounded and the additional amount added, as the median was.
+   */
+  adoptedValue?: number;
 };
 
 export type MachineryMarketResult = {
   offers: { id: string; adjustedPrice: number; ageFactor: number; resultantFactor: number; value: number }[];
   mean: number;
   median: number;
+  /** What the value starts from: the appraiser's adopted value, or the median. */
+  adopted: number;
+  /** The adopted value is outside ±30 % of the mean and the median (it only warns here). */
+  adoptedOutsideLimits: boolean;
   /** The median, rounded: ROUND(…, −4) in the book. */
   value: number;
   trace: Trace;
@@ -242,13 +344,14 @@ export function computeMachineryMarket(input: MachineryMarketInput, trace = new 
       key: `${key}.precio`, label: `Precio ajustado ${offer.id}`, formula: "precio · (1 + G)",
       inputs: { precio: offer.price, G: offer.surcharge }, value: offer.price * (1 + offer.surcharge),
     });
-    const ratingFactor = conservationFactor(offer.rating);
+    const ratingFactor = offer.rating === undefined ? 1 : conservationFactor(offer.rating);
     if (offer.usefulLife !== undefined) assertPositive(offer.usefulLife, `La vida útil de la oferta ${offer.id}`);
     const life = effectiveUsefulLife(offer.age, offer.usefulLife ?? input.usefulLife, true);
     const ageFactor = trace.record({
-      key: `${key}.fed`, label: `Factor de edad ${offer.id}`, formula: "(1 − (edad / vidaUtil)^1.4) · Fcal",
-      inputs: { edad: offer.age, vidaUtil: life, calificacion: offer.rating, Fcal: ratingFactor },
-      value: (1 - (offer.age / life) ** 1.4) * ratingFactor,
+      key: `${key}.fed`, label: `Factor de edad ${offer.id}`,
+      formula: input.ageFormula ? ageFormulaText(input.ageFormula) : "(1 − (edad / vidaUtil)^1.4) · Fcal",
+      inputs: { edad: offer.age, vidaUtil: life, calificacion: offer.rating ?? null, Fcal: ratingFactor },
+      value: machineryAgeFactor(input.ageFormula, offer.age, life, ratingFactor),
     });
     const { conservation, maintenance, technological, economic } = offer.factors;
     const extra = offer.extra ?? [];
@@ -277,13 +380,23 @@ export function computeMachineryMarket(input: MachineryMarketInput, trace = new 
     inputs: { n: values.length }, value: sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
   });
   const digits = input.rounding === undefined ? MACHINERY_ROUNDING.market : input.rounding;
-  const rounded = roundIfSet(median, digits);
+  const typedAdopted = input.adoptedValue !== undefined && Number.isFinite(input.adoptedValue);
+  const adopted = typedAdopted
+    ? trace.record({
+        key: "meh.mercado.adoptado", label: "Valor homologado a utilizar", formula: "captura del perito",
+        inputs: { mediana: median, capturado: input.adoptedValue as number }, value: input.adoptedValue as number,
+      })
+    : median;
+  const name = typedAdopted ? "adoptado" : "mediana";
+  const rounded = roundIfSet(adopted, digits);
   const additional = input.additionalAmount ?? 0;
   const value = trace.record({
     key: "meh.mercado.valor", label: "Valor de mercado",
-    formula: `${digits === null ? "mediana" : `ROUND(mediana, ${digits})`}${additional ? " + monto adicional" : ""}`,
-    inputs: additional ? { mediana: median, adicional: additional } : { mediana: median }, value: rounded + additional,
+    formula: `${digits === null ? name : `ROUND(${name}, ${digits})`}${additional ? " + monto adicional" : ""}`,
+    inputs: { [name]: adopted, ...(additional ? { adicional: additional } : {}) }, value: rounded + additional,
     ...(digits === null ? {} : { rounding: digits }),
   });
-  return { offers, mean, median, value, trace };
+  const limits = { min: Math.min(mean, median) * (1 - ADOPTED_VALUE_TOLERANCE), max: Math.max(mean, median) * (1 + ADOPTED_VALUE_TOLERANCE) };
+  const adoptedOutsideLimits = adopted < limits.min - 1e-9 || adopted > limits.max + 1e-9;
+  return { offers, mean, median, adopted, adoptedOutsideLimits, value, trace };
 }

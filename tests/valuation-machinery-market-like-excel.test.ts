@@ -118,7 +118,7 @@ test("the additional amount goes on the rounded median and prints over the value
   assert.equal(result.value, 100500);
   const homologation = tableIn(machineryMarketBlocks(dto, subject, result)[0], "homologacion")!;
   const box = homologation.schema?.summaryBoxes?.find((item) => item.id === "valor");
-  assert.deepEqual(box?.rows.map((row) => row.label), ["Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO:", "Cifra en letras:"]);
+  assert.deepEqual(box?.rows.map((row) => row.label), ["Valor homologado a utilizar:", "Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO:", "Cifra en letras:"]);
   assert.equal(valueOf({ ...market, rounding: -3 }).value, 100000, "none by default, as the book");
 });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MACHINERY_CONSERVATION } from "../engine/machinery";
+import { MACHINERY_AGE_METHODS, MACHINERY_CONSERVATION } from "../engine/machinery";
 import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_FIGURES, type MachineryFigure } from "./machinery-types";
 import { MACHINERY_OFFER_FIELD_KEYS } from "./machinery-market-columns";
 import { OFFER_LEVELS } from "./market-types";
@@ -23,6 +23,9 @@ const years = z.number().finite()
 /** The rating looks its factor up in the book's table, so it is one of its rows. */
 const rating = z.number().refine((value) => MACHINERY_CONSERVATION.some((row) => row.rating === value), "La calificación de conservación va de 1 a 10.").nullable();
 const depreciationFactors = { conservation: factor, maintenance: factor, technological: factor, economic: factor };
+
+/** How the FEd is worked out; an own formula is the appraiser's text, checked when it is computed. */
+const ageFormula = z.object({ method: z.enum(MACHINERY_AGE_METHODS), expression: text(300).nullable().optional() }).nullable().optional();
 
 const uniqueRefs = (rows: { ref: string }[]) => new Set(rows.map((row) => row.ref.toLowerCase())).size === rows.length;
 // Trace keys are built from the references.
@@ -57,6 +60,7 @@ const costSchema = z.object({
   // Absent: the setting the system uses today (question 3, pending with the appraiser).
   conservationTwice: z.boolean().optional(),
   formulas: capturedFormulasSchema.optional(),
+  ageFormula,
 });
 
 const fieldKey = z.string().refine((key) => MACHINERY_OFFER_FIELD_KEYS.includes(key), "Dato inválido.");
@@ -79,6 +83,8 @@ const marketSchema = z.object({
   printedStatistics: printedStatisticsSchema.nullable().optional(),
   additionalAmount: z.number().finite().min(0).max(1e12).optional(),
   justification: text(2000).nullable().optional(),
+  ageFormula,
+  adoptedValue: z.number().finite().min(0).max(1e12).nullable().optional(),
   usefulLife: years,
   offers: z.array(z.object({
     ref: ref("Cada oferta necesita su referencia."),

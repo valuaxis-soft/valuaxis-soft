@@ -9,7 +9,7 @@
 import { printableMachineryContact } from "../services/advertiser-data";
 import { amountInWords } from "../engine/amount-in-words";
 import { effectiveUsefulLife } from "../engine/factors";
-import { conservationFactor, type MachineryCostResult, type MachineryMarketResult } from "../engine/machinery";
+import { ageFormulaUsesRating, conservationFactor, machineryAgeFactorCellFormula, type MachineryCostResult, type MachineryMarketResult } from "../engine/machinery";
 import { describe, type HomologationStats } from "../engine/market";
 import type { Apartado, Block } from "../model";
 import type { TableNote, TableSummaryBox, TableSummaryRow } from "../services/table";
@@ -41,6 +41,7 @@ import {
   QUOTATION_KINDS,
   isAttachmentComplete,
   isOfferComplete,
+  machineryAgeFormulaText,
   machineryFactorColumns,
   machineryOfferFactor,
   machineryStatisticsOf,
@@ -289,6 +290,18 @@ const justificationNotes = (market: Pick<MachineryMarketDto, "justification">): 
 };
 
 /**
+ * Under the homologation, which formula gives the FEd, with its name (video
+ * 9.11, 07:58: «debería de salir con su nombre… el nombre de la fórmula y la
+ * fórmula»). None once the FEd column was taken out.
+ */
+function ageMethodNotes(market: Pick<MachineryMarketDto, "ageFormula">): TableNote[] {
+  const text = machineryAgeFormulaText(market.ageFormula);
+  if (!text) return [];
+  const legend = ageFormulaUsesRating(market.ageFormula) ? "E = edad, VUT = vida útil total, Fcal = factor de la calificación de conservación" : "E = edad, VUT = vida útil total";
+  return [{ position: "bottom", small: true, label: "Factor de edad (FEd):", text: `${text.name}. ${text.formula}, donde ${legend}.` }];
+}
+
+/**
  * The block of the market section, with the subject of the cost capture next
  * to the offers, in the order of the book's sheet «V. ENF. MERCADO»: the
  * offer level, the summary of the comparables and their contact, the
@@ -413,7 +426,11 @@ export function machineryMarketBlocks(
 
   // Being captured, each figure goes with its decimals and the formula it is calculated with (video 9.3, 25:08).
   const fig = (text: string, value: number | null | undefined, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell => (capture ? { text, value, ...more } : text);
-  const homologated = capture ? offers : offers.filter((row) => isOfferComplete(row, market.usefulLife));
+  const needsRating = ageFormulaUsesRating(market.ageFormula);
+  const homologated = capture ? offers : offers.filter((row) => isOfferComplete(row, market.usefulLife, needsRating));
+  // The FEd column, unless the appraiser took it out (video 9.11, 07:30): then the factors start where it was.
+  const withAge = market.ageFormula?.method !== "none";
+  const shift = withAge ? 0 : -1;
   const computed = new Map(result?.offers.map((row) => [row.id, row]) ?? []);
   if ((result && homologated.length) || capture) {
     const factors = machineryFactorColumns(market);
@@ -433,7 +450,7 @@ export function machineryMarketBlocks(
           { ...figureColumn(plainLabel("installation")), id: columns.installation },
           { ...figureColumn("Σ Gast"), id: columns.expenses },
           { ...moneyColumn("Valor de oferta puesto en sitio"), id: columns.onSite },
-          { ...figureColumn("FEd", { group: HOMOLOGATION }), id: columns.age },
+          ...(withAge ? [{ ...figureColumn("FEd", { group: HOMOLOGATION }), id: columns.age }] : []),
           ...factors.map((factor) => ({ ...figureColumn(factor.label, { group: HOMOLOGATION }), id: machineryFactorColumnId(factor.key) })),
           { ...resultantColumn("FRe", HOMOLOGATION), id: columns.resultant },
           { ...moneyColumn("V.N.R. Unitario Instalado"), id: columns.value },
@@ -451,14 +468,16 @@ export function machineryMarketBlocks(
             captured(rate(row.fees), row.fees, "fees"), captured(rate(row.installation), row.installation, "installation"),
             fig(rate(row.fees + row.installation), row.fees + row.installation, { formula: "=C#+D#" }),
             fig(values ? money(values.adjustedPrice) : EMPTY, values?.adjustedPrice, { formula: "=B#*(1+E#)", typed: typed("onSite") }),
-            fig(values ? figure(values.ageFactor) : EMPTY, values?.ageFactor, {
-              formula: applied === null || row.rating === null ? null : `=(1-(${row.age}/${applied})^1.4)*${conservationFactor(row.rating)}`,
-            }),
+            ...(withAge ? [fig(values ? figure(values.ageFactor) : EMPTY, values?.ageFactor, {
+              formula: applied === null || row.age === null || (needsRating && row.rating === null)
+                ? null
+                : machineryAgeFactorCellFormula(market.ageFormula, row.age, applied, row.rating === null ? 1 : conservationFactor(row.rating)),
+            })] : []),
             ...factors.map((factor): GeneratedCell => fig(figure(machineryOfferFactor(row, factor.key)), machineryOfferFactor(row, factor.key), { typed: null })),
             fig(values ? figure(values.resultantFactor) : EMPTY, values?.resultantFactor, {
-              formula: `=${["G#", ...factors.map((_, index) => `${gridColumn(7 + index)}#`)].join("*")}`, typed: typed("resultant"),
+              formula: `=${[...(withAge ? ["G#"] : []), ...factors.map((_, index) => `${gridColumn(7 + shift + index)}#`)].join("*") || "1"}`, typed: typed("resultant"),
             }),
-            fig(values ? money(values.value) : EMPTY, values?.value, { formula: `=${gridColumn(7 + factors.length)}#*F#`, typed: typed("value") }),
+            fig(values ? money(values.value) : EMPTY, values?.value, { formula: `=${gridColumn(7 + shift + factors.length)}#*F#`, typed: typed("value") }),
             ...linkedCells("homologacion", row),
           ];
         }),
@@ -470,13 +489,15 @@ export function machineryMarketBlocks(
               position: "bottom",
               align: "end",
               rows: [
+                // The value the appraiser adopts, as a real estate market's (video 9.12, 01:01); the median while none is typed.
+                { id: "adoptado", label: "Valor homologado a utilizar:", value: money(result.adopted), emphasis: "strong" as const },
                 ...(market.additionalAmount || options.additionalAmount ? [{ id: "adicional", label: "Monto adicional a considerar:", value: money(market.additionalAmount ?? 0) }] : []),
                 { id: "valor", label: "VALOR COMPARATIVO DE MERCADO:", value: money(result.value), emphasis: "total" as const },
                 { id: "letras", label: "Cifra en letras:", value: amountInWords(result.value) },
               ],
             },
           ] : [],
-          notes: justificationNotes(market),
+          notes: [...ageMethodNotes(market), ...justificationNotes(market)],
         })],
     }));
   }

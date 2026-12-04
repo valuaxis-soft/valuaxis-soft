@@ -55,7 +55,9 @@ import { MARKET_TEMPLATE_BLOCK_IDS } from "@/features/valuations/calculation/mar
 import { offerLabelsOf, offerMarkOf, type OfferLevel, type PrintedStatistics } from "@/features/valuations/calculation/market-types";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import { formatComparableId } from "@/features/valuations/calculation/comparable-card";
-import { CaptureSlot, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages } from "../editor/capture-host";
+import { ADOPTED_VALUE_OUTSIDE_MESSAGE } from "@/features/valuations/calculation/adopted-value-check";
+import { MachineryAgeFormulaConfig } from "./machinery-age-formula";
 import { useConfirmDelete } from "../editor/delete-confirm";
 import { ConfigHint } from "../editor/editor-config-panel";
 import { CommitCell } from "./commit-cell";
@@ -68,7 +70,7 @@ import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from 
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { collectFormulas, renumberFormulas, withFormulaTexts } from "@/features/valuations/calculation/captured-formulas";
-import { computeMachineryMarket } from "@/features/valuations/engine/machinery";
+import { ageFormulaUsesRating, computeMachineryMarket, type MachineryAgeFormula } from "@/features/valuations/engine/machinery";
 import { RoundingMenu } from "./rounding-menu";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { MachineryAiSearch } from "./machinery-ai-search";
@@ -111,6 +113,10 @@ type MarketDraft = {
   printedStatistics: PrintedStatistics | null;
   additionalAmount: string;
   justification: string;
+  /** How the FEd is worked out; null, the book's Ross-Heidecke. */
+  ageFormula: MachineryAgeFormula | null;
+  /** «Valor homologado a utilizar» as typed; empty, the median. */
+  adoptedValue: string;
 };
 
 const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTexts({
@@ -129,9 +135,11 @@ const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTe
   printedStatistics: market.printedStatistics ?? null,
   additionalAmount: market.additionalAmount ? String(market.additionalAmount) : "",
   justification: market.justification ?? "",
+  ageFormula: market.ageFormula ?? null,
+  adoptedValue: market.adoptedValue === null || market.adoptedValue === undefined ? "" : String(market.adoptedValue),
 }, market.formulas);
 function marketOf(draft: MarketDraft): MachineryMarketDto {
-  const numbers = numbersOf({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount }, { usefulLife: null as number | null, additionalAmount: 0 });
+  const numbers = numbersOf({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, adoptedValue: draft.adoptedValue }, { usefulLife: null as number | null, additionalAmount: 0, adoptedValue: null as number | null });
   const market: MachineryMarketDto = {
     offerLevel: draft.offerMark === null ? null : draft.offerLevel,
     offerLabels: draft.offerLabels,
@@ -147,8 +155,10 @@ function marketOf(draft: MarketDraft): MachineryMarketDto {
     printedStatistics: draft.printedStatistics,
     additionalAmount: numbers.additionalAmount,
     justification: draft.justification.trim() || null,
+    ageFormula: draft.ageFormula,
+    adoptedValue: numbers.adoptedValue,
   };
-  return { ...market, formulas: collectFormulas({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, offers: draft.offers }, market) };
+  return { ...market, formulas: collectFormulas({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, adoptedValue: draft.adoptedValue, offers: draft.offers }, market) };
 }
 /** What is saved: the offers with a reference, and the characteristics with a concept, with the values of those offers. */
 const marketPayloadOf = (market: MachineryMarketDto): MachineryMarketDto => {
@@ -297,6 +307,16 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     change((current) => ({ ...current, factorColumns: [...factors.slice(0, position), factor, ...factors.slice(position)] }));
     toast.success(`Factor «${factor.label}» agregado a la homologación.`, { description: "Escribe el factor de cada oferta en su columna (vacío cuenta como 1); el FRe los multiplica." });
   };
+  /** The FEd column taken out: it counts as 1 and an own age factor can be added as another column, with its name (video 9.11, 07:30). */
+  const removeAgeFactor = () => {
+    const before = latest.current;
+    change((current) => ({ ...current, ageFormula: { method: "none" } }));
+    toast.success("Factor de edad (FEd) quitado de la homologación.", {
+      description: "Cuenta como 1. Inserta una columna entre los factores para poner el tuyo, o elige una fórmula en «Configuración de la sección» para regresarlo.",
+      duration: 15000,
+      action: { label: "Deshacer", onClick: () => change(before) },
+    });
+  };
   const removeFactor = (index: number) => {
     const factors = factorsNow();
     const factor = factors[index];
@@ -338,6 +358,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     link: (key) => toggleLinked("contacto", key),
   });
   const homologationTable = machineryMarketTableId("homologacion");
+  const withAge = draft.ageFormula?.method !== "none";
+  const ratingShown = ageFormulaUsesRating(draft.ageFormula);
   const columns = MACHINERY_HOMOLOGATION_COLUMNS;
   useCaptureColumns(homologationTable, {
     handles: (columnId) => factorAt(columnId) >= 0 || fieldAt("homologacion", columnId) !== null,
@@ -351,11 +373,15 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       const field = fieldAt("homologacion", columnId);
       if (field) renameField(field, label);
     },
-    // The offer, what puts it on site, the age factor, the FRe and the value are the homologation; the rest may go.
-    removable: (columnId) => factorAt(columnId) >= 0 || [columns.fees, columns.installation, columns.expenses].includes(columnId.toLowerCase() as never)
+    // The offer, what puts it on site, the FRe and the value are the homologation; the rest may go, the FEd too (video 9.11, 07:30).
+    removable: (columnId) => factorAt(columnId) >= 0 || [columns.fees, columns.installation, columns.expenses, columns.age].includes(columnId.toLowerCase() as never)
       || isMachineryLinkedColumn(latest.current, "homologacion", columnId),
-    takesRemoval: (columnId) => factorAt(columnId) >= 0 || isMachineryLinkedColumn(latest.current, "homologacion", columnId),
+    takesRemoval: (columnId) => factorAt(columnId) >= 0 || columnId.toLowerCase() === columns.age || isMachineryLinkedColumn(latest.current, "homologacion", columnId),
     remove: (columnId) => {
+      if (columnId.toLowerCase() === columns.age) {
+        removeAgeFactor();
+        return;
+      }
       const index = factorAt(columnId);
       if (index >= 0) {
         removeFactor(index);
@@ -364,7 +390,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       const field = fieldAt("homologacion", columnId);
       if (field) toggleLinked("homologacion", field, false);
     },
-    takesInsert: (after) => after !== null && (after.toLowerCase() === columns.age || factorAt(after) >= 0),
+    // Without the FEd the factors start after the offer put on site.
+    takesInsert: (after) => after !== null && (after.toLowerCase() === (withAge ? columns.age : columns.onSite) || factorAt(after) >= 0),
     insert: (after, name, columnId) => addFactor(after, name, columnId),
     // The statistics and the additional amount are rows of its boxes (video 9.2, 33:05).
     boxRowOptions: () => [
@@ -466,7 +493,9 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       saving={saving}
       saveError={saveError}
       locked={calculation.locked}
-      onBlur={() => save()}
+      // What the capture holds now: a cell that commits as it is left changed it in this same event, after this render
+      // (a «Monto adicional» or a «Valor homologado a utilizar» left with Tab went back to the value before it).
+      onBlur={() => save(marketOf(latest.current))}
       onKeyDown={(event) => history.onKeyDown(event, latest.current)}
       actions={!readOnly ? (
         <span className="ml-auto inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
@@ -572,13 +601,17 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
           </CaptureSlot>
           {offerField(index, "homologacion", columns.fees, "fees", { numeric: true, display: shownRate })}
           {offerField(index, "homologacion", columns.installation, "installation", { numeric: true, display: shownRate })}
-          {/* The conservation rating gives the age factor: chosen under its FEd. */}
-          <CaptureSlot at={{ table: homologationTable, row: rows.homologacion[index], column: columns.age }}>
-            <span className="grid w-full gap-0.5">
-              <span className="px-1 text-right text-xs tabular-nums text-muted-foreground italic">{computed.get(row.ref) ? shownFactor(computed.get(row.ref)!.ageFactor) : "—"}</span>
-              <RatingSelect compact label={`Calificación de conservación, oferta ${row.ref || index + 1}`} value={row.rating} onChange={(rating) => setOffer(index, { rating })} />
-            </span>
-          </CaptureSlot>
+          {/* The conservation rating gives the age factor (Ross-Heidecke, or an own formula with Fcal): chosen under its FEd. */}
+          {withAge ? (
+            <CaptureSlot at={{ table: homologationTable, row: rows.homologacion[index], column: columns.age }}>
+              <span className="grid w-full gap-0.5">
+                <span className="px-1 text-right text-xs tabular-nums text-muted-foreground italic">{computed.get(row.ref) ? shownFactor(computed.get(row.ref)!.ageFactor) : "—"}</span>
+                {ratingShown ? (
+                  <RatingSelect compact label={`Calificación de conservación, oferta ${row.ref || index + 1}`} value={row.rating} onChange={(rating) => setOffer(index, { rating })} />
+                ) : null}
+              </span>
+            </CaptureSlot>
+          ) : null}
           {/* What the homologation gives, with its formula, open to be written over (video 9.3, 25:08). */}
           {computed.get(row.ref) ? FIGURES.map((item) => {
             const given = computed.get(row.ref)![item.of];
@@ -703,6 +736,40 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
           Los factores son las columnas bajo «Factores de Homologación»: escribe sobre un encabezado para renombrarlo, inserta una columna entre ellos para agregar un
           factor o elimínala para quitarlo. El FRe es el producto de FEd y los factores.
         </p>
+      </CaptureSlot>
+
+      {/* How the FEd is worked out, in «Configuración de la sección»: it does not print there, only its note under the homologation. */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <MachineryAgeFormulaConfig
+          id="machinery-market-age-formula"
+          value={draft.ageFormula}
+          readOnly={readOnly}
+          allowNone
+          onChange={(ageFormula) => change((current) => ({ ...current, ageFormula: ageFormula.method === "rossHeidecke" ? null : ageFormula }))}
+        />
+      </CaptureSlot>
+
+      {/* «Valor homologado a utilizar», typed in its row of the box, as a real estate market's (video 9.12, 01:01); empty, the median. */}
+      <CaptureSlot at={{ table: homologationTable, box: "valor.adoptado" }}>
+        <span className="grid justify-items-end gap-0.5" data-machinery-adopted="">
+          <CommitCell
+            ariaLabel="Valor homologado a utilizar ($)"
+            className={cn(
+              "h-8 w-36 min-w-32 border-2 border-highlight-strong bg-highlight/15 text-right font-semibold tabular-nums",
+              result?.adoptedOutsideLimits && "border-destructive",
+            )}
+            numeric
+            disabled={readOnly}
+            value={draft.adoptedValue}
+            display={shownNumber(draft.adoptedValue, money)}
+            placeholder={result ? `Mediana: ${money(result.median)}` : "Mediana"}
+            title="El valor con el que concluyes este mercado: el único que escribes entre los que calcula el sistema. Vacío, la mediana homologada."
+            onCommit={(adoptedValue) => change((current) => ({ ...current, adoptedValue }))}
+          />
+          {result?.adoptedOutsideLimits ? (
+            <span role="alert" className="max-w-64 text-right text-xs font-medium text-destructive" data-adopted-outside="">{ADOPTED_VALUE_OUTSIDE_MESSAGE}</span>
+          ) : null}
+        </span>
       </CaptureSlot>
 
       {/* In the boxes of the homologation: the value with its rounding, the statistics and the additional amount (video 9.2, 33:05). */}

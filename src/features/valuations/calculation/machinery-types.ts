@@ -7,8 +7,12 @@
  */
 import type { RoundingDigits } from "../engine/config";
 import {
+  MACHINERY_AGE_METHOD_INFO,
   MACHINERY_CONSERVATION,
   MACHINERY_ROUNDING,
+  ageFormulaUsesRating,
+  customAgeFactor,
+  type MachineryAgeFormula,
   type MachineryCostInput,
   type MachineryFactors,
   type MachineryMarketInput,
@@ -138,6 +142,8 @@ export type MachineryCostDto = {
   conservationTwice: boolean;
   /** Formulas typed in the numeric fields, by path ("item.quotedPrice"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
+  /** How the item's FEd is worked out (videos 9.9 and 9.11); absent, the book's Ross-Heidecke. */
+  ageFormula?: MachineryAgeFormula | null;
 };
 
 export type MachineryOfferDto = {
@@ -239,6 +245,10 @@ export type MachineryMarketDto = {
   additionalAmount?: number;
   /** «Justificación de los factores utilizados», after the homologation; none by default. */
   justification?: string | null;
+  /** How the FEd of the offers is worked out (videos 9.9 and 9.11); absent, the book's Ross-Heidecke. «none»: its column was taken out. */
+  ageFormula?: MachineryAgeFormula | null;
+  /** «Valor homologado a utilizar» the appraiser adopts (video 9.12); absent or null, the median. */
+  adoptedValue?: number | null;
 };
 
 export type MachineryInputDto = { cost?: MachineryCostDto; market?: MachineryMarketDto };
@@ -310,7 +320,9 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
   if (!positive(item.quotedPrice)) return { ok: false, reason: "Captura la cotización del bien." };
   if (!positive(item.exchangeRate)) return { ok: false, reason: "El tipo de cambio debe ser mayor que cero." };
   if (item.age === null || item.age < 0 || !positive(item.usefulLife)) return { ok: false, reason: "Captura la edad y la vida útil total del bien." };
-  if (!isRating(item.rating)) return { ok: false, reason: "Captura la calificación de conservación del bien, de 1 a 10." };
+  const usesRating = ageFormulaUsesRating(cost.ageFormula);
+  if (usesRating && !isRating(item.rating)) return { ok: false, reason: "Captura la calificación de conservación del bien, de 1 a 10." };
+  if (!ageFormulaReadable(cost.ageFormula)) return { ok: false, reason: AGE_FORMULA_UNREADABLE };
   return {
     ok: true,
     input: {
@@ -321,7 +333,7 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
         expenses: MACHINERY_EXPENSES.map((expense) => ({ concept: expense.label, rate: item[expense.key] })),
         age: item.age,
         usefulLife: item.usefulLife,
-        rating: item.rating,
+        ...(isRating(item.rating) ? { rating: item.rating } : {}),
         factors: factorsOf(item),
       },
       attachments: cost.attachments.filter(isAttachmentComplete).map((row) => ({
@@ -335,13 +347,30 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
       })),
       conservationTwice: cost.conservationTwice,
       rounding: cost.rounding,
+      ...(cost.ageFormula && cost.ageFormula.method !== "rossHeidecke" ? { ageFormula: cost.ageFormula } : {}),
     },
   };
 }
 
+export const AGE_FORMULA_UNREADABLE = "Revisa la fórmula propia del factor de edad: usa E (edad), VUT, VUR y Fcal, por ejemplo =1-(E/(E+VUT)).";
+
+/** Whether the chosen age method can be computed: an own formula must read as one. */
+export function ageFormulaReadable(formula: MachineryAgeFormula | null | undefined): boolean {
+  if (formula?.method !== "custom") return true;
+  return customAgeFactor(formula.expression ?? "", { age: 1, usefulLife: 10, ratingFactor: 1 }) !== null;
+}
+
+/** Name and formula of the chosen age method, as the dictamen states it under the table; null when it has none (the FEd taken out). */
+export function machineryAgeFormulaText(formula: MachineryAgeFormula | null | undefined): { name: string; formula: string } | null {
+  const chosen = formula ?? { method: "rossHeidecke" as const };
+  if (chosen.method === "none") return null;
+  if (chosen.method === "custom") return { name: "Fórmula propia del valuador", formula: `FEd = ${(chosen.expression ?? "").trim().replace(/^(=\s*)+/, "")}` };
+  return MACHINERY_AGE_METHOD_INFO[chosen.method];
+}
+
 /** An offer enters the calculation once its price, age, rating and a useful life are captured. */
-export function isOfferComplete(row: MachineryOfferDto, sharedUsefulLife: number | null) {
-  return Boolean(row.ref.trim()) && positive(row.price) && row.age !== null && row.age >= 0 && isRating(row.rating)
+export function isOfferComplete(row: MachineryOfferDto, sharedUsefulLife: number | null, needsRating = true) {
+  return Boolean(row.ref.trim()) && positive(row.price) && row.age !== null && row.age >= 0 && (!needsRating || isRating(row.rating))
     && positive(row.usefulLife ?? sharedUsefulLife);
 }
 
@@ -410,9 +439,11 @@ export const machineryStatisticsOf = (market: Pick<MachineryMarketDto, "printedS
   (market.printedStatistics ? printedStatisticsOf({ printedStatistics: market.printedStatistics }) : DEFAULT_MACHINERY_STATISTICS);
 
 export function toMachineryMarketEngineInput(market: MachineryMarketDto): { ok: true; input: MachineryMarketInput } | { ok: false; reason: string } {
-  const offers = market.offers.filter((row) => isOfferComplete(row, market.usefulLife));
+  const needsRating = ageFormulaUsesRating(market.ageFormula);
+  const offers = market.offers.filter((row) => isOfferComplete(row, market.usefulLife, needsRating));
   const columns = machineryFactorColumns(market);
-  if (!offers.length) return { ok: false, reason: "Captura al menos una oferta con su precio, edad, vida útil y calificación de conservación." };
+  if (!offers.length) return { ok: false, reason: needsRating ? "Captura al menos una oferta con su precio, edad, vida útil y calificación de conservación." : "Captura al menos una oferta con su precio, edad y vida útil." };
+  if (!ageFormulaReadable(market.ageFormula)) return { ok: false, reason: AGE_FORMULA_UNREADABLE };
   return {
     ok: true,
     input: {
@@ -424,7 +455,7 @@ export function toMachineryMarketEngineInput(market: MachineryMarketDto): { ok: 
         surcharge: row.fees + row.installation,
         age: row.age as number,
         ...(row.usefulLife === null ? {} : { usefulLife: row.usefulLife }),
-        rating: row.rating as number,
+        ...(isRating(row.rating) ? { rating: row.rating } : {}),
         ...offerFactorsFor(row, columns),
       })),
       rounding: market.rounding,
@@ -435,6 +466,8 @@ export function toMachineryMarketEngineInput(market: MachineryMarketDto): { ok: 
         }))),
       } : {}),
       ...(market.additionalAmount ? { additionalAmount: market.additionalAmount } : {}),
+      ...(market.ageFormula && market.ageFormula.method !== "rossHeidecke" ? { ageFormula: market.ageFormula } : {}),
+      ...(typeof market.adoptedValue === "number" ? { adoptedValue: market.adoptedValue } : {}),
     },
   };
 }

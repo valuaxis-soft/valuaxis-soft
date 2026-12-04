@@ -222,7 +222,8 @@ test("the market page follows the book's sheet: offer level, comparables, charac
   ]);
   assert.deepEqual(homologation.boxes, {
     valores: [["Valor Prom. Homologado:", "$ 1,004,837.78"], ["Mediana:", "$ 978,738.73"]],
-    valor: [["VALOR COMPARATIVO DE MERCADO:", "$ 980,000.00"], ["Cifra en letras:", "(NOVECIENTOS OCHENTA MIL PESOS 00/100 M.N.)"]],
+    // The value adopted, the median while none is typed (video 9.12), as a real estate market's.
+    valor: [["Valor homologado a utilizar:", "$ 978,738.73"], ["VALOR COMPARATIVO DE MERCADO:", "$ 980,000.00"], ["Cifra en letras:", "(NOVECIENTOS OCHENTA MIL PESOS 00/100 M.N.)"]],
   });
 });
 
