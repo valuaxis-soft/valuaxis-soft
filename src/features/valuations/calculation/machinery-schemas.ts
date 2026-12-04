@@ -38,6 +38,7 @@ const costSchema = z.object({
     quotationKind: text(40), supplier: text(200), contact: text(200), originCountry: text(120), quotationDate: text(60),
     quotedPrice: amount,
     exchangeRate: z.number().finite().min(0).max(1e6),
+    exchangeRateApplies: z.boolean().optional(),
     otherFactor: factor,
     customs: rate, freight: rate, insurance: rate, engineering: rate, installation: rate, otherExpenses: rate,
     expensesNotes: text(1000),
@@ -57,6 +58,14 @@ const costSchema = z.object({
     ...depreciationFactors,
   })).max(40).refine(uniqueRefs, "Las referencias de los aditamentos no se pueden repetir."),
   rounding: roundingSchema,
+  indexation: z.object({
+    enabled: z.boolean(),
+    price: amount,
+    originYear: text(20),
+    originIndex: z.number().finite().min(0).max(1e9).nullable(),
+    currentYear: text(20),
+    currentIndex: z.number().finite().min(0).max(1e9).nullable(),
+  }).nullable().optional(),
   // Absent: the setting the system uses today (question 3, pending with the appraiser).
   conservationTwice: z.boolean().optional(),
   formulas: capturedFormulasSchema.optional(),

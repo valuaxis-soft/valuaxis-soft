@@ -1,7 +1,6 @@
 "use client";
 
 import type { Apartado, Block, Concept, ContentRowTagStyle } from "@/features/valuations/model";
-import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { withConceptLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { GENERATED_CONCEPT_HINT } from "@/features/valuations/services/concept-context-menu";
 import { supportsValueFormat } from "@/features/valuations/services/concept-value-format";
@@ -23,6 +22,17 @@ function withTagStyle<T extends Block | Apartado>(container: T, conceptIds: stri
 }
 
 /**
+ * Where the calculation writes concepts: the block only. It writes none in a
+ * subbloque; the ones a subbloque has are the appraiser's, added with its
+ * «Agregar» and edited in its card (video 9.12, 03:00: one of them showed
+ * here too, empty, under the subbloque's title and with «—», and could not
+ * be deleted).
+ */
+export function generatedConceptContainers(block: Block): Array<{ container: Block | Apartado; apartado?: Apartado }> {
+  return block.concepts.length ? [{ container: block }] : [];
+}
+
+/**
  * The concepts a calculation writes as label and value (the income
  * approach's result, the market's dispersion…), with the same controls as
  * the concepts of any block: "Seleccionar conceptos", the ⋮ menu and the
@@ -33,11 +43,7 @@ function withTagStyle<T extends Block | Apartado>(container: T, conceptIds: stri
  */
 export function GeneratedConcepts(props: { block: Block; readOnly: boolean; onChange: (patch: Partial<Block>) => void }) {
   const { block, readOnly } = props;
-  const containers: Array<{ container: Block | Apartado; apartado?: Apartado }> = [
-    { container: block },
-    // A subbloque of the appraiser's own is edited as any subbloque, not here.
-    ...block.apartados.filter((apartado) => !isOwnApartado(apartado)).map((apartado) => ({ container: apartado, apartado })),
-  ].filter(({ container }) => container.concepts.length > 0);
+  const containers = generatedConceptContainers(block);
   if (!containers.length) return null;
 
   const changeConcept = (id: string, change: (concept: Concept) => Concept) => {

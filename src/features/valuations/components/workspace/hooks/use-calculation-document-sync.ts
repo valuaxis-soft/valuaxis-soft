@@ -20,6 +20,7 @@ import { FACTOR_ANNEX_PREFIX, FACTOR_ANNEX_TEMPLATE_BLOCK_IDS, factorJustificati
 import { costEngineConfig, toCostEngineInput, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
 import { incomeDocumentBlocks, incomeTemplateShown, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
 import { incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
+import { findMachinerySubjectLife, subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { isMachineryCostBlock, isMachineryMarketBlock, machineryCostBlocks, machineryMarketBlocks } from "@/features/valuations/calculation/machinery-document";
 import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "@/features/valuations/calculation/machinery-types";
 import {
@@ -203,18 +204,19 @@ export function useCalculationDocumentSync({
   const applyMachinery = (calculation: MachineryCalculationDto) => {
     lastMachinery.current = calculation;
     if (!canEdit || calculation.locked || !calculation.applies) return;
+    // The pages keep their structure, with «—», while a calculation has no result (video 9.9, 12:38: «no me oculten nada»);
+    // the real estate pages of the template («V. TERRENO», «VI. RESUMEN…», video 9.12) never print in a machinery valuation.
     const costInput = calculation.configured.cost ? toMachineryCostEngineInput(calculation.cost) : null;
-    const costBlocks = machineryCostBlocks(calculation.cost, costInput?.ok ? computeMachineryCost(costInput.input) : null, { vehicle });
+    const costBlocks = machineryCostBlocks(calculation.cost, costInput?.ok ? computeMachineryCost(costInput.input) : null, { vehicle, structure: true });
     const marketInput = calculation.configured.market ? toMachineryMarketEngineInput(calculation.market) : null;
-    const marketBlocks = calculation.configured.market
-      ? machineryMarketBlocks(calculation.market, calculation.cost.item, marketInput?.ok ? computeMachineryMarket(marketInput.input) : null, { vehicle, advertiserData })
-      : [];
+    const subject = subjectWithLife(calculation.cost.item, findMachinerySubjectLife(sections));
+    const marketBlocks = machineryMarketBlocks(calculation.market, subject, marketInput?.ok ? computeMachineryMarket(marketInput.input) : null, { vehicle, advertiserData, structure: true });
     updateBySection("motor-maquinaria", (key, section) =>
       key === "COSTOS"
         ? replaceGeneratedBlocks(section, isMachineryCostBlock, costBlocks, { placeholderIds: COST_TEMPLATE_BLOCK_IDS })
         : key === "MERCADO_VENTA"
           ? replaceGeneratedBlocks(section, isMachineryMarketBlock, marketBlocks, { placeholderIds: MARKET_TEMPLATE_BLOCK_IDS })
-          : section);
+          : section, { baseline: !calculation.configured.cost && !calculation.configured.market });
     applyFactorAnnex();
   };
 

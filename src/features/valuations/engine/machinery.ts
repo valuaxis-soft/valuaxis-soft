@@ -138,6 +138,13 @@ export type MachineryItemInput = {
   exchangeRate: number;
   /** "Otro" factor on the quotation (`U28`); 1 when none. */
   otherFactor: number;
+  /**
+   * «V.R.N. por indexación» (automobile book, rows 30–34, video 9.9 08:06): the
+   * manufacturer's price in its currency brought to today by the cost indices,
+   * current / origin; given, it stands for the quotation and the depreciation
+   * follows from it.
+   */
+  indexation?: { price: number; originIndex: number; currentIndex: number };
   /** Customs, freight, insurance, engineering, installation, others; fractions. */
   expenses: { concept: string; rate: number }[];
   age: number;
@@ -175,6 +182,8 @@ export type MachineryCostInput = {
 
 export type MachineryCostResult = {
   item: {
+    /** The indexation's factor and the price brought to today, when the V.R.N. is by indexation. */
+    indexation?: { factor: number; adjustedPrice: number };
     quotedMxn: number;
     newReplacementValue: number;
     expensesRate: number;
@@ -200,10 +209,28 @@ function assertPositive(value: number, label: string) {
 export function computeMachineryCost(input: MachineryCostInput, trace = new Trace()): MachineryCostResult {
   const { item } = input;
   assertPositive(item.usefulLife, "La vida útil del bien");
-  const quotedMxn = trace.record({
-    key: "meh.bien.cotizacionMxn", label: "Cotización en pesos", formula: "cotizacion · tipoCambio",
-    inputs: { cotizacion: item.quotedPrice, tipoCambio: item.exchangeRate }, value: item.quotedPrice * item.exchangeRate,
-  });
+  const indexed = item.indexation ? (() => {
+    const { price, originIndex, currentIndex } = item.indexation;
+    assertPositive(originIndex, "El índice de costo del año de origen");
+    const factor = trace.record({
+      key: "meh.bien.indexacion.factor", label: "Factor de indexación", formula: "indiceActual / indiceOrigen",
+      inputs: { indiceActual: currentIndex, indiceOrigen: originIndex }, value: currentIndex / originIndex,
+    });
+    const adjusted = trace.record({
+      key: "meh.bien.indexacion.precio", label: "Precio ajustado a la fecha", formula: "precio · factor",
+      inputs: { precio: price, factor }, value: price * factor,
+    });
+    return { factor, adjusted };
+  })() : null;
+  const quotedMxn = indexed
+    ? trace.record({
+      key: "meh.bien.cotizacionMxn", label: "V.R.N. ajustado por indexación en pesos", formula: "precioAjustado · tipoCambio",
+      inputs: { precioAjustado: indexed.adjusted, tipoCambio: item.exchangeRate }, value: indexed.adjusted * item.exchangeRate,
+    })
+    : trace.record({
+      key: "meh.bien.cotizacionMxn", label: "Cotización en pesos", formula: "cotizacion · tipoCambio",
+      inputs: { cotizacion: item.quotedPrice, tipoCambio: item.exchangeRate }, value: item.quotedPrice * item.exchangeRate,
+    });
   const newReplacementValue = trace.record({
     key: "meh.bien.vrnUnitario", label: "V.R.N. unitario", formula: "cotizacionMxn · otro",
     inputs: { cotizacionMxn: quotedMxn, otro: item.otherFactor }, value: quotedMxn * item.otherFactor,
@@ -274,7 +301,7 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
   });
 
   return {
-    item: { quotedMxn, newReplacementValue, expensesRate, installedValue, ratingFactor, ageFactor, resultantFactor, value: itemValue },
+    item: { ...(indexed ? { indexation: { factor: indexed.factor, adjustedPrice: indexed.adjusted } } : {}), quotedMxn, newReplacementValue, expensesRate, installedValue, ratingFactor, ageFactor, resultantFactor, value: itemValue },
     attachments,
     attachmentsTotal,
     physicalValue,

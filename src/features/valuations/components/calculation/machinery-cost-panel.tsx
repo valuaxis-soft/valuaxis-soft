@@ -1,16 +1,16 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
-import { useState, type ComponentProps } from "react";
+import { Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Fragment, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import {
+  EMPTY_MACHINERY_INDEXATION,
   EMPTY_MACHINERY_ITEM,
   MACHINERY_EXPENSES,
-  MACHINERY_FACTORS,
+  NOT_APPLICABLE_TEXT,
   QUOTATION_KINDS,
   conservationFollowsRating,
   conservationFromRating,
@@ -18,380 +18,467 @@ import {
   toMachineryCostEngineInput,
   type MachineryAttachmentDto,
   type MachineryCostDto,
+  type MachineryIndexationDto,
   type MachineryItemDto,
 } from "@/features/valuations/calculation/machinery-types";
 import {
-  machineryUseLabels,
+  machineryCostBlocks,
+  machineryCostTableId,
+  machineryItemFactors,
 } from "@/features/valuations/calculation/machinery-document";
-import type { RoundingDigits } from "@/features/valuations/engine/config";
+import type { MachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
+import { COST_TEMPLATE_BLOCK_IDS } from "@/features/valuations/calculation/cost-document";
+import type { CapturePages } from "@/features/valuations/calculation/capture-display";
+import { generatedColumnId, generatedRowIds } from "@/features/valuations/calculation/generated-content";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { collectFormulas, renumberFormulas, withFormulaTexts } from "@/features/valuations/calculation/captured-formulas";
-import { effectiveUsefulLife } from "@/features/valuations/engine/factors";
-import { computeMachineryCost } from "@/features/valuations/engine/machinery";
-import { RoundingSelect } from "./calculation-controls";
-import { calcPart } from "./calculation-table-style";
+import type { RoundingDigits } from "@/features/valuations/engine/config";
+import { ageFormulaUsesRating, computeMachineryCost, type MachineryAgeFormula } from "@/features/valuations/engine/machinery";
+import { CaptureSlot, SECTION_CONFIG_SLOT, usePublishCapturePages } from "../editor/capture-host";
+import { useConfirmDelete } from "../editor/delete-confirm";
+import { ConfigHint } from "../editor/editor-config-panel";
+import { CommitCell } from "./commit-cell";
+import { MachineryAgeFormulaConfig } from "./machinery-age-formula";
+import { RoundingMenu } from "./rounding-menu";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
-import { ComputedFigure } from "./computed-figure";
-import { FormulaInput } from "./formula-input";
-import { money, factor, amount, cell, heading, useMachineryCalculation, useMachinerySave, PanelFrame, PanelStatus, RatingSelect, withRef, type PanelProps, type FormProps } from "./machinery-panel-parts";
+import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
+import { PanelFrame, PanelStatus, RatingSelect, money, useMachineryCalculation, useMachinerySave, withRef, type FormProps, type PanelProps } from "./machinery-panel-parts";
 
-function TextField(props: { id: string; label: string; value: string; numeric?: boolean; placeholder?: string; className?: string; onChange: (value: string) => void }) {
-  const Control = props.numeric ? FormulaInput : Input;
-  return (
-    <Field className={props.className}>
-      <FieldLabel htmlFor={props.id} className="text-xs">{props.label}</FieldLabel>
-      <Control
-        id={props.id}
-        value={props.value}
-        placeholder={props.placeholder}
-        onChange={(event) => props.onChange(event.target.value)}
-      />
-    </Field>
-  );
-}
-
-function Computed(props: { label: string; value: string; strong?: boolean; formula?: string }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{props.label}</dt>
-      <dd className={props.strong ? "text-base font-semibold tabular-nums" : "tabular-nums"}>
-        {/* Entered, its formula is read in the bar (video 9.3: «FEd… ¿y la fórmula?»). */}
-        {props.formula ? <ComputedFigure formula={props.formula} label={props.label} note={COST_FORMULA_NOTE}>{props.value}</ComputedFigure> : props.value}
-      </dd>
-    </div>
-  );
-}
-
-const COST_FORMULA_NOTE = "La calcula el sistema con los datos del bien y sus factores.";
-/** FEd as the book works it out, with the life of age + 1 once the age reaches the useful life. */
-const AGE_FACTOR_FORMULA = "= (1 − (Edad / Vida útil total)^1.4) × Factor de la calificación de conservación";
-
-
-type Column<Row> = {
-  key: keyof Row & string;
-  label: string;
-  /** Free text; the rest are numbers, which accept formulas. */
-  text?: boolean;
-  /** Shown, not edited: the reference in the tables that repeat it. */
-  fixed?: boolean;
-  options?: readonly string[];
-  rating?: boolean;
-  placeholder?: string;
-  className?: string;
+type ItemTexts = Texts<MachineryItemDto>;
+type IndexationTexts = Texts<MachineryIndexationDto>;
+type CostDraft = {
+  item: ItemTexts;
+  attachments: Texts<MachineryAttachmentDto>[];
+  rounding: RoundingDigits;
+  indexation: IndexationTexts | null;
+  ageFormula: MachineryAgeFormula | null;
 };
 
-/** A cell of a capture table: a number (which takes a formula) or a free text. */
-function CaptureInput({ numeric, ...props }: ComponentProps<typeof Input> & { numeric: boolean; value: string }) {
-  return numeric ? <FormulaInput {...props} /> : <Input {...props} />;
-}
-
-/** A table of captured rows with the figures the engine computes for each one at the end. */
-function CaptureTable<Row extends Record<string, string>>(props: {
-  caption: string;
-  minWidth: string;
-  columns: Column<Row>[];
-  rows: Row[];
-  computed?: { label: string; value: (row: Row) => string; formula?: string }[];
-  readOnly: boolean;
-  onChange: (index: number, key: keyof Row & string, value: string) => void;
-  onRemove?: (index: number) => void;
-}) {
-  return (
-    <div className="overflow-x-auto rounded-md border bg-background">
-      <table className="w-full text-xs" style={{ minWidth: props.minWidth }} aria-label={props.caption}>
-        <thead className="bg-muted/60 text-muted-foreground">
-          <tr>
-            {props.columns.map((column) => <th key={column.key} className="px-1.5 py-1 text-left font-medium">{column.label}</th>)}
-            {props.computed?.map((column) => <th key={column.label} className="px-1.5 py-1 text-right font-medium">{column.label}</th>)}
-            {props.onRemove ? <th><span className="sr-only">Acciones</span></th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {props.rows.map((row, index) => (
-            <tr key={index} className="border-t">
-              {props.columns.map((column) => (
-                <td key={column.key} className={`p-1 ${column.className ?? ""}`}>
-                  {column.fixed ? <span className="px-1.5 font-medium">{row[column.key]}</span> : column.rating ? (
-                    <RatingSelect compact label={column.label} value={row[column.key]} onChange={(value) => props.onChange(index, column.key, value)} />
-                  ) : column.options ? (
-                    <select
-                      aria-label={column.label}
-                      className="h-7 w-full rounded-md border border-input bg-background px-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                      value={row[column.key]}
-                      onChange={(event) => props.onChange(index, column.key, event.target.value)}
-                    >
-                      <option value="">—</option>
-                      {column.options.map((option) => <option key={option} value={option}>{option}</option>)}
-                    </select>
-                  ) : (
-                    <CaptureInput
-                      numeric={!column.text}
-                      aria-label={column.label}
-                      className={cell}
-                      value={row[column.key]}
-                      placeholder={column.placeholder}
-                      onChange={(event) => props.onChange(index, column.key, event.target.value)}
-                    />
-                  )}
-                </td>
-              ))}
-              {props.computed?.map((column) => (
-                <td key={column.label} className="px-1.5 text-right whitespace-nowrap tabular-nums">
-                  {column.formula ? <ComputedFigure formula={column.formula} label={column.label} note={COST_FORMULA_NOTE}>{column.value(row)}</ComputedFigure> : column.value(row)}
-                </td>
-              ))}
-              {props.onRemove ? (
-                <td className="p-1">
-                  {!props.readOnly ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref ?? ""}`} onClick={() => props.onRemove?.(index)}><Trash2 /></Button> : null}
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-const IDENTIFICATION: { key: keyof MachineryItemDto & string; label: string; wide?: boolean }[] = [
-  { key: "name", label: "Nombre del bien", wide: true },
-  { key: "brand", label: "Marca" },
-  { key: "model", label: "Modelo" },
-  { key: "year", label: "Año" },
-  { key: "serial", label: "No. de serie" },
-  { key: "engineNumber", label: "No. de motor" },
-  { key: "plate", label: "No. de matrícula" },
-  { key: "hours", label: "Horas" },
-  { key: "physicalState", label: "Estado físico" },
-  { key: "other", label: "Otro" },
-  { key: "deficiencies", label: "Deficiencias", wide: true },
-  { key: "attachmentsNote", label: "Piezas especiales / aditamentos", wide: true },
-  { key: "notes", label: "Notas", wide: true },
-];
-
-const DEPRECIATION_COLUMNS = MACHINERY_FACTORS.map((item) => ({ key: item.key, label: item.short, className: "w-16" }));
-
-const ATTACHMENT_COLUMNS: Column<Texts<MachineryAttachmentDto>>[] = [
-  { key: "ref", label: "Ref.", text: true, className: "w-12" },
-  { key: "description", label: "Aditamento", text: true, className: "min-w-40" },
-  { key: "brand", label: "Marca", text: true, className: "w-24" },
-  { key: "supplier", label: "Proveedor", text: true, className: "w-24" },
-  { key: "source", label: "Fuente", text: true, className: "w-28" },
-  { key: "quotationKind", label: "Cotización", options: QUOTATION_KINDS, className: "w-28" },
-  { key: "quotedPrice", label: "Cotización MXN", className: "w-24" },
-  { key: "fees", label: "F.E.E.S.", className: "w-14" },
-  { key: "engineering", label: "G. ing.", className: "w-14" },
-  { key: "installation", label: "G. instal.", className: "w-14" },
-  { key: "age", label: "Edad", className: "w-12" },
-  { key: "usefulLife", label: "VUT", className: "w-12" },
-  ...DEPRECIATION_COLUMNS,
-];
-
-type CostDraft = { item: Texts<MachineryItemDto>; attachments: Texts<MachineryAttachmentDto>[]; rounding: RoundingDigits };
-
 /** The draft of what the server holds; a field typed as a formula reads back as typed. */
-const costDraftOf = (cost: MachineryCostDto): CostDraft =>
-  withFormulaTexts({ item: textsOf(cost.item), attachments: cost.attachments.map(textsOf), rounding: cost.rounding }, cost.formulas);
+const costDraftOf = (cost: MachineryCostDto): CostDraft => withFormulaTexts({
+  item: textsOf(cost.item),
+  attachments: cost.attachments.map(textsOf),
+  rounding: cost.rounding,
+  indexation: cost.indexation ? textsOf(cost.indexation) : null,
+  ageFormula: cost.ageFormula ?? null,
+}, cost.formulas);
+
 function costOf(draft: CostDraft, conservationTwice: boolean): MachineryCostDto {
-  const cost = {
-    item: numbersOf(draft.item, EMPTY_MACHINERY_ITEM),
+  const cost: MachineryCostDto = {
+    item: { ...numbersOf(draft.item, EMPTY_MACHINERY_ITEM), ...(draft.item.exchangeRateApplies === false ? { exchangeRateApplies: false } : {}) },
     attachments: draft.attachments.map((row, index) => numbersOf(row, emptyAttachment(index))),
     rounding: draft.rounding,
     conservationTwice,
+    indexation: draft.indexation ? { ...numbersOf(draft.indexation, EMPTY_MACHINERY_INDEXATION), enabled: true } : null,
+    ageFormula: draft.ageFormula,
   };
-  return { ...cost, formulas: collectFormulas(draft, cost) };
+  return { ...cost, formulas: collectFormulas({ item: draft.item, attachments: draft.attachments }, cost) };
 }
-/** What can be saved: rows still being written (no reference) wait in the draft, and their formulas with them. */
+
+/** What can be saved: attachments still being written (no reference) wait in the draft, and their formulas with them. */
 const costPayloadOf = (cost: MachineryCostDto): MachineryCostDto => {
   const kept = withRef(cost.attachments);
   return { ...cost, attachments: kept.map((index) => cost.attachments[index]), formulas: renumberFormulas(cost.formulas ?? {}, "attachments", kept) };
 };
 
-/**
- * Cost approach of a machinery valuation, as the book's sheet: the item, its
- * quotation, the expenses that install it, its depreciation, and its
- * attachments. Saves when a field loses focus.
- */
-export function MachineryCostPanel(props: PanelProps) {
-  const { calculation, setCalculation, loadError } = useMachineryCalculation(props.valuationId, props.readOnly, props.onCalculation);
-  if (!calculation) return <PanelStatus loadError={loadError} />;
-  return <CostForm valuationId={props.valuationId} readOnly={props.readOnly || calculation.locked} calculation={calculation} onSaved={setCalculation} vehicle={props.vehicle} />;
+/** A datum in its cell of the table of the dictamen: framed as a field, the appraiser's among the gray figures. */
+const CAPTURE_CELL = "border-input bg-background text-xs";
+const shownRate = (value: number) => `${(value * 100).toLocaleString("es-MX", { maximumFractionDigits: 2 })}%`;
+const shownNumber = (text: string, format: (value: number) => string) => {
+  const value = parseDecimal(text);
+  return value === null ? undefined : format(value);
+};
+const row0 = (table: Parameters<typeof machineryCostTableId>[0]) => generatedRowIds(machineryCostTableId(table), 1)[0];
+const column = generatedColumnId;
+
+type CostTableName = Parameters<typeof machineryCostTableId>[0];
+
+/** A datum of the cost in its cell of the table of the dictamen. */
+function CostCell(props: {
+  table: CostTableName;
+  rowId: string;
+  columnId: string;
+  readOnly: boolean;
+  label: string;
+  value: string;
+  numeric?: boolean;
+  display?: string;
+  placeholder?: string;
+  title?: string;
+  formulaKey?: string;
+  onCommit: (text: string) => void;
+}) {
+  return (
+    <CaptureSlot at={{ table: machineryCostTableId(props.table), row: props.rowId, column: props.columnId }}>
+      <CommitCell
+        ariaLabel={props.label}
+        className={cn(CAPTURE_CELL, props.numeric && "text-right")}
+        disabled={props.readOnly}
+        numeric={props.numeric}
+        value={props.value}
+        display={props.display}
+        placeholder={props.placeholder}
+        title={props.title}
+        formulaKey={props.formulaKey}
+        onCommit={props.onCommit}
+      />
+    </CaptureSlot>
+  );
 }
 
-function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false }: FormProps) {
-  const useLabel = machineryUseLabels({ vehicle }).cost;
+/**
+ * The cost approach of a machinery valuation, captured in the tables of its
+ * block as the market is (video 9.9: «yo espero encontrar algo así: que todo
+ * es editable, son tablas, son subbloques»), in the order of the book's sheet
+ * «V. ENF. FÍSICO O DE COSTOS»: identification, quotation, the optional V.R.N.
+ * by indexation, expenses, depreciation and attachments. The panel keeps its
+ * state, saving and undo; what it configures (the indexation, the FEd
+ * formula) sits in «Configuración de la sección».
+ */
+export function MachineryCostPanel(props: PanelProps & { subjectLife?: MachinerySubjectLife | null }) {
+  const { calculation, setCalculation, loadError } = useMachineryCalculation(props.valuationId, props.readOnly, props.onCalculation);
+  if (!calculation) return <PanelStatus loadError={loadError} />;
+  return (
+    <CostForm
+      valuationId={props.valuationId}
+      readOnly={props.readOnly || calculation.locked}
+      calculation={calculation}
+      onSaved={setCalculation}
+      vehicle={props.vehicle}
+      subjectLife={props.subjectLife ?? null}
+    />
+  );
+}
+
+/** The draft to start from: the age and useful life «Datos» already has fill the item's while it has none (video 9.11). */
+function initialDraft(cost: MachineryCostDto, life: MachinerySubjectLife | null): CostDraft {
+  const draft = costDraftOf(cost);
+  if (!life) return draft;
+  return {
+    ...draft,
+    item: {
+      ...draft.item,
+      age: draft.item.age.trim() || life.age === null ? draft.item.age : String(life.age),
+      usefulLife: draft.item.usefulLife.trim() || life.usefulLife === null ? draft.item.usefulLife : String(life.usefulLife),
+    },
+  };
+}
+
+function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false, subjectLife }: FormProps & { subjectLife: MachinerySubjectLife | null }) {
   const { conservationTwice } = calculation.cost;
-  const [draft, setDraft] = useState(() => costDraftOf(calculation.cost));
+  const [draft, setDraft] = useState(() => initialDraft(calculation.cost, subjectLife));
   const { saving, saveError, enqueueSave } = useMachinerySave("cost", valuationId, costPayloadOf(costOf(costDraftOf(calculation.cost), conservationTwice)), onSaved);
+  const confirmDelete = useConfirmDelete();
 
   const cost = costOf(draft, conservationTwice);
   const input = toMachineryCostEngineInput(cost);
   const result = input.ok ? computeMachineryCost(input.input) : null;
-  const computed = new Map(result?.attachments.map((row) => [row.ref, row]) ?? []);
 
-  const save = (next = cost) => {
+  const save = (next: MachineryCostDto) => {
     if (!readOnly) void enqueueSave(costPayloadOf(next));
   };
-  // A select has no blur to wait for: it saves as soon as it changes.
-  const change = (next: CostDraft) => {
+  const history = useDraftHistory<CostDraft>({
+    apply: (target) => {
+      setDraft(target);
+      save(costOf(target, conservationTwice));
+    },
+    cellElement: () => null,
+  });
+  // The draft the latest render read: the callbacks of the cells run after it.
+  const latest = useRef(draft);
+  useLayoutEffect(() => {
+    latest.current = draft;
+  });
+  /** One change of the capture: shown, saved and a step of the panel's «Deshacer». */
+  const change = (update: (current: CostDraft) => CostDraft) => {
+    const before = latest.current;
+    const next = update(before);
+    if (JSON.stringify(next) === JSON.stringify(before)) return;
+    history.record(before, null);
+    latest.current = next;
     setDraft(next);
     save(costOf(next, conservationTwice));
   };
-  const setItem = (key: keyof MachineryItemDto) => (value: string) => setDraft((current) => ({ ...current, item: { ...current.item, [key]: value } }));
-  const itemField = (key: keyof MachineryItemDto & string, label: string, options: { numeric?: boolean; className?: string; placeholder?: string } = {}) => (
-    <TextField key={key} id={`machinery-${key}`} label={label} value={draft.item[key]} onChange={setItem(key)} {...options} />
-  );
-  /**
-   * The rating fills the item's FCo with the table's factor (question 3,
-   * 9 Oct 2026) unless the appraiser typed a different one, which stays.
-   */
-  const setRating = (rating: string) => {
-    const typed = parseDecimal(draft.item.conservation);
+  const setItem = (patch: Partial<ItemTexts>) => change((current) => ({ ...current, item: { ...current.item, ...patch } }));
+  const setAttachment = (index: number, patch: Partial<Texts<MachineryAttachmentDto>>) =>
+    change((current) => ({ ...current, attachments: current.attachments.map((row, at) => (at === index ? { ...row, ...patch } : row)) }));
+  const setIndexation = (patch: Partial<IndexationTexts>) =>
+    change((current) => ({ ...current, indexation: { ...(current.indexation ?? textsOf(EMPTY_MACHINERY_INDEXATION)), ...patch } }));
+  /** The rating fills the item's FCo with the table's factor (question 3, 9 Oct 2026) unless the appraiser typed a different one, which stays. */
+  const setRating = (rating: string) => change((current) => {
+    const typed = parseDecimal(current.item.conservation);
     const fromRating = conservationFromRating(parseDecimal(rating));
-    const keepsTable = draft.item.conservation.trim() === "" || conservationFollowsRating(typed, parseDecimal(draft.item.rating));
-    const conservation = keepsTable && fromRating !== null ? String(fromRating) : draft.item.conservation;
-    change({ ...draft, item: { ...draft.item, rating, conservation } });
-  };
-  const setAttachment = (index: number, key: string, value: string) => {
-    const next = { ...draft, attachments: draft.attachments.map((row, rowIndex) => (rowIndex === index ? { ...row, [key]: value } : row)) };
-    // The kind of quotation is a select.
-    if (key === "quotationKind") change(next);
-    else setDraft(next);
+    const keepsTable = current.item.conservation.trim() === "" || conservationFollowsRating(typed, parseDecimal(current.item.rating));
+    const conservation = keepsTable && fromRating !== null ? String(fromRating) : current.item.conservation;
+    return { ...current, item: { ...current.item, rating, conservation } };
+  });
+
+  // The pages of the cost approach as the capture holds them now: their tables are where it is captured.
+  const pagesDraft = useDeferredValue(draft);
+  const capturePages = useMemo((): CapturePages => {
+    const live = costOf(pagesDraft, conservationTwice);
+    const liveInput = toMachineryCostEngineInput(live);
+    return {
+      blocks: machineryCostBlocks(live, liveInput.ok ? computeMachineryCost(liveInput.input) : null, { vehicle, capture: true }),
+      placeholderIds: COST_TEMPLATE_BLOCK_IDS,
+      unprintedReason: liveInput.ok ? null : `${liveInput.reason} Mientras tanto el dictamen imprime la estructura con «—».`,
+    };
+  }, [pagesDraft, conservationTwice, vehicle]);
+  usePublishCapturePages(capturePages);
+
+  const itemText = (table: CostTableName, place: number, key: keyof MachineryItemDto & string, label: string) =>
+    <CostCell key={`${table}:${row0(table)}:${column(place)}`} table={table} rowId={row0(table)} columnId={column(place)} readOnly={readOnly} label={label} value={String(draft.item[key] ?? "")} onCommit={(text) => setItem({ [key]: text.trim() } as Partial<ItemTexts>)} />;
+  const itemNumber = (table: CostTableName, place: number, key: keyof MachineryItemDto & string, label: string, options: { display?: (value: number) => string; placeholder?: string; title?: string } = {}) => {
+    const text = String(draft.item[key] ?? "");
+    return <CostCell key={`${table}:${row0(table)}:${column(place)}`} table={table} rowId={row0(table)} columnId={column(place)} readOnly={readOnly} label={label} value={text} numeric formulaKey={`maquinaria-costos:${key}`} display={options.display ? shownNumber(text, options.display) : undefined} placeholder={options.placeholder} title={options.title} onCommit={(typed) => setItem({ [key]: typed } as Partial<ItemTexts>)} />;
   };
 
-  const age = cost.item.age;
-  const usefulLife = cost.item.usefulLife;
-  const extendedLife = age !== null && usefulLife !== null && usefulLife > 0 && effectiveUsefulLife(age, usefulLife, true) !== usefulLife;
+  const useLabel = vehicle ? "Kilometraje" : "Horas";
+  const itemFactors = machineryItemFactors({ conservationTwice });
+  const usesRating = ageFormulaUsesRating(draft.ageFormula);
+  const attachmentRows = generatedRowIds(machineryCostTableId("aditamentos"), draft.attachments.length);
+  const attachmentValueRows = generatedRowIds(machineryCostTableId("aditamentos-vnr"), draft.attachments.length);
+  const exchangeText = draft.item.exchangeRateApplies === false ? "No aplica" : draft.item.exchangeRate;
+  const lastTable = machineryCostTableId("aditamentos-vnr");
+
+  const addAttachment = () => change((current) => ({ ...current, attachments: [...current.attachments, textsOf(emptyAttachment(current.attachments.length))] }));
+  const removeAttachment = (index: number) => {
+    const before = latest.current;
+    change((current) => ({ ...current, attachments: current.attachments.filter((_, at) => at !== index) }));
+    toast.success(`Aditamento ${before.attachments[index]?.ref || index + 1} eliminado.`, {
+      description: "Deshacer (o Ctrl+Z en el cálculo) lo regresa.",
+      duration: 15000,
+      action: { label: "Deshacer", onClick: () => change(() => before) },
+    });
+  };
 
   return (
-    <PanelFrame titleId="machinery-cost-title" title="Cálculo del enfoque de costos de maquinaria y equipo" saving={saving} saveError={saveError} locked={calculation.locked} onBlur={() => save()}>
-      <fieldset disabled={readOnly} className="grid gap-4">
-        <div className={calcPart(0)}>
-          <h4 className={heading}>Identificación del bien</h4>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {IDENTIFICATION.map((field) => itemField(field.key, field.key === "hours" ? useLabel : field.label, { className: field.wide ? "sm:col-span-3" : undefined }))}
-          </div>
-        </div>
-
-        <div className={calcPart(1)}>
-          <h4 className={heading}>V.R.N. unitario del bien</h4>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Field>
-              <FieldLabel htmlFor="machinery-quotationKind" className="text-xs">Cotización</FieldLabel>
-              <NativeSelect
-                id="machinery-quotationKind"
-                className="w-full"
-                value={draft.item.quotationKind}
-                onChange={(event) => change({ ...draft, item: { ...draft.item, quotationKind: event.target.value } })}
-              >
-                <NativeSelectOption value="">—</NativeSelectOption>
-                {QUOTATION_KINDS.map((kind) => <NativeSelectOption key={kind} value={kind}>{kind}</NativeSelectOption>)}
-              </NativeSelect>
-            </Field>
-            {itemField("supplier", "Proveedor")}
-            {itemField("contact", "Teléfono / correo")}
-            {itemField("originCountry", "País de origen")}
-            {itemField("quotationDate", "Fecha de actualización")}
-            {itemField("quotedPrice", "Costo en moneda de origen", { numeric: true })}
-            {itemField("exchangeRate", "Tipo de cambio (pesos)", { numeric: true })}
-            {itemField("otherFactor", "Otro (factor)", { numeric: true })}
-          </div>
-          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-            <Computed label="Valor de cotización en MXN" value={amount(result?.item.quotedMxn)} />
-            <Computed label="V.R.N. unitario" value={amount(result?.item.newReplacementValue)} />
-          </dl>
-        </div>
-
-        <div className={calcPart(2)}>
-          <h4 className={heading}>V.R.N. instalado del bien</h4>
-          <p className="text-xs text-muted-foreground">Gastos como fracción de la cotización (0.02 = 2 %).</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-            {MACHINERY_EXPENSES.map((expense) => itemField(expense.key, expense.label, { numeric: true }))}
-          </div>
-          {itemField("expensesNotes", "Notas de los gastos")}
-          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-            <Computed label="Suma de gastos" value={result ? `${(result.item.expensesRate * 100).toFixed(2)} %` : "—"} />
-            <Computed label="V.R.N. instalado" value={amount(result?.item.installedValue)} />
-          </dl>
-        </div>
-
-        <div className={calcPart(3)}>
-          <h4 className={heading}>V.N.R. unitario instalado del bien</h4>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {itemField("maintenanceKind", "Tipo de mantenimiento")}
-            {itemField("age", "Edad (años)", { numeric: true })}
-            {itemField("usefulLife", "Vida útil total (años)", { numeric: true })}
-            <Field>
-              <FieldLabel htmlFor="machinery-rating" className="text-xs">Calificación de conservación</FieldLabel>
-              <RatingSelect
-                id="machinery-rating"
-                label="Calificación de conservación"
-                value={draft.item.rating}
-                onChange={setRating}
-              />
-            </Field>
-            {MACHINERY_FACTORS.filter((item) => conservationTwice || item.key !== "conservation")
-              .map((item) => itemField(item.key, item.label, { numeric: true }))}
-          </div>
-          {conservationTwice && conservationFollowsRating(cost.item.conservation, cost.item.rating) ? (
-            <p className="text-xs text-muted-foreground">FCo de la calificación {cost.item.rating}; puedes cambiarlo.</p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">
-            {conservationTwice
-              ? "La calificación de conservación entra en el factor de edad (FEd) y el FCo capturado multiplica además el factor resultante (FRe)."
-              : "La calificación de conservación entra en el factor de edad (FEd); el factor resultante (FRe) no lleva otro factor de conservación."}
-            {extendedLife ? ` La edad alcanza la vida útil: se calcula con una vida útil de ${(age ?? 0) + 1} años (edad + 1).` : ""}
-          </p>
-          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-            <Computed label="Factor de edad FEd" value={factor(result?.item.ageFactor)} formula={AGE_FACTOR_FORMULA} />
-            <Computed label="Factor resultante FRe" value={factor(result?.item.resultantFactor)} formula={conservationTwice ? "= FEd × FCo × FMt × FOt × FOe" : "= FEd × FMt × FOt × FOe"} />
-            <Computed label="V.N.R. del bien" value={amount(result?.item.value)} formula="= V.R.N. instalado × FRe" />
-          </dl>
-        </div>
-
-        <div className={calcPart(4)}>
-          <h4 className={heading}>V.N.R. de piezas especiales / aditamentos</h4>
-          <CaptureTable
-            caption="Piezas especiales y aditamentos"
-            minWidth="1500px"
-            columns={ATTACHMENT_COLUMNS}
-            rows={draft.attachments}
+    <PanelFrame
+      titleId="machinery-cost-title"
+      inBlock
+      title="Cálculo del enfoque de costos de maquinaria y equipo"
+      saving={saving}
+      saveError={saveError}
+      locked={calculation.locked}
+      onBlur={() => save(costOf(latest.current, conservationTwice))}
+      onKeyDown={(event) => history.onKeyDown(event, latest.current)}
+      actions={!readOnly ? (
+        <span className="ml-auto inline-flex flex-wrap items-center gap-1" role="group" aria-label="Deshacer y rehacer del cálculo">
+          <ConfigHint label="Cómo se captura este enfoque">
+            <span data-machinery-cost-note="">
+              Todo se captura abajo, en las tablas del enfoque de costos y en el orden de tu formato: identificación del bien, cotización (clic en la opción para marcarla),
+              V.R.N. unitario, V.R.N. por indexación si lo activas aquí, gastos, V.N.R. con sus factores y aditamentos. Las celdas en blanco son tuyas y las grises las
+              calcula el sistema. En «Tipo de cambio» escribe «No aplica» si la cotización es nacional.
+            </span>
+          </ConfigHint>
+          <Button type="button" size="sm" variant="ghost" disabled={!history.canUndo} title="Deshacer el último cambio del cálculo (Ctrl+Z)" onClick={() => history.undo(latest.current)}>
+            <Undo2 data-icon="inline-start" /> {CALCULATION_UNDO_LABEL}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={!history.canRedo} title="Rehacer (Ctrl+Y)" onClick={() => history.redo(latest.current)}>
+            <Redo2 data-icon="inline-start" /> {CALCULATION_REDO_LABEL}
+          </Button>
+        </span>
+      ) : null}
+    >
+      {/* «Configuración de la sección»: what does not print here, the indexation and the FEd formula. */}
+      <CaptureSlot at={{ table: SECTION_CONFIG_SLOT, part: "before" }} fallback>
+        <div className="grid gap-2 text-xs" data-machinery-cost-config="">
+          <label className="inline-flex w-fit items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              disabled={readOnly}
+              checked={draft.indexation !== null}
+              onChange={(event) => change((current) => ({ ...current, indexation: event.target.checked ? textsOf(EMPTY_MACHINERY_INDEXATION) : null }))}
+              data-machinery-indexation-toggle=""
+            />
+            Calcular el V.R.N. por indexación (bienes antiguos)
+            <ConfigHint label="V.R.N. por indexación">
+              Agrega el subbloque «Valor de reposición nuevo por indexación»: el precio sugerido por el fabricante por el índice de costo actual entre el del año de origen, por el tipo de cambio.
+              Ese V.R.N. ajustado sustituye al de la cotización y la depreciación sigue de él. Apágalo para volver a la cotización; lo capturado se pierde, «Deshacer» lo regresa.
+            </ConfigHint>
+          </label>
+          <MachineryAgeFormulaConfig
+            id="machinery-cost-age-formula"
+            value={draft.ageFormula}
             readOnly={readOnly}
-            onChange={setAttachment}
-            onRemove={(index) => change({ ...draft, attachments: draft.attachments.filter((_, rowIndex) => rowIndex !== index) })}
-            computed={[
-              { label: "V.R.N. instalado", value: (row) => amount(computed.get(row.ref)?.installedValue), formula: "= Cotización MXN × (1 + F.E.E.S. + G. ing. + G. instal.)" },
-              { label: "FEd", value: (row) => factor(computed.get(row.ref)?.ageFactor), formula: "= (VUT − Edad) / VUT; con la edad en la vida útil, VUT = edad + 1" },
-              { label: "FRe", value: (row) => factor(computed.get(row.ref)?.resultantFactor), formula: "= FEd × FCo × FMt × FOt × FOe" },
-              { label: "V.N.R.", value: (row) => amount(computed.get(row.ref)?.value), formula: "= V.R.N. instalado × FRe" },
-            ]}
+            onChange={(ageFormula) => change((current) => ({ ...current, ageFormula: ageFormula.method === "rossHeidecke" ? null : ageFormula }))}
           />
-          {!readOnly ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="w-fit"
-              onClick={() => setDraft((current) => ({ ...current, attachments: [...current.attachments, textsOf(emptyAttachment(current.attachments.length))] }))}
-            >
-              <Plus data-icon="inline-start" /> Aditamento
-            </Button>
-          ) : null}
         </div>
+      </CaptureSlot>
 
-        <Field className="sm:max-w-xs">
-          <FieldLabel htmlFor="machinery-cost-rounding" className="text-xs">Redondeo del valor físico</FieldLabel>
-          <RoundingSelect id="machinery-cost-rounding" label="Redondeo del valor físico" value={draft.rounding} onChange={(rounding) => change({ ...draft, rounding })} />
-        </Field>
-      </fieldset>
+      {/* V.1 Identificación del bien. */}
+      {itemText("identificacion", 0, "name", "Nombre del bien")}
+      {itemText("identificacion", 1, "brand", "Marca")}
+      {itemText("identificacion", 2, "model", "Modelo")}
+      {itemText("identificacion", 3, "serial", "No. de serie")}
+      {itemText("identificacion", 4, "engineNumber", "No. de motor")}
+      {itemText("identificacion", 5, "plate", "No. de matrícula")}
+      {itemText("estado", 0, "other", "Otro")}
+      {itemText("estado", 1, "hours", useLabel)}
+      {itemText("estado", 2, "physicalState", "Estado físico")}
+      {itemText("estado", 3, "deficiencies", "Deficiencias")}
+      {itemText("estado", 4, "attachmentsNote", "Piezas especiales / aditamentos")}
+      {itemText("estado", 5, "notes", "Notas")}
 
-      {result ? (
-        <dl className="grid gap-x-4 gap-y-1 rounded-md border bg-background p-3 text-sm sm:grid-cols-3">
-          <Computed label="V.N.R. del bien" value={money(result.item.value)} />
-          <Computed label="Aditamentos" value={money(result.attachmentsTotal)} />
-          <Computed label="Valor físico del bien" value={money(result.physicalValue)} strong />
-        </dl>
-      ) : !input.ok ? <p className="text-sm text-muted-foreground">{input.reason}</p> : null}
+      {/* V.2 Cotización: the four options of the book; a click marks one (video 9.9, 05:46: «que se marque el que se seleccione»). */}
+      {QUOTATION_KINDS.map((kind, place) => {
+        const marked = draft.item.quotationKind === kind;
+        return (
+          <CaptureSlot key={kind} at={{ table: machineryCostTableId("cotizacion"), row: row0("cotizacion"), column: column(place) }}>
+            <button
+              type="button"
+              disabled={readOnly}
+              aria-pressed={marked}
+              aria-label={`Cotización: ${kind}`}
+              data-quotation-kind={kind}
+              className={cn("h-7 w-full rounded-sm border text-xs tabular-nums transition-colors motion-reduce:transition-none", marked ? "border-primary bg-primary/10 font-semibold" : "border-dashed border-input bg-background text-muted-foreground hover:bg-muted")}
+              onClick={() => setItem({ quotationKind: marked ? "" : kind })}
+            >
+              {marked ? "( X )" : "(   )"}
+            </button>
+          </CaptureSlot>
+        );
+      })}
+      {itemText("vrn-unitario", 0, "supplier", "Proveedor")}
+      {itemText("vrn-unitario", 1, "contact", "Teléfono / email")}
+      {itemText("vrn-unitario", 2, "originCountry", "País de origen")}
+      {itemNumber("vrn-unitario", 3, "quotedPrice", "Costo en moneda de origen", { display: money })}
+      <CostCell key={`vrn-unitario:${row0("vrn-unitario")}:${column(4)}`} table="vrn-unitario" rowId={row0("vrn-unitario")} columnId={column(4)} readOnly={readOnly} label="Tipo de cambio" value={exchangeText} placeholder="1 o «No aplica»" title="Pesos por unidad de la moneda de la cotización. Escribe «No aplica» si la cotización es nacional: se imprime así y la cotización se toma en pesos." onCommit={(typed) => {
+          if (NOT_APPLICABLE_TEXT.test(typed)) {
+            setItem({ exchangeRateApplies: false, exchangeRate: "1" });
+            return;
+          }
+          const value = parseDecimal(typed);
+          if (value === null && typed.trim()) {
+            toast.warning("El tipo de cambio es un número, o «No aplica» si la cotización es nacional.");
+            return;
+          }
+          setItem({ exchangeRateApplies: undefined, exchangeRate: typed.trim() || "1" });
+        }}
+      />
+      {itemText("vrn-unitario", 5, "quotationDate", "Fecha de actualización")}
+      {itemNumber("vrn-unitario", 7, "otherFactor", "Otro (factor)")}
+
+      {/* V.R.N. por indexación, when it is on. */}
+      {draft.indexation ? (
+        <Fragment key="indexacion">
+          <CostCell key={`indexacion:${row0("indexacion")}:${column(0)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(0)} readOnly={readOnly} label="Precio de venta sugerido por fabricante" value={draft.indexation.price} numeric display={shownNumber(draft.indexation.price, money)} placeholder={draft.item.quotedPrice ? `${money(parseDecimal(draft.item.quotedPrice) ?? 0)} (cotización)` : undefined} title="En la moneda de la cotización; vacío, el costo en moneda de origen" onCommit={(price) => setIndexation({ price })} />
+          <CostCell key={`indexacion:${row0("indexacion")}:${column(1)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(1)} readOnly={readOnly} label="Año de origen" value={draft.indexation.originYear} placeholder="1966" onCommit={(originYear) => setIndexation({ originYear: originYear.trim() })} />
+          <CostCell key={`indexacion:${row0("indexacion")}:${column(2)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(2)} readOnly={readOnly} label="Índice de costo del año de origen" value={draft.indexation.originIndex} numeric onCommit={(originIndex) => setIndexation({ originIndex })} />
+          <CostCell key={`indexacion:${row0("indexacion")}:${column(3)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(3)} readOnly={readOnly} label="Año actual" value={draft.indexation.currentYear} placeholder="2026" onCommit={(currentYear) => setIndexation({ currentYear: currentYear.trim() })} />
+          <CostCell key={`indexacion:${row0("indexacion")}:${column(4)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(4)} readOnly={readOnly} label="Índice de costo actual" value={draft.indexation.currentIndex} numeric onCommit={(currentIndex) => setIndexation({ currentIndex })} />
+        </Fragment>
+      ) : null}
+
+      {/* V.R.N. instalado: the expenses as fractions of the quotation. */}
+      {MACHINERY_EXPENSES.map((expense, place) => itemNumber("vrn-instalado", place, expense.key, expense.label, { display: shownRate, title: "Fracción de la cotización: 0.02 o 2 %" }))}
+      <CaptureSlot at={{ table: machineryCostTableId("vrn-instalado"), part: "notes" }}>
+        <CommitCell
+          ariaLabel="Notas de los gastos"
+          className={CAPTURE_CELL}
+          disabled={readOnly}
+          value={draft.item.expensesNotes}
+          placeholder="Notas de los gastos (se imprimen bajo la tabla)"
+          onCommit={(expensesNotes) => setItem({ expensesNotes: expensesNotes.trim() })}
+        />
+      </CaptureSlot>
+
+      {/* V.N.R.: maintenance, age, useful life, the rating under FEd and the factors. */}
+      {itemText("vnr", 0, "maintenanceKind", "Tipo de mantenimiento")}
+      {itemNumber("vnr", 1, "age", "Edad (años)", { title: subjectLife?.age !== null && subjectLife ? `En I–III. Datos: ${subjectLife.age}` : undefined })}
+      {itemNumber("vnr", 2, "usefulLife", "Vida útil total (años)", { title: subjectLife?.usefulLife !== null && subjectLife ? `En I–III. Datos: ${subjectLife.usefulLife}` : undefined })}
+      <CaptureSlot at={{ table: machineryCostTableId("vnr"), row: row0("vnr"), column: column(3) }}>
+        <span className="grid w-full gap-0.5">
+          <span className="px-1 text-right text-xs tabular-nums text-muted-foreground italic">{result ? result.item.ageFactor.toFixed(4) : "—"}</span>
+          {usesRating ? <RatingSelect compact label="Calificación de conservación del bien" value={draft.item.rating} onChange={setRating} /> : null}
+        </span>
+      </CaptureSlot>
+      {itemFactors.map((factor, index) => itemNumber("vnr", 4 + index, factor.key, factor.label))}
+
+      {/* Piezas especiales / aditamentos: one row of each table per attachment. */}
+      {draft.attachments.map((row, index) => {
+        const rowId = attachmentRows[index];
+        const valueRowId = attachmentValueRows[index];
+        const name = row.ref || String(index + 1);
+        const text = (place: number, key: keyof MachineryAttachmentDto & string, label: string) =>
+          <CostCell key={`aditamentos:${rowId}:${column(place)}`} table="aditamentos" rowId={rowId} columnId={column(place)} readOnly={readOnly} label={`${label}, aditamento ${name}`} value={String(row[key] ?? "")} onCommit={(typed) => setAttachment(index, { [key]: typed.trim() })} />;
+        const number = (table: "aditamentos" | "aditamentos-vnr", place: number, key: keyof MachineryAttachmentDto & string, label: string, display?: (value: number) => string) => {
+          const value = String(row[key] ?? "");
+          return <CostCell key={`${table}:${table === "aditamentos" ? rowId : valueRowId}:${column(place)}`} table={table} rowId={table === "aditamentos" ? rowId : valueRowId} columnId={column(place)} readOnly={readOnly} label={`${label}, aditamento ${name}`} value={value} numeric display={display ? shownNumber(value, display) : undefined} formulaKey={`maquinaria-costos:aditamento:${index}:${key}`} onCommit={(typed) => setAttachment(index, { [key]: typed })} />;
+        };
+        return (
+          <Fragment key={index}>
+            {text(0, "ref", "Referencia")}
+            {text(1, "description", "Aditamento")}
+            {text(2, "brand", "Marca")}
+            {text(3, "supplier", "Proveedor")}
+            {text(4, "source", "Fuente")}
+            {number("aditamentos", 5, "quotedPrice", "Cotización en MXN", money)}
+            <CaptureSlot at={{ table: machineryCostTableId("aditamentos"), row: rowId, column: column(6) }}>
+              <select
+                aria-label={`Cotización, aditamento ${name}`}
+                disabled={readOnly}
+                className="h-7 w-full rounded-md border border-input bg-background px-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                value={row.quotationKind}
+                onChange={(event) => setAttachment(index, { quotationKind: event.target.value })}
+              >
+                <option value="">—</option>
+                {QUOTATION_KINDS.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+              </select>
+            </CaptureSlot>
+            {!readOnly ? (
+              <CaptureSlot at={{ table: machineryCostTableId("aditamentos"), row: rowId }}>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  className="text-destructive"
+                  aria-label={`Eliminar el aditamento ${name}`}
+                  onClick={() => confirmDelete({
+                    title: `¿Eliminar el aditamento ${name}?`,
+                    description: "Se quita con su depreciación. Puedes regresarlo con «Deshacer» en el aviso o con Ctrl+Z en el cálculo.",
+                    confirmLabel: "Eliminar aditamento",
+                    onConfirm: () => removeAttachment(index),
+                  })}
+                >
+                  <Trash2 />
+                </Button>
+              </CaptureSlot>
+            ) : null}
+            {number("aditamentos-vnr", 1, "fees", "F.E.E.S.", shownRate)}
+            {number("aditamentos-vnr", 2, "engineering", "Gastos de ingeniería", shownRate)}
+            {number("aditamentos-vnr", 3, "installation", "Gastos de instalación", shownRate)}
+            {number("aditamentos-vnr", 6, "age", "Edad")}
+            {number("aditamentos-vnr", 7, "usefulLife", "VUT")}
+            {number("aditamentos-vnr", 10, "conservation", "FCo")}
+            {number("aditamentos-vnr", 11, "maintenance", "FMt")}
+            {number("aditamentos-vnr", 12, "technological", "Obs. Tecno")}
+            {number("aditamentos-vnr", 13, "economic", "Obs. Eco")}
+          </Fragment>
+        );
+      })}
+      {!readOnly ? (
+        <CaptureSlot at={{ table: machineryCostTableId("aditamentos"), part: "footer" }}>
+          <Button type="button" size="sm" variant="outline" className="w-fit" onClick={addAttachment} data-machinery-add-attachment="">
+            <Plus data-icon="inline-start" /> Agregar aditamento
+          </Button>
+        </CaptureSlot>
+      ) : null}
+
+      {/* The physical value with its rounding, in the box that closes the page. */}
+      <CaptureSlot at={{ table: lastTable, box: "valor.valor" }}>
+        {result ? (
+          <RoundingMenu label="valor físico" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
+            <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-physical-value="">{money(result.physicalValue)}</span>
+          </RoundingMenu>
+        ) : null}
+      </CaptureSlot>
+      {!input.ok ? (
+        <CaptureSlot at={{ table: lastTable, part: "after" }} fallback>
+          <p className="text-sm text-muted-foreground" data-machinery-cost-reason="">{input.reason}</p>
+        </CaptureSlot>
+      ) : null}
     </PanelFrame>
   );
 }

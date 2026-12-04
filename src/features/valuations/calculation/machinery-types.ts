@@ -92,6 +92,12 @@ export type MachineryItemDto = {
   quotedPrice: number | null;
   /** Pesos per unit of that currency; 1 for a quotation in pesos. */
   exchangeRate: number;
+  /**
+   * False when no exchange rate applies (a national quotation, video 9.9
+   * 04:36): it prints «No aplica» and the quotation is taken in pesos (×1).
+   * Absent, it applies.
+   */
+  exchangeRateApplies?: boolean;
   otherFactor: number;
   // V.3 V.R.N. instalado.
   customs: number;
@@ -112,6 +118,29 @@ export type MachineryItemDto = {
   technological: number;
   economic: number;
 };
+
+/**
+ * «VALOR DE REPOSICIÓN NUEVO POR INDEXACIÓN» of the automobile book (rows
+ * 30–34): the manufacturer's suggested price in its currency (empty: the
+ * quotation's cost in that currency, C34 = M28), the cost indices of the
+ * year of origin and of today, and the exchange rate of the quotation.
+ */
+export type MachineryIndexationDto = {
+  enabled: boolean;
+  price: number | null;
+  originYear: string;
+  originIndex: number | null;
+  currentYear: string;
+  currentIndex: number | null;
+};
+
+export const EMPTY_MACHINERY_INDEXATION: MachineryIndexationDto = { enabled: true, price: null, originYear: "", originIndex: null, currentYear: "", currentIndex: null };
+
+/** The exchange rate the quotation is converted with: 1 when none applies. */
+export const appliedExchangeRate = (item: Pick<MachineryItemDto, "exchangeRate" | "exchangeRateApplies">) => (item.exchangeRateApplies === false ? 1 : item.exchangeRate);
+
+/** What is typed in the exchange rate's cell to say none applies: «No aplica», «N/A», «NA». */
+export const NOT_APPLICABLE_TEXT = /^\s*(no\s*aplica|n\s*\/?\s*a)\s*\.?\s*$/i;
 
 export type MachineryAttachmentDto = {
   ref: string;
@@ -142,6 +171,8 @@ export type MachineryCostDto = {
   conservationTwice: boolean;
   /** Formulas typed in the numeric fields, by path ("item.quotedPrice"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
+  /** «V.R.N. por indexación», optional (video 9.9, 08:06); absent or off, the V.R.N. is the quotation's. */
+  indexation?: MachineryIndexationDto | null;
   /** How the item's FEd is worked out (videos 9.9 and 9.11); absent, the book's Ross-Heidecke. */
   ageFormula?: MachineryAgeFormula | null;
 };
@@ -320,7 +351,12 @@ export function isAttachmentComplete(row: MachineryAttachmentDto) {
 export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; input: MachineryCostInput } | { ok: false; reason: string } {
   const { item } = cost;
   if (!positive(item.quotedPrice)) return { ok: false, reason: "Captura la cotización del bien." };
-  if (!positive(item.exchangeRate)) return { ok: false, reason: "El tipo de cambio debe ser mayor que cero." };
+  if (!positive(appliedExchangeRate(item))) return { ok: false, reason: "El tipo de cambio debe ser mayor que cero, o escribe «No aplica» si la cotización es nacional." };
+  const indexation = cost.indexation?.enabled ? cost.indexation : null;
+  const indexedPrice = indexation ? (indexation.price ?? item.quotedPrice) : null;
+  if (indexation && (!positive(indexedPrice) || !positive(indexation.originIndex) || !positive(indexation.currentIndex))) {
+    return { ok: false, reason: "Captura el precio y los índices de costo del año de origen y del actual en «V.R.N. por indexación», o quita la indexación." };
+  }
   if (item.age === null || item.age < 0 || !positive(item.usefulLife)) return { ok: false, reason: "Captura la edad y la vida útil total del bien." };
   const usesRating = ageFormulaUsesRating(cost.ageFormula);
   if (usesRating && !isRating(item.rating)) return { ok: false, reason: "Captura la calificación de conservación del bien, de 1 a 10." };
@@ -330,7 +366,8 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
     input: {
       item: {
         quotedPrice: item.quotedPrice,
-        exchangeRate: item.exchangeRate,
+        exchangeRate: appliedExchangeRate(item),
+        ...(indexation ? { indexation: { price: indexedPrice as number, originIndex: indexation.originIndex as number, currentIndex: indexation.currentIndex as number } } : {}),
         otherFactor: item.otherFactor,
         expenses: MACHINERY_EXPENSES.map((expense) => ({ concept: expense.label, rate: item[expense.key] })),
         age: item.age,

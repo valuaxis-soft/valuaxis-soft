@@ -4,6 +4,7 @@ import { Calculator, Loader2 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import type { MachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { api } from "@/lib/api-client";
 import {
   type MachineryCalculationDto,
@@ -153,6 +154,8 @@ export type PanelProps = {
   onCalculation: (calculation: MachineryCalculationDto) => void;
   /** What is valued is a vehicle: its use is captured in km, as the automobile book (machinery-document.ts). */
   vehicle?: boolean;
+  /** The age and useful life «I–III. DATOS» already has (video 9.11): the cost starts from them, the market's subject shows them. */
+  subjectLife?: MachinerySubjectLife | null;
 };
 
-export type FormProps = { valuationId: string; readOnly: boolean; calculation: MachineryCalculationDto; onSaved: (calculation: MachineryCalculationDto) => void; vehicle?: boolean };
+export type FormProps = { valuationId: string; readOnly: boolean; calculation: MachineryCalculationDto; onSaved: (calculation: MachineryCalculationDto) => void; vehicle?: boolean; subjectLife?: MachinerySubjectLife | null };
