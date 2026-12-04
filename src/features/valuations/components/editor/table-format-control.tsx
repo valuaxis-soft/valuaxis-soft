@@ -27,7 +27,6 @@ import {
   setTablePrintLayout,
   setTableWidthMode,
   tableDecimals,
-  tableLineFormat,
   tablePrintLayout,
   ungroupTableHeaders,
   type TableAlign,
@@ -41,7 +40,7 @@ import {
   ROW_HEIGHT_OPTIONS,
   RULE_OPTIONS,
 } from "@/features/valuations/services/table-line-format";
-import { countScopeTables } from "@/features/valuations/services/table-format-scope";
+import { countScopeTables, tableDocumentFormat } from "@/features/valuations/services/table-format-scope";
 import { columnLetter } from "@/features/valuations/services/formula-references";
 import { useTableFormatScope } from "./table-format-scope-context";
 
@@ -278,9 +277,9 @@ function TableLinesFields({ table, generated, onChange }: { table: TableV2; gene
   const frameHeaderId = useId();
   const applyTo = (target: "section" | "document") => {
     if (!scope) return;
-    scope.apply(table.id, target, tableLineFormat(table));
+    scope.apply(table.id, target, tableDocumentFormat(table));
     const count = countScopeTables(scope.sections, table.id, target);
-    toast.success(`Alto, marco y líneas aplicados a ${count} ${count === 1 ? "tabla" : "tablas"} ${target === "section" ? "de la sección" : "del documento"}.`, { description: "Se deshace con Ctrl+Z." });
+    toast.success(`Alto, ancho, marco y líneas aplicados a ${count} ${count === 1 ? "tabla" : "tablas"} ${target === "section" ? "de la sección" : "del documento"}.`, { description: "Se deshace con Ctrl+Z." });
   };
   return (
     <div className="grid grid-cols-2 gap-2" data-table-lines="">

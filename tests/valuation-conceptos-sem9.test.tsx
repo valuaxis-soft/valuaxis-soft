@@ -30,7 +30,7 @@ import {
   moveContentItemTo,
   transferPositions,
 } from "../src/features/valuations/services/structure-transfer";
-import { documentTableLineFormat, withDocumentTableFormat, withTableLineFormat } from "../src/features/valuations/services/table-format-scope";
+import { documentTableLineFormat, tableDocumentFormat, withDocumentTableFormat, withTableLineFormat } from "../src/features/valuations/services/table-format-scope";
 import { ensureTableV2, tableLineFormat } from "../src/features/valuations/services/table";
 import { resolveContentLayout } from "../src/features/valuations/services/content-layout";
 import "./support/ssr-portal-shim";
@@ -264,10 +264,15 @@ test("«Duplicar» puts a copy of a table or an image right after it", () => {
   assert.equal(subOf(images.sections).images.length, 2);
   assert.equal(orderOf(subOf(images.sections)).length, 6, "the copy in a row of its own, once");
 
-  // What the calculation writes, and the images of Datos generales, are not copied.
+  // What the calculation writes is not copied.
   assert.match(contentItemLockReason([{ ...sections[0], blocks: [block({ id: "b1", tables: [ownTable("motor-x", "Calc")] })] }], { sectionId: "maquinaria", blockId: "b1" }, { type: "table", id: "motor-x" }) ?? "", /cálculo/);
+  // QA 4 dic (9.12.10): a photo of Datos generales duplicates from its «…» as from «Seleccionar conceptos»; the copy keeps the file.
   const datos = [{ ...sections[0], id: "datos" }];
-  assert.ok(!duplicateContentItem(datos, { ...SUB, sectionId: "datos" }, { type: "image", id: "img-1" }).changed);
+  const datosAddress = { ...SUB, sectionId: "datos" };
+  assert.equal(contentItemLockReason(datos, datosAddress, { type: "image", id: "img-1" }), null);
+  const copied = duplicateContentItem(datos, datosAddress, { type: "image", id: "img-1" });
+  assert.ok(copied.changed);
+  assert.equal(subOf(copied.sections).images.length, 2);
 });
 
 test("«Mover a…» takes a table to another section or to another place of its own, with its id", () => {
@@ -305,9 +310,37 @@ test("a new table takes the format «Aplicar a todo el documento» gave the othe
   const fresh = ensureTableV2(withDocumentTableFormat(ownTable("tbl-n", "Nueva"), formatted));
   assert.deepEqual(tableLineFormat(fresh), shared);
 
-  // Tables that differ leave the new one as it comes.
+  // Tables that differ: the new one takes what «Aplicar a todo el documento» left (QA 4 dic, 9.12.13); never applied, as it comes.
   const mixed = duplicateContentItem(formatted, SUB, { type: "table", id: "tbl-a" });
   const sub = subOf(mixed.sections);
   const differing = mixed.sections.map((item, index) => index ? item : { ...item, blocks: [{ ...item.blocks[0], apartados: [{ ...sub, tables: [sub.tables[0], ownTable(sub.tables[1].id, "otra")] }] }, item.blocks[1]] });
-  assert.equal(documentTableLineFormat(differing), null);
+  assert.deepEqual(documentTableLineFormat(differing), shared);
+  const unapplied = differing.map((item) => ({ ...item, blocks: item.blocks.map((entry) => ({ ...entry, apartados: entry.apartados.map((apartado) => ({ ...apartado,
+    tables: apartado.tables.map((table) => { const v2 = ensureTableV2(table); const { documentFormat: _stamp, ...schema } = v2.schema ?? { zones: [] }; return { ...v2, schema } as never; }) })) })) }));
+  assert.equal(documentTableLineFormat(unapplied), null);
+});
+
+test("QA 4 dic (9.12.13): a new table takes the width too, and the last format of the document though one table was changed apart", () => {
+  const sections = documentWithTables();
+  const source = ensureTableV2(subOf(sections).tables[0]);
+  const format = tableDocumentFormat({ schema: { ...source.schema!, widthMode: "content", frame: "thick", rowHeight: "compact" } as never });
+  assert.equal(format.widthMode, "content");
+  const formatted = withTableLineFormat(sections, "tbl-a", "document", format);
+  assert.equal(ensureTableV2(subOf(formatted).tables[0]).schema?.widthMode, "content", "«Aplicar» gives the width as well");
+  const fresh = ensureTableV2(withDocumentTableFormat(ownTable("tbl-n", "Nueva"), formatted));
+  assert.equal(fresh.schema?.widthMode, "content");
+  assert.equal(tableLineFormat(fresh).frame, "thick");
+
+  // One of them changed apart: the next new table still takes what was applied to the document.
+  const apart = formatted.map((item, index) => index ? item : { ...item, blocks: [{ ...item.blocks[0], apartados: [{ ...subOf(formatted), tables: [ownTable("tbl-otra", "Otra"), ...subOf(formatted).tables] }] }, ...item.blocks.slice(1)] });
+  const later = ensureTableV2(withDocumentTableFormat(ownTable("tbl-m", "Más"), apart));
+  assert.equal(later.schema?.widthMode, "content");
+  assert.equal(tableLineFormat(later).frame, "thick");
+});
+
+test("QA 4 dic: the editor says which concept carries «Espacio antes» or «después», as it says its cell format", async () => {
+  const { conceptFormatNote } = await import("../src/features/valuations/services/concept-cell-format");
+  assert.equal(conceptFormatNote(concept("a", "VIN", "X")), null);
+  assert.equal(conceptFormatNote(concept("a", "VIN", "X", { spacingBefore: 45 })), "Espacio antes 45 pt");
+  assert.equal(conceptFormatNote(concept("a", "VIN", "X", { align: "center", spacingBefore: 15, spacingAfter: 5 })), "Formato de celda: alineación: centro · Espacio antes 15 pt, después 5 pt");
 });

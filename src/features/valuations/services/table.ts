@@ -533,6 +533,12 @@ export type TableSchema = {
   /** "content": the printed table is as wide as its columns need; absent or "page", the width of the page. */
   widthMode?: TableWidthMode;
   /**
+   * What «Aplicar a todo el documento» gave the table last (its heights,
+   * frame, lines and width): a new table is made with it even after one of
+   * the others was changed apart (video 9.12, 10:02; table-format-scope.ts).
+   */
+  documentFormat?: TableDocumentFormat;
+  /**
    * Decimals the results of the table's formulas are shown with (0–4), in the
    * editor and in print; a cell with a format of its own keeps it. Absent, a
    * result follows its sources.
@@ -2137,6 +2143,8 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
 /** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
 export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules", "frameHeader"] as const;
 export type TableLineFormat = Pick<TablePrintLayout, (typeof TABLE_LINE_FORMAT_KEYS)[number]>;
+/** The heights, frame and lines of a table and how wide it prints: what «Aplicar a…» gives the others. */
+export type TableDocumentFormat = TableLineFormat & { widthMode?: "content" };
 
 export function tableLineFormat(table: Pick<TableV2, "schema">): TableLineFormat {
   const { headerHeight, rowHeight, frame, rules, frameHeader } = tablePrintLayout(table);

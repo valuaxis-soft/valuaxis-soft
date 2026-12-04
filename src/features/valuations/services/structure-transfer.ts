@@ -1397,7 +1397,6 @@ export type ContentItem = { type: "table" | "image"; id: string };
 const CALCULATED_TABLE_REASON = "Esta tabla la escribe el cálculo: no se duplica ni se mueve.";
 const PINNED_TABLE_REASON = "Esta tabla se llena desde su lugar: no se mueve.";
 const DATOS_IMAGES_REASON = "Las imágenes de Datos generales se suben en esa sección: no se llevan ahí desde otra, ni de ahí a otra.";
-const DATOS_IMAGE_COPY_REASON = "Las imágenes de Datos generales se suben una por una: para otra, usa «Agregar → Imagen».";
 
 function holdsItem(container: Block | Apartado, item: ContentItem): boolean {
   return item.type === "table" ? container.tables.some((table) => table.id === item.id) : container.images.some((image) => image.id === item.id);
@@ -1408,17 +1407,17 @@ function rowOfItem(container: Block | Apartado, item: ContentItem): ContentLayou
   return resolveContentLayout(container).rows.find((row) => row.columns.some((column) => column.items.some((ref) => ref.type === item.type && ref.id === item.id)));
 }
 
-/** Why the item cannot be duplicated (or moved), or null. `copy`: also what keeps it from being copied. */
-export function contentItemLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem, copy = false): string | null {
+/**
+ * Why the item cannot be duplicated (or moved), or null. A photo of Datos
+ * generales is duplicated too: its copy keeps the file (image-source.ts), as
+ * «Duplicar» of «Seleccionar conceptos» does (QA of video 9.12, 06:52).
+ */
+export function contentItemLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem): string | null {
   const found = findContainer(sections, address);
   if (!found || !holdsItem(found.container, item)) return MISSING_REASON;
   if (item.type === "table" && !isOwnTable(item)) return CALCULATED_TABLE_REASON;
-  return copy ? imageCopyReason(address, item) : null;
+  return null;
 }
-
-/** Why a copy of the image cannot be made: in Datos generales each image is a file of its own service. */
-const imageCopyReason = (address: ContainerAddress, item: ContentItem) =>
-  item.type === "image" && isRelationManagedImageSection(address.sectionId) ? DATOS_IMAGE_COPY_REASON : null;
 
 /**
  * The container with `table` or `image` added, in a row of its own at
@@ -1443,7 +1442,7 @@ function withPlacedItem<T extends Block | Apartado>(container: T, added: { table
  * format; a formula that reads its own cells reads the copy's.
  */
 export function duplicateContentItem(sections: AppSection[], address: ContainerAddress, item: ContentItem): TransferResult {
-  const lock = contentItemLockReason(sections, address, item, true);
+  const lock = contentItemLockReason(sections, address, item);
   if (lock) return unchanged(sections, lock);
   const { container } = findContainer(sections, address)!;
   const row = rowOfItem(container, item);

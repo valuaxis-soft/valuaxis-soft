@@ -81,3 +81,25 @@ export function applyConceptCellFormat<T extends Container>(container: T, layout
   });
   return { ...container, concepts, contentLayout: { ...layout, rows } };
 }
+
+/**
+ * What a concept's own «Formato de celda», «Alineación» and «Espacio antes/después»
+ * say over it in the editor: they print, the editor shows them (the room too, QA 4 dic 2026:
+ * nothing said which concept had it).
+ */
+export function conceptFormatNote(concept: Concept): string | null {
+  const parts = [
+    concept.cellStyle ? CELL_STYLE_CHOICES.find((choice) => choice.value === concept.cellStyle)?.label : undefined,
+    concept.cellStyle && concept.cellFit === "content" ? "ajustado al texto" : undefined,
+    concept.align ? `alineación: ${ALIGN_CHOICES.find((choice) => choice.value === concept.align)?.label.toLowerCase()}` : undefined,
+  ].filter(Boolean);
+  const room = [
+    concept.spacingBefore ? `antes ${concept.spacingBefore} pt` : undefined,
+    concept.spacingAfter ? `después ${concept.spacingAfter} pt` : undefined,
+  ].filter(Boolean);
+  const notes = [
+    parts.length ? `Formato de celda: ${parts.join(" · ")}` : undefined,
+    room.length ? `Espacio ${room.join(", ")}` : undefined,
+  ].filter(Boolean);
+  return notes.length ? notes.join(" · ") : null;
+}
