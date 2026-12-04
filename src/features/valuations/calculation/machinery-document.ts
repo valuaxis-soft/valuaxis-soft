@@ -49,6 +49,7 @@ import {
   type MachineryItemDto,
   type MachineryFactorColumn,
   type MachineryLinkTable,
+  marketSubjectOf,
   type MachineryMarketDto,
   type MachineryOfferDto,
   type MachineryFigure,
@@ -149,7 +150,8 @@ export function machineryCostBlocks(
   const quotation = chosenKind || capture
     ? [generatedTable(machineryCostTableId("cotizacion"), "Cotización",
         QUOTATION_KINDS.map((kind) => figureColumn(kind)),
-        [QUOTATION_KINDS.map((kind) => mark(kind === item.quotationKind))],
+        // The dictamen prints no headers in a plain table: each option goes with its name, the chosen one marked (video 9.9, 05:46).
+        [QUOTATION_KINDS.map((kind) => (capture ? mark(kind === item.quotationKind) : `${kind} ${mark(kind === item.quotationKind)}`))],
         // Plain in the dictamen; being captured it shows as a table so its options can be clicked (the editor leaves plain tables out).
         { plain: !capture, notes: [{ position: "top", text: "Cotización:" }] })]
     : [];
@@ -328,9 +330,15 @@ export function machineryCaptureRows(market: Pick<MachineryMarketDto, "offers" |
     contacto: rows("contacto"),
     homologacion: rows("homologacion"),
     characteristics: {
+      /** Marca, Modelo, Año and the use (hours or km), the rows the subject's own data are typed in. */
+      brand: characteristics[0],
+      model: characteristics[1],
+      year: characteristics[2],
+      hours: characteristics[3],
       free: characteristics.slice(DESCRIPTION_ROWS, DESCRIPTION_ROWS + market.characteristics.length),
       age: characteristics[DESCRIPTION_ROWS + market.characteristics.length],
       usefulLife: characteristics[DESCRIPTION_ROWS + market.characteristics.length + 1],
+      remaining: characteristics[DESCRIPTION_ROWS + market.characteristics.length + 2],
     },
   };
 }
@@ -392,12 +400,14 @@ function ageMethodNotes(market: Pick<MachineryMarketDto, "ageFormula">): TableNo
  */
 export function machineryMarketBlocks(
   market: MachineryMarketDto,
-  subject: MachineryCostDto["item"],
+  costSubject: MachineryCostDto["item"],
   result: MachineryMarketResult | null,
   /** `additionalAmount`: its line is being added, at zero until it is written; never saved. */
   options: MachineryDocumentOptions & { capture?: boolean; additionalAmount?: boolean } = {},
 ): Block[] {
   const capture = options.capture === true;
+  // What the appraiser typed in the subject's column goes before the cost capture's (video 9.11, 00:00).
+  const subject = marketSubjectOf(costSubject, market.subject);
   const use = machineryUseLabels(options);
   // Named as the real estate markets: what is for sale, in capitals, after its titles.
   const scope = options.vehicle ? "(VEHÍCULOS EN VENTA)" : "(MAQUINARIA EN VENTA)";

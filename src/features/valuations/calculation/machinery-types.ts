@@ -284,7 +284,36 @@ export type MachineryMarketDto = {
   ageFormula?: MachineryAgeFormula | null;
   /** «Valor homologado a utilizar» the appraiser adopts (video 9.12); absent or null, the median. */
   adoptedValue?: number | null;
+  /**
+   * The subject's data typed in its column of the technical characteristics (video 9.11, 00:00: «no me deja»):
+   * each one written there prints instead of the cost capture's or «Datos»'s; empty, it takes theirs. Descriptive only.
+   */
+  subject?: MachineryMarketSubject | null;
 };
+
+/** The subject's own data of the market's characteristics: texts as captured, the lives in years. */
+export type MachineryMarketSubject = {
+  brand?: string;
+  model?: string;
+  year?: string;
+  hours?: string;
+  age?: number | null;
+  usefulLife?: number | null;
+};
+
+export const MACHINERY_MARKET_SUBJECT_TEXTS = ["brand", "model", "year", "hours"] as const;
+
+/** The subject of the market's characteristics: what was typed in its column, and what was not, the cost capture's (and «Datos»'). */
+export function marketSubjectOf<T extends Pick<MachineryItemDto, "brand" | "model" | "year" | "hours" | "age" | "usefulLife">>(item: T, own: MachineryMarketSubject | null | undefined): T {
+  if (!own) return item;
+  const text = (key: (typeof MACHINERY_MARKET_SUBJECT_TEXTS)[number]) => own[key]?.trim() || item[key];
+  return {
+    ...item,
+    brand: text("brand"), model: text("model"), year: text("year"), hours: text("hours"),
+    age: own.age ?? item.age,
+    usefulLife: own.usefulLife ?? item.usefulLife,
+  };
+}
 
 export type MachineryInputDto = { cost?: MachineryCostDto; market?: MachineryMarketDto };
 

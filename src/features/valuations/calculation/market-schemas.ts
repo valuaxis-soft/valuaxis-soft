@@ -259,6 +259,8 @@ export const marketSettingsSchema = z.object({
   subjectCharacteristics: characteristicValues,
   showFactorJustification: z.boolean().optional(),
   justificationLabels: z.record(z.string().max(64), z.string().max(80)).optional(),
+  justificationBy: z.enum(["factor"]).nullable().optional(),
+  factorJustifications: z.record(z.string().max(64), z.string().max(2000)).optional(),
   regression: regressionSchema.nullable().optional(),
   showHomologationTable: z.boolean().optional(),
   showHomologationNote: z.boolean().optional(),

@@ -92,7 +92,8 @@ export function TableNotesEditor(props: {
                 size="sm"
                 aria-label={`Lugar de la nota ${index + 1}`}
                 value={note.position}
-                className="w-36 text-xs"
+                // As wide as its longest option, «Arriba de la tabla», never cut (video 9.10, 06:00).
+                className="w-auto min-w-44 text-xs"
                 onChange={(event) => change(index, { position: event.target.value as TableNote["position"] })}
               >
                 {(Object.keys(POSITION_LABELS) as Array<TableNote["position"]>).map((position) => (

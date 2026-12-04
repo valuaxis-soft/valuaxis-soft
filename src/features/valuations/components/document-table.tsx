@@ -247,14 +247,16 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   const fitted = printsWith(version, 4);
   // Print rules, entry 5: only framed, their width and relief as chosen (video 9.11).
   const framedOnly = printsWith(version, 5);
+  const documentFrame = usePagePresentation().tableFrame;
   const style = framedOnly ? boxStyleOf(tableV2) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
   const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
-  // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05).
-  const chosenFrame = boxFrameOf(tableV2);
+  // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05); «Automático» takes the document's
+  // «Marco de las tablas» once it has one (print rules, entry 5; video 9.10, 01:02: «un solo recuadro que sí tenga esos marcos»).
+  const chosenFrame = boxFrameOf(tableV2) ?? (framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null);
   const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
   const look = { frameWidth, framedOnly, relief: style.relief };
   return (
@@ -290,6 +292,10 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
   const marked = box.rows.some((row) => row.mark !== undefined);
   // Print rules, entry 5: no line between the rows nor beside the «x», only the frame (video 9.11, 19:37).
   const ruled = marked && !framedOnly;
+  // Print rules, entry 5: a box with a long value («Cifra en letras») sizes its column by it, not by the 1px of the short
+  // ones (a column with a width never grows past its longest word), so the value reads on one line and wraps only at the
+  // page's edge (video 9.11, 03:01).
+  const longValue = framedOnly && box.rows.some((row) => textOf(row).length > LONG_VALUE);
   return (
     <div
       className={cn("border-[1.5px]", BOX_RULE, relief && BOX_RELIEF[relief], className)}
@@ -333,7 +339,7 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
                   {row.label}
                 </th>
                 {/* Alone in its line, a long value («Cifra en letras») takes the width it needs and wraps only at the page's edge (print rules, entry 5). */}
-                <td className={cn("px-2 py-px text-right tabular-nums", weight, value.length > LONG_VALUE ? (alone && framedOnly ? "text-wrap" : "w-1/2 text-wrap break-words") : "w-px min-w-[72px] whitespace-nowrap")}>{value}</td>
+                <td className={cn("px-2 py-px text-right tabular-nums", weight, value.length > LONG_VALUE ? (framedOnly ? "text-wrap" : "w-1/2 text-wrap break-words") : longValue ? "min-w-[72px] whitespace-nowrap" : "w-px min-w-[72px] whitespace-nowrap")} data-box-value-long={value.length > LONG_VALUE ? "" : undefined}>{value}</td>
               </tr>
             );
           })}
