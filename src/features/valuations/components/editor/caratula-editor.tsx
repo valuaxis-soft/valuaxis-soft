@@ -430,10 +430,12 @@ function CaratulaField({
   type?: string;
   value: string;
 }) {
+  const id = React.useId();
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel>{label}</FieldLabel>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        id={id}
         aria-invalid={Boolean(error)}
         disabled={readOnly}
         inputMode={inputMode}

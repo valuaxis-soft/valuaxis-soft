@@ -52,6 +52,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `signature-lines.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): en «Firmas» de la carátula nombra la cédula («Cédula federal»), agrega un dato propio, sube la especialidad y la pone en negritas con el clic derecho (videos 9.6 y 9.7); la vista previa los imprime en ese orden, con los dos puntos después de la cédula y la especialidad en un renglón.
 
+`caratula-cover-sem9.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): el zoom de «Encuadre en la carátula» sigue al ratón de 100 % a 150 % sin regresarse y el panel no se mueve; el título del bien se imprime como se escribió; «Encabezado del documento» muestra los datos del despacho; una leyenda toma negrita con Ctrl+B y cursiva con el clic derecho y así se imprime; «Datos del despacho» avisa lo que no se ha guardado, guarda al primer clic y el encabezado del avalúo lo lee; y «Diseño del subbloque» explica cuándo sirve la lista de una columna (videos 9.6 y 9.7).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:
