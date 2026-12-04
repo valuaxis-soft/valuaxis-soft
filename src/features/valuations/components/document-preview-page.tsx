@@ -25,7 +25,7 @@ import { BINDING_MARGIN_EXTRA_PX } from "../services/page-presentation";
 import { typographyProps } from "../services/document-typography";
 import { canMeasure, PAGINATION_STATE_ATTRIBUTE } from "../services/pagination-state";
 import { printsWith } from "../services/print-version";
-import { pageNumberLabels, resolvePageNumbering, type PageNumbering, type PageNumberKind, type PageNumberPosition } from "../services/page-numbering";
+import { pageNumberLabels, resolvePageNumbering, type PageNumberOffset, type PageNumbering, type PageNumberKind, type PageNumberPosition } from "../services/page-numbering";
 import { useDocumentTheme } from "./document-theme";
 import { usePagePresentation } from "./page-presentation-context";
 import { usePrintVersion } from "./print-version-context";
@@ -241,13 +241,13 @@ const NO_PAGE_NUMBER = "\u00a0";
  * (`PAGE_NUMBER_KIND_ATTRIBUTE`). The pages of the measurement copy are
  * outside the container.
  */
-export function numberDocumentPages(container: ParentNode, numbering: PageNumbering) {
+export function numberDocumentPages(container: ParentNode, numbering: PageNumbering, offset?: PageNumberOffset | null) {
   const footers = Array.from(container.querySelectorAll<HTMLElement>(`article[data-document-page] ${DOCUMENT_PAGE_FOOTER_SELECTOR}`));
   const kinds = footers.map((footer) => {
     const kind = footer.closest(`[${PAGE_NUMBER_KIND_ATTRIBUTE}]`)?.getAttribute(PAGE_NUMBER_KIND_ATTRIBUTE);
     return (kind === "cover" || kind === "annex" ? kind : "body") satisfies PageNumberKind;
   });
-  const labels = pageNumberLabels(kinds, numbering);
+  const labels = pageNumberLabels(kinds, numbering, offset);
   footers.forEach((footer, index) => {
     const text = labels[index] ?? NO_PAGE_NUMBER;
     if (footer.textContent !== text) footer.textContent = text;
@@ -258,19 +258,28 @@ export function numberDocumentPages(container: ParentNode, numbering: PageNumber
  * Keeps the numbers of the container's pages written as they paginate (each
  * section lays out its pages on its own) and as the numbering changes.
  */
-export function useDocumentPageNumbers(containerRef: { current: HTMLElement | null }, numbering: PageNumbering, mountKey = "") {
-  const key = JSON.stringify(numbering);
+export function useDocumentPageNumbers(containerRef: { current: HTMLElement | null }, numbering: PageNumbering, mountKey = "", offset?: PageNumberOffset | null) {
+  const key = JSON.stringify([numbering, offset ?? null]);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const current = JSON.parse(key) as PageNumbering;
-    numberDocumentPages(container, current);
-    const observer = new MutationObserver(() => numberDocumentPages(container, current));
+    const [current, around] = JSON.parse(key) as [PageNumbering, PageNumberOffset | null];
+    numberDocumentPages(container, current, around);
+    const observer = new MutationObserver(() => numberDocumentPages(container, current, around));
     observer.observe(container, { childList: true, subtree: true });
     return () => observer.disconnect();
     // `mountKey`: what mounts another container under the same ref.
   }, [containerRef, key, mountKey]);
 }
+
+const PageNumberOffsetContext = createContext<PageNumberOffset | null>(null);
+
+/** The pages of the rest of the document around the section a preview shows (`pageNumberOffsetOf`); none: it counts from 1. */
+export function PageNumberOffsetProvider({ offset, children }: { offset: PageNumberOffset | null; children: ReactNode }) {
+  return <PageNumberOffsetContext.Provider value={offset}>{children}</PageNumberOffsetContext.Provider>;
+}
+
+export const usePageNumberOffset = () => useContext(PageNumberOffsetContext);
 
 const PAGE_NUMBER_ALIGN: Record<PageNumberPosition, string> = { left: "text-left", center: "text-center", right: "text-right" };
 

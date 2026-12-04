@@ -146,3 +146,28 @@ test("9.6: a lone image keeps the room of a photo while it loads instead of a ba
   const before = renderToStaticMarkup(createElement(PrintVersionProvider, { version: 4 }, createElement(DocumentImage, { image })));
   assert.doesNotMatch(before, /min-height/);
 });
+
+test("QA week 9: an image of the template with no file prints nothing, not «No se proporcionó» (print rule 5)", () => {
+  const image = { id: "croquis-comparable-01", title: "CROQUIS O FOTOGRAFÍA DE COMPARABLE", src: "" } as Block["images"][number];
+  const html = (version: number) => renderToStaticMarkup(createElement(PrintVersionProvider, { version }, createElement(DocumentImage, { image })));
+  assert.equal(html(5), "");
+  assert.match(html(4), /No se proporcionó/, "a dictamen concluded before prints as it did");
+});
+
+test("QA of 9.6.17: «Mover a…» of a photo of Datos offers the other blocks, as the selection does; nothing moves into Datos", () => {
+  const photo = { id: "datos-foto-1", title: "Fachada", src: "https://bucket.example/datos/fachada.jpg?X-Amz-Signature=x" } as Block["images"][number];
+  const own = (id: string, images: Block["images"] = []): Block => ({ id, title: id.toUpperCase(), sectionLabel: "", enabled: true, required: false, concepts: [], tables: [], images, apartados: [] });
+  const sections: AppSection[] = [
+    { id: "datosGenerales", label: "I", title: "DATOS", sourceFile: "", enabled: true, required: true, blocks: [own("datos-a", [photo])] },
+    { id: "fotografias", label: "VII", title: "FOTOGRAFÍAS", sourceFile: "", enabled: true, required: false, blocks: [own("fotos-a")] },
+  ];
+  const source = { sectionId: "datosGenerales", blockId: "datos-a" };
+  const places = imageDestinations(sections, source, photo.id).map((destination) => `${destination.address.sectionId}/${destination.address.blockId}`);
+  assert.deepEqual(places, ["datosGenerales/datos-a", "fotografias/fotos-a"]);
+  const moved = moveImageTo(sections, source, photo.id, { sectionId: "fotografias", blockId: "fotos-a" });
+  assert.ok(moved.changed, moved.reason);
+  assert.equal(moved.sections[1].blocks[0].images[0].src, photo.src, "with its file");
+  const back = moveImageTo(moved.sections, { sectionId: "fotografias", blockId: "fotos-a" }, photo.id, source);
+  assert.equal(back.changed, false);
+  assert.match(back.reason ?? "", /Datos generales se suben en esa sección/);
+});

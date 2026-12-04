@@ -40,9 +40,11 @@ export const LIVE_TEXT_DELAY = 600;
  * What a text cell sends while still being typed in, or null: plain text that
  * differs from what it holds. A number, a formula or a cell that offers the
  * system's formula wait for Enter or for leaving the cell, as in a spreadsheet.
+ * A text cell that also takes formulas (a description in Costos) sends its
+ * text too: the window apart showed it only after Tab (QA of video 9.11).
  */
-export function liveTextToSend(editing: string | null, value: string, options: { numeric?: boolean; withFormulas: boolean; editText?: string }): string | null {
-  if (editing === null || options.numeric || options.withFormulas || options.editText !== undefined) return null;
+export function liveTextToSend(editing: string | null, value: string, options: { numeric?: boolean; editText?: string }): string | null {
+  if (editing === null || options.numeric || options.editText !== undefined) return null;
   if (isFormulaText(editing) || editing === value) return null;
   return editing;
 }
@@ -157,8 +159,9 @@ export function CommitCell(props: {
     setEditing(null);
   };
   const sendLive = useEffectEvent(() => {
-    const text = liveTextToSend(editing, props.value, { numeric: props.numeric, withFormulas, editText: props.editText });
-    if (text === null || props.disabled) return;
+    const text = liveTextToSend(editing, props.value, { numeric: props.numeric, editText: props.editText });
+    // A formula being written in the bar is the bar's to send.
+    if (text === null || props.disabled || formulaOwnsEdit) return;
     if (entry.current === null) entry.current = props.value;
     props.onCommit(text);
   });

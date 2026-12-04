@@ -119,3 +119,35 @@ test("«Estatus» filters the list and its map alike, and a comparable in two ve
   assert.deepEqual(await search({}), all);
   assert.deepEqual(await pins({}), all);
 });
+
+/**
+ * Video 9.5 (10:40, QA of 4 Dec 2026): «vigente, vencido… no revisado». The
+ * review filters the list and its map alike; a comparable never reviewed is
+ * «Sin revisar».
+ */
+test("«Revisión» filters the list and its map alike; one never reviewed is «Sin revisar»", async () => {
+  const fixture = await createValuationFixture();
+  const { publicId, user, organizationId } = fixture;
+  for (const [index, area] of [170, 280].entries()) {
+    await createComparable(publicId, user, "TERRENO_VENTA", { ...comparable(`Terreno revision ${area}`, area, 900_000 + area), latitude: PERLA[0] + index * 100 * METER, longitude: PERLA[1] });
+  }
+  const reviewed = await prisma.comparableAvaluo.findFirstOrThrow({ where: { avaluo: { UIdentificadorPublico: publicId }, NSuperficieTerrenoCapturada: 280 } });
+  await prisma.comparableAvaluo.update({ where: { IdComparableAvaluo: reviewed.IdComparableAvaluo }, data: { JRevision: { status: "VERIFICADO" } } });
+
+  const context = { organizationId, valuationId: -1, signal: new AbortController().signal };
+  const search = async (params: Record<string, string>) => {
+    const parsed = parseComparableSearchQuery(new URLSearchParams({ q: "revision", tipo: "TERRENO_VENTA", ...params }));
+    assert.ok(parsed.ok, JSON.stringify(parsed));
+    return (await ownBaseSource.search(parsed.query, context)).map((result) => result.comparable.location).sort();
+  };
+  const pins = async (filters: Partial<SearchMapFilters>) =>
+    (await listComparablePins(organizationId, mapParams("TERRENO_VENTA", { text: "revision", priceMin: null, priceMax: null, ...filters }), { withThumbnails: false }))
+      .pins.map((pin) => pin.location).sort();
+
+  assert.deepEqual(await search({ revision: "por_revisar" }), ["Terreno revision 170"]);
+  assert.deepEqual(await pins({ review: "POR_REVISAR" }), ["Terreno revision 170"]);
+  assert.deepEqual(await search({ revision: "VERIFICADO" }), ["Terreno revision 280"]);
+  assert.deepEqual(await pins({ review: "VERIFICADO" }), ["Terreno revision 280"]);
+  assert.deepEqual(await search({}), ["Terreno revision 170", "Terreno revision 280"]);
+  assert.ok(!parseComparableSearchQuery(new URLSearchParams({ q: "revision", tipo: "TERRENO_VENTA", revision: "QUIZA" })).ok, "an unknown state is refused");
+});

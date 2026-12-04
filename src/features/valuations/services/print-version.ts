@@ -112,6 +112,9 @@
  *      document-image.tsx).
  *    - A lone image whose file does not load keeps its frame and says so,
  *      instead of a bare line under its title (document-image.tsx).
+ *    - An image of the template with no file (its example slot) prints
+ *      nothing; it printed a dotted frame with «No se proporcionó»
+ *      (document-image.tsx).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

@@ -116,7 +116,11 @@ type DraftKey =
   | "age" | "levels" | "parking" | "paving" | "blockPosition" | "publicationId"
   // «Tipo de inmueble / de bien», «Año», and an offer in dollars with its rate (24 Nov 2026).
   | "kindKey" | "kindLabel" | "year" | "currency" | "exchangeRate" | "exchangeRateDate" | "exchangeRateSource";
-type Draft = Record<DraftKey, string> & { address: Record<AddressPart, string>; streetType: StreetType; streetTypeOther: string };
+/**
+ * `streetTypeChosen`: the card's road has a type the dictamen prints. A comparable stored without one (of before, or
+ * created from a listing whose road does not say it) prints only its name; the select shows «Calle» until he picks.
+ */
+type Draft = Record<DraftKey, string> & { address: Record<AddressPart, string>; streetType: StreetType; streetTypeOther: string; streetTypeChosen: boolean };
 
 /**
  * The value of `autocomplete` of every field of the form. Chrome ignores
@@ -245,6 +249,8 @@ function initialDraft(
     // A comparable of before has no type of road: it reads as «Calle».
     streetType: prefilledStreetType ?? streetTypeOf(comparable?.address),
     streetTypeOther: comparable?.address?.streetTypeOther ?? "",
+    // The help «El dictamen imprime» said «Calle Cañada de León…» where the table printed «Cañada de León…» (QA of video 9.5).
+    streetTypeChosen: !comparable || Boolean(prefilledStreetType ?? comparable.address?.streetType),
     // A new comparable may start from the data read from a pasted listing.
     ...(comparable ? {} : pick(prefill, [
       "area", "price", "sourceName", "contactName", "contactPhone", "url", "offerDate", "landUse", "landArea", "bedrooms", "bathrooms", "constructionType",
@@ -572,8 +578,8 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
 
   const address: ComparableAddress = {
     ...Object.fromEntries(ADDRESS_PARTS.map((part) => [part, draft.address[part].trim() || null])),
-    streetType: draft.streetType,
-    ...(draft.streetType === "OTRO" ? { streetTypeOther: draft.streetTypeOther.trim() || null } : {}),
+    streetType: draft.streetTypeChosen ? draft.streetType : null,
+    ...(draft.streetTypeChosen && draft.streetType === "OTRO" ? { streetTypeOther: draft.streetTypeOther.trim() || null } : {}),
   };
   // The single line the dictamen prints: as typed («&» or «cruce con» read «esquina con»), or composed from the parts.
   const location = normalizeCrossing(draft.location) || formatAddress(address);
@@ -1116,7 +1122,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
           id={FIELD_IDS.streetType}
           className="w-full"
           value={draft.streetType}
-          onChange={(event) => setDraft((current) => ({ ...current, streetType: event.target.value as StreetType }))}
+          onChange={(event) => setDraft((current) => ({ ...current, streetType: event.target.value as StreetType, streetTypeChosen: true }))}
         >
           {STREET_TYPES.map((item) => <NativeSelectOption key={item} value={item}>{STREET_TYPE_LABELS[item]}</NativeSelectOption>)}
         </NativeSelect>
@@ -1391,7 +1397,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
   return (
     <>
       <div className="grid gap-3 text-sm" data-comparable-sheet={comparable ? "editar" : "nuevo"}>
-        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={comparable?.reference ?? null} review={comparable?.review} where={where} />
+        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={card && !card.valuation ? null : comparable?.reference ?? null} review={comparable?.review} where={where} />
         {comparable?.updatedOn ? <ComparableValidityLine updatedOn={comparable.updatedOn} months={comparable.validityMonths ?? props.defaultValidityMonths} /> : null}
         {card ? <ComparableCardWarnings warnings={card.warnings} /> : null}
         {/* Matrix 1.5: the data «Pegar anuncio» proposed are not saved until «Guardar comparable». */}

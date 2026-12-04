@@ -40,6 +40,7 @@ import {
   DocumentPageFooterProvider,
   PAGE_NUMBER_KIND_ATTRIBUTE,
   useDocumentPageNumbers,
+  usePageNumberOffset,
   type DocumentFlowItem,
 } from "./document-preview-page";
 import { pageNumberKind, resolvePageNumbering } from "@/features/valuations/services/page-numbering";
@@ -141,9 +142,9 @@ export function ReportPreview({
 
   // A section that prints nothing yet has no page: it says so instead of a blank viewer that reads as still loading (video 9.3, 27:00).
   const printsNothing = !isCaratula && !isDatosSection(props.section) && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
-  // The feet of the pages as they print, in the format the document chose; the count starts at the section's first page.
+  // The feet of the pages as they print, in the format the document chose, numbered as in the dictamen once the rest is laid out.
   const { pageNumbers } = usePagePresentation();
-  useDocumentPageNumbers(documentRef, resolvePageNumbering(pageNumbers, printVersion), `${props.section.id}:${printsNothing}`);
+  useDocumentPageNumbers(documentRef, resolvePageNumbering(pageNumbers, printVersion), `${props.section.id}:${printsNothing}`, usePageNumberOffset());
 
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">
