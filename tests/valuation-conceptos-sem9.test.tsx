@@ -59,7 +59,7 @@ const section = (id: string, blocks: Block[]): AppSection => ({ id, title: id.to
 const printed = (target: Block, version = CURRENT_PRINT_VERSION) => renderToStaticMarkup(
   <PrintVersionProvider version={version}>
     <DocumentThemeProvider variant="standard">
-      {documentBlockFlowItems(target).map((item) => <div key={item.id}>{item.node}</div>)}
+      {documentBlockFlowItems(target, { printVersion: version }).map((item) => <div key={item.id}>{item.node}</div>)}
     </DocumentThemeProvider>
   </PrintVersionProvider>,
 );
@@ -97,7 +97,21 @@ test("with «Quitar huecos por columna» the rows of two columns print as one gr
   const html = printed(block({ concepts: VEHICLE, contentLayout: layout, conceptPresentation: { columnGaps: "all" } }));
   assert.match(html, /data-column-flow=""/);
   for (const value of ["Suzuki", "JS3TX0000R0000000", "1.5 L"]) assert.ok(html.includes(value), value);
-  assert.doesNotMatch(printed(block({ concepts: VEHICLE, contentLayout: layout })), /data-column-flow/, "off: the rows print as before");
+  assert.doesNotMatch(printed(block({ concepts: VEHICLE, contentLayout: layout }), 4), /data-column-flow/, "off, concluded with rules 4: the rows print as before");
+});
+
+test("QA 4 dic (9.8.2): with «Quitar huecos» off, «Espacio antes» moves only its column; rows without room keep their height together", () => {
+  const layout = twoColumns(["marca", "color"], ["modelo", "vin"], ["anio", "motor"]);
+  // The VIN (right column, second row) carries 1 line before: from its row on, only the right column flows.
+  const html = printed(block({ concepts: VEHICLE, contentLayout: layout }));
+  assert.match(html, /data-flowing-column="1"/);
+  assert.doesNotMatch(html, /data-flowing-column="0"/, "the left column keeps its rows");
+  // The first row, before any room, prints as before: Marca and Color side by side in a plain row.
+  assert.equal(html.split("data-column-flow").length - 1, 1);
+  assert.ok(html.indexOf("Marca:") < html.indexOf("data-column-flow"));
+  // Without any spacing nothing groups (video 9.7, 06:20: every row at the same height).
+  const plain = VEHICLE.map((item) => ({ ...item, spacingBefore: 0, spacingAfter: 0 }));
+  assert.doesNotMatch(printed(block({ concepts: plain, contentLayout: layout })), /data-column-flow/);
 });
 
 test("the sangría and «Quitar huecos» are kept apart, and both survive a save", () => {
@@ -133,6 +147,18 @@ test("a concept's own cell format shades it alone; a row styled before keeps pri
   assert.match(html, /data-cell-style="shaded-boxed"/);
   assert.match(html, /data-cell-fit="content"/);
   assert.match(html, /data-concept-align="center"/);
+});
+
+test("QA 4 dic (9.8.10): an aligned concept prints its value at the size of the others, and a paragraph takes its alignment too", () => {
+  const html = printed(block({ concepts: [concept("a", "Año", "2021", { align: "center" }), concept("b", "Marca", "Suzuki")] }));
+  const aligned = /<div[^>]*data-concept-align="center"[^>]*>/.exec(html)?.[0] ?? "";
+  // The line itself carries the value's size: nothing inherits the page's 16 px.
+  assert.match(aligned, /text-\[11px\]/);
+  assert.doesNotMatch(html, /text-\[length:inherit\]/);
+  // A paragraph keeps the justified text of every paragraph unless it is aligned.
+  const paragraph = (align?: "center" | "right") => printed(block({ concepts: [concept("p", "", "Texto inventado del párrafo.", { type: "paragraph", ...(align ? { align } : {}) })] }));
+  assert.match(paragraph("center"), /text-align:center[^]*<p class="[^"]*text-justify[^"]*" style="text-align:inherit"/);
+  assert.doesNotMatch(paragraph(), /text-align:inherit/);
 });
 
 /* ------------------------------------------------------------------ */

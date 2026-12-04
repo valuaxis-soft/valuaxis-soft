@@ -34,9 +34,10 @@ export function construccionFlowItems(section: AppSection, printVersion = CURREN
   if (!printsWith(printVersion, 1)) {
     return blocks.flatMap((block) => documentBlockFlowItems(block, {
       renderContentRow: (props) => <ConstructionContentRow {...props} />,
+      printVersion,
     }));
   }
-  return blocks.flatMap((block) => documentBlockFlowItems(withoutLegacyCaptureCaptions(block), { applyConceptLayout: true }));
+  return blocks.flatMap((block) => documentBlockFlowItems(withoutLegacyCaptureCaptions(block), { applyConceptLayout: true, printVersion }));
 }
 
 /**

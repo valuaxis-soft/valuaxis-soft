@@ -388,6 +388,9 @@ export function marketDocumentBlocks(
   const comparables = calculation.comparables.map((comparable) => printableAdvertiser(comparable, options.capture === true || options.advertiserData === true));
   // The structure of the calculation shows while it is empty, in the editor (video 8.7: «que sí se vea la estructura siempre, para que
   // no se pierdan») and in the dictamen too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»): its tables with «—».
+  // Only of a market the appraiser added (saved settings or comparables): one never added writes nothing, or every valuation
+  // printed the four markets, a machinery one with land columns, and its chapters moved the numbering (QA 4 dic 2026).
+  if (!options.capture && calculation.configured === false && !comparables.length) return [];
   const prefix = `${prefixFor(settings.comparableType)}-enfoque`;
   const page = pageOf(settings.comparableType, options.goods);
   const words = MARKET_LABELS[settings.comparableType];

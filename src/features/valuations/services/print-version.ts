@@ -73,6 +73,10 @@
  *    - A concept with a frame or a background keeps its text off the frame
  *      (video 9.7, 05:23).
  *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
+ *    - «Espacio antes» or «después» of a concept in a row of columns moves
+ *      only its column, with «Quitar huecos por columna» off too (video 9.8,
+ *      00:48; QA 4 Dec 2026): from the first row with such room, that column
+ *      flows by itself and the others keep their rows (column-flow.ts).
  *    - The room between the pieces of a section (blocks, subbloques and
  *      images) is half of what it was (video 9.6, 26:26).
  *    Editor (carátula, signatures and free text):
