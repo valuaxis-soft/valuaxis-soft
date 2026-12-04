@@ -301,12 +301,10 @@ export type MachineryMarketSubject = {
   usefulLife?: number | null;
 };
 
-export const MACHINERY_MARKET_SUBJECT_TEXTS = ["brand", "model", "year", "hours"] as const;
-
 /** The subject of the market's characteristics: what was typed in its column, and what was not, the cost capture's (and «Datos»'). */
 export function marketSubjectOf<T extends Pick<MachineryItemDto, "brand" | "model" | "year" | "hours" | "age" | "usefulLife">>(item: T, own: MachineryMarketSubject | null | undefined): T {
   if (!own) return item;
-  const text = (key: (typeof MACHINERY_MARKET_SUBJECT_TEXTS)[number]) => own[key]?.trim() || item[key];
+  const text = (key: "brand" | "model" | "year" | "hours") => own[key]?.trim() || item[key];
   return {
     ...item,
     brand: text("brand"), model: text("model"), year: text("year"), hours: text("hours"),
