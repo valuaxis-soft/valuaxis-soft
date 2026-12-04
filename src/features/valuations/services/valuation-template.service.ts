@@ -495,3 +495,60 @@ export async function templateDocumentForCreation(
   const content = readDocumentTemplate(row?.versiones[0]?.JConfiguracionGeneral);
   return content ? { sections: content.sections, valuationTexts: content.valuationTexts, coverImage: content.coverImage ?? null } : null;
 }
+
+export type TemplateCopyResult =
+  | { status: "copied"; publicId: string; name: string }
+  | { status: "name-taken"; name: string }
+  | { status: "no-member" | "not-found" };
+
+/**
+ * Video 9.11 (14:38): «mis plantillas que yo les voy a dar no llevan datos…
+ * la estructura, los conceptos». A template of one firm given to another as
+ * its own: the document of its version in use, cleaned again of any datum of
+ * a client or a property and without images (their files are the first
+ * firm's), under the same name, kind of valuation and kind of property. The
+ * version is recorded under the first member of the receiving firm. A firm
+ * that already has a template of that name keeps its own. Operator's tool
+ * (`pnpm templates:share`): the appraisers never see another firm's templates.
+ */
+export async function copyTemplateToOrganization(input: { templatePublicId: string; fromOrganizationId: number; toOrganizationId: number }): Promise<TemplateCopyResult> {
+  const row = await findTemplate(input.fromOrganizationId, input.templatePublicId);
+  const stored = readDocumentTemplate(row?.versiones[0]?.JConfiguracionGeneral);
+  if (!row || !stored) return { status: "not-found" };
+  if (await templateNamed(input.toOrganizationId, row.SNombre)) return { status: "name-taken", name: row.SNombre };
+  const member = await prisma.miembroOrganizacion.findFirst({
+    where: { IdOrganizacion: input.toOrganizationId, BActivo: true, usuario: { BActivo: true, DFechaEliminacion: null } },
+    orderBy: { DFechaIngreso: "asc" },
+    select: { IdUsuario: true },
+  });
+  if (!member) return { status: "no-member" };
+  const { valuationTexts: _ofTheOrigin, coverImage: _ofTheFirm, ...rest } = stored;
+  const cleaned = buildDocumentTemplate(rest.sections, { includeImages: false, includeData: false, ownTexts: true });
+  const content: DocumentTemplateContent = {
+    format: cleaned.format,
+    includeData: false,
+    includeImages: false,
+    sections: cleaned.sections,
+    ...(rest.propertyTypeKey ? { propertyTypeKey: rest.propertyTypeKey } : {}),
+  };
+  const created = await prisma.plantillaAvaluo.create({
+    data: {
+      IdOrganizacion: input.toOrganizationId,
+      IdTipoAvaluo: row.IdTipoAvaluo,
+      SNombre: row.SNombre,
+      SDescripcion: row.SDescripcion,
+      BEsSistema: false,
+      versiones: {
+        create: {
+          IdUsuarioCreador: member.IdUsuario,
+          INumeroVersion: 1,
+          JConfiguracionGeneral: content as unknown as Prisma.InputJsonObject,
+          BPublicada: true,
+          DFechaPublicacion: new Date(),
+        },
+      },
+    },
+    select: { UIdentificadorPublico: true },
+  });
+  return { status: "copied", publicId: created.UIdentificadorPublico, name: row.SNombre };
+}
