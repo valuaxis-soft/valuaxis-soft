@@ -207,3 +207,23 @@ test("V8.2: the pages the provider opened come back as text, each as soon as it 
     assert.ok((result.timings?.totalMs ?? -1) >= (result.timings?.reportStartMs ?? 0));
   });
 });
+
+test("QA 4 dic: a page that answered from another address says which was asked for, and the pages that failed come back with their reason", async () => {
+  await withServer([{
+    searches: [{ query: "auto inventado en venta", results: [{ url: "https://portal.example/anuncio/1", title: "Auto" }] }],
+    fetches: [
+      { url: "https://portal.example/anuncio/1", text: "Auto Inventado: 31 resultados", answeredFrom: "https://listado.portal.example/auto-inventado" },
+      { url: "https://portal.example/anuncio/2", errorCode: "url_not_accessible" },
+      { url: "https://portal.example/anuncio/3", text: "Auto Inventado 2021. $349,900" },
+    ],
+    report: REPORT,
+    stopReason: "tool_use",
+  }], async (gateway) => {
+    const result = await gateway.searchWeb(PROMPT, webListingSearchSchema, { maxSearches: 9, maxFetches: 8, timeoutMs: 5_000 });
+    assert.deepEqual(result.pages.map((page) => [page.url, page.requestedUrl]), [
+      ["https://listado.portal.example/auto-inventado", "https://portal.example/anuncio/1"],
+      ["https://portal.example/anuncio/3", undefined],
+    ]);
+    assert.deepEqual(result.fetchFailures, [{ url: "https://portal.example/anuncio/2", error: "url_not_accessible" }]);
+  });
+});

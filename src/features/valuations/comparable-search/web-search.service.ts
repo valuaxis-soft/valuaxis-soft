@@ -41,6 +41,7 @@ import { findDuplicates } from "../calculation/comparable-card.service";
 import { getMachineryCalculation } from "../calculation/machinery.service";
 import { getMarketCalculation, importComparableIds, importToFirmBase, type ImportEntry } from "../calculation/market.service";
 import { isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto } from "../calculation/market-types";
+import { readAppraisalSubject } from "../services/appraisal-subject";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
 import { identityKeys, urlKey, withProvenance } from "./normalize";
 import { foundComparableSchema } from "./schemas";
@@ -54,6 +55,7 @@ import {
   listingUrl,
   normalizeWebListings,
   requestedAreaRange,
+  siteOf,
   suggestedMachinerySearchText,
   suggestedWebSearchText,
   webListingSearchPrompt,
@@ -273,7 +275,7 @@ export async function webSearchSetup(
     prisma.avaluo.findUniqueOrThrow({
       where: { IdAvaluo: valuation.IdAvaluo },
       select: {
-        tipoInmueble: { select: { SNombre: true } },
+        tipoInmueble: { select: { SNombre: true, SClave: true } },
         propiedadSujeto: {
           select: {
             NSuperficieTerreno: true,
@@ -303,8 +305,13 @@ export async function webSearchSetup(
     // What the valuation appraises: the machine of its cost approach, by name, brand, model and year.
     const machinery = await getMachineryCalculation(publicId, user.organizationId);
     const item = machinery.cost.item;
-    const kind = item.name ? kindFromText(item.name, "MAQUINARIA") : null;
-    startKind = kind && !isOtherKind(kind.key) ? kind : null;
+    // The kind its name says («Retroexcavadora 416F»); else what the valuation appraises («Automóvil», video 9.10: it started in «Maquinaria y equipo»).
+    const essence = readAppraisalSubject(subject?.JCaracteristicas ?? null, avaluo.tipoInmueble.SClave).essence;
+    const kind = [item.name, essence].flatMap((name) => {
+      const found = name ? kindFromText(name, "MAQUINARIA") : null;
+      return found && !isOtherKind(found.key) ? [found] : [];
+    })[0] ?? null;
+    startKind = kind;
     searchSubject = { propertyType: item.name || null, ...place, area: null, landUse: null };
     suggestion = suggestedMachinerySearchText(type, searchSubject, { name: item.name, brand: item.brand, model: item.model, year: item.year }, startKind);
   } else {
@@ -394,7 +401,7 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
     const limits = webSearchLimits(input.count);
     const pages = pageReader(gateway, limits.fetches + 2);
     const today = todayInMexico();
-    const { data, usage, resultUrls, resultAges, pages: returned, timings } = await gateway.searchWeb(
+    const { data, usage, resultUrls, resultAges, pages: returned, fetchFailures, timings } = await gateway.searchWeb(
       webListingSearchPrompt(input, today),
       webListingSearchSchema,
       {
@@ -417,6 +424,8 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
     const normalized = normalizeWebListings(input.type, data, {
       resultUrls, resultAges, today, knownUrls: input.knownUrls, count: input.count, pages: pages.texts,
       areaRange: requestedAreaRange(input.text), machinery: input.target === "machinery" || input.kind?.class === "MAQUINARIA",
+      redirects: new Map(returned.flatMap((page) => (page.requestedUrl ? [[page.requestedUrl, page.url] as const] : []))),
+      fetchFailures,
     });
     // What each page confirms, in parallel; most were read while the model was still writing.
     let pageTokens = { input: 0, output: 0, read: 0 };
@@ -439,6 +448,9 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
       discardedStale: normalized.discards.stale ?? 0,
       discardedOutOfRange: normalized.discards.outOfRange ?? 0,
       discardedForeign: normalized.discards.foreign ?? 0,
+      discardedGone: normalized.discards.gone ?? 0,
+      pagesFailed: fetchFailures?.length ?? 0,
+      portalsShown: new Set(candidates.map((candidate) => siteOf(candidate.url))).size,
       reported: data.candidates.length,
       requested: input.count,
       pagesOpened: returned.length,

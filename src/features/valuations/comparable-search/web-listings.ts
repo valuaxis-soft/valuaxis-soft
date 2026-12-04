@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 
-import type { AiPrompt } from "@/features/ai/ai-gateway";
+import type { AiFetchFailure, AiPrompt } from "@/features/ai/ai-gateway";
 import { formatAddress, streetTypeOfName, type Currency } from "../calculation/comparable-card";
 import { offerInPesos } from "../calculation/comparable-currency";
 import type { ComparableMachineryDetails } from "../calculation/comparable-machinery";
@@ -69,7 +69,9 @@ Cuántos: la solicitud dice cuántos anuncios entregar y cuántos candidatos pue
 
 Cómo buscar (el valuador compara con lo que encuentra él mismo; en una zona con mercado debes encontrar varios):
 - Primero, en paralelo, búsquedas amplias en español en varios portales a la vez, con el tipo de bien, la operación, la colonia o el fraccionamiento, el municipio y el estado. De inmuebles: Inmuebles24, Pincali, Lamudi, Propiedades.com, Vivanuncios, Mercado Libre, EasyBroker, Casas y Terrenos, iCasas, Acierta Max y sitios de inmobiliarias de la zona; usa también consultas con site: (site:pincali.com, site:inmuebles24.com, site:lamudi.com.mx, site:propiedades.com) y con la superficie o el rango de precio. De vehículos: Mercado Libre Autos, Seminuevos, Kavak, Autocosmos, Soloautos y agencias. De maquinaria: Mercado Libre, MachineryTrader, Mascus, MachineryZone, IronPlanet, Ritchie Bros y distribuidores. Lanza a la vez las búsquedas que no dependan una de otra y no repitas una consulta.
-- Cuando un resultado es la página de un listado o de una búsqueda de un portal que sí se deja abrir, ábrela con web_fetch: suele traer las ligas de varios anuncios sueltos con su superficie y su precio, y de ahí tomas los anuncios.
+- Cuando un resultado es la página de un listado o de una búsqueda de un portal que sí se deja abrir, ábrela con web_fetch: suele traer las ligas de varios anuncios sueltos con su superficie y su precio, y de ahí tomas los anuncios. Un anuncio que un listado abierto hoy muestra con su liga propia y que cumple lo pedido se reporta aunque no abras su página (pageStatus "sin_abrir"); no lo dejes fuera por eso.
+- Varias fuentes: el valuador compara portales. Reparte los candidatos entre varios portales y sitios; no reportes más de la mitad de un mismo portal si en otros hay anuncios que cumplen.
+- De vehículos: Kavak, Autocosmos y los sitios de agencias sí se dejan abrir; abre sus listados del modelo y los años pedidos y toma de ahí cada auto con su liga propia: en Kavak la de cada auto lleva su número (…/mx/usado/suzuki-jimny-15_glx_4wd-suv-2021?id=565294), en Autocosmos también (…/Publications/Clasified?id=3001431); copia la que trae el listado, nunca la armes. Mercado Libre y Seminuevos no se dejan abrir y el buscador guarda anuncios suyos de hace años, muchos ya vendidos: repórtalos solo para completar lo que falte, nunca uno cuyo resultado diga vendido, no disponible o finalizado.
 - Cada anuncio se reporta con la dirección web de SU PROPIA página (la de ese anuncio en particular), nunca la de una página de resultados, de un listado del portal o de una búsqueda general. La página propia de un anuncio suele llevar en su dirección una clave o un número del anuncio (…/propiedades/terreno-en-venta-en-bugambilias-145998.html, …/MLM-1234567890-…, …/listings/terreno-en-venta-ciudad-bugambilia); la de un listado lleva solo filtros (…/terrenos/venta/zapopan/, listado.mercadolibre.com.mx/…). Si un anuncio solo lo viste en un listado, busca su página propia (título entre comillas, calle, superficie y el nombre del portal); si no la encuentras, no lo reportes y busca otro.
 - Solo anuncios vigentes. Abre con web_fetch la página propia de los anuncios que vayas a reportar (solo direcciones que aparecieron en tus resultados o en páginas que abriste), a la vez. Si la página dice que ya no está publicado, ya no está disponible, finalizó, se vendió, está pausado o fue dado de baja, o te lleva a otro anuncio o a un listado general, no lo reportes. Varios portales (Inmuebles24, Mercado Libre, Vivanuncios) no dejan abrir sus páginas: no gastes aperturas en ellos; sus anuncios se reportan con pageStatus "sin_abrir" (el valuador los abre y confirma), salvo que el buscador los feche hace más de seis meses o el resultado diga que ya no está disponible. No gastes aperturas en anuncios que ya sabes que no vas a reportar.
 - Usa las búsquedas que tienes antes de entregar menos de los pedidos: si te faltan, busca en otros portales y con otras palabras (lote, predio, terreno; casa, residencia), en el fraccionamiento y en las colonias vecinas de la misma zona.
@@ -426,9 +428,18 @@ export function unitValueOf(type: ComparableType, candidate: Pick<WebListingCand
 
 /**
  * What a page that no longer shows the listing says: «Este anuncio ya no está
- * publicado», «La propiedad ya no está disponible», «Publicación finalizada».
+ * publicado», «La propiedad ya no está disponible», «Publicación finalizada»,
+ * and of a car already sold, «este vehículo ya está en manos de su nuevo
+ * dueño» (Seminuevos, video 9.10) or «este auto ya fue vendido».
  */
-const UNPUBLISHED = /ya no (?:esta|se encuentra) (?:publicad|disponible|activ|vigente)|(?:anuncio|aviso|publicacion|propiedad|inmueble) (?:ha sido |fue )?(?:finalizad|expirad|vencid|pausad|dad[oa] de baja|eliminad|retirad)|(?:anuncio|aviso|publicacion|propiedad|inmueble) no (?:esta )?disponible|(?:this|the) (?:listing|property) is no longer (?:available|active)/;
+const UNPUBLISHED = new RegExp([
+  String.raw`ya no (?:esta|se encuentra) (?:publicad|disponible|activ|vigente)`,
+  String.raw`(?:anuncio|aviso|publicacion|propiedad|inmueble) (?:ha sido |fue )?(?:finalizad|expirad|vencid|pausad|dad[oa] de baja|eliminad|retirad)`,
+  String.raw`(?:anuncio|aviso|publicacion|propiedad|inmueble|vehiculo|auto) no (?:esta )?disponible`,
+  String.raw`en manos de su nuevo (?:dueno|propietario)`,
+  String.raw`(?:este|el) (?:vehiculo|auto|carro|coche|anuncio|inmueble|terreno|equipo) (?:ya )?(?:fue|ha sido|esta) vendid`,
+  String.raw`(?:this|the) (?:listing|property|vehicle|item) (?:is no longer (?:available|active)|has been sold)`,
+].join("|"));
 
 /** Whether the text of a listing's page says the listing is no longer published. */
 export function pageSaysUnpublished(pageText: string) {
@@ -455,6 +466,13 @@ export type WebListingDiscards = {
   outOfRange?: number;
   /** Not the good searched for: a part or an accessory «para» it (video 9.10: a «portaplacas»). */
   foreign?: number;
+  /**
+   * Its page no longer exists or sends to a list of results: opening it failed
+   * while the same site opened other pages, or it answered from a list (video
+   * 9.10: a 404 and a listing that led to «Suzuki Jimny 4x4»). Missing in a
+   * search kept before it existed.
+   */
+  gone?: number;
 };
 
 /**
@@ -544,6 +562,38 @@ export function pageAgeDays(age: string | null | undefined, today: string): numb
   return Math.max(0, Math.round((base - date) / 86_400_000));
 }
 
+/**
+ * Mercado Libre numbers its listings in order. The provider's index still
+ * lists vehicles it published years ago: measured on 4 dic 2026, MLM-2162741379
+ * and MLM-3562328170 were seen last 779 and 658 days before, and the three
+ * cars of video 9.10 (MLM-912215145, -1333860421, -1333350217) were sold, gave
+ * 404 or led to a list. Below this number a listing is at least about two
+ * years old: as time goes by the rule lets more through, never fewer.
+ */
+export const MERCADO_LIBRE_OLD_ITEM = 3_000_000_000;
+
+/** Whether an address is a Mercado Libre listing published years ago (`MERCADO_LIBRE_OLD_ITEM`). */
+export function isOldMercadoLibreListing(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (!/(^|\.)mercadolibre\.com\.mx$/i.test(url.hostname)) return false;
+  const number = /MLM-?(\d{6,})/i.exec(url.pathname)?.[1];
+  return number !== undefined && Number(number) < MERCADO_LIBRE_OLD_ITEM;
+}
+
+/** The site of an address, without «www.»: what tells two portals apart. */
+export const siteOf = (value: string) => {
+  try {
+    return new URL(value).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
 /** A part, an accessory or a toy offered «para» a vehicle or a machine, by the words of its title. */
 const ACCESSORY = /\b(portaplacas?|refacci\w*|accesorios?|autopartes?|fundas?|tapetes?|rines?|llantas?|neumaticos?|juguetes?|a escala|calcoman\w*|emblemas?|faros?|calaveras?|defensas?|parrillas?|spoilers?|manual(?:es)?|cubreasientos|estribos?|birlos?|espejos?|molduras?|loderas?|kit|balatas?|amortiguadores?)\b/;
 
@@ -567,10 +617,19 @@ export function isAccessoryTitle(title: string) {
  * in the valuation, a repeat, and those past the number asked for. Numbers
  * that are not positive become «no publicado».
  *
+ * Also left out as gone (4 dic 2026, video 9.10: a car sold, a 404, a listing
+ * that led to the list of results): one whose page the provider was sent to
+ * open and answered from a list of results or another listing, and one whose
+ * opening failed with an error while the same site opened other pages; and as
+ * stale, in a search of machinery, a Mercado Libre listing published years
+ * ago (`isOldMercadoLibreListing`).
+ *
  * The rest are ranked before the number asked for is taken (3 dic 2026): first
  * those whose page was opened and shows them, then those a list of the portal
  * opened today shows, then those the search engine saw recently, then those
- * with price and area published.
+ * with price and area published. The number asked for is taken from several
+ * portals (video 9.4: five of five, all of one portal), without trading a
+ * listing known to be published for one that is not (`pickAcrossPortals`).
  *
  * `pages` are the texts of the pages the provider opened during the search,
  * by address: a candidate whose page was read and shows it is `pageRead`.
@@ -591,6 +650,10 @@ export function normalizeWebListings(
     areaRange?: { min: number | null; max: number | null } | null;
     /** A search of machinery and equipment: parts and accessories are not the good searched for. */
     machinery?: boolean;
+    /** The pages the provider was sent to open and answered from another address: requested → where it answered from. */
+    redirects?: ReadonlyMap<string, string>;
+    /** The pages the provider could not open, with the reason. */
+    fetchFailures?: readonly AiFetchFailure[];
   },
 ): { candidates: WebListingCandidate[]; discarded: number; discards: WebListingDiscards; marketNote: string | null } {
   const found = new Set(options.resultUrls.flatMap((url) => urlKey(url) ?? []));
@@ -605,12 +668,22 @@ export function normalizeWebListings(
   }
   const wanted = isRentComparableType(type) ? "renta" : "venta";
   const limit = Math.min(Math.max(1, options.count ?? WEB_SEARCH_BATCH), WEB_SEARCH_BATCH);
-  const discards: WebListingDiscards = { listingPage: 0, unpublished: 0, extra: 0, other: 0, stale: 0, outOfRange: 0, foreign: 0 };
+  const discards: WebListingDiscards = { listingPage: 0, unpublished: 0, extra: 0, other: 0, stale: 0, outOfRange: 0, foreign: 0, gone: 0 };
   const count = (reason: keyof WebListingDiscards) => { discards[reason] = (discards[reason] ?? 0) + 1; };
   const land = isLandComparableType(type);
   const range = options.areaRange ?? null;
   const kept: Array<{ candidate: WebListingCandidate; age: number | null; order: number }> = [];
   const opened = [...(options.pages ?? new Map<string, string>()).entries()];
+  // The sites that let the provider read them in this search: an error opening one of their pages is that page's, not the site's.
+  const readableSites = new Set(opened.map(([key]) => siteOf(`https://${key}`)));
+  const redirects = new Map([...(options.redirects ?? new Map<string, string>()).entries()].flatMap(([from, to]) => {
+    const key = urlKey(from);
+    return key ? [[key, to] as const] : [];
+  }));
+  const failed = new Map((options.fetchFailures ?? []).flatMap((failure) => {
+    const key = urlKey(failure.url);
+    return key ? [[key, failure.error] as const] : [];
+  }));
   for (const item of answer.candidates) {
     const url = listingUrl(item.url);
     const key = url ? urlKey(url) : null;
@@ -623,7 +696,14 @@ export function normalizeWebListings(
       count("listingPage");
       continue;
     }
-    const page = options.pages?.get(key) ?? null;
+    // A page that answered from another address: a list of results or another listing is no longer this one.
+    const movedTo = redirects.get(key) ?? null;
+    const moved = movedTo !== null && (isListingPageUrl(movedTo) || !listingMarks(url).every((mark) => movedTo.toLowerCase().includes(mark)));
+    const page = moved ? null : options.pages?.get(key) ?? (movedTo ? options.pages?.get(urlKey(movedTo) ?? "") : null) ?? null;
+    if (moved || (page === null && failed.get(key) === "url_not_accessible" && readableSites.has(siteOf(url)))) {
+      count("gone");
+      continue;
+    }
     if (item.pageStatus === "no_publicado" || (page !== null && pageSaysUnpublished(page))) {
       count("unpublished");
       continue;
@@ -637,7 +717,8 @@ export function normalizeWebListings(
     const listingDate = /^\d{4}-\d{2}-\d{2}$/.test(item.listingDate.trim()) ? item.listingDate.trim() : null;
     const dateAge = listingDate && options.today ? pageAgeDays(listingDate, options.today) : null;
     // A page read that shows the listing is the proof it is published; without it, its age is the only sign.
-    if (page === null && ((age !== null && age > WEB_LISTING_STALE_DAYS) || (dateAge !== null && dateAge > WEB_LISTING_OLD_DATE_DAYS))) {
+    if (page === null && ((age !== null && age > WEB_LISTING_STALE_DAYS) || (dateAge !== null && dateAge > WEB_LISTING_OLD_DATE_DAYS)
+      || (options.machinery && isOldMercadoLibreListing(url)))) {
       count("stale");
       continue;
     }
@@ -665,7 +746,8 @@ export function normalizeWebListings(
       listingDate,
       notes: text(item.notes, 500),
       ...detailsOf(item),
-      urlConfirmed: found.has(key),
+      // Found by the search, or written as is in a page it opened (a list of the portal that links it, 4 dic 2026).
+      urlConfirmed: found.has(key) || opened.some(([, body]) => body.toLowerCase().includes(key)),
       // Only what the server itself saw counts: the model saying «vigente» of a page nobody returned is not a reading.
       pageRead: page !== null,
       // A list of the portal opened today that shows it: the next best sign, after its own page, that it is still published (video 9.10).
@@ -680,12 +762,42 @@ export function normalizeWebListings(
     (candidate.pageRead ? 16 : 0) + (candidate.listedInPage ? 8 : 0) + (age !== null && age <= 60 ? 4 : 0) + (candidate.urlConfirmed ? 2 : 0)
     + (candidate.price !== null ? 1 : 0) + ((land ? candidate.landArea : candidate.builtArea) !== null || options.machinery ? 1 : 0);
   const ranked = [...kept].sort((a, b) => score(b) - score(a) || a.order - b.order);
-  const shown = new Set(ranked.slice(0, limit).map((item) => item.order));
-  discards.extra += kept.length - shown.size;
+  const shown = pickAcrossPortals(ranked.map((item) => item.candidate), limit).map((index) => ranked[index].order);
+  discards.extra += kept.length - shown.length;
   // Shown in the model's order: the ranking chooses which, not where.
-  const candidates = kept.filter((item) => shown.has(item.order)).map((item) => item.candidate);
+  const candidates = kept.filter((item) => shown.includes(item.order)).map((item) => item.candidate);
   const discarded = Object.values(discards).reduce((total: number, value) => total + (value ?? 0), 0);
   return { candidates, discarded, discards, marketNote: text(answer.marketNote, 600) };
+}
+
+/** Listings of one portal a search shows, at most, while another portal has some: 3 of 5, 2 of 3 or 4, 1 of 1 or 2. */
+export const perPortalLimit = (count: number) => Math.max(1, Math.ceil(count / 2));
+
+/**
+ * Which of the ranked candidates are shown (their positions in `ranked`):
+ * `limit` of them, spread across portals. By how sure it is that the listing
+ * is still published (its page opened and shows it; a list of the portal
+ * opened today shows it; neither), and within each, first up to
+ * `perPortalLimit` of each portal, then the rest of that kind. A listing known
+ * to be published is never left out for one that is not (video 9.10: a car
+ * already sold was proposed), so variety comes first among the sure ones.
+ */
+export function pickAcrossPortals(ranked: ReadonlyArray<Pick<WebListingCandidate, "url" | "pageRead" | "listedInPage">>, limit: number): number[] {
+  const chosen = new Set<number>();
+  const perPortal = new Map<string, number>();
+  const cap = perPortalLimit(limit);
+  const sureness = (candidate: (typeof ranked)[number]) => (candidate.pageRead ? 2 : candidate.listedInPage ? 1 : 0);
+  for (const level of [2, 1, 0]) {
+    for (const capped of [true, false]) {
+      ranked.forEach((candidate, index) => {
+        const site = siteOf(candidate.url);
+        if (chosen.size >= limit || chosen.has(index) || sureness(candidate) !== level || (capped && (perPortal.get(site) ?? 0) >= cap)) return;
+        chosen.add(index);
+        perPortal.set(site, (perPortal.get(site) ?? 0) + 1);
+      });
+    }
+  }
+  return [...chosen];
 }
 
 const candidateNumber = z.number().finite().positive().max(MAX_AMOUNT).nullable();
@@ -822,7 +934,7 @@ export function comparableFromWebListing(
     candidate.amenities ? `Amenidades: ${candidate.amenities}` : null,
     candidate.floor ? `Piso: ${candidate.floor}` : null,
     // The agency once: as the contact when the listing names no person, in the notes beside the person otherwise.
-    candidate.agency && candidate.contactName ? `Inmobiliaria: ${candidate.agency}` : null,
+    candidate.agency && candidate.contactName ? `${kind?.class === "MAQUINARIA" ? "Anunciante" : "Inmobiliaria"}: ${candidate.agency}` : null,
     ...construction,
     dollars ? `Precio publicado en dólares: ${money(candidate.price ?? 0, "USD")}; no se convirtió a pesos: escribe el tipo de cambio en la ficha` : null,
   ].filter(Boolean).map((part) => String(part).replace(/[.\s]+$/, "")).join(". ");
@@ -942,7 +1054,12 @@ export type MachinerySearchItem = { name: string; brand: string; model: string; 
  */
 export function suggestedMachinerySearchText(type: ComparableType, subject: WebSearchSubject, item: MachinerySearchItem, chosenKind: ComparableKind | null = null) {
   const operation = isRentComparableType(type) ? "renta" : "venta";
-  const machine = [item.name, item.brand, item.model, item.year ? `año ${item.year}` : ""].map((part) => part.trim()).filter(Boolean).join(" ")
+  // A word once: «Suzuki Jimny», «Suzuki» and «Jimny GLX» are «Suzuki Jimny GLX».
+  const words: string[] = [];
+  for (const word of [item.name, item.brand, item.model].join(" ").split(/\s+/).filter(Boolean)) {
+    if (!words.some((each) => each.toLocaleLowerCase("es-MX") === word.toLocaleLowerCase("es-MX"))) words.push(word);
+  }
+  const machine = [...words, item.year.trim() ? `año ${item.year.trim()}` : ""].filter(Boolean).join(" ")
     || (chosenKind ? kindPlural(chosenKind) : "Maquinaria y equipo");
   const town = [subject.municipality, subject.state].filter(Boolean).join(", ");
   const where = town ? ` en ${town} o en el resto de México` : subject.address ? ` cerca de ${subject.address} o en el resto de México` : " en México";

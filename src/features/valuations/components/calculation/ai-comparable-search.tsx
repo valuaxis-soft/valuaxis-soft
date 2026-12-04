@@ -96,7 +96,8 @@ function progressOf(running: Running) {
 function discardsText(round: Round) {
   const parts = [
     round.discards.listingPage ? `${round.discards.listingPage} por traer la liga de un listado o una búsqueda y no la del anuncio` : null,
-    round.discards.unpublished ? `${round.discards.unpublished} porque su página dice que ya no está publicado` : null,
+    round.discards.unpublished ? `${round.discards.unpublished} porque su página dice que ya no está publicado o que se vendió` : null,
+    round.discards.gone ? `${round.discards.gone} porque su página ya no existe o lleva a un listado` : null,
     round.discards.stale ? `${round.discards.stale} por ser ${round.discards.stale === 1 ? "un anuncio viejo" : "anuncios viejos"} que no se pudo abrir: probablemente ya no está publicado` : null,
     round.discards.outOfRange ? `${round.discards.outOfRange} por tener una superficie fuera del rango que pediste` : null,
     round.discards.foreign ? `${round.discards.foreign} por ser refacciones o accesorios y no el bien que buscas` : null,
@@ -108,13 +109,16 @@ type SortKey = "area" | "price" | "unitValue" | "zone" | "portal" | "year" | "me
 type Sort = { key: SortKey; direction: "asc" | "desc" };
 
 /** «Recámaras 3», «Frente 12 m», «Edad 10 años»: a detail the listing published, as the table lists it. */
-function detailText(candidate: WebListingDetails, key: keyof WebListingDetails) {
+/** The labels of a listing's details; a car's or a machine's seller is not a real estate agency (video 9.10). */
+const detailLabel = (key: keyof WebListingDetails, machinery: boolean) => (machinery && key === "agency" ? "Anunciante" : WEB_LISTING_DETAIL_LABELS[key]);
+
+function detailText(candidate: WebListingDetails, key: keyof WebListingDetails, machinery = false) {
   const value = candidate[key];
   const shown = typeof value === "number" ? number(value) : value ?? "";
   // A year is not a quantity: «2021», never «2,021».
-  if (key === "year") return `${WEB_LISTING_DETAIL_LABELS[key]} ${value ?? ""}`;
+  if (key === "year") return `${detailLabel(key, machinery)} ${value ?? ""}`;
   const unit = key === "frontage" || key === "depth" ? " m" : key === "age" ? ` año${value === 1 ? "" : "s"}` : key === "mileage" ? " km" : key === "hours" ? " h" : "";
-  return `${WEB_LISTING_DETAIL_LABELS[key]} ${shown}${unit}`;
+  return `${detailLabel(key, machinery)} ${shown}${unit}`;
 }
 
 /** «94,900 km» or «3,200 h»: what a vehicle or a machine has been used, as the listing published it. */
@@ -141,6 +145,14 @@ export function roundSubject(round: Pick<WebSearchRoundDto, "type" | "kind" | "t
  */
 export const sameOperation = (round: Pick<WebSearchRoundDto, "type">, type: ComparableType) => isRentComparableType(round.type) === isRentComparableType(type);
 
+/**
+ * Whether a listing must be opened and confirmed by the appraiser before it
+ * can become a card or an offer: nobody could read its page in the search, so
+ * it may be sold, expired, a 404 or lead to a list (video 9.10: the three cars
+ * proposed were all three). Only a page read that shows it published spares it.
+ */
+export const needsLiveConfirmation = (candidate: Pick<WebSearchCandidateDto, "pageRead">) => !candidate.pageRead;
+
 const zoneOf = (candidate: WebSearchCandidateDto) =>
   [candidate.neighborhood, candidate.reference].filter(Boolean).join(" · ") || [candidate.municipality, candidate.state].filter(Boolean).join(", ");
 
@@ -160,6 +172,8 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   /** Every search of this market kept with the valuation, with its listings (V8.8): shown by search, oldest first. */
   const [rounds, setRounds] = useState<WebSearchRoundDto[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  /** Listings not confirmed by the search that the appraiser opened and marked «Lo abrí y sigue publicado». */
+  const [liveConfirmed, setLiveConfirmed] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState<Running | null>(null);
   const [round, setRound] = useState<Round | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -180,11 +194,29 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
     for (const item of rounds) for (const candidate of item.candidates) if (!map.has(candidate.key)) map.set(candidate.key, item);
     return map;
   }, [rounds]);
-  /** Listings of a search of the other operation are shown, not used here. */
+  /**
+   * Listings of a search of the other operation are shown, not used here; one
+   * whose page nobody could read is used once the appraiser confirmed it.
+   */
   const usableHere = useCallback((candidate: WebSearchCandidateDto) => {
     const found = roundOf.get(candidate.key);
-    return !found || sameOperation(found, type);
-  }, [roundOf, type]);
+    return (!found || sameOperation(found, type)) && (!needsLiveConfirmation(candidate) || liveConfirmed.has(candidate.key));
+  }, [liveConfirmed, roundOf, type]);
+  /** «Lo abrí y sigue publicado»: unmarking it also takes the listing out of the chosen ones. */
+  const confirmLive = useCallback((key: string, confirmed: boolean) => {
+    setLiveConfirmed((current) => {
+      const next = new Set(current);
+      if (confirmed) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+    setSelected((current) => {
+      const next = new Set(current);
+      if (confirmed) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   /**
    * The kind the cards take: that of the searches the chosen listings came
    * from when they agree (a house found from the land market is a house),
@@ -428,7 +460,7 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
 
   return {
     setup, setupError, text, setText, asked, rounds, candidates, selected, setSelected, images, setImagesFor, running, round, error, creating, search, restart, create,
-    createMachinery, count, setCount, quota, kind, chooseKind, target, usableHere,
+    createMachinery, count, setCount, quota, kind, chooseKind, target, usableHere, liveConfirmed, confirmLive,
   };
 }
 
@@ -610,7 +642,9 @@ export function AiComparableSearchPanel({
             value={search.text}
             disabled={busy}
             placeholder={refining
-              ? "Opcional: también los libramientos norte y sur, hasta 9,000 m². Vacío, busca más de lo mismo."
+              ? machinery
+                ? "Opcional: también de 2018, o en Michoacán y Guanajuato. Vacío, busca más de lo mismo."
+                : "Opcional: también los libramientos norte y sur, hasta 9,000 m². Vacío, busca más de lo mismo."
               : machinery ? "Por ejemplo: retroexcavadoras Caterpillar 416F de 2015 a 2020 en venta en Jalisco" : "Por ejemplo: terrenos en venta de 5,000 a 7,000 m² cerca del centro de la ciudad"}
             aria-describedby="ai-search-hint"
             onChange={(event) => search.setText(event.target.value)}
@@ -680,8 +714,10 @@ export function AiComparableSearchPanel({
           <p className="flex items-start gap-1.5 rounded-md border border-dashed p-3 text-sm text-highlight-strong">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              {round?.found ? "Se encontraron pocos anuncios." : "No se encontraron anuncios nuevos."} El mercado publicado en la web para esa zona puede ser reducido:
-              amplía el rango de superficie o la zona («también las colonias vecinas», «también los libramientos») y vuelve a buscar.
+              {round?.found ? "Se encontraron pocos anuncios." : "No se encontraron anuncios nuevos."}{" "}
+              {machinery
+                ? "Lo publicado en la web puede ser poco: amplía los años, los modelos parecidos o la zona («también en estados vecinos») y vuelve a buscar."
+                : "El mercado publicado en la web para esa zona puede ser reducido: amplía el rango de superficie o la zona («también las colonias vecinas», «también los libramientos») y vuelve a buscar."}
             </span>
           </p>
         ) : null}
@@ -697,6 +733,7 @@ export function AiComparableSearchPanel({
               <span>
                 Son anuncios encontrados en internet, <span className="font-medium text-foreground">sin verificar</span>. Abre cada anuncio y confirma
                 {machinery ? " precio, año, kilometraje u horas de uso y ubicación" : " precio, superficie y ubicación"} antes de usarlo; lo que el anuncio no publica queda vacío.
+                {" "}Los que dicen «No se pudo confirmar que siga publicado» se eligen solo después de abrirlos y marcar «Lo abrí y sigue publicado».
               </span>
             </p>
             {/* Matrix 1.5: the same review notice as «Pegar anuncio», next to the results. */}
@@ -769,16 +806,23 @@ export function AiComparableSearchPanel({
                       // Images go to a card created from this listing: not to one already in the valuation or brought from the base.
                       const takesImages = !readOnly && !candidate.existing;
                       const imagesOpen = openImages === candidate.key;
+                      const unconfirmed = needsLiveConfirmation(candidate);
                       return (
                         <Fragment key={candidate.key}>
                         {/* Alternate bands, so each listing reads apart from the next (video 9.5: «colores alternados»). */}
-                        <tr className={`border-t align-top ${index % 2 ? "bg-muted/50" : "bg-background"}`} data-selected={selected.has(candidate.key) || undefined} data-ai-row-band={index % 2 ? "alterna" : "base"}>
+                        <tr
+                          className={`border-t align-top ${index % 2 ? "bg-muted/50" : "bg-background"}`}
+                          data-selected={selected.has(candidate.key) || undefined}
+                          data-ai-row-band={index % 2 ? "alterna" : "base"}
+                          data-unconfirmed={unconfirmed || undefined}
+                        >
                           {!readOnly ? (
                             <td className="px-2 py-1.5">
                               <Checkbox
                                 aria-label={`Elegir ${candidate.title}`}
                                 checked={selected.has(candidate.key) && usable(candidate)}
                                 disabled={!usable(candidate)}
+                                title={unconfirmed && !usable(candidate) ? "Ábrelo y marca «Lo abrí y sigue publicado» para elegirlo" : undefined}
                                 onCheckedChange={(checked) => toggle(candidate.key, checked)}
                               />
                             </td>
@@ -796,8 +840,8 @@ export function AiComparableSearchPanel({
                               ) : candidate.listedInPage ? (
                                 <Badge variant="secondary" data-page-listed>Aparece hoy en el listado del portal: abre el anuncio y confírmalo</Badge>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-highlight-strong" data-page-unread>
-                                  <AlertTriangle className="size-3" /> No se pudo abrir el anuncio: confirma que siga publicado
+                                <span className="inline-flex items-center gap-1 font-medium text-highlight-strong" data-page-unread>
+                                  <AlertTriangle className="size-3" /> No se pudo confirmar que siga publicado: puede estar vendido, vencido o llevar a un listado
                                 </span>
                               )}
                               {!candidate.urlConfirmed ? (
@@ -805,14 +849,25 @@ export function AiComparableSearchPanel({
                                   <AlertTriangle className="size-3" /> La liga no salió tal cual en el buscador: ábrela antes de elegirlo
                                 </span>
                               ) : null}
-                              {!land && candidate.landArea ? <span>· Terreno {number(candidate.landArea)} m²</span> : null}
+                              {!land && candidate.landArea && !machinery ? <span>· Terreno {number(candidate.landArea)} m²</span> : null}
                               {candidate.listingDate ? <span>· Publicado {candidate.listingDate.split("-").reverse().join("/")}</span> : null}
                             </span>
+                            {unconfirmed && !readOnly && search.usableHere({ ...candidate, pageRead: true }) && (machinery || !candidate.existing?.inValuation) ? (
+                              // Video 9.10: a listing nobody could read is never chosen by accident; the appraiser opens it and says it is still published.
+                              <label className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md border border-highlight bg-background px-2 py-1 text-xs font-medium" data-confirm-live>
+                                <Checkbox
+                                  checked={search.liveConfirmed.has(candidate.key)}
+                                  onCheckedChange={(checked) => search.confirmLive(candidate.key, checked === true)}
+                                  aria-label={`Abrí «${candidate.title}» y sigue publicado`}
+                                />
+                                Lo abrí y sigue publicado
+                              </label>
+                            ) : null}
                             {candidate.notes ? <span className="mt-0.5 block text-muted-foreground">{candidate.notes}</span> : null}
                             {details.length ? (
                               <span className="mt-0.5 block" data-listing-details>
                                 <span className="font-medium">Datos del anuncio ({details.length}):</span>{" "}
-                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key)).join(" · ")}</span>
+                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key, machinery)).join(" · ")}</span>
                               </span>
                             ) : null}
                             {takesImages ? (

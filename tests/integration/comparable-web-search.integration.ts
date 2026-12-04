@@ -260,6 +260,8 @@ test("a search answers with what was found: no invented address, $/m² computed 
   assert.deepEqual(metadata, {
     model: "fake-search", inputTokens: 42_000, outputTokens: 3_000, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 2,
     candidates: 3, discarded: 1, discardedListingPages: 0, discardedUnpublished: 0, discardedExtra: 0, requested: 5,
+    // QA of 4 dic 2026: listings whose page no longer exists, pages that failed to open and portals shown.
+    discardedGone: 0, pagesFailed: 0, portalsShown: 1,
     discardedStale: 0, discardedOutOfRange: 0, discardedForeign: 0, reported: 4,
     pagesOpened: 0, pagesRead: 0, pageInputTokens: 0, pageOutputTokens: 0,
     firstSearchSeconds: null, lastToolSeconds: null, reportStartSeconds: null, turns: null, characters: REQUEST.length,
@@ -642,7 +644,7 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   assert.equal(found.status, "done");
   if (found.status !== "done") return;
   assert.deepEqual(found.candidates.map((candidate) => candidate.url), [page]);
-  assert.deepEqual(found.discards, { listingPage: 1, unpublished: 1, extra: 0, other: 0, stale: 0, outOfRange: 0, foreign: 0 });
+  assert.deepEqual(found.discards, { listingPage: 1, unpublished: 1, extra: 0, other: 0, stale: 0, outOfRange: 0, foreign: 0, gone: 0 });
   const [read] = found.candidates;
   assert.equal(read.pageRead, true);
   // V8.11: a page lists other listings too; the address is never filled from it.
