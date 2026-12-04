@@ -24,7 +24,7 @@ const listing = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
   currency: "MXN", neighborhood: "Lomas Ficticias", municipality: "Zapopan", state: "Jalisco", addressOrReference: "", street: "Av. de los Ejemplos",
   streetNumber: "120", subdivision: "", postalCode: "C.P. 45110", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", portal: "Portal Ejemplo", url: "https://portal.example/propiedades/terreno-1.html",
+  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null, portal: "Portal Ejemplo", url: "https://portal.example/propiedades/terreno-1.html",
   urlKind: "anuncio", pageStatus: "vigente", listingDate: "", notes: "",
   ...overrides,
 });

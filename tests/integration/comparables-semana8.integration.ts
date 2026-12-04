@@ -48,7 +48,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   url: `${site}/anuncio/${path}`, urlKind: "anuncio", pageStatus: "sin_abrir", listingDate: "", notes: "",
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "",
+  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 
@@ -102,9 +102,9 @@ test("V8.8: every search stays with what was asked and what it found, the dialog
     ["Terrenos en venta en Villa Ejemplo, segunda búsqueda", 3, [`${site}/anuncio/tres`, `${site}/anuncio/cuatro`, `${site}/anuncio/cinco`]],
   ]);
   assert.deepEqual(setup.quota, { used: 4, cap: 25, cards: 0 });
-  // Another market of the same valuation shows its own searches; the count is the valuation's.
+  // Another market of the same valuation shows the same searches, each with the market it was made from (video 9.5); the count is the valuation's.
   const houses = await webSearchSetup(fixture.publicId, fixture.user, "INMUEBLE_VENTA");
-  assert.deepEqual(houses.history, []);
+  assert.deepEqual(houses.history.map((round) => [round.id, round.type]), setup.history.map((round) => [round.id, "TERRENO_VENTA"]));
   assert.equal(houses.quota.used, 4);
 });
 
