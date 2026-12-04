@@ -28,11 +28,10 @@ import { AlignHorizontalDistributeCenter,
          Check,
          ChevronDown,
          ChevronUp, 
-         Copy,
          CopyPlus,
          Eraser,
          EllipsisVertical, 
-         FilePlus2, FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
+         FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
          LockKeyhole, Minus, Plus, Trash2, TriangleAlert, Unlink } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
@@ -65,7 +64,9 @@ import {
 } from "@/features/valuations/services/caratula-blocks";
 
 import { ValuationDateField } from "../editor/valuation-date-field";
-import { HeaderDateNotice, useHeaderDates } from "./header-date-notice";
+import { HeaderDateLinkIcon, HeaderDateNotice, useHeaderDates } from "./header-date-notice";
+import { LinkRelationChoices, useLinkRelations } from "./link-relation-choices";
+import { unavailableRelations } from "@/features/valuations/services/link-relations";
 import { conceptDatePatch } from "@/features/valuations/services/header-dates";
 import { TextMarksField, type MarkedTextField } from "./text-marks-toolbar";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
@@ -216,6 +217,7 @@ function ConceptCalculationLinkIcon({ concept, readOnly }: { concept: Concept; r
   const sources = useContext(ConclusionSourcesContext);
   const signers = useDocumentSigners();
   const transfer = useStructureTransfer();
+  const relations = useLinkRelations();
   if (!link?.isCalculated(concept) || concept.calculationUnlinked) return null;
   const signer = followedSignerLabel(concept, signers.signatures);
   // Which value it is linked to (video 8.14, 49:02: «está vinculado… pero no sé a cuál»).
@@ -235,6 +237,13 @@ function ConceptCalculationLinkIcon({ concept, readOnly }: { concept: Concept; r
       readOnly={readOnly}
       onUnlink={() => unlinkFromCalculation(link, concept.id)}
       onRelink={() => link.onSetLinked(concept.id, true)}
+      relation={relations ? (
+        <LinkRelationChoices
+          current="value"
+          unavailable={unavailableRelations("calculation")}
+          onChoose={(mode) => (mode === "unlink" ? unlinkFromCalculation(link, concept.id) : relations.apply([concept.id], mode))}
+        />
+      ) : undefined}
       places={places.map((place) => ({
         label: normalizeConceptTitle(place.concept.label) || "Sin título",
         detail: `${place.location} · comparte ${place.shares}`,
@@ -456,6 +465,9 @@ function ConceptDragOverlay({ concept }: { concept: Concept }) {
   );
 }
 
+/** Why a choice of «Relación» is off where the list cannot change links. */
+const NO_RELATION_HERE = "No se puede cambiar aquí.";
+
 function ConceptLinkStatus({
   conceptId,
   state,
@@ -514,66 +526,14 @@ function ConceptLinkStatus({
             )) : <p className="text-xs text-muted-foreground">No se encontró otro concepto con este dato.</p>}
             <p className="text-[11px] text-muted-foreground">Al cambiarlo aquí o allá, cambia en todos estos lugares. «Desvincular» lo separa.</p>
           </div>
-          <p className="text-xs font-medium text-muted-foreground">Relación</p>
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Vincular concepto"
-              aria-label="Vincular concepto"
-              className={cn(state === "full" && "bg-muted text-blue-600 dark:text-blue-400")}
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("full")}
-            >
-              <Link2 />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Vincular solo dato"
-              aria-label="Vincular solo dato"
-              className={cn(state === "partial" && "bg-muted text-green-600")}
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("value")}
-            >
-              <Link />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Copiar concepto"
-              aria-label="Copiar concepto"
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("copyConcept")}
-            >
-              <Copy />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Copiar solo dato"
-              aria-label="Copiar solo dato"
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("copyValue")}
-            >
-              <FilePlus2 />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Desvincular"
-              aria-label="Desvincular"
-              disabled={!onUnlink}
-              onClick={onUnlink}
-            >
-              <Unlink />
-            </Button>
-          </div>
+          <LinkRelationChoices
+            current={isFull ? "full" : "value"}
+            onChoose={(mode) => (mode === "unlink" ? onUnlink?.() : onChangeRelation?.(mode))}
+            unavailable={{
+              ...(onChangeRelation ? {} : { full: NO_RELATION_HERE, value: NO_RELATION_HERE, copyConcept: NO_RELATION_HERE, copyValue: NO_RELATION_HERE }),
+              ...(onUnlink ? {} : { unlink: NO_RELATION_HERE }),
+            }}
+          />
         </div>
       </PopoverContent>
     </Popover>
@@ -1736,6 +1696,7 @@ export function ConceptEditorRow({
         </div>
         <div className={grid.actions}>
           {cleanTextButton((value) => handleLinkedAwareUpdate({ value }))}
+          <HeaderDateLinkIcon concept={{ id: concept.id, type: effectiveConcept.type, headerDate: concept.headerDate }} readOnly={readOnly} onPatch={handleLinkedAwareUpdate} />
           {calculationLinked ? <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} /> : (
           <ConceptLinkStatus
             conceptId={concept.id}
@@ -1943,6 +1904,7 @@ export function ConceptEditorRow({
       )}
       <div className="flex shrink-0 items-start justify-end gap-1">
         {cleanTextButton((value) => onUpdate(concept.id, { value }))}
+        <HeaderDateLinkIcon concept={{ id: concept.id, type: effectiveConcept.type, headerDate: concept.headerDate }} readOnly={readOnly} onPatch={(patch) => onUpdate(concept.id, patch)} />
         <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} />
         <ConceptOptionsMenu
           concept={effectiveConcept}

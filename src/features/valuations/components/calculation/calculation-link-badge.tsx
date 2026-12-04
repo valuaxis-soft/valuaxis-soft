@@ -25,6 +25,7 @@ export function CalculationLinkBadge({
   onRelink,
   places,
   compact = false,
+  relation,
 }: {
   linked: boolean;
   labels: { linked: string; unlinked: string; title: { linked: string; unlinked: string }; relink: string };
@@ -40,6 +41,8 @@ export function CalculationLinkBadge({
   compact?: boolean;
   /** Where what is linked appears, each with the way to go there (video 8.5, 13:20). */
   places?: Array<{ label: string; detail?: string; onOpen: () => void }>;
+  /** Linked: the choices of «Relación» every link offers (video 9.7, 10:28), in place of the lone «Desvincular». */
+  relation?: ReactNode;
 }) {
   return (
     <Popover>
@@ -87,7 +90,7 @@ export function CalculationLinkBadge({
             ))}
           </div>
         ) : null}
-        {notice ? (
+        {linked && relation && !readOnly && !notice ? relation : notice ? (
           <p className="text-muted-foreground">{notice}</p>
         ) : !readOnly ? (
           <Button type="button" size="sm" variant={linked ? "outline" : "default"} className="w-fit" disabled={busy || disabled} onClick={linked ? onUnlink : onRelink}>

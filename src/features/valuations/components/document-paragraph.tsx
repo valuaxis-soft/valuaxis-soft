@@ -7,6 +7,9 @@ import { useDocumentTheme } from "@/features/valuations/components/document-them
 import { cn } from "@/lib/utils";
 import { DocumentFormula } from "./document-formula";
 import { DocumentConceptValue } from "./document-concept-value";
+import { usePrintVersion } from "./print-version-context";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { withoutSpacerMark } from "@/features/valuations/services/paragraph-spacer";
 
 /** The margins of a concept's "Espacio": above and below, in document pixels. */
 export function conceptSpacingStyle(concept: Pick<Concept, "spacingBefore" | "spacingAfter">): CSSProperties {
@@ -27,6 +30,7 @@ export function DocumentParagraph({
   style?: CSSProperties;
 }) {
   const theme = useDocumentTheme();
+  const version = usePrintVersion();
   if (concept.formulaDisplay) {
     return (
       <div className={theme.conceptRow} style={style}>
@@ -37,7 +41,8 @@ export function DocumentParagraph({
   return (
     <div className={cn(theme.conceptRow, className)} style={style} data-concept-tag={tagStyle}>
       <p className={theme.conceptValue}>
-        <DocumentConceptValue concept={concept} fallback="—" />
+        {/* A dot written only to keep the spaces after it prints blank (print rule 5, video 9.12). */}
+        <DocumentConceptValue concept={printsWith(version, 5) ? { ...concept, value: withoutSpacerMark(concept.value) } : concept} fallback="—" />
       </p>
     </div>
   );

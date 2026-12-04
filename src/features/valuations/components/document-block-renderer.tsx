@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, Fragment, useContext } from "react";
 
 import { VALUE_CHART_WIDTH, type Block, type Concept, type ImageContent, type Apartado, type TableContent, type ContentLayoutItemRef, type ContentLayoutRowV2 } from "@/features/valuations/model";
-import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { apartadoSides, resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { resolveContentLayout, rowPrintsAsTags } from "@/features/valuations/services/content-layout";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
 import { resolvePageBreak, resolvePageOrientation } from "@/features/valuations/services/document-structure";
@@ -345,22 +345,25 @@ export function documentBlockFlowItems(
       continue;
     }
 
-    // PAIRED APARTADOS — keep as one item (must stay side-by-side)
-    if (firstItem.type === "apartado" && structuralRow.items.length === 2) {
-      const item0 = structuralRow.items[0];
-      const item1 = structuralRow.items[1];
-      if (item0.type !== "apartado" || item1.type !== "apartado") continue;
+    // PAIRED APARTADOS — keep as one item (must stay side-by-side); each
+    // side a stack of one to three, one under the other (video 9.7, 16:53).
+    if (firstItem.type === "apartado") {
       const shown = (subBlock: Apartado | undefined) =>
         subBlock && subBlock.enabled !== false && !apartadoPrintsNothing(subBlock) ? subBlock : undefined;
-      const sb1 = shown(subBlocksById.get(item0.apartadoId));
-      const sb2 = shown(subBlocksById.get(item1.apartadoId));
-      if (!sb1 && !sb2) continue;
+      // What prints of each side; a side with nothing to print leaves the page to the other.
+      const sides = apartadoSides(structuralRow)
+        .map((side) => side.flatMap((item) => shown(subBlocksById.get(item.apartadoId)) ?? []))
+        .filter((side) => side.length > 0);
+      if (!sides.length) continue;
+      const shownSubBlocks = sides.flat();
+      const sb1 = sides[0].length === 1 ? sides[0][0] : undefined;
+      const sb2 = sides[1]?.length === 1 ? sides[1][0] : undefined;
       const underTitle = previous === "title" ? true : undefined;
       const tight = compact && previous === "apartado";
       previous = "apartado";
       previousTableRoom = false;
       // For paired apartados, if EITHER requests a page break, the pair starts on a new page
-      const pairedStartOnNewPage = [sb1, sb2].some((subBlock) => subBlock && resolvePageBreak(subBlock) === "new-page");
+      const pairedStartOnNewPage = shownSubBlocks.some((subBlock) => resolvePageBreak(subBlock) === "new-page");
       const pairId = `pair-${block.id}-${structuralRow.id}`;
       items.push({
         id: pairId,
@@ -368,9 +371,14 @@ export function documentBlockFlowItems(
         continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
         ...(compact ? { usesPageFoot: true } : {}),
         node: (
-          <PairedApartados columns={sb1 && sb2 ? pairedChartColumns(sb1, sb2) : ONE_LEFT} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
-            {sb1 ? renderPairedApartado(sb1) : null}
-            {sb2 ? renderPairedApartado(sb2) : null}
+          <PairedApartados columns={sides.length < 2 ? ONE_LEFT : sb1 && sb2 ? pairedChartColumns(sb1, sb2) : null} className={cn(pairedApartadosClassName, tight && COMPACT_GAP)}>
+            {sides.map((side) => (side.length === 1 ? (
+              <Fragment key={side[0].id}>{renderPairedApartado(side[0])}</Fragment>
+            ) : (
+              <div className="space-y-2" data-apartado-stack={side.length} key={side[0].id}>
+                {side.map((subBlock) => <Fragment key={subBlock.id}>{renderPairedApartado(subBlock)}</Fragment>)}
+              </div>
+            )))}
           </PairedApartados>
         ),
       });

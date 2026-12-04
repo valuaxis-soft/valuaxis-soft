@@ -9,15 +9,31 @@ import { Button } from "@/components/ui/button";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import type { Apartado, Block, BlockFlowV2, TableContent } from "@/features/valuations/model";
 import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
-import { apartadoRows, placeApartado, type ApartadoSide } from "@/features/valuations/services/generated-apartado-flow";
+import { apartadoRowSides, placeApartado, type ApartadoSide } from "@/features/valuations/services/generated-apartado-flow";
 import { cn } from "@/lib/utils";
 import { useCaptureStore } from "./capture-host";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { SubblockHandleContext } from "./subblock-handle-context";
 
-const SIDES: Array<{ side: ApartadoSide; className: string; mark: string }> = [
+type Zone = { side: ApartadoSide; className: string; mark: string };
+
+const SIDES: Zone[] = [
   { side: "before", className: "inset-x-0 top-0 h-1/4", mark: "border-t-4" },
   { side: "after", className: "inset-x-0 bottom-0 h-1/4", mark: "border-b-4" },
+  { side: "left", className: "left-0 top-1/4 h-1/2 w-1/2", mark: "border-l-4" },
+  { side: "right", className: "right-0 top-1/4 h-1/2 w-1/2", mark: "border-r-4" },
+];
+
+/**
+ * A subbloque with another column beside it: the edge of its row over and
+ * under it, and over and under it in its own column (video 9.7: two short
+ * ones beside a long one).
+ */
+const SIDES_IN_COLUMNS: Zone[] = [
+  { side: "before", className: "inset-x-0 top-0 h-[10%]", mark: "border-t-4" },
+  { side: "above", className: "inset-x-0 top-[10%] h-[15%]", mark: "border-t-4 border-dashed" },
+  { side: "below", className: "inset-x-0 bottom-[10%] h-[15%]", mark: "border-b-4 border-dashed" },
+  { side: "after", className: "inset-x-0 bottom-0 h-[10%]", mark: "border-b-4" },
   { side: "left", className: "left-0 top-1/4 h-1/2 w-1/2", mark: "border-l-4" },
   { side: "right", className: "right-0 top-1/4 h-1/2 w-1/2", mark: "border-r-4" },
 ];
@@ -40,10 +56,10 @@ export function GeneratedApartadoFlow(props: {
   const [active, setActive] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const byId = new Map(props.shown.map((apartado) => [apartado.id.toLowerCase(), apartado]));
-  const rows = apartadoRows(props.block)
-    .map((row) => row.flatMap((id) => byId.get(id.toLowerCase()) ?? []))
+  const rows = apartadoRowSides(props.block)
+    .map((row) => row.map((side) => side.flatMap((id) => byId.get(id.toLowerCase()) ?? [])).filter((side) => side.length > 0))
     .filter((row) => row.length > 0);
-  const order = rows.flat();
+  const order = rows.flat(2);
   const onDragEnd = ({ active: dragged, over }: DragEndEvent) => {
     setActive(null);
     if (!over) return;
@@ -52,7 +68,7 @@ export function GeneratedApartadoFlow(props: {
     if (!flow) return;
     const next = placeApartado(flow, String(dragged.id), targetId, side as ApartadoSide);
     if (next === flow) {
-      if (String(dragged.id) !== targetId) toast.info("Un renglón lleva hasta dos subbloques: suéltalo arriba o abajo.");
+      if (String(dragged.id) !== targetId) toast.info("Un renglón lleva hasta dos columnas, y cada columna hasta tres subbloques: suéltalo arriba o abajo.");
       return;
     }
     props.onFlowChange(next);
@@ -68,14 +84,18 @@ export function GeneratedApartadoFlow(props: {
     >
       {rows.map((row) => (
         <div
-          key={row.map((apartado) => apartado.id).join("|")}
+          key={row.flat().map((apartado) => apartado.id).join("|")}
           className={cn("grid min-w-0 gap-4", row.length > 1 && "grid-cols-2 items-start")}
           data-generated-apartado-row={row.length}
         >
-          {row.map((apartado) => (
-            <DraggableApartado key={apartado.id} apartado={apartado} disabled={props.disabled || props.shown.length < 2} dragging={active}>
-              {props.render(apartado, order.indexOf(apartado))}
-            </DraggableApartado>
+          {row.map((side) => (
+            <div className="flex min-w-0 flex-col gap-4" key={side[0].id} data-apartado-stack={side.length}>
+              {side.map((apartado) => (
+                <DraggableApartado key={apartado.id} apartado={apartado} zones={row.length > 1 ? SIDES_IN_COLUMNS : SIDES} disabled={props.disabled || props.shown.length < 2} dragging={active}>
+                  {props.render(apartado, order.indexOf(apartado))}
+                </DraggableApartado>
+              ))}
+            </div>
           ))}
         </div>
       ))}
@@ -83,14 +103,14 @@ export function GeneratedApartadoFlow(props: {
   );
 }
 
-function DraggableApartado(props: { apartado: Apartado; disabled: boolean; dragging: string | null; children: ReactNode }) {
+function DraggableApartado(props: { apartado: Apartado; zones: Zone[]; disabled: boolean; dragging: string | null; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: props.apartado.id, disabled: props.disabled });
   return (
     <div ref={setNodeRef} className={cn("relative min-w-0", isDragging && "opacity-50")}>
       <SubblockHandleContext.Provider value={props.disabled ? null : { attributes, listeners, aloneWith: props.apartado.tables.length === 1 ? props.apartado.tables[0].id : null }}>
         {props.children}
       </SubblockHandleContext.Provider>
-      {props.dragging && !isDragging ? SIDES.map((zone) => <DropZone key={zone.side} apartadoId={props.apartado.id} {...zone} />) : null}
+      {props.dragging && !isDragging ? props.zones.map((zone) => <DropZone key={zone.side} apartadoId={props.apartado.id} {...zone} />) : null}
     </div>
   );
 }

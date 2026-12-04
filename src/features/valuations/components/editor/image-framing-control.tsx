@@ -55,7 +55,7 @@ export function ImageFramingControl({
   const imageRatio = useImageRatio(pannableFor ? imageUrl : null);
   const pannable = pannableFor ? pannableFor(imageRatio, size) : { x: true, y: true };
   const atDefaultSize = size.fit === defaultSize.fit && size.scale === defaultSize.scale;
-  const wholeNote = "La imagen completa ya se ve entera; súbele el zoom para acercarla y moverla.";
+  const note = framingNote(pannable, size);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -67,28 +67,8 @@ export function ImageFramingControl({
           Centrar
         </Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FramingSlider
-          id={`${idPrefix}-horizontal`}
-          label="Horizontal"
-          startLabel="Izquierda"
-          endLabel="Derecha"
-          value={focus.x}
-          readOnly={readOnly || !pannable.x}
-          note={pannable.x ? undefined : size.fit === "contain" ? wholeNote : "La imagen ya ocupa todo el ancho del recuadro; solo se puede mover en vertical."}
-          onChange={(x) => onFocusChange({ ...focus, x })}
-        />
-        <FramingSlider
-          id={`${idPrefix}-vertical`}
-          label="Vertical"
-          startLabel="Arriba"
-          endLabel="Abajo"
-          value={focus.y}
-          readOnly={readOnly || !pannable.y}
-          note={pannable.y || size.fit === "contain" ? undefined : "La imagen ya ocupa todo el alto del recuadro; solo se puede mover en horizontal."}
-          onChange={(y) => onFocusChange({ ...focus, y })}
-        />
-      </div>
+      {/* The fit and the zoom go first and nothing above them changes height while they move (video 9.7, 00:29):
+          a note that came and went over the zoom moved the slider under the pointer, which jumped back and forth. */}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-ajuste`}>Ajuste</FieldLabel>
@@ -125,21 +105,54 @@ export function ImageFramingControl({
             <span>Alejar</span>
             <span>Acercar</span>
           </div>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={readOnly || atDefaultSize}
-              onClick={() => onSizeChange(defaultSize)}
-            >
-              Zoom original
-            </Button>
-          </div>
         </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FramingSlider
+          id={`${idPrefix}-horizontal`}
+          label="Horizontal"
+          startLabel="Izquierda"
+          endLabel="Derecha"
+          value={focus.x}
+          readOnly={readOnly || !pannable.x}
+          onChange={(x) => onFocusChange({ ...focus, x })}
+        />
+        <FramingSlider
+          id={`${idPrefix}-vertical`}
+          label="Vertical"
+          startLabel="Arriba"
+          endLabel="Abajo"
+          value={focus.y}
+          readOnly={readOnly || !pannable.y}
+          onChange={(y) => onFocusChange({ ...focus, y })}
+        />
+      </div>
+      {/* Its room is kept when there is nothing to say, so the panel keeps its height and its place. */}
+      <div className="flex min-h-10 items-start justify-between gap-2">
+        <FieldDescription className="text-xs" data-framing-note="">{note}</FieldDescription>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="shrink-0"
+          disabled={readOnly || atDefaultSize}
+          onClick={() => onSizeChange(defaultSize)}
+        >
+          Zoom original
+        </Button>
       </div>
     </div>
   );
+}
+
+/** Why a slider is off for this image and size, in one line under the sliders; empty when both move. */
+export function framingNote(pannable: { x: boolean; y: boolean }, size: CoverImageSize): string {
+  if (pannable.x && pannable.y) return "";
+  if (size.fit === "contain") return "La imagen completa ya se ve entera; súbele el zoom para acercarla y moverla.";
+  if (!pannable.x && !pannable.y) return "La imagen ya llena el recuadro; súbele el zoom para moverla.";
+  return pannable.x
+    ? "La imagen ya ocupa todo el alto del recuadro: solo se mueve en horizontal."
+    : "La imagen ya ocupa todo el ancho del recuadro: solo se mueve en vertical.";
 }
 
 /** Width over height of the image at this address once it loads; null while unknown or without an address. */
@@ -161,7 +174,6 @@ function FramingSlider({
   endLabel,
   id,
   label,
-  note,
   onChange,
   readOnly,
   startLabel,
@@ -170,8 +182,6 @@ function FramingSlider({
   endLabel: string;
   id: string;
   label: string;
-  /** Why the slider is off: there is nothing to move along this axis. */
-  note?: string;
   onChange: (value: number) => void;
   readOnly: boolean;
   startLabel: string;
@@ -196,7 +206,6 @@ function FramingSlider({
         <span>{startLabel}</span>
         <span>{endLabel}</span>
       </div>
-      {note ? <FieldDescription>{note}</FieldDescription> : null}
     </Field>
   );
 }

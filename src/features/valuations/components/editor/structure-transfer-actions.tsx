@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesSearch } from "@/features/valuations/services/link-relations";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Table2, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal, Type } from "lucide-react";
 
@@ -26,12 +27,14 @@ import {
   blockDestinationSections,
   blockMoveLockReason,
   conceptDestinations,
+  contentDestinations,
   contentItemDestinations,
   contentItemLockReason,
   structureLockReason,
   transferPositions,
   type ContainerAddress,
   type ContentItem,
+  type ContentRef,
   type TransferDestination,
   type TransferPosition,
 } from "@/features/valuations/services/structure-transfer";
@@ -58,8 +61,7 @@ export function DestinationPicker({
   options: PickerOption[];
 }) {
   const [filter, setFilter] = useState("");
-  const needle = filter.trim().toLowerCase();
-  const shown = needle ? options.filter((option) => `${option.group} ${option.label} ${option.detail ?? ""}`.toLowerCase().includes(needle)) : options;
+  const shown = options.filter((option) => matchesSearch(`${option.group} ${option.label} ${option.detail ?? ""}`, filter));
   const groups = [...new Set(shown.map((option) => option.group))];
   return (
     <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setFilter(""); }}>
@@ -117,7 +119,7 @@ const containerOptions = (destinations: TransferDestination[], onPick: (destinat
  * When the destination holds nothing to choose around, the move happens at once.
  */
 function useMoveWithPosition({ moving, onMove }: {
-  moving: { conceptIds?: readonly string[]; apartadoId?: string; item?: ContentItem };
+  moving: { conceptIds?: readonly string[]; apartadoId?: string; item?: ContentItem; refs?: readonly ContentRef[] };
   onMove: (destination: TransferDestination, position: TransferPosition | undefined) => void;
 }) {
   const transfer = useStructureTransfer();
@@ -201,26 +203,51 @@ export function MoveConceptPicker({ source, conceptId, open, onOpenChange }: {
   );
 }
 
-/** "Mover a…" of the concepts chosen in a Block or Apartado. */
-export function MoveConceptsButton({ source, conceptIds, onMoved }: { source: ContainerAddress; conceptIds: string[]; onMoved: () => void }) {
+const selectionNoun = (refs: readonly ContentRef[]) => {
+  if (refs.every((ref) => ref.type === "concept")) return refs.length === 1 ? "el concepto" : `${refs.length} conceptos`;
+  return refs.length === 1 ? (refs[0].type === "image" ? "la imagen" : "la tabla") : `${refs.length} elementos`;
+};
+
+/**
+ * "Mover a…" or "Copiar a…" of what is chosen in a Block or Apartado:
+ * concepts, images and tables together (video 9.9, 01:31), in the same order
+ * and with those that share a row together.
+ */
+export function TransferSelectionButton({ mode, source, refs, onDone }: { mode: "move" | "copy"; source: ContainerAddress; refs: ContentRef[]; onDone: () => void }) {
   const transfer = useStructureTransfer();
   const [open, setOpen] = useState(false);
+  const onlyConcepts = refs.every((ref) => ref.type === "concept");
   const { pick, positionPicker } = useMoveWithPosition({
-    moving: { conceptIds },
-    onMove: (destination, position) => { if (transfer?.moveConcepts(source, conceptIds, destination.address, position)) onMoved(); },
+    moving: mode === "move" ? { conceptIds: refs.flatMap((ref) => (ref.type === "concept" ? [ref.id] : [])), refs } : {},
+    onMove: (destination, position) => {
+      const conceptIds = refs.map((ref) => ref.id);
+      const done = mode === "copy"
+        ? transfer?.copyContent(source, refs, destination.address, position)
+        : onlyConcepts ? transfer?.moveConcepts(source, conceptIds, destination.address, position) : transfer?.moveContent(source, refs, destination.address, position);
+      if (done) onDone();
+    },
   });
   if (!transfer) return null;
-  const options = open ? containerOptions(conceptDestinations(transfer.sections, source), pick) : [];
+  const options = open ? containerOptions(contentDestinations(transfer.sections, source, refs), pick) : [];
+  const noun = selectionNoun(refs);
   return (
     <>
-      <Button type="button" size="xs" variant="outline" disabled={transfer.readOnly || !conceptIds.length} onClick={() => setOpen(true)}>
-        <MoveRight data-icon="inline-start" />
-        Mover a…
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={transfer.readOnly || !refs.length}
+        title={mode === "copy" ? "Una copia de lo seleccionado en otro bloque o subbloque, de esta sección o de otra" : "Llevar lo seleccionado a otro bloque o subbloque, de esta sección o de otra"}
+        data-selection-transfer={mode}
+        onClick={() => setOpen(true)}
+      >
+        {mode === "copy" ? <Copy data-icon="inline-start" /> : <MoveRight data-icon="inline-start" />}
+        {mode === "copy" ? "Copiar a…" : "Mover a…"}
       </Button>
       <DestinationPicker
         open={open}
         onOpenChange={setOpen}
-        title={conceptIds.length === 1 ? "Mover el concepto" : `Mover ${conceptIds.length} conceptos`}
+        title={mode === "copy" ? `Copiar ${noun}` : `Mover ${noun}`}
         description="Elige el bloque o subbloque y después el lugar dentro de él. Van en el mismo orden y con los que comparten renglón juntos."
         options={options}
       />
@@ -570,4 +597,22 @@ export function InsertTableBelowMenuItem({ source, conceptId, disabled = false }
       Insertar tabla debajo
     </Button>
   );
+}
+
+/**
+ * What «Seleccionar conceptos» of a Block or Apartado does with images and
+ * tables chosen with the concepts (video 9.9, 01:31): it offers them to
+ * choose, and moves, copies, duplicates or deletes the whole choice in one
+ * step. Spread on the ConceptSelectionScope of the container.
+ */
+export function useSelectionTransfer(source: ContainerAddress, container: Pick<Block | Apartado, "images" | "tables">) {
+  const transfer = useStructureTransfer();
+  return {
+    images: container.images.map((image) => ({ id: image.id, title: image.title })),
+    tables: container.tables.map((table) => ({ id: table.id, title: table.title })),
+    renderMove: (refs: ContentRef[], done: () => void) => <TransferSelectionButton mode="move" source={source} refs={refs} onDone={done} />,
+    renderCopy: (refs: ContentRef[], done: () => void) => <TransferSelectionButton mode="copy" source={source} refs={refs} onDone={done} />,
+    onDuplicateItems: transfer ? (refs: ContentRef[]) => { transfer.duplicateContent(source, refs); } : undefined,
+    onRemoveItems: transfer ? (refs: ContentRef[]) => { transfer.removeContent(source, refs); } : undefined,
+  };
 }

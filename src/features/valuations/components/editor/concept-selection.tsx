@@ -1,12 +1,12 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { AlignHorizontalDistributeCenter, Check, CopyPlus, Eraser, Hash, ListChecks, Minus, MoveRight, Plus, Trash2 } from "lucide-react";
+import { AlignHorizontalDistributeCenter, Check, Copy, CopyPlus, Eraser, Hash, ListChecks, Minus, MoveRight, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { Concept, ConceptValueFormat } from "@/features/valuations/model";
+import type { Concept, ConceptValueFormat, ContentLayoutItemRef } from "@/features/valuations/model";
 import { ALIGN_CHOICES, CELL_FIT_CHOICES, CELL_STYLE_CHOICES, type ConceptCellPatch } from "@/features/valuations/services/concept-cell-format";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, hasTextToClean, takesTextCleanup } from "@/features/valuations/services/text-cleanup";
@@ -16,7 +16,8 @@ import type { TextMark } from "@/features/valuations/services/text-marks";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ValueFormatSelect } from "./value-format-select";
 import { IndentOffsetControl } from "./indent-offset-control";
-import { useDeleteConcepts } from "./delete-confirm";
+import { useConfirmDelete, useDeleteConcepts } from "./delete-confirm";
+import { SelectionLinkRelation } from "./link-relation-choices";
 
 const TEXT_MARKS: Array<{ mark: TextMark; letter: string; title: string; className: string }> = [
   { mark: "bold", letter: "N", title: "Negrita", className: "font-bold" },
@@ -27,8 +28,11 @@ const TEXT_MARKS: Array<{ mark: TextMark; letter: string; title: string; classNa
 /** The two spacings of a concept the selection sets: blank lines before and after it. */
 export type SpacingField = "spacingBefore" | "spacingAfter";
 
-/** Why "Seleccionar conceptos" is disabled in a block or subbloque with no concept yet. */
-export const NO_CONCEPTS_TO_SELECT = "Todavía no hay conceptos aquí: agrega uno con «Agregar» para seleccionarlo.";
+/** Why "Seleccionar conceptos" is disabled in a block or subbloque with nothing in it yet. */
+export const NO_CONCEPTS_TO_SELECT = "Todavía no hay conceptos, imágenes ni tablas aquí: agrega uno con «Agregar» para seleccionarlo.";
+
+/** An image or a table of the container, as the selection counts and names it. */
+export type SelectableItem = { id: string; title: string };
 
 /**
  * Several concepts of one block or subbloque chosen at once, to give them
@@ -41,6 +45,13 @@ export const NO_CONCEPTS_TO_SELECT = "Todavía no hay conceptos aquí: agrega un
 type ConceptSelection = {
   selected: ReadonlySet<string>;
   toggle: (conceptId: string) => void;
+  /**
+   * The images and tables chosen with the concepts (video 9.9, 01:31: «poder
+   * seleccionar tanto imágenes, tablas y conceptos… y llevarlos a otro lado»),
+   * as «image:id» and «table:id».
+   */
+  items: ReadonlySet<string>;
+  toggleItem: (key: string) => void;
 };
 
 const ConceptSelectionContext = createContext<ConceptSelection | null>(null);
@@ -78,6 +89,24 @@ export function ConceptSelectionCheckbox({ conceptId, label }: { conceptId: stri
         aria-label={title}
         checked={selection.selected.has(conceptId)}
         onCheckedChange={() => selection.toggle(conceptId)}
+      />
+    </span>
+  );
+}
+
+const itemKey = (type: "image" | "table", id: string) => `${type}:${id}`;
+
+/** The checkbox an image or a table shows, by its handle, while its container is selecting. */
+export function ContentItemSelectionCheckbox({ type, id }: { type: "image" | "table"; id: string }) {
+  const selection = useConceptSelection();
+  if (!selection) return null;
+  const key = itemKey(type, id);
+  return (
+    <span className="flex size-7 shrink-0 items-center justify-center" data-item-selection={key}>
+      <Checkbox
+        aria-label={type === "image" ? "Seleccionar imagen" : "Seleccionar tabla"}
+        checked={selection.items.has(key)}
+        onCheckedChange={() => selection.toggleItem(key)}
       />
     </span>
   );
@@ -244,6 +273,8 @@ const separator = <span className="mx-1 h-4 border-l" aria-hidden="true" />;
 
 export function ConceptSelectionScope({
   concepts,
+  images = [],
+  tables = [],
   readOnly,
   onApplySpacing,
   onApplyIndent,
@@ -254,12 +285,18 @@ export function ConceptSelectionScope({
   onDuplicate,
   onRemove,
   renderMove,
+  renderCopy,
+  onDuplicateItems,
+  onRemoveItems,
   lockedReason,
   emptyReason = NO_CONCEPTS_TO_SELECT,
   actions,
   children,
 }: {
   concepts: Concept[];
+  /** The images and tables of the container: chosen with the concepts to move, copy, duplicate or delete them together. */
+  images?: SelectableItem[];
+  tables?: SelectableItem[];
   readOnly: boolean;
   /** Gives every chosen concept the blank lines before or after it, in one update. */
   onApplySpacing: (conceptIds: string[], field: SpacingField, lines: number) => void;
@@ -277,8 +314,14 @@ export function ConceptSelectionScope({
   onDuplicate?: (conceptIds: string[]) => void;
   /** Deletes the chosen concepts, in one update; more than three ask first. */
   onRemove?: (conceptIds: string[]) => void;
-  /** The control that moves the chosen concepts ("Mover a…"); `done` ends the selection. */
-  renderMove?: (conceptIds: string[], done: () => void) => ReactNode;
+  /** The control that moves what is chosen ("Mover a…"), concepts, images and tables; `done` ends the selection. */
+  renderMove?: (refs: ContentLayoutItemRef[], done: () => void) => ReactNode;
+  /** The control that copies what is chosen to another place ("Copiar a…"). */
+  renderCopy?: (refs: ContentLayoutItemRef[], done: () => void) => ReactNode;
+  /** A copy of what is chosen when it holds images or tables, after the last of them, in one update. */
+  onDuplicateItems?: (refs: ContentLayoutItemRef[]) => void;
+  /** Deletes what is chosen when it holds images or tables, in one update (it always asks first). */
+  onRemoveItems?: (refs: ContentLayoutItemRef[]) => void;
   /**
    * Why what the selection cannot do here is disabled (the concepts the
    * calculation writes): the controls it is not given show disabled with it,
@@ -298,12 +341,29 @@ export function ConceptSelectionScope({
 }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [items, setItems] = useState<ReadonlySet<string>>(new Set());
   const deleteConcepts = useDeleteConcepts();
+  const confirmDelete = useConfirmDelete();
   // Concepts removed meanwhile drop out of the choice.
   const conceptIds = new Set(concepts.map((concept) => concept.id));
   const chosen = concepts.filter((concept) => selected.has(concept.id));
   const chosenIds = chosen.map((concept) => concept.id);
-  const active = selecting && !readOnly && concepts.length > 0;
+  // Images and tables removed meanwhile drop out of the choice too.
+  const itemKeys = [...images.map((image) => itemKey("image", image.id)), ...tables.map((table) => itemKey("table", table.id))];
+  const chosenItems = itemKeys.filter((key) => items.has(key));
+  const total = concepts.length + itemKeys.length;
+  const chosenCount = chosen.length + chosenItems.length;
+  const refs: ContentLayoutItemRef[] = [
+    ...chosenIds.map((id) => ({ type: "concept" as const, id })),
+    ...chosenItems.map((key) => ({ type: key.startsWith("image:") ? "image" as const : "table" as const, id: key.slice(key.indexOf(":") + 1) })),
+  ];
+  const active = selecting && !readOnly && total > 0;
+  const toggleItem = (key: string) => setItems((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
 
   const toggle = (conceptId: string) => setSelected((current) => {
     const next = new Set(current);
@@ -314,10 +374,12 @@ export function ConceptSelectionScope({
   const stop = () => {
     setSelecting(false);
     setSelected(new Set());
+    setItems(new Set());
   };
   const start = (conceptId: string) => {
     setSelecting(true);
     setSelected(new Set([conceptId]));
+    setItems(new Set());
   };
   const lockedButton = (label: string, icon?: ReactNode) => lockedReason ? (
     <Button type="button" size="xs" variant="outline" disabled title={lockedReason}>
@@ -338,9 +400,9 @@ export function ConceptSelectionScope({
       variant={active ? "secondary" : "ghost"}
       className="ml-auto"
       aria-pressed={active}
-      disabled={!concepts.length}
-      title={concepts.length
-        ? "Elegir varios conceptos para darles el mismo espacio, sangría, formato de celda, alineación o formato del valor, duplicarlos, moverlos o eliminarlos juntos"
+      disabled={!total}
+      title={total
+        ? "Elegir varios conceptos, imágenes o tablas: dar a los conceptos el mismo espacio, sangría, formato de celda, alineación o formato del valor, y duplicar, copiar, mover o eliminar todo junto"
         : emptyReason}
       data-concept-selection-start=""
       onClick={() => (active ? stop() : setSelecting(true))}
@@ -358,11 +420,11 @@ export function ConceptSelectionScope({
       aria-label="Conceptos seleccionados"
       data-concept-selection=""
     >
-      <span className="tabular-nums">{chosen.length} de {concepts.length} seleccionados</span>
-      <Button type="button" size="xs" variant="ghost" onClick={() => setSelected(new Set(conceptIds))}>
+      <span className="tabular-nums" data-selection-count="">{chosenCount} de {total} seleccionados</span>
+      <Button type="button" size="xs" variant="ghost" onClick={() => { setSelected(new Set(conceptIds)); setItems(new Set(itemKeys)); }}>
         Todos
       </Button>
-      <Button type="button" size="xs" variant="ghost" disabled={!chosen.length} onClick={() => setSelected(new Set())}>
+      <Button type="button" size="xs" variant="ghost" disabled={!chosenCount} onClick={() => { setSelected(new Set()); setItems(new Set()); }}>
         Ninguno
       </Button>
       {separator}
@@ -424,15 +486,45 @@ export function ConceptSelectionScope({
           {CLEAN_TEXT_LABEL}
         </Button>
       ) : null}
+      <SelectionLinkRelation chosenIds={chosenIds} />
       {separator}
       {onDuplicate ? (
-        <Button type="button" size="xs" variant="outline" disabled={!chosen.length} title="Una copia de cada seleccionado, a continuación" onClick={() => { onDuplicate(chosenIds); stop(); }}>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={!chosenCount || (chosenItems.length > 0 && !onDuplicateItems)}
+          title={chosenItems.length ? "Una copia de todo lo seleccionado, después del último" : "Una copia de cada seleccionado, a continuación"}
+          onClick={() => {
+            if (chosenItems.length) onDuplicateItems?.(refs);
+            else onDuplicate(chosenIds);
+            stop();
+          }}
+        >
           <CopyPlus data-icon="inline-start" />
           Duplicar
         </Button>
       ) : lockedButton("Duplicar", <CopyPlus data-icon="inline-start" />)}
-      {renderMove ? renderMove(chosenIds, stop) : lockedButton("Mover a…", <MoveRight data-icon="inline-start" />)}
-      {onRemove ? (
+      {renderCopy ? renderCopy(refs, stop) : lockedButton("Copiar a…", <Copy data-icon="inline-start" />)}
+      {renderMove ? renderMove(refs, stop) : lockedButton("Mover a…", <MoveRight data-icon="inline-start" />)}
+      {chosenItems.length && onRemoveItems ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="text-destructive hover:text-destructive"
+          title="Eliminar lo seleccionado (pide confirmación; se deshace con «Deshacer»)"
+          onClick={() => confirmDelete({
+            title: `¿Eliminar ${chosenCount === 1 ? "lo seleccionado" : `los ${chosenCount} seleccionados`}?`,
+            description: "Se quitan con sus datos y dejan de salir en el dictamen. Puedes deshacerlo con «Deshacer» antes de guardar.",
+            confirmLabel: "Eliminar",
+            onConfirm: () => { onRemoveItems(refs); stop(); },
+          })}
+        >
+          <Trash2 data-icon="inline-start" />
+          Eliminar
+        </Button>
+      ) : onRemove ? (
         <Button
           type="button"
           size="xs"
@@ -468,7 +560,7 @@ export function ConceptSelectionScope({
 
   return (
     <ConceptContainerActionsContext.Provider value={readOnly ? null : { applyCellFormat: onApplyCellFormat, startSelection: start }}>
-    <ConceptSelectionContext.Provider value={active ? { selected, toggle } : null}>
+    <ConceptSelectionContext.Provider value={active ? { selected, toggle, items, toggleItem } : null}>
       {actions || selectButton ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-border pb-2" data-container-actions="">
           {actions}

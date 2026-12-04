@@ -1,5 +1,7 @@
 "use client";
 
+import { matchesSearch, type RelationMode } from "@/features/valuations/services/link-relations";
+import { LinkRelationsProvider } from "../editor/link-relation-choices";
 import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
@@ -27,7 +29,7 @@ import {
   ApartadoTransferMenu,
   BlockTransferMenu,
   blockTitleStyleChoice,
-  MoveConceptsButton,
+  useSelectionTransfer,
   PasteApartadoButton,
   PasteBlockButton,
 } from "../editor/structure-transfer-actions";
@@ -126,6 +128,7 @@ import type {
   ConceptValueFormat,
   ContentLayout,
   ImageContent,
+  Letterhead,
   PrincipalCoverImage,
   Apartado,
   TableContent,
@@ -139,7 +142,7 @@ import {
 } from "@/features/valuations/services/caratula-blocks";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
-import { resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
+import { apartadoSides, resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
 import { apartadoRows, placeApartado } from "@/features/valuations/services/generated-apartado-flow";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { ApproachHere, isApproachHereKey } from "../calculation/approach-here";
@@ -253,9 +256,8 @@ function collectConceptReferences(sections: AppSection[], currentBlockId: string
 
 /** The concepts of the valuation to reuse in a block, those matching the search. */
 function searchedConceptReferences(sections: AppSection[], currentBlockId: string, search: string): ConceptReference[] {
-  const needle = search.trim().toLowerCase();
   return collectConceptReferences(sections, currentBlockId).filter((reference) =>
-    !needle || `${reference.concept.label} ${reference.concept.value} ${reference.source}`.toLowerCase().includes(needle));
+    matchesSearch(`${reference.concept.label} ${reference.concept.value} ${reference.source}`, search));
 }
 
 /** Every concept of the valuation, for links and drafts. */
@@ -278,6 +280,8 @@ export function ValuationEditorPanel(props: {
   readOnly: boolean;
   /** "Desvincular" / "Volver a vincular" of a concept the conclusion fills. */
   onSetConceptCalculationLink: (sectionId: string, conceptId: string, linked: boolean) => void;
+  /** «Relación» of many concepts at once, whatever each is linked to. */
+  onChangeConceptsRelation?: (conceptIds: string[], mode: RelationMode, isCalculated: (concept: Concept) => boolean) => void;
   onAddBlock: (sectionId: string, ready?: Block) => void;
   onAddConcept: (sectionId: string, blockId: string, type?: ConceptCreationKind) => void;
   onAddConceptFromExisting: (sectionId: string, blockId: string, source: Concept, mode: "copy" | "full" | "value", apartadoId?: string) => void;
@@ -333,6 +337,8 @@ export function ValuationEditorPanel(props: {
   onUpdateCaratula?: (patch: Partial<CaratulaFormData>) => void;
   onUpdateMeta?: (patch: Partial<ValuationMeta>) => void;
   documentHeaderImage?: ImageContent | null;
+  /** The firm's data: «Encabezado del documento» shows them where the valuation has none (video 9.7, 11:48). */
+  letterhead?: Letterhead | null;
   documentHeaderImageUploading?: boolean;
   onDocumentHeaderImageRemove?: () => void;
   onDocumentHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -359,6 +365,12 @@ export function ValuationEditorPanel(props: {
     isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
     onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
   };
+  // «Relación» of every link, one concept or many (video 9.7, 09:21–11:01).
+  const linkRelations = props.onChangeConceptsRelation && !props.readOnly ? {
+    isCalculated: calculationLink.isCalculated,
+    documentConcepts: () => workspaceConcepts(props.allSections),
+    apply: (conceptIds: string[], mode: RelationMode) => props.onChangeConceptsRelation?.(conceptIds, mode, calculationLink.isCalculated),
+  } : null;
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
@@ -595,6 +607,7 @@ export function ValuationEditorPanel(props: {
         <CaptureStoreProvider value={captureStore}>
         <ConceptValueFormatEverywhere enabled={!isCaratula}>
         <ConceptCalculationLinkScope value={calculationLink}>
+        <LinkRelationsProvider value={linkRelations}>
         {isCaratula ? (
           <ValuationSettingsPanel
             section={section}
@@ -609,6 +622,7 @@ export function ValuationEditorPanel(props: {
                 readOnly={props.readOnly}
                 onUpdate={props.onUpdateCaratula}
                 headerImage={props.documentHeaderImage ?? null}
+                letterhead={props.letterhead}
                 headerImageUploading={props.documentHeaderImageUploading ?? false}
                 onHeaderImageRemove={props.onDocumentHeaderImageRemove}
                 onHeaderImageUpload={props.onDocumentHeaderImageUpload}
@@ -715,6 +729,7 @@ export function ValuationEditorPanel(props: {
             </SortableContext>
           </ContentDndScope>
         )}
+        </LinkRelationsProvider>
         </ConceptCalculationLinkScope>
         </ConceptValueFormatEverywhere>
         </CaptureStoreProvider>
@@ -800,6 +815,8 @@ function SortableBlockEditor(props: {
   });
   const locks = blockToolbarLocks(toolbar);
   const confirmDelete = useConfirmDelete();
+  // Images and tables are chosen with its concepts, to move, copy, duplicate or delete them together.
+  const blockSelection = useSelectionTransfer({ sectionId: section.id, blockId: block.id }, block);
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title (subbloques: ContentApartadoEditor).
   const printBlockTitle = {
     printed: !block.titleHidden,
@@ -1011,9 +1028,7 @@ function SortableBlockEditor(props: {
           onCleanText={(conceptIds) => props.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
           onDuplicate={(conceptIds) => props.onDuplicateConcepts(section.id, block.id, conceptIds)}
           onRemove={(conceptIds) => props.onRemoveConcepts(section.id, block.id, conceptIds)}
-          renderMove={(conceptIds, done) => (
-            <MoveConceptsButton source={{ sectionId: section.id, blockId: block.id }} conceptIds={conceptIds} onMoved={done} />
-          )}
+          {...blockSelection}
         >
           {caratulaBlockKind === "assumptions" ? (
             <LongTextConceptEditor
@@ -1335,6 +1350,8 @@ function ContentApartadoEditor({
   move: { onMoveUp: () => void; onMoveDown: () => void; canMoveUp: boolean; canMoveDown: boolean };
 }) {
   const croquisGenerator = useCroquisGenerator();
+  // Images and tables are chosen with its concepts, to move, copy, duplicate or delete them together.
+  const subBlockSelection = useSelectionTransfer({ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }, subBlock);
   // The chart of the values draws what prints: a concept linked to another, as it shows.
   const shownConcepts = (concepts: Concept[]) => concepts.map((concept) => resolveEffectiveConcept(concept, allWorkspaceConcepts));
   // «Imprimir título» (video 7.1): the same choice in the ⋮ and in the right-click menu of the title.
@@ -1433,13 +1450,7 @@ function ContentApartadoEditor({
         onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch, subBlock.id)}
         onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds, subBlock.id)}
         onRemove={(conceptIds) => editor.onRemoveConcepts(section.id, block.id, conceptIds, subBlock.id)}
-        renderMove={(conceptIds, done) => (
-          <MoveConceptsButton
-            source={{ sectionId: section.id, blockId: block.id, apartadoId: subBlock.id }}
-            conceptIds={conceptIds}
-            onMoved={done}
-          />
-        )}
+        {...subBlockSelection}
       >
       {subBlock.valueChart ? (
         <ValueChartStyleControl
@@ -1523,7 +1534,7 @@ function ContentApartadoEditor({
 
 /** The subbloque shares its row with another: the chart of the values beside them. */
 function sharesItsRow(block: Block, apartadoId: string) {
-  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => row.items.length === 2 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
+  return (resolveBlockFlowV2(block)?.rows ?? []).some((row) => apartadoSides(row).length > 1 && row.items.some((item) => item.type === "apartado" && item.apartadoId === apartadoId));
 }
 
 /** «Quitar espacios y renglones de más» of the chosen texts; what is not a text stays as it is. */

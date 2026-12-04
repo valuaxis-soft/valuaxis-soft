@@ -307,6 +307,12 @@ export type BlockFlowContentRowRef = {
 export type BlockFlowApartadoRef = {
   type: "apartado";
   apartadoId: string;
+  /**
+   * Goes under the subbloque before it, on the same side of the row (video
+   * 9.7, 16:53): a long subbloque on one side and two or three short ones
+   * stacked on the other. Absent: it starts a side of its own.
+   */
+  stacked?: true;
 };
 
 /** A single cell item inside a V2 structural row. */
@@ -317,7 +323,8 @@ export type BlockFlowCellItem = BlockFlowContentRowRef | BlockFlowApartadoRef;
  *
  * Valid compositions:
  *  - CONTENT ROW: exactly 1 content-row ref
- *  - APARTADO ROW: 1 or 2 apartado refs
+ *  - APARTADO ROW: 1 or 2 sides of apartado refs, each side a stack of up
+ *    to 3 (`stacked` refs go under the one before them)
  *
  * Mixed content-row + apartado is NOT valid in this phase.
  */

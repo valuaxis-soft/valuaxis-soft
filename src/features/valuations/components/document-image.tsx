@@ -2,9 +2,13 @@ import type { ImageCaption, ImageContent } from "@/features/valuations/model";
 import { resolveImageWidthPercent } from "@/features/valuations/services/document-image-layout";
 import { isQuarterTurn, printedImageCaptions } from "@/features/valuations/services/image-captions";
 import { imageFramingScale, imageFramingStyle, LONE_IMAGE_MAX_HEIGHT_PX } from "@/features/valuations/services/image-framing";
+import { hasTextMarks } from "@/features/valuations/services/text-marks";
+import { printsWith } from "@/features/valuations/services/print-version";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLayoutInvalidation } from "./document-preview-page";
+import { markedRuns } from "./document-concept-value";
+import { usePrintVersion } from "./print-version-context";
 
 const EMPTY_VALUE = "No se proporcionó";
 
@@ -156,10 +160,16 @@ function CaptionRoom({ below = false }: { below?: boolean }) {
   return <div aria-hidden="true" className={cn(below ? "mt-1" : "mb-1", "invisible text-[9px] font-semibold")} data-caption-room="">&nbsp;</div>;
 }
 
+/** A caption with the bold, italics and underline the appraiser gave it; one concluded before prints its text as written. */
+function CaptionText({ text }: { text: string }) {
+  const marked = printsWith(usePrintVersion(), 5) && hasTextMarks(text);
+  return <>{marked ? markedRuns(text) : text}</>;
+}
+
 export function ImageCaptionLine({ caption, below = false, as: Line = "figcaption" }: { caption: ImageCaption; below?: boolean; as?: "figcaption" | "p" }) {
   return (
     <Line className={cn(below ? "mt-1" : "mb-1", "text-[9px] font-semibold text-slate-600", CAPTION_ALIGN_CLASS[caption.align])}>
-      {caption.text.trim()}
+      <CaptionText text={caption.text.trim()} />
     </Line>
   );
 }

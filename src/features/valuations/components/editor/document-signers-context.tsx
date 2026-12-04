@@ -19,7 +19,8 @@ import {
   signatureSignerOf,
 } from "@/features/valuations/services/document-signers";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
-import { withSignatureIds, type ValuationSignature } from "@/features/valuations/services/valuation-signatures";
+import { emptySignature, printedSignatureLines, withSignatureIds, type ValuationSignature } from "@/features/valuations/services/valuation-signatures";
+import { cn } from "@/lib/utils";
 
 type DocumentSigners = {
   signatures: readonly ValuationSignature[];
@@ -135,13 +136,12 @@ export function SignatureConceptField({ concept, readOnly, onChange }: { concept
         <p className="text-xs text-highlight-strong" role="status">Este valuador ya no está en las firmas de la carátula: elige otro o agrégalo. Mientras tanto no se imprime.</p>
       ) : (
         <div className="flex flex-wrap justify-center gap-4 text-center text-xs">
-          {(printed.length ? printed : [null]).map((signature, index) => (
-            <div key={index} className="min-w-32 pt-5">
+          {(printed.length ? printed : [emptySignature()]).map((signature, index) => (
+            <div key={index} className="w-max min-w-32 max-w-full pt-5" data-signature-preview="">
               <div className="border-t border-foreground/50 pt-1">
-                <p className="font-semibold">{signature?.name.trim() || "Firma pendiente"}</p>
-                <p className="text-muted-foreground">{signature?.cedula.trim() ? `Cédula profesional ${signature.cedula.trim()}` : "Cédula profesional pendiente"}</p>
-                {signature?.specialty?.trim() ? <p className="text-muted-foreground">{signature.specialty.trim()}</p> : null}
-                {signature?.role.trim() ? <p className="uppercase text-muted-foreground">{signature.role.trim()}</p> : null}
+                {printedSignatureLines(signature).map((line) => (
+                  <p key={line.key} className={cn(line.kind !== "name" && "text-muted-foreground", line.kind === "role" && "uppercase", line.bold ? "font-semibold" : "font-normal")}>{line.text}</p>
+                ))}
               </div>
             </div>
           ))}

@@ -363,6 +363,21 @@ function ConceptPresentationControl({
   );
 }
 
+/** A small drawing of how the subbloque prints: its concepts in two columns, or one under another with the names lined up. */
+function DesignSketch({ columns = false }: { columns?: boolean }) {
+  const line = (key: number) => (
+    <span key={key} className="flex items-center gap-1">
+      <span className={cn("h-1.5 rounded-full bg-current opacity-60", columns ? "w-6" : "ml-auto w-8")} />
+      <span className="h-1.5 w-10 rounded-full bg-current opacity-30" />
+    </span>
+  );
+  return (
+    <span className={cn("grid w-full gap-1", columns ? "grid-cols-2" : "grid-cols-1 pr-16")} aria-hidden="true">
+      {[0, 1, 2, 3].map(line)}
+    </span>
+  );
+}
+
 function ApartadoPresentationModeControl({
   presentationMode,
   disabled = false,
@@ -392,31 +407,37 @@ function ApartadoPresentationModeControl({
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-48 p-3">
+      <PopoverContent align="end" className="w-80 p-3" data-subblock-design="">
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">Diseño del subbloque</p>
           <Button
             type="button"
             size="sm"
             variant={!isTechnical ? "default" : "outline"}
-            className="w-full justify-start text-xs"
+            className="h-auto w-full flex-col items-start gap-1 py-2 text-left text-xs whitespace-normal"
             disabled={disabled}
             onClick={() => onChange(undefined)}
           >
-            Normal: concepto y dato lado a lado
+            <span>Normal: como lo acomodas aquí</span>
+            <DesignSketch columns />
           </Button>
           <Button
             type="button"
             size="sm"
             variant={isTechnical ? "default" : "outline"}
-            className="w-full justify-start text-xs"
+            className="h-auto w-full flex-col items-start gap-1 py-2 text-left text-xs whitespace-normal"
             disabled={disabled}
             onClick={() => onChange("technical-list")}
           >
-            Lista de una columna
+            <span>Lista de una columna (ficha técnica)</span>
+            <DesignSketch />
           </Button>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            En la lista cada concepto va con su dato en un renglón angosto, uno debajo de otro, como una ficha técnica. No cambia el tamaño de la letra.
+          {/* Video 9.7, 07:39: «o me explican en qué casos, o me lo quitan». */}
+          <p className="text-[11px] leading-snug text-muted-foreground" data-subblock-design-help="">
+            Con «Normal» el dictamen imprime los conceptos en las columnas en que los acomodas aquí. Con «Lista», aunque aquí estén en dos o tres
+            columnas, el dictamen los imprime uno debajo de otro, con los nombres alineados y los datos empezando a la misma altura. Sirve para la
+            ficha técnica de una máquina o un vehículo (Marca, Modelo, Serie, Motor…), que se lee de corrido, sin tener que reacomodar los conceptos.
+            No cambia el tamaño de la letra ni lo que se ve aquí.
           </p>
         </div>
       </PopoverContent>

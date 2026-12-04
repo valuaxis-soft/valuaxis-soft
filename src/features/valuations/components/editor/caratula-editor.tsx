@@ -20,6 +20,7 @@ import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import type {
   CaratulaFormData,
   ImageContent,
+  Letterhead,
   ValuationMeta,
 } from "@/features/valuations/model";
 
@@ -69,6 +70,20 @@ function headerProblems(errors: CaratulaValidationErrors) {
   return hasCaratulaValidationErrors(own) ? [describeCaratulaErrors(own)] : [];
 }
 
+/** What the firm's data fill in when the valuation has none of its own, and the note that says so. */
+const INHERITED_NOTE = "Del despacho («Datos del despacho»). Si lo cambias aquí, cambia solo en este avalúo.";
+
+/**
+ * A datum of the header as it prints: the valuation's own, or else the
+ * firm's (video 9.7, 11:48: the fields read empty while the header printed
+ * the firm's address, phone and email). `inherited` when it is the firm's.
+ */
+export function headerFieldShown(own: string, firm: string | null | undefined): { value: string; inherited: boolean } {
+  if (own.trim()) return { value: own, inherited: false };
+  const fallback = firm?.trim() ?? "";
+  return { value: fallback, inherited: Boolean(fallback) };
+}
+
 /**
  * «Encabezado del documento»: the data of the header of every page (address,
  * phone, email, extra data, dates, folio and logo). It is configuration
@@ -81,10 +96,13 @@ export function CaratulaHeaderSettings({
   readOnly,
   headerImage,
   headerImageUploading,
+  letterhead,
   onHeaderImageRemove,
   onHeaderImageUpload,
 }: {
   caratula: CaratulaFormData;
+  /** The firm's data, which the header prints where the valuation has none. */
+  letterhead?: Letterhead | null;
   meta: ValuationMeta;
   onUpdate: (patch: Partial<CaratulaFormData>) => void;
   readOnly: boolean;
@@ -94,6 +112,9 @@ export function CaratulaHeaderSettings({
   onHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const errors = validateCaratula(caratula, meta);
+  const address = headerFieldShown(caratula.direccionEmpresa, letterhead?.address);
+  const phone = headerFieldShown(caratula.telefonoEmpresa, letterhead?.phone);
+  const email = headerFieldShown(caratula.correoEmpresa, letterhead?.email);
   const validUntil = validUntilDate(caratula.fechaAvaluo, caratula.mesesVigencia);
   const summary = [
     caratula.folio ? `Folio ${caratula.folio}` : "Sin folio",
@@ -108,7 +129,8 @@ export function CaratulaHeaderSettings({
         <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
           <CaratulaField
             label="Dirección del encabezado"
-            value={caratula.direccionEmpresa}
+            value={address.value}
+            description={address.inherited ? INHERITED_NOTE : undefined}
             readOnly={readOnly}
             onChange={(direccionEmpresa) => onUpdate({ direccionEmpresa })}
           />
@@ -119,10 +141,12 @@ export function CaratulaHeaderSettings({
             inputMode="numeric"
             label="Teléfono"
             type="tel"
-            value={formatMexicanPhone(caratula.telefonoEmpresa)}
+            value={phone.inherited ? phone.value : formatMexicanPhone(caratula.telefonoEmpresa)}
+            description={phone.inherited ? INHERITED_NOTE : undefined}
             readOnly={readOnly}
             onChange={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
-            onBlur={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
+            // The firm's own stays the firm's until it is changed here.
+            onBlur={phone.inherited ? undefined : (telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
           />
         </div>
         <div className="min-w-0 @3xl:col-span-4">
@@ -130,7 +154,8 @@ export function CaratulaHeaderSettings({
             error={errors.correoEmpresa}
             label="Correo"
             type="email"
-            value={caratula.correoEmpresa}
+            value={email.value}
+            description={email.inherited ? INHERITED_NOTE : undefined}
             readOnly={readOnly}
             onChange={(correoEmpresa) => onUpdate({ correoEmpresa })}
           />
@@ -183,6 +208,7 @@ export function CaratulaHeaderSettings({
         <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
           <DocumentHeaderImageEditor
             image={headerImage}
+            firmLogoUrl={letterhead?.logoUrl ?? null}
             readOnly={readOnly}
             uploading={headerImageUploading}
             onRemove={onHeaderImageRemove}
@@ -195,12 +221,15 @@ export function CaratulaHeaderSettings({
 }
 
 function DocumentHeaderImageEditor({
+  firmLogoUrl,
   image,
   onRemove,
   onUpload,
   readOnly,
   uploading,
 }: {
+  /** The firm's logo, which prints while the valuation has no image of its own. */
+  firmLogoUrl: string | null;
   image: ImageContent | null;
   onRemove?: () => void;
   onUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -213,16 +242,18 @@ function DocumentHeaderImageEditor({
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/20 p-2">
       <div className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-        {image?.src ? (
+        {image?.src || firmLogoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="max-h-full max-w-full object-contain" src={image.src} alt={image.title || "Imagen del encabezado"} />
+          <img className="max-h-full max-w-full object-contain" src={image?.src || firmLogoUrl || ""} alt={image?.title || "Imagen del encabezado"} data-header-image-shown={image?.src ? "own" : "firm"} />
         ) : (
           <ImagePlus className="size-5" />
         )}
       </div>
       <div className="min-w-0 flex-1">
         <FieldLabel>Imagen del encabezado</FieldLabel>
-        <FieldDescription className="truncate">{image?.title || "Opcional; el logo del documento."}</FieldDescription>
+        <FieldDescription className={image?.src || !firmLogoUrl ? "truncate" : undefined}>
+          {image?.title || (firmLogoUrl ? "El logo del despacho («Datos del despacho»). Si subes otra imagen, cambia solo en este avalúo." : "Opcional; el logo del documento.")}
+        </FieldDescription>
       </div>
       <div className="flex items-center gap-1">
         <UploadButton
@@ -399,10 +430,12 @@ function CaratulaField({
   type?: string;
   value: string;
 }) {
+  const id = React.useId();
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel>{label}</FieldLabel>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        id={id}
         aria-invalid={Boolean(error)}
         disabled={readOnly}
         inputMode={inputMode}

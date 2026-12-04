@@ -66,6 +66,19 @@
  *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
  *    - The room between the pieces of a section (blocks, subbloques and
  *      images) is half of what it was (video 9.6, 26:26).
+ *    Editor (carátula, signatures and free text):
+ *    - A free text that starts with a lone «.» or «,» followed by spaces
+ *      (written only to keep them) prints that mark blank, so the shaded
+ *      labels show no stray dot (paragraph-spacer.ts).
+ *    - The lines under a signature: the cédula with its colon and the name
+ *      the appraiser gave it («Cédula federal: 123»), his own data, his
+ *      order and his bold lines; each signature as wide as its longest line,
+ *      up to the page, so the specialty reads on one line
+ *      (caratula-preview-modules.tsx, SignatureLines).
+ *    - The carátula's title of the property prints as the appraiser wrote
+ *      it, not forced into capitals; the captions of the images and the
+ *      titles of the tables print the bold, italics and underline he gave
+ *      them (caratula-preview-modules.tsx, image-captions).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

@@ -7,6 +7,8 @@ import type { TableContent } from "@/features/valuations/model";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { CellNotice } from "./cell-notice";
+import { CellLinkStatus } from "./cell-link-status";
+import { withoutCellLink } from "@/features/valuations/services/cell-links";
 import { LIVE_WARNING_CLASS } from "@/features/valuations/components/calculation/live-cell";
 import {
   ensureTableV2,
@@ -135,9 +137,11 @@ import {
   setTableCellStyles,
   tableCellStyle,
   toggleTableMark,
+  toggleTitleMark,
   writeCellTexts,
   type StyleMark,
 } from "../../services/table-cell-style";
+import { textMarkOfShortcut } from "@/features/valuations/services/text-marks";
 import {
   CaptureSlotTarget,
   captureFieldLike,
@@ -233,6 +237,13 @@ import { cn } from "@/lib/utils";
 /* ================================================================== */
 /*  V2 updater wrapper                                                 */
 /* ================================================================== */
+
+/** N, K and S of the title's right-click menu, with their keys. */
+const TITLE_MARKS: ReadonlyArray<[StyleMark, string, string]> = [
+  ["bold", "Negrita", "Ctrl+B"],
+  ["italic", "Cursiva", "Ctrl+I"],
+  ["underline", "Subrayado", "Ctrl+U"],
+];
 
 function v2Updater(fn: (table: TableV2) => TableV2): (current: TableContent) => TableContent {
   return (current) => {
@@ -1019,7 +1030,21 @@ function EditableTableCell({
       }
       applyFormulaText(text);
     },
+    // «Buscar texto» leaves the cell following what it took (video 9.12, 08:27).
+    onLinkedText: (text, link) => onUpdate(tableId, v2Updater((v2) => ({
+      ...v2,
+      rows: v2.rows.map((r) => {
+        if (r.id !== row.id) return r;
+        const format = r.cells[column.id]?.format;
+        return { ...r, cells: { ...r.cells, [column.id]: { kind: "value", value: text, link, ...(format ? { format } : {}) } } };
+      }),
+    }))),
   });
+  const cellLink = cell?.kind === "value" && cell.link ? cell.link : null;
+  const unlinkCell = () => onUpdate(tableId, v2Updater((v2) => ({
+    ...v2,
+    rows: v2.rows.map((r) => (r.id !== row.id || !r.cells[column.id] ? r : { ...r, cells: { ...r.cells, [column.id]: withoutCellLink(r.cells[column.id]) } })),
+  })));
   const reference = useFormulaReferenceTarget(fieldKey, (homeTableId) => cellReferenceText(index, tableId, tableV2, row.id, column.id, homeTableId));
   // The field of a capture is its panel's (a portal): React hands its clicks to the panel, not to this cell. While a
   // formula is being written, a click on it writes this cell's reference, as on any cell (video 8.7: «se abre el editor»).
@@ -1440,6 +1465,7 @@ function EditableTableCell({
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
             )}
+            {cellLink && !writingFormula ? <CellLinkStatus link={cellLink} readOnly={readOnly || locked} onUnlink={unlinkCell} /> : null}
           </div>
           </CellNotice>
           )}
@@ -2231,10 +2257,24 @@ export function TableEditorItem({
                 style={cellStyleCss(titleStyle)}
                 aria-label="Título de la tabla"
                 data-table-title={table.id}
+                onKeyDown={(event) => {
+                  // Ctrl/⌘+B, I, U on the title, as on a concept or a caption (video 9.6, 20:22).
+                  const mark = textMarkOfShortcut(event);
+                  if (!mark || readOnly) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)));
+                }}
               />
             </ContextMenuTrigger>
             {!readOnly ? (
               <ContextMenuContent className="w-72" aria-label="Menú del título de la tabla">
+                {TITLE_MARKS.map(([mark, label, keys]) => (
+                  <ContextMenuItem key={mark} data-title-mark={mark} onClick={() => onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)))}>
+                    {label}
+                    <span className="ml-auto text-xs text-muted-foreground">{keys}</span>
+                  </ContextMenuItem>
+                ))}
                 <MenuGroups groups={[tableFormatGroup(tableFormat)]} parts={CONTEXT_PARTS} handlers={{ onAction: (action) => void tableFormat.run(action) }} />
               </ContextMenuContent>
             ) : null}

@@ -46,6 +46,14 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `conclusion-boxes-polish.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas): en Rentas, las etiquetas largas de los recuadros se leen en un renglón en el editor y en la vista previa y el marco grueso tiene el mismo color en los dos; la barra de fórmulas de una cifra de «Determinación del valor» de Ingresos lleva el nombre de su renglón; y en Costos un clic seguido de lo que se escribe, sin pausa, deja exactamente lo escrito.
 
+`stacked-subbloques.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas) arrastra en la carátula un subbloque a la izquierda de otro y uno más debajo del corto (video 9.7): el lugar se ve y se resalta durante el arrastre, quedan dos apilados junto al largo y la vista previa los imprime igual.
+
+`link-relations.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): «Vincular con…» encuentra «Cédula profesional» escrito «cedula» (video 9.7); la fecha vinculada al encabezado lleva el ícono de vínculo y el dato de una firma ofrece la misma «Relación»; y «Vínculo» de «Seleccionar conceptos» vincula por completo dos conceptos a la vez.
+
+`signature-lines.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): en «Firmas» de la carátula nombra la cédula («Cédula federal»), agrega un dato propio, sube la especialidad y la pone en negritas con el clic derecho (videos 9.6 y 9.7); la vista previa los imprime en ese orden, con los dos puntos después de la cédula y la especialidad en un renglón.
+
+`caratula-cover-sem9.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): el zoom de «Encuadre en la carátula» sigue al ratón de 100 % a 150 % sin regresarse y el panel no se mueve; el título del bien se imprime como se escribió; «Encabezado del documento» muestra los datos del despacho; una leyenda toma negrita con Ctrl+B y cursiva con el clic derecho y así se imprime; «Datos del despacho» avisa lo que no se ha guardado, guarda al primer clic y el encabezado del avalúo lo lee; y «Diseño del subbloque» explica cuándo sirve la lista de una columna (videos 9.6 y 9.7).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

@@ -15,7 +15,8 @@
  * V2 structural rows support:
  *  - Content row: full-width content layout row
  *  - Single apartado: full-width SortableApartado with left/right merge zones
- *  - Paired apartados: two SortableApartados in 50/50 CSS Grid
+ *  - Apartados side by side: two columns in a 50/50 CSS Grid, each a stack
+ *    of one to three SortableApartados with zones over and under them
  */
 
 import { useCallback, useEffect, useMemo } from "react";
@@ -29,12 +30,14 @@ import type {
 } from "../../model";
 import { resolveContentLayout } from "../../services/content-layout";
 import {
+  apartadoSides,
   resolveBlockFlowV2,
   moveBlockFlowV2Apartado,
 } from "../../services/block-flow";
 import {
   findHomeContentRowId,
   planApartadoBoundarySlots,
+  planApartadoSideSlots,
   planBlockBoundarySlots,
   planContentDropSlots,
 } from "../../services/content-drop";
@@ -369,6 +372,12 @@ export function BlockFlowRenderer({
     return new Map(plan.map((rowPlan) => [rowPlan.structuralRowId, rowPlan]));
   }, [landingApartadoId, activeApartadoId, shownFlow]);
 
+  // Beside, over and under the other subbloques of the Block, while one of its own is dragged.
+  const apartadoSideSlots = useMemo(
+    () => (activeApartadoId && blockFlowV2 ? planApartadoSideSlots(blockFlowV2, activeApartadoId) : null),
+    [activeApartadoId, blockFlowV2],
+  );
+
   /* ---- Render callback ---- */
   const renderItem = useMemo(
     () =>
@@ -484,70 +493,45 @@ export function BlockFlowRenderer({
             );
           }
 
-          /* --- Single apartado structural row --- */
-          if (
-            firstItem.type === "apartado" &&
-            structuralRow.items.length === 1
-          ) {
-            const subBlock = subBlocksById.get(firstItem.apartadoId);
-            if (!subBlock) return null;
-            const flowIdx = apartadoVisualIndex.get(firstItem.apartadoId) ?? 0;
-            return (
-              <BfRowDropZones
-                key={`row-${structuralRow.id}`}
-                blockId={block.id}
-                rowId={structuralRow.id}
-                activeApartadoId={landingApartadoId}
-                apartadoBefore={apartadoSlotsByRowId?.get(structuralRow.id)?.before}
-                apartadoAfter={apartadoSlotsByRowId?.get(structuralRow.id)?.after}
-                activeColumnId={activeColumnId}
-                activeTarget={activeTarget}
-                containerRef={{ kind: "block", blockId: block.id }}
-                contentBefore={boundarySlotsByRowId?.get(structuralRow.id)?.before}
-                contentAfter={boundarySlotsByRowId?.get(structuralRow.id)?.after}
-              >
+          /* --- Apartado structural row: one alone, or one or two columns of them side by side --- */
+          if (firstItem.type === "apartado") {
+            const sides = apartadoSides(structuralRow);
+            const renderOne = (apartadoId: string) => {
+              const subBlock = subBlocksById.get(apartadoId);
+              if (!subBlock) return null;
+              const flowIdx = apartadoVisualIndex.get(apartadoId) ?? 0;
+              return (
                 <BfApartadoDropZones
-                  apartadoId={firstItem.apartadoId}
-                  isSingleton={true}
+                  key={apartadoId}
+                  apartadoId={apartadoId}
+                  placements={apartadoSideSlots?.get(apartadoId)}
                   activeApartadoId={activeApartadoId}
                   activeTarget={activeTarget}
                 >
                   <BfApartadoInsideDropZone
-                    apartadoId={firstItem.apartadoId}
+                    apartadoId={apartadoId}
                     blockId={block.id}
-                    activeColumnId={apartadoActiveColumnId(firstItem.apartadoId)}
+                    activeColumnId={apartadoActiveColumnId(apartadoId)}
                     activeTarget={activeTarget}
                     hasContent={subBlock.concepts.length > 0 || subBlock.images.length > 0 || subBlock.tables.length > 0}
                   >
                     <SortableApartado
-                      apartadoId={firstItem.apartadoId}
+                      apartadoId={apartadoId}
                       blockId={block.id}
                       disabled={readOnly || !onBlockFlowChange}
                     >
-                      {renderApartado(subBlock, flowIdx, { activeColumnId: apartadoActiveColumnId(firstItem.apartadoId), activeTarget })}
+                      {renderApartado(subBlock, flowIdx, { activeColumnId: apartadoActiveColumnId(apartadoId), activeTarget })}
                     </SortableApartado>
                   </BfApartadoInsideDropZone>
                 </BfApartadoDropZones>
-              </BfRowDropZones>
-            );
-          }
-
-          /* --- Paired apartados structural row (2 apartados, 50/50) --- */
-          if (
-            firstItem.type === "apartado" &&
-            structuralRow.items.length === 2
-          ) {
-            const item0 = structuralRow.items[0];
-            const item1 = structuralRow.items[1];
-            if (item0.type !== "apartado" || item1.type !== "apartado") return null;
-            const sb1 = subBlocksById.get(item0.apartadoId);
-            const sb2 = subBlocksById.get(item1.apartadoId);
-            if (!sb1 && !sb2) return null;
-            const flowIdx1 = apartadoVisualIndex.get(item0.apartadoId) ?? 0;
-            const flowIdx2 = apartadoVisualIndex.get(item1.apartadoId) ?? 0;
+              );
+            };
+            const alone = sides.length === 1 && sides[0].length === 1;
+            if (alone && !subBlocksById.has(firstItem.apartadoId)) return null;
+            if (!alone && !sides.flat().some((item) => subBlocksById.has(item.apartadoId))) return null;
             return (
               <BfRowDropZones
-                key={`pair-${structuralRow.id}`}
+                key={`${alone ? "row" : "pair"}-${structuralRow.id}`}
                 blockId={block.id}
                 rowId={structuralRow.id}
                 activeApartadoId={landingApartadoId}
@@ -559,56 +543,16 @@ export function BlockFlowRenderer({
                 contentBefore={boundarySlotsByRowId?.get(structuralRow.id)?.before}
                 contentAfter={boundarySlotsByRowId?.get(structuralRow.id)?.after}
               >
-                <div className="group/pair grid grid-cols-1 gap-1 sm:grid-cols-2" data-paired="">
-                  {sb1 ? (
-                    <BfApartadoDropZones
-                      apartadoId={item0.apartadoId}
-                      isSingleton={false}
-                      activeApartadoId={activeApartadoId}
-                      activeTarget={activeTarget}
-                    >
-                      <BfApartadoInsideDropZone
-                        apartadoId={item0.apartadoId}
-                        blockId={block.id}
-                        activeColumnId={apartadoActiveColumnId(item0.apartadoId)}
-                        activeTarget={activeTarget}
-                        hasContent={sb1.concepts.length > 0 || sb1.images.length > 0 || sb1.tables.length > 0}
-                      >
-                        <SortableApartado
-                          apartadoId={item0.apartadoId}
-                          blockId={block.id}
-                          disabled={readOnly || !onBlockFlowChange}
-                        >
-                          {renderApartado(sb1, flowIdx1, { activeColumnId: apartadoActiveColumnId(item0.apartadoId), activeTarget })}
-                        </SortableApartado>
-                      </BfApartadoInsideDropZone>
-                    </BfApartadoDropZones>
-                  ) : null}
-                  {sb2 ? (
-                    <BfApartadoDropZones
-                      apartadoId={item1.apartadoId}
-                      isSingleton={false}
-                      activeApartadoId={activeApartadoId}
-                      activeTarget={activeTarget}
-                    >
-                      <BfApartadoInsideDropZone
-                        apartadoId={item1.apartadoId}
-                        blockId={block.id}
-                        activeColumnId={apartadoActiveColumnId(item1.apartadoId)}
-                        activeTarget={activeTarget}
-                        hasContent={sb2.concepts.length > 0 || sb2.images.length > 0 || sb2.tables.length > 0}
-                      >
-                        <SortableApartado
-                          apartadoId={item1.apartadoId}
-                          blockId={block.id}
-                          disabled={readOnly || !onBlockFlowChange}
-                        >
-                          {renderApartado(sb2, flowIdx2, { activeColumnId: apartadoActiveColumnId(item1.apartadoId), activeTarget })}
-                        </SortableApartado>
-                      </BfApartadoInsideDropZone>
-                    </BfApartadoDropZones>
-                  ) : null}
-                </div>
+                {alone ? renderOne(firstItem.apartadoId) : (
+                  // Each column a stack of subbloques, one under the other (video 9.7: a long one beside two short ones).
+                  <div className="group/pair grid grid-cols-1 items-start gap-1 sm:grid-cols-2" data-paired="">
+                    {sides.map((side) => (
+                      <div className="flex min-w-0 flex-col gap-1" data-apartado-stack={side.length} key={side[0].apartadoId}>
+                        {side.map((item) => renderOne(item.apartadoId))}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </BfRowDropZones>
             );
           }

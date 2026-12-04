@@ -2,6 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import { cn } from "@/lib/utils";
+import type { BlockFlowApartadoPlacement } from "../../services/block-flow";
 import type { ContentDropSlotState } from "../../services/content-drop";
 import { buildContentColumnDndId, type ContentContainerRef } from "./content-dnd-ids";
 
@@ -137,24 +138,24 @@ export function parseBfRowDropZoneId(id: string): { blockId: string; rowId: stri
 }
 
 /**
- * Build an apartado left/right drop zone ID.
- * Convention: `bfapartado-{apartadoId}::{left|right}`
+ * Build an apartado side drop zone ID.
+ * Convention: `bfapartado-{apartadoId}::{left|right|above|below}`
  */
-export function buildBfApartadoDropZoneId(data: { apartadoId: string; placement: "left" | "right" }): string {
+export function buildBfApartadoDropZoneId(data: { apartadoId: string; placement: BlockFlowApartadoPlacement }): string {
   return `${BF_APARTADO_PREFIX}${data.apartadoId}${BF_SEP}${data.placement}`;
 }
 
 /**
  * Parse an apartado drop zone ID.
  */
-export function parseBfApartadoDropZoneId(id: string): { apartadoId: string; placement: "left" | "right" } | null {
+export function parseBfApartadoDropZoneId(id: string): { apartadoId: string; placement: BlockFlowApartadoPlacement } | null {
   if (!id.startsWith(BF_APARTADO_PREFIX)) return null;
   const rest = id.slice(BF_APARTADO_PREFIX.length);
   const sepIdx = rest.indexOf(BF_SEP);
   if (sepIdx < 0) return null;
   const apartadoId = rest.slice(0, sepIdx);
   const placement = rest.slice(sepIdx + BF_SEP.length);
-  if (placement !== "left" && placement !== "right") return null;
+  if (placement !== "left" && placement !== "right" && placement !== "above" && placement !== "below") return null;
   return { apartadoId, placement };
 }
 
@@ -531,66 +532,92 @@ export function BfRowDropZones({
   );
 }
 
+/** The hit area of each side zone over the subbloque: a quarter of it, reaching its edge. */
+const APARTADO_SIDE_AREA: Record<BlockFlowApartadoPlacement, string> = {
+  left: "inset-y-0 left-0 w-1/4 max-w-28",
+  right: "inset-y-0 right-0 w-1/4 max-w-28",
+  above: "inset-x-0 top-0 h-1/4 max-h-12",
+  below: "inset-x-0 bottom-0 h-1/4 max-h-12",
+};
+
+/** The line each zone draws, on the subbloque's edge. */
+const APARTADO_SIDE_LINE: Record<BlockFlowApartadoPlacement, string> = {
+  left: "inset-y-1 left-0",
+  right: "inset-y-1 right-0",
+  above: "inset-x-1 top-0",
+  below: "inset-x-1 bottom-0",
+};
+
+const APARTADO_SIDE_LABEL: Record<BlockFlowApartadoPlacement, string> = {
+  left: "A la izquierda",
+  right: "A la derecha",
+  above: "Arriba, en esta columna",
+  below: "Abajo, en esta columna",
+};
+
+/** One place beside a subbloque: always visible while a subbloque that may go there is dragged, highlighted when it is the target. */
+function ApartadoSideSlot({ apartadoId, placement, activeTarget }: { apartadoId: string; placement: BlockFlowApartadoPlacement; activeTarget: string | null }) {
+  const id = buildBfApartadoDropZoneId({ apartadoId, placement });
+  const { setNodeRef } = useDroppable({ id, data: { kind: "apartado-side", apartadoId, placement } });
+  const isHovered = activeTarget === id;
+  const vertical = placement === "left" || placement === "right";
+  return (
+    <div
+      ref={setNodeRef}
+      {...{ [`data-bf-apartado-${placement}`]: apartadoId }}
+      data-slot-state={isHovered ? "target" : "open"}
+      className={cn("pointer-events-none absolute z-20 rounded-md transition-colors duration-100", APARTADO_SIDE_AREA[placement], isHovered && "bg-primary/10")}
+    >
+      <div
+        className={cn(
+          slotLineClassName(isHovered),
+          APARTADO_SIDE_LINE[placement],
+          vertical ? (isHovered ? "w-2.5" : "w-1.5") : (isHovered ? "h-2.5" : "h-1.5"),
+        )}
+      />
+      {isHovered ? (
+        <span className={cn(
+          "absolute rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-primary-foreground shadow-sm",
+          vertical ? "top-1/2 -translate-y-1/2" : "left-1/2 -translate-x-1/2",
+          placement === "left" ? "left-3" : placement === "right" ? "right-3" : placement === "above" ? "top-2.5" : "bottom-2.5",
+        )}
+        >
+          {APARTADO_SIDE_LABEL[placement]}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * Renders left/right drop zones on an apartado within a structural row.
- * Shows blue indicator when another apartado is being dragged toward
- * a lateral merge position.
- *
- * Only shown when the apartado is in a singleton row (not already paired).
+ * The places beside a subbloque where the one being dragged may go: its
+ * left and right sides, and over or under it in its column when another
+ * column stands beside it (video 9.7: «que se muestre el lugar donde lo
+ * puedes llevar… igualmente del lado izquierdo»). Every open place is
+ * visible throughout the drag, as the slots of content are; the one the
+ * drop would land on is highlighted with its name.
  */
 export function BfApartadoDropZones({
   apartadoId,
-  isSingleton,
+  placements,
   activeApartadoId,
   activeTarget,
   children,
 }: {
   apartadoId: string;
-  isSingleton: boolean;
+  /** The places offered for the subbloque being dragged (planApartadoSideSlots); none, no zone. */
+  placements?: readonly BlockFlowApartadoPlacement[];
   activeApartadoId: string | null;
   activeTarget: string | null;
   children: React.ReactNode;
 }) {
-  const isDragging = activeApartadoId !== null;
-  const isSelfDragging = activeApartadoId === apartadoId;
-  const showZones = isDragging && !isSelfDragging && isSingleton;
-
-  const leftId = buildBfApartadoDropZoneId({ apartadoId, placement: "left" });
-  const rightId = buildBfApartadoDropZoneId({ apartadoId, placement: "right" });
-
-  const { setNodeRef: setLeftRef } = useDroppable({ id: leftId, disabled: !showZones });
-  const { setNodeRef: setRightRef } = useDroppable({ id: rightId, disabled: !showZones });
-
-  const isLeftHovered = activeTarget === leftId;
-  const isRightHovered = activeTarget === rightId;
-
+  const showZones = activeApartadoId !== null && activeApartadoId !== apartadoId;
   return (
     <div className="relative">
       {children}
-      {showZones && (
-        <>
-          <div
-            ref={setLeftRef}
-            data-bf-apartado-left={apartadoId}
-            className={cn(
-              "absolute left-0 top-0 bottom-0 z-20 w-2 transition-colors duration-100",
-              isLeftHovered
-                ? "border-l-2 border-dashed border-primary/60"
-                : "bg-transparent hover:bg-primary/10",
-            )}
-          />
-          <div
-            ref={setRightRef}
-            data-bf-apartado-right={apartadoId}
-            className={cn(
-              "absolute right-0 top-0 bottom-0 z-20 w-2 transition-colors duration-100",
-              isRightHovered
-                ? "border-r-2 border-dashed border-primary/60"
-                : "bg-transparent hover:bg-primary/10",
-            )}
-          />
-        </>
-      )}
+      {showZones ? (placements ?? []).map((placement) => (
+        <ApartadoSideSlot key={placement} apartadoId={apartadoId} placement={placement} activeTarget={activeTarget} />
+      )) : null}
     </div>
   );
 }
