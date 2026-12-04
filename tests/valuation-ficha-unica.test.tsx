@@ -309,3 +309,13 @@ test("24 Nov 2026: a machine's card by its class, one «Año» (its data's), and
   assert.match(property, /id="cmp-anio"/);
   assert.doesNotMatch(property, /Datos de la máquina/);
 });
+
+test("QA of video 9.5: «El dictamen imprime» says what the table prints; a road stored without a type prints only its name", () => {
+  const printed = (html: string) => html.match(/data-location-preview[^>]*>.*?<span class="font-medium">([^<]*)<\/span>/)?.[1];
+  // Created from a listing whose road did not say its type: the table prints «Cañada de León…», and so does the help.
+  const untyped = comparable({ location: "Cañada Inventada 7, col. Bugambilias, Zapopan, Jalisco", address: { street: "Cañada Inventada", number: "7", neighborhood: "Bugambilias", municipality: "Zapopan", state: "Jalisco" } });
+  assert.equal(printed(renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: untyped })} />)), "Cañada Inventada 7, col. Bugambilias, Zapopan, Jalisco");
+  // A road with its type prints it in both.
+  const typed = comparable({ location: "Av. Inventada 7, col. Centro, Arandas, Jalisco", address: { street: "Inventada", number: "7", neighborhood: "Centro", municipality: "Arandas", state: "Jalisco", streetType: "AVENIDA" } });
+  assert.equal(printed(renderToStaticMarkup(<ComparableSheetForm {...props({ comparable: typed })} />)), "Av. Inventada 7, col. Centro, Arandas, Jalisco");
+});
