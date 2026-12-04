@@ -71,12 +71,18 @@ export function isS3Source(src: string): boolean {
 const RELATION_MANAGED_IMAGE_SECTIONS = new Set(["datos", "datosGenerales"]);
 
 /**
- * The value the editor persists for an image. Datos generales images live in
- * their own file service and are linked by id; every other section, including
- * terreno, persists the storage source so the loader can sign it again.
+ * The value the editor persists for an image: its storage source, so the
+ * loader can sign it again. Datos generales images live in their own file
+ * service and are matched by id when the document loads (`mergeDatosImages`);
+ * they persist their storage source too, so a copy of one (a subbloque
+ * duplicated, with new ids) or one whose file the service no longer lists
+ * still shows (video 9.12, 05:30: the photos of III.4 came back as broken
+ * images and «No se proporcionó»). Only one without a storage source is
+ * persisted by its id, as before.
  */
 export function imageSourceForSave(sectionId: string, image: { id: string; src: string }): string {
-  return isRelationManagedImageSection(sectionId) ? image.id : image.src;
+  if (!isRelationManagedImageSection(sectionId)) return image.src;
+  return isS3Source(image.src) ? image.src : image.id;
 }
 
 /** Whether the section's images are files of their own service, known by id (Datos generales). */
