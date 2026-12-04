@@ -72,12 +72,6 @@ export function unavailableRelations(kind: LinkKind): Partial<Record<RelationMod
   }
 }
 
-/** The relation the link has now, to mark it in «Relación». */
-export function currentRelation(kind: LinkKind, indicator: "full" | "partial" | "none"): RelationMode | null {
-  if (kind === "concept") return indicator === "full" ? "full" : "value";
-  return kind === "none" ? null : "value";
-}
-
 function signerDatumOf(concept: Concept): SignerDatum | null {
   const datum = concept.calculationKey?.startsWith("signer:") ? concept.calculationKey.split(":")[2] : undefined;
   return SIGNER_DATA.includes(datum as SignerDatum) ? (datum as SignerDatum) : null;

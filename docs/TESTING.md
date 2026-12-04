@@ -48,6 +48,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `stacked-subbloques.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas) arrastra en la carátula un subbloque a la izquierda de otro y uno más debajo del corto (video 9.7): el lugar se ve y se resalta durante el arrastre, quedan dos apilados junto al largo y la vista previa los imprime igual.
 
+`link-relations.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): «Vincular con…» encuentra «Cédula profesional» escrito «cedula» (video 9.7); la fecha vinculada al encabezado lleva el ícono de vínculo y el dato de una firma ofrece la misma «Relación»; y «Vínculo» de «Seleccionar conceptos» vincula por completo dos conceptos a la vez.
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

@@ -26,7 +26,7 @@ export function LinkRelationsProvider({ value, children }: { value: LinkRelation
 
 export const useLinkRelations = () => useContext(LinkRelationsContext);
 
-export const RELATION_ICONS: Record<RelationMode, LucideIcon> = {
+const RELATION_ICONS: Record<RelationMode, LucideIcon> = {
   full: Link2,
   value: Link,
   copyConcept: Copy,
