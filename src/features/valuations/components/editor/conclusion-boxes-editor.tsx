@@ -1167,7 +1167,9 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
     if (draft !== null && draft !== written) set({ value: draft });
     setDraft(null);
   };
-  const shown = draftText ?? draft ?? (stored ? text : written);
+  // A written figure shows as it prints (its rounding, unit, «En letra», video 9.15, 05:41) and as typed while it is written.
+  const [focused, setFocused] = useState(false);
+  const shown = draftText ?? draft ?? (stored || !focused ? text : written);
   return (
     <span className="relative min-w-0">
       <input
@@ -1184,11 +1186,15 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
         )}
         value={shown}
         onMouseDown={onMouseDown}
-        onFocus={onFocus}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus(event);
+        }}
         onChange={(event) => {
           if (!changeText(event.target.value)) setDraft(event.target.value);
         }}
         onBlur={(event) => {
+          setFocused(false);
           if (owns) onBlur(event);
           else commit();
         }}
