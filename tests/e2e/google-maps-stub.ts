@@ -210,6 +210,35 @@ function stub() {
     }
     setCenter(value: any) { this.center = latLng(value); this.changed(); }
     setZoom(value: number) { this.zoom = value; fire(this, "zoom_changed"); this.changed(); }
+    panTo(value: any) { this.setCenter(value); }
+    /** The whole zoom that holds the bounds, as Google's (the map of comparables of the firm's base). */
+    fitBounds(bounds: LatLngBounds, padding = 0) {
+      if (!bounds.points.length) return;
+      const lats = bounds.points.map((point) => point.lat());
+      const lngs = bounds.points.map((point) => point.lng());
+      this.center = new LatLng((Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lngs) + Math.max(...lngs)) / 2);
+      let zoom = 18;
+      while (zoom > 2) {
+        const a = world(new LatLng(Math.max(...lats), Math.min(...lngs)), zoom);
+        const b = world(new LatLng(Math.min(...lats), Math.max(...lngs)), zoom);
+        if (b.x - a.x <= this.div.clientWidth - 2 * padding && b.y - a.y <= this.div.clientHeight - 2 * padding) break;
+        zoom -= 1;
+      }
+      this.zoom = zoom;
+      fire(this, "zoom_changed");
+      this.changed();
+    }
+  }
+
+  class LatLngBounds {
+    points: LatLng[] = [];
+    extend(value: any) { this.points.push(latLng(value)); return this; }
+  }
+  /** Drawn only as an outline, never clickable: the radius of the search. */
+  class Circle extends Base {
+    map: Map2 | null = null;
+    constructor(readonly options: any) { super(); this.setMap(options.map ?? null); }
+    setMap(map: Map2 | null) { this.map = map; }
   }
 
   class Marker extends Base {
@@ -354,7 +383,14 @@ function stub() {
       Object.assign(this.element.style, { position: "absolute", transform: "translate(-50%, calc(-100% - 10px))", background: "#fff", padding: "6px 10px", borderRadius: "8px", boxShadow: "0 2px 7px rgba(0,0,0,.3)", fontSize: "13px", zIndex: "2000" });
       this.element.dataset.stubBubble = "";
     }
-    setContent(html: string) { this.element.innerHTML = html; }
+    setContent(content: string | Node) {
+      if (typeof content === "string") this.element.innerHTML = content;
+      else {
+        // A component in the bubble (the card of a pin, with its buttons) takes the mouse, as in Google's.
+        this.element.style.pointerEvents = "auto";
+        this.element.replaceChildren(content);
+      }
+    }
     setPosition(value: any) { this.at = latLng(value); }
     open({ map, anchor }: any) {
       const pixel = map.toPixel(anchor?.position ?? this.at ?? map.center);
@@ -391,8 +427,9 @@ function stub() {
           win.__stubMap = this;
         }
       },
-      Marker, Polyline, InfoWindow, OverlayView, LatLng, Point, Size,
+      Marker, Polyline, InfoWindow, OverlayView, LatLng, LatLngBounds, Circle, Point, Size,
       SymbolPath: { CIRCLE: 0 },
+      ControlPosition: { RIGHT_BOTTOM: 0 },
       event: { clearInstanceListeners: (target: object) => listenersOf.delete(target) },
     },
   };

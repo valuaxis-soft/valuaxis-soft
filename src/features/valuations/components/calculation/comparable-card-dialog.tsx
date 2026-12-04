@@ -33,7 +33,8 @@ function ComparableCardDialog({ comparableId, onClose }: { comparableId: string;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className={expandable.className("max-h-[90vh] overflow-y-auto sm:max-w-5xl")}>
+      {/* Opened over the search, it covers it: its own button enlarges it, not the one behind (video 9.4, 10:28). */}
+      <DialogContent coverParent className={expandable.className("max-h-[90vh] overflow-y-auto sm:max-w-5xl")} data-comparable-card-dialog="">
         {expandable.button}
         <DialogHeader>
           <DialogTitle>Ficha del comparable</DialogTitle>

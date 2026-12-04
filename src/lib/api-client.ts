@@ -197,12 +197,14 @@ export type ComparableSearchFilters = {
   constructionType?: string;
   /** «Tipo de inmueble» of the card (comparable-kinds); empty, any. */
   propertyKind?: string;
+  /** «Estatus»: "VIGENTE" or "VENCIDO"; empty, both. */
+  validity?: string;
 };
 
 const SEARCH_FILTER_PARAMS = {
   state: "estado", municipality: "municipio", neighborhood: "colonia", postalCode: "cp", kind: "inmueble", operation: "operacion",
   consultedFrom: "consultaDesde", consultedTo: "consultaHasta", streetType: "vialidad", landUse: "uso", constructionType: "construccion",
-  propertyKind: "tipoBien",
+  propertyKind: "tipoBien", validity: "vigencia",
 } as const;
 
 /** The server answered 401: the session expired or was revoked. */

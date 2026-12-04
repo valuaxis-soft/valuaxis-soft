@@ -26,7 +26,7 @@ const errorMessage = (error: unknown, fallback: string) =>
 /** Invented, for the preview. */
 const SAMPLES = [
   { folio: "VLO-0012", title: "Casa Los Fresnos", client: "Constructora del Valle", location: "Av. de los Fresnos 120, Col. El Mirador, Zapopan, Jalisco" },
-  { folio: "VLO-0011", title: "Terreno camino al lago", client: "María Robles", location: "Camino al Lago s/n, Arandas, Jalisco" },
+  { folio: "VLO-0011", title: "Terreno camino al lago", client: "María Robles", location: "Camino al Lago s/n, Zapopan, Jalisco" },
   { folio: "VLO-0010", title: "Bodega 4", client: "Logística del Centro", location: "Calle 8 núm. 40, Zona Industrial, León, Guanajuato" },
 ];
 

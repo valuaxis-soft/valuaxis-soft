@@ -75,7 +75,6 @@ import {
   printedStatisticsOf,
 } from "./market-types";
 import { GENERATED_ID_PREFIX, withAppraiserLayout } from "./generated-block-layout";
-import { formatComparableId } from "./comparable-card";
 import { extraStatisticText } from "./market-statistics";
 import {
   MARKET_LINK_TABLES,
@@ -409,17 +408,18 @@ export function marketDocumentBlocks(
   const advertiserNote: TableNote[] = options.capture && !options.advertiserData && comparables.some((comparable) => comparable.contactName || comparable.contactPhone)
     ? [{ position: "bottom", small: true, text: ADVERTISER_CAPTURE_NOTE }]
     : [];
-  // As the appraiser's Excel: the comparables (ref., ID, location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
+  // As the appraiser's Excel: the comparables (ref., location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
+  // The number of the base (C-00091) is no longer a column of its own (video 9.4, 08:05: «ID no, quítenme eso»): it is a datum of
+  // the card, added with «Columna con un dato de la ficha» by whoever wants it.
   const data = generatedApartado(`${prefix}-datos`, `DATOS DE COMPARABLES ${marketScope(settings.comparableType)}`, {
     tables: [
       generatedTable(`${prefix}-tabla-caracteristicas`, "Comparables",
         [
-          figureColumn("REF."), { ...figureColumn("ID"), id: COMPARABLE_ID_COLUMN }, textColumn("UBICACIÓN"), textColumn("USO DE SUELO", "center"),
+          figureColumn("REF."), textColumn("UBICACIÓN"), textColumn("USO DE SUELO", "center"),
           textColumn("CARACTERÍSTICAS"), ...linkedColumns("caracteristicas"),
         ],
         comparables.map((comparable) => [
           reference(comparable),
-          formatComparableId(comparable.folio) ?? EMPTY,
           comparable.location,
           landUseCell(comparable),
           characteristicsLine(comparable, fields),
@@ -522,9 +522,6 @@ export function marketDocumentBlocks(
 
 /** A datum of the card as the header of its column: in capitals, as the headers of the books. */
 const columnTitle = (label: string) => label.toLocaleUpperCase("es-MX");
-
-/** The comparable's number in the firm's base (C-00091), beside its reference; its own id keeps the place ids of the others. */
-const COMPARABLE_ID_COLUMN = "col-folio";
 
 /** Under the offers, in the editor only: the advertiser's data are seen while capturing and print only when chosen. */
 export const ADVERTISER_CAPTURE_NOTE =

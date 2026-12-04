@@ -67,16 +67,16 @@ test("the market page is one block with the comparables data and the homologatio
   assert.deepEqual(blocks[0].apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (TERRENOS EN VENTA)", "HOMOLOGACIÓN (TERRENOS EN VENTA)"]);
 
   const characteristics = printed(data.tables[0]);
-  assert.deepEqual(characteristics.columns, ["REF.", "ID", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS"], "Ref., ID, location, land use and characteristics, as the Excel (video 8.10, 11:13)");
+  // V9.4 (08:05): without the ID of the base, which is added as a datum of the card when wanted.
+  assert.deepEqual(characteristics.columns, ["REF.", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS"], "Ref., location, land use and characteristics, as the Excel (video 8.10, 11:13)");
   assert.deepEqual(characteristics.rows[0], [
     "1",
-    "—",
     "Calle Villa Toledo, Arandas, Jalisco.",
     "AU-I/CS-D (Área Urbana-Incorporada / Comercial y Servicios Distrital)",
     "USO DE SUELO: AU-I/CS-D ; FORMA: Regular ; ZONA: Calle Inferior ; FRENTE: 8.00 m ; FONDO: 17.50 m ; SUPERFICIE: 140.00 m² ; "
       + "TOPOGRAFÍA: Plano (<6%) ; SERVICIOS: Completos ; OFERTA: $1,260,000.00",
   ]);
-  assert.equal(characteristics.rows[1][4], "SUPERFICIE: 192.50 m² ; OFERTA: $2,032,590.00", "what was not captured is left out");
+  assert.equal(characteristics.rows[1][3], "SUPERFICIE: 192.50 m² ; OFERTA: $2,032,590.00", "what was not captured is left out");
   assert.equal(characteristics.schema?.hideCaption, true, "the table's name is not printed as a caption");
 
   const offers = printed(data.tables[1]);
@@ -383,8 +383,8 @@ test("the typical frontage and depth of the zone print beside the lote tipo, eac
 
 test("fronts, the land use key, conservation and quality print where the format has them", () => {
   const rows = (comparables: ComparableDto[], type: MarketCalculationDto["settings"]["comparableType"] = "TERRENO_VENTA") =>
-    // Without the column of the ID (REF., UBICACIÓN, USO DE SUELO, CARACTERÍSTICAS).
-    printed(marketDocumentBlocks({ ...calculation, settings: { ...calculation.settings, comparableType: type }, comparables }, null)[0].apartados[0].tables[0]).rows.map((row) => [row[0], ...row.slice(2)]);
+    // REF., UBICACIÓN, USO DE SUELO, CARACTERÍSTICAS (the ID of the base is no column since video 9.4).
+    printed(marketDocumentBlocks({ ...calculation, settings: { ...calculation.settings, comparableType: type }, comparables }, null)[0].apartados[0].tables[0]).rows;
   const description = "Área Urbana-Incorporada / Comercial y Servicios Distrital";
 
   const [separate, legacy, keyOnly, plain] = rows([

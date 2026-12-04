@@ -15,10 +15,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { clusterPoints, zoomIntoCluster } from "@/features/maps/base-map/clustering";
 import {
-  BASE_MAP_LAYERS, RADIUS_COLOR, VALUATION_PIN_COLOR, baseMapLayer, countByLayer, kindLayersOf, layerVisibility, pinStyle, visibleKindPins, type KindLayer, type LayerVisibility,
+  BASE_MAP_LAYERS, QUICK_LAYER_GROUPS, RADIUS_COLOR, VALUATION_PIN_COLOR, baseMapLayer, countByLayer, kindLayersOf, layerVisibility, pinMarketTitle, pinStyle,
+  quickGroupOn, toggledQuickGroup, visibleKindPins, type KindLayer, type LayerVisibility,
 } from "@/features/maps/base-map/layers";
 import { comparablePinCardHtml, formatMoney, pinFeatures, pinPriceLine, valuationPinCardHtml } from "@/features/maps/base-map/pin-card";
 import { RADIUS_METERS, RADIUS_MAX_HITS, clampRadius, formatDistance, radiusSummary } from "@/features/maps/base-map/radius";
@@ -70,13 +70,23 @@ export interface ComparableBaseMapProps {
   /** The layers on at the start; every one when not given. */
   initialLayers?: readonly ComparableType[];
   /** Inside a valuation: a pin can be added to one of its markets with "Usar el existente". */
-  valuation?: { id: string; type: ComparableType; readOnly: boolean; onAdded?: (calculation: MarketCalculationDto) => void };
+  valuation?: {
+    id: string;
+    type: ComparableType;
+    readOnly: boolean;
+    /** After a pin went into a market: the market as it is now, and what went in, so the list beside the map marks it. */
+    onAdded?: (calculation: MarketCalculationDto, added: { id: string; folio: number | null; type: ComparableType }) => void;
+    /** Whether that market of the valuation already has the comparable with that number: its card says so and does not add it again. */
+    has?: (folio: number | null, type: ComparableType) => boolean;
+  };
   /** In /comparables, for who may edit valuations: the card of a pin offers to add it to a valuation the appraiser picks (MAP-09). */
   canAddToValuations?: boolean;
   /** In a dialog: the map takes the whole width and its panel goes under it (V8.13: «más ancho… que tuviera el ancho de esto»). */
   stacked?: boolean;
   /** Comparables without a pin are located by their address (approximate) when the map loads; only who may edit valuations. */
   locateByAddress?: boolean;
+  /** «Ver mapa grande» in a window: the window grows with the map (video 9.4, 01:26: the map stayed as it was). */
+  onBigChange?: (big: boolean) => void;
 }
 
 /** Rounds of «ubicar por dirección» a map asks for at most when it loads; each locates up to 20 comparables. */
@@ -90,7 +100,7 @@ const LOCATE_ROUNDS = 5;
  * subject of each valuation of the firm under "Avalúos".
  */
 export function ComparableBaseMap({
-  googleMaps, query, unlocatedHref, initialLayers, valuation, canAddToValuations = false, stacked = false, locateByAddress = true,
+  googleMaps, query, unlocatedHref, initialLayers, valuation, canAddToValuations = false, stacked = false, locateByAddress = true, onBigChange,
 }: ComparableBaseMapProps) {
   /** «Ver mapa grande» (V8.13, 11:27): the map almost as tall as the screen. */
   const [big, setBig] = useState(false);
@@ -104,6 +114,14 @@ export function ComparableBaseMap({
   const [data, setData] = useState<ComparablePinsDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [layers, setLayers] = useState<LayerVisibility>(() => layerVisibility(initialLayers));
+  // A new search starts from the layers it asks for; the quick filters change them afterwards.
+  const initialKey = initialLayers?.join(",") ?? "";
+  const [layersOf, setLayersOf] = useState(initialKey);
+  if (layersOf !== initialKey) {
+    setLayersOf(initialKey);
+    setLayers(layerVisibility(initialLayers));
+  }
+  const bigRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<MapTab>("comparables");
   const [valuations, setValuations] = useState<ValuationPinDto[] | null>(null);
   const [zoom, setZoom] = useState(MEXICO.zoom);
@@ -502,7 +520,7 @@ export function ComparableBaseMap({
     setAdding(true);
     try {
       const calculation = await api.market.reuseComparable(targetId, destination, pin.id);
-      valuation?.onAdded?.(calculation);
+      valuation?.onAdded?.(calculation, { id: pin.id, folio: pin.folio, type: destination });
       const name = formatComparableId(pin.folio) ?? "El comparable";
       if (valuation) toast.success(`${name} se agregó a ${COMPARABLE_TYPE_LABELS[destination].toLowerCase()}. Califica sus factores.`);
       else {
@@ -519,6 +537,14 @@ export function ComparableBaseMap({
     }
   };
 
+  /** «Ver mapa grande»: in a window, the window grows and the map takes almost all of it, in view. */
+  const toggleBig = () => {
+    const next = !big;
+    setBig(next);
+    onBigChange?.(next);
+    if (next) window.setTimeout(() => bigRef.current?.scrollIntoView({ block: "start" }), 80);
+  };
+
   if (!googleMaps.apiKey) {
     return (
       <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
@@ -528,233 +554,306 @@ export function ComparableBaseMap({
   }
 
   const hidden = Math.max(0, (data?.located ?? 0) - (data?.pins.length ?? 0));
+  const already = selected && valuation?.has?.(selected.folio, destination);
+
+  const tabs = (
+    <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5" role="group" aria-label="Qué mostrar en el mapa">
+      {(["comparables", "avaluos"] as const).map((value) => (
+        <Button
+          key={value}
+          type="button"
+          size="sm"
+          variant={tab === value ? "outline" : "ghost"}
+          className={cn("h-7 text-xs", tab === value && "bg-background shadow-xs")}
+          aria-pressed={tab === value}
+          // V7.3-08: the card of the other tab closes with it; the valuation's stayed open over the comparables.
+          onClick={() => { setTab(value); setSelected(null); setSelectedValuation(null); }}
+        >
+          {value === "comparables" ? "Comparables" : "Avalúos"}
+        </Button>
+      ))}
+    </div>
+  );
+
+  // V9.5 (10:07): «8 capas a la vista» was not understood; they are the filters applied to the map, over it.
+  const layerControls = (
+    <div className="grid gap-1.5" data-map-filters="">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Filtros rápidos del mapa">
+        {QUICK_LAYER_GROUPS.map((group) => {
+          const on = quickGroupOn(layers, group);
+          return (
+            <Button
+              key={group.key}
+              type="button"
+              size="sm"
+              variant={on ? "default" : "outline"}
+              className="h-7 px-2.5 text-xs"
+              aria-pressed={on}
+              onClick={() => setLayers((current) => toggledQuickGroup(current, group))}
+              data-map-quick={group.key}
+            >
+              {group.label}
+            </Button>
+          );
+        })}
+      </div>
+      {/* By kind and operation, only those with comparables, in a list that opens (video 8.12, 16:20). */}
+      <Popover>
+        <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-7 justify-between text-xs" data-map-layers="" />}>
+          <span>{kindLayers.length ? `Filtros aplicados: ${kindLayers.filter(isKindShown).length} de ${kindLayers.length} tipos` : "Sin comparables con ubicación"}</span>
+          <ChevronDown data-icon="inline-end" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="grid max-h-80 w-80 gap-0 overflow-y-auto p-0">
+          <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Los tipos de comparable que el mapa muestra; quita la marca para ocultarlos.</p>
+          {kindLayers.map((layer) => (
+            <label key={layer.key} className="grid cursor-pointer grid-cols-[auto_auto_1fr_auto] items-center gap-2 border-t px-2.5 py-1.5 text-[13px]" data-map-layer={layer.key}>
+              <Checkbox checked={isKindShown(layer)} onCheckedChange={(on) => showKind(layer, on === true)} />
+              <Dot color={layer.color} />
+              <span>{layer.title}</span>
+              <span className="font-mono text-xs text-muted-foreground">{layer.count.toLocaleString("es-MX")}</span>
+            </label>
+          ))}
+        </PopoverContent>
+      </Popover>
+      {data ? (
+        <p className="text-xs text-muted-foreground">
+          {data.located.toLocaleString("es-MX")} con ubicación
+          {data.approximate ? ` · ${data.approximate.toLocaleString("es-MX")} aproximada${data.approximate === 1 ? "" : "s"}` : ""}
+          {data.unlocated ? (
+            <>
+              {" · "}
+              {unlocatedHref ? <Link href={unlocatedHref} className="underline underline-offset-2">{data.unlocated.toLocaleString("es-MX")} sin ubicar</Link> : `${data.unlocated.toLocaleString("es-MX")} sin ubicar`}
+            </>
+          ) : null}
+        </p>
+      ) : (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Cargando comparables…</p>
+      )}
+    </div>
+  );
+
+  const aroundControls = (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor="mapa-direccion" className="text-xs font-semibold text-muted-foreground">Buscar alrededor de</Label>
+      <form
+        className="flex gap-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void geocode();
+        }}
+      >
+        <Input id="mapa-direccion" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Dirección o colonia" maxLength={300} className="h-8" autoComplete="off" />
+        <Button type="submit" size="sm" variant="secondary" className="h-8" disabled={geocoding || !address.trim()} aria-label="Buscar la dirección">
+          {geocoding ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-1">
+        <Button type="button" size="sm" className="h-7 text-xs" variant={picking ? "default" : "outline"} aria-pressed={picking} onClick={() => setPicking((current) => !current)} disabled={mode !== "google"}>
+          <Crosshair data-icon="inline-start" /> {picking ? "Elige un punto en el mapa…" : "Elegir un punto en el mapa"}
+        </Button>
+        {subjectPoint && center !== subjectPoint ? (
+          <Button type="button" size="sm" className="h-7 text-xs" variant="outline" onClick={() => { setCenter(subjectPoint); setFoundAddress("Alrededor del inmueble del avalúo"); partsRef.current?.map.panTo(toLatLng(subjectPoint)); }}>
+            <Crosshair data-icon="inline-start" /> Alrededor del inmueble del avalúo
+          </Button>
+        ) : null}
+      </div>
+      {foundAddress ? <p className="text-xs text-muted-foreground">{foundAddress}</p> : null}
+    </div>
+  );
+
+  // WA-02: the radius shows from the start, so it can be set before choosing the center.
+  const radiusControls = (
+    <div className="grid content-start gap-1.5" data-map-radius="">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor="mapa-radio" className="text-xs font-semibold text-muted-foreground">Radio</Label>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Input
+            id="mapa-radio"
+            type="number"
+            inputMode="numeric"
+            min={RADIUS_METERS.min / 1000}
+            max={RADIUS_METERS.max / 1000}
+            step={0.05}
+            value={radius / 1000}
+            onChange={(event) => {
+              const km = Number(event.target.value);
+              if (event.target.value && Number.isFinite(km)) setRadius(clampRadius(km * 1000));
+            }}
+            className="h-7 w-20 px-1.5 text-right text-xs tabular-nums"
+          />
+          km
+        </span>
+      </div>
+      <Slider
+        min={RADIUS_METERS.min}
+        max={RADIUS_METERS.max}
+        step={RADIUS_METERS.step}
+        value={[radius]}
+        onValueChange={(value) => setRadius(clampRadius(firstValue(value)))}
+        aria-label="Radio de la búsqueda"
+      />
+      <span className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{formatDistance(RADIUS_METERS.min)}</span><span>{formatDistance(RADIUS_METERS.max)}</span></span>
+      {center ? (
+        <Button type="button" size="sm" variant="ghost" className="h-7 justify-self-start text-xs" onClick={() => { setCenter(null); setFoundAddress(null); setHits(null); }}>
+          Quitar el radio
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">Busca una dirección o elige un punto para ver los comparables dentro del radio.</p>
+      )}
+    </div>
+  );
+
+  const hitsList = center && tab === "comparables" ? (
+    <div className="grid gap-1" aria-live="polite" aria-busy={searching} data-map-hits="">
+      <span className="text-xs font-semibold text-muted-foreground">
+        {hits === null || shownHits === null
+          ? "Buscando…"
+          : radiusSummary(shownHits.length, radius, { capped: hits.length >= RADIUS_MAX_HITS, hiddenByLayers: hits.length - shownHits.length })}
+      </span>
+      <div className={cn("grid max-h-[260px] gap-1.5 overflow-auto", stacked && "sm:grid-cols-2 lg:grid-cols-3")}>
+        {shownHits?.length === 0 ? (
+          <p className="text-[13px] text-muted-foreground">Ninguno con estos filtros. Amplía el radio, enciende un filtro del mapa o quita uno de la búsqueda.</p>
+        ) : null}
+        {(shownHits ?? []).map((hit) => (
+          <Button
+            key={hit.id}
+            type="button"
+            variant="outline"
+            className="h-auto justify-start gap-2 py-1.5 text-left font-normal whitespace-normal"
+            onClick={() => select(hit, true)}
+          >
+            <ComparableDot color={baseMapLayer(hit.type).color} expired={hit.expired} />
+            <span className="min-w-0 flex-1">
+              <span className="font-mono text-xs font-medium">{formatComparableId(hit.folio) ?? "Sin número"}</span> · {formatDistance(hit.distance)}
+              <small className="block text-muted-foreground">
+                {pinMarketTitle(hit)} · {hit.expired ? "vencido" : "vigente"}{hit.approximate ? " · ubicación aproximada" : ""}
+              </small>
+            </span>
+            <span className="font-mono text-xs tabular-nums">{hit.price === null ? "—" : formatMoney(hit.price)}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
+  ) : null;
+
+  const valuationsList = tab === "avaluos" ? (
+    <div className="grid gap-2">
+      <p className="text-[13px] text-muted-foreground">
+        El inmueble sujeto de cada avalúo del despacho que ya se ubicó en el mapa (sección Ubicación del avalúo).
+      </p>
+      {valuations === null ? (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Cargando avalúos…</p>
+      ) : valuations.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">Ningún avalúo tiene su sujeto ubicado todavía.</p>
+      ) : (
+        <>
+          <span className="text-xs font-semibold text-muted-foreground">{valuations.length.toLocaleString("es-MX")} avalúos ubicados</span>
+          <div className={cn("grid max-h-[420px] gap-1.5 overflow-auto", stacked && "max-h-[260px] sm:grid-cols-2 lg:grid-cols-3")}>
+            {valuations.map((pin) => (
+              <Button
+                key={pin.id}
+                type="button"
+                variant="outline"
+                className="h-auto justify-start gap-2 py-1.5 text-left font-normal whitespace-normal"
+                onClick={() => {
+                  const map = partsRef.current?.map;
+                  if (map) {
+                    map.panTo({ lat: pin.lat, lng: pin.lon });
+                    if ((map.getZoom() ?? 0) < PIN_ZOOM) map.setZoom(PIN_ZOOM);
+                  }
+                  setSelected(null);
+                  setSelectedValuation(pin);
+                }}
+              >
+                <span className="inline-block size-2.5 shrink-0 rounded-[2px]" style={{ background: VALUATION_PIN_COLOR, opacity: pin.archived ? 0.5 : 1 }} />
+                <span className="min-w-0 flex-1">
+                  <span className="font-mono text-xs font-medium">{pin.folio}</span>
+                  {pin.client ? ` · ${pin.client}` : ""}
+                  <small className="block text-muted-foreground">{pin.statusName}{pin.archived ? " · archivado" : ""} · {new Date(pin.updatedAt).toLocaleDateString("es-MX")}</small>
+                </span>
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+
+  const mapBox = (
+    <div className="grid gap-2" ref={bigRef}>
+      {mode === "failed" ? (
+        <p className="text-sm text-destructive" role="alert">El mapa no se pudo mostrar: {mapProblem}.</p>
+      ) : null}
+      {loadError ? <p className="text-sm text-destructive" role="alert">{loadError}</p> : null}
+      {/* V9.4 (01:54): in a window, what sets the map goes over it, small, in three columns; not a strip under it. */}
+      {stacked ? (
+        <section className="grid gap-3 rounded-lg border bg-muted/30 p-2.5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)]" aria-label="Filtros y radio del mapa" data-map-toolbar="">
+          <div className="grid content-start gap-2">
+            {tabs}
+            {tab === "comparables" ? layerControls : null}
+          </div>
+          {tab === "comparables" ? aroundControls : null}
+          {tab === "comparables" ? radiusControls : null}
+        </section>
+      ) : null}
+      <div className="flex justify-end">
+        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" aria-pressed={big} onClick={toggleBig} data-map-expand="">
+          {big ? <Shrink data-icon="inline-start" /> : <Expand data-icon="inline-start" />} {big ? "Ver mapa normal" : "Ver mapa grande"}
+        </Button>
+      </div>
+      <div className="relative overflow-hidden rounded-lg border">
+        <div
+          ref={containerRef}
+          role="application"
+          aria-label="Mapa de la base de comparables"
+          data-map-big={big ? "" : undefined}
+          className={cn(
+            "w-full transition-[height] duration-200 motion-reduce:transition-none",
+            big ? (onBigChange ? "h-[calc(100dvh-9rem)] min-h-105" : "h-[85dvh] min-h-105") : "h-105 sm:h-140",
+          )}
+        />
+        {mode === "loading" ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-muted/60 text-sm text-muted-foreground">
+            <Loader2 className="mr-2 size-4 animate-spin" /> Cargando el mapa…
+          </div>
+        ) : null}
+        {picking ? (
+          <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
+            <span className="rounded-md bg-background/95 px-3 py-1 text-xs font-medium shadow">Toca el mapa para elegir el centro de la búsqueda</span>
+          </div>
+        ) : null}
+      </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+        {BASE_MAP_LAYERS.filter((layer) => counts[layer.type]).map((layer) => (
+          <span key={layer.type} className="inline-flex items-center gap-1"><Dot color={layer.color} /> {layer.title}</span>
+        ))}
+        <span>
+          Pin lleno: vigente; pin hueco: vencido; círculo translúcido: ubicación aproximada por su dirección. Los números agrupan comparables cercanos; tócalos para acercarte.
+          {hidden ? ` Se muestran los ${data?.pins.length.toLocaleString("es-MX")} más recientes de ${data?.located.toLocaleString("es-MX")} con ubicación; afina los filtros para ver el resto.` : ""}
+        </span>
+      </p>
+      {stacked ? hitsList : null}
+      {stacked ? valuationsList : null}
+    </div>
+  );
 
   return (
     <div className={cn("grid gap-3", !stacked && "lg:grid-cols-[minmax(0,1fr)_320px]")} data-base-map-layout={stacked ? "stacked" : "side"}>
-      <div className="grid gap-2">
-        {mode === "failed" ? (
-          <p className="text-sm text-destructive" role="alert">El mapa no se pudo mostrar: {mapProblem}.</p>
-        ) : null}
-        {loadError ? <p className="text-sm text-destructive" role="alert">{loadError}</p> : null}
-        <div className="flex justify-end">
-          <Button type="button" size="sm" variant="outline" aria-pressed={big} onClick={() => setBig((current) => !current)} data-map-expand="">
-            {big ? <Shrink data-icon="inline-start" /> : <Expand data-icon="inline-start" />} {big ? "Ver mapa normal" : "Ver mapa grande"}
-          </Button>
-        </div>
-        <div className="relative overflow-hidden rounded-lg border">
-          <div
-            ref={containerRef}
-            role="application"
-            aria-label="Mapa de la base de comparables"
-            className={cn("w-full transition-[height] duration-200 motion-reduce:transition-none", big ? "h-[80dvh] min-h-105" : "h-105 sm:h-140")}
-          />
-          {mode === "loading" ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-muted/60 text-sm text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" /> Cargando el mapa…
-            </div>
-          ) : null}
-          {picking ? (
-            <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
-              <span className="rounded-md bg-background/95 px-3 py-1 text-xs font-medium shadow">Toca el mapa para elegir el centro de la búsqueda</span>
-            </div>
-          ) : null}
-        </div>
-        <p className="text-[11px] text-muted-foreground">
-          Pin lleno: comparable vigente; pin hueco: vencido; círculo translúcido: ubicación aproximada por su dirección (sin pin todavía).
-          Los números agrupan comparables cercanos; tócalos para acercarte.
-          {hidden ? ` Se muestran los ${data?.pins.length.toLocaleString("es-MX")} más recientes de ${data?.located.toLocaleString("es-MX")} con ubicación; afina los filtros para ver el resto.` : ""}
-        </p>
-      </div>
+      {mapBox}
 
-      <aside className="grid content-start gap-3.5 rounded-lg border p-3">
-        {/* V7.3-08: the card of the other tab closes with it; the valuation's stayed open over the comparables. */}
-        <Tabs value={tab} onValueChange={(value) => { setTab(value as MapTab); setSelected(null); setSelectedValuation(null); }}>
-          <TabsList className="w-full">
-            <TabsTrigger value="comparables" className="flex-1">Comparables</TabsTrigger>
-            <TabsTrigger value="avaluos" className="flex-1">Avalúos</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="comparables" className="grid gap-3.5 pt-3">
-            <div className="grid gap-1">
-              <span className="text-xs font-semibold text-muted-foreground">Capas</span>
-              {/* By kind and operation, only those with comparables, in a list that opens (video 8.12, 16:20). */}
-              <Popover>
-                <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="justify-between" data-map-layers="" />}>
-                  <span>{kindLayers.length ? `${kindLayers.filter(isKindShown).length} de ${kindLayers.length} capas a la vista` : "Sin comparables con ubicación"}</span>
-                  <ChevronDown data-icon="inline-end" />
-                </PopoverTrigger>
-                <PopoverContent align="start" className="grid max-h-80 w-80 gap-0 overflow-y-auto p-0">
-                  {kindLayers.map((layer) => (
-                    <label key={layer.key} className="grid cursor-pointer grid-cols-[auto_auto_1fr_auto] items-center gap-2 border-t px-2.5 py-1.5 text-[13px] first:border-t-0" data-map-layer={layer.key}>
-                      <Checkbox checked={isKindShown(layer)} onCheckedChange={(on) => showKind(layer, on === true)} />
-                      <Dot color={layer.color} />
-                      <span>{layer.title}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{layer.count.toLocaleString("es-MX")}</span>
-                    </label>
-                  ))}
-                </PopoverContent>
-              </Popover>
-              <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                {BASE_MAP_LAYERS.filter((layer) => counts[layer.type]).map((layer) => (
-                  <span key={layer.type} className="inline-flex items-center gap-1"><Dot color={layer.color} /> {layer.title}</span>
-                ))}
-              </span>
-              {data ? (
-                <p className="text-xs text-muted-foreground">
-                  {data.located.toLocaleString("es-MX")} con ubicación
-                  {data.approximate ? ` · ${data.approximate.toLocaleString("es-MX")} aproximada${data.approximate === 1 ? "" : "s"}` : ""}
-                  {data.unlocated ? (
-                    <>
-                      {" · "}
-                      {unlocatedHref ? <Link href={unlocatedHref} className="underline underline-offset-2">{data.unlocated.toLocaleString("es-MX")} sin ubicar</Link> : `${data.unlocated.toLocaleString("es-MX")} sin ubicar`}
-                    </>
-                  ) : null}
-                </p>
-              ) : (
-                <p className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Cargando comparables…</p>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="mapa-direccion" className="text-xs font-semibold text-muted-foreground">Buscar alrededor de</Label>
-              <form
-                className="flex gap-1"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void geocode();
-                }}
-              >
-                <Input id="mapa-direccion" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Dirección o colonia" maxLength={300} className="h-9" />
-                <Button type="submit" size="sm" variant="secondary" className="h-9" disabled={geocoding || !address.trim()} aria-label="Buscar la dirección">
-                  {geocoding ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-                </Button>
-              </form>
-              <Button type="button" size="sm" variant={picking ? "default" : "outline"} aria-pressed={picking} onClick={() => setPicking((current) => !current)} disabled={mode !== "google"}>
-                <Crosshair data-icon="inline-start" /> {picking ? "Elige un punto en el mapa…" : "Elegir un punto en el mapa"}
-              </Button>
-              {subjectPoint && center !== subjectPoint ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => { setCenter(subjectPoint); setFoundAddress("Alrededor del inmueble del avalúo"); partsRef.current?.map.panTo(toLatLng(subjectPoint)); }}>
-                  <Crosshair data-icon="inline-start" /> Alrededor del inmueble del avalúo
-                </Button>
-              ) : null}
-              {foundAddress ? <p className="text-xs text-muted-foreground">{foundAddress}</p> : null}
-              {/* WA-02: the radius shows from the start, so it can be set before choosing the center. */}
-              <div className="grid gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="mapa-radio" className="text-xs font-semibold text-muted-foreground">Radio</Label>
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <Input
-                      id="mapa-radio"
-                      type="number"
-                      inputMode="numeric"
-                      min={RADIUS_METERS.min / 1000}
-                      max={RADIUS_METERS.max / 1000}
-                      step={0.05}
-                      value={radius / 1000}
-                      onChange={(event) => {
-                        const km = Number(event.target.value);
-                        if (event.target.value && Number.isFinite(km)) setRadius(clampRadius(km * 1000));
-                      }}
-                      className="h-7 w-20 px-1.5 text-right text-xs tabular-nums"
-                    />
-                    km
-                  </span>
-                </div>
-                <Slider
-                  min={RADIUS_METERS.min}
-                  max={RADIUS_METERS.max}
-                  step={RADIUS_METERS.step}
-                  value={[radius]}
-                  onValueChange={(value) => setRadius(clampRadius(firstValue(value)))}
-                  aria-label="Radio de la búsqueda"
-                />
-                <span className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{formatDistance(RADIUS_METERS.min)}</span><span>{formatDistance(RADIUS_METERS.max)}</span></span>
-                {center ? (
-                  <Button type="button" size="sm" variant="ghost" className="justify-self-start" onClick={() => { setCenter(null); setFoundAddress(null); setHits(null); }}>
-                    Quitar el radio
-                  </Button>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Busca una dirección o elige un punto en el mapa para ver los comparables dentro del radio.</p>
-                )}
-              </div>
-            </div>
-
-            {center ? (
-              <div className="grid gap-1" aria-live="polite" aria-busy={searching}>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {hits === null || shownHits === null
-                    ? "Buscando…"
-                    : radiusSummary(shownHits.length, radius, { capped: hits.length >= RADIUS_MAX_HITS, hiddenByLayers: hits.length - shownHits.length })}
-                </span>
-                <div className="grid max-h-[260px] gap-1.5 overflow-auto">
-                  {shownHits?.length === 0 ? (
-                    <p className="text-[13px] text-muted-foreground">Ninguno con estos filtros. Amplía el radio, enciende una capa o quita un filtro.</p>
-                  ) : null}
-                  {(shownHits ?? []).map((hit) => (
-                    <Button
-                      key={hit.id}
-                      type="button"
-                      variant="outline"
-                      className="h-auto justify-start gap-2 py-1.5 text-left font-normal whitespace-normal"
-                      onClick={() => select(hit, true)}
-                    >
-                      <ComparableDot color={baseMapLayer(hit.type).color} expired={hit.expired} />
-                      <span className="min-w-0 flex-1">
-                        <span className="font-mono text-xs font-medium">{formatComparableId(hit.folio) ?? "Sin número"}</span> · {formatDistance(hit.distance)}
-                        <small className="block text-muted-foreground">
-                          {baseMapLayer(hit.type).title} · {hit.expired ? "vencido" : "vigente"}{hit.approximate ? " · ubicación aproximada" : ""}
-                        </small>
-                      </span>
-                      <span className="font-mono text-xs tabular-nums">{hit.price === null ? "—" : formatMoney(hit.price)}</span>
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </TabsContent>
-
-          <TabsContent value="avaluos" className="grid gap-2 pt-3">
-            <p className="text-[13px] text-muted-foreground">
-              El inmueble sujeto de cada avalúo del despacho que ya se ubicó en el mapa (sección Ubicación del avalúo).
-            </p>
-            {valuations === null ? (
-              <p className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Cargando avalúos…</p>
-            ) : valuations.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">Ningún avalúo tiene su sujeto ubicado todavía.</p>
-            ) : (
-              <>
-                <span className="text-xs font-semibold text-muted-foreground">{valuations.length.toLocaleString("es-MX")} avalúos ubicados</span>
-                <div className="grid max-h-[420px] gap-1.5 overflow-auto">
-                  {valuations.map((pin) => (
-                    <Button
-                      key={pin.id}
-                      type="button"
-                      variant="outline"
-                      className="h-auto justify-start gap-2 py-1.5 text-left font-normal whitespace-normal"
-                      onClick={() => {
-                        const map = partsRef.current?.map;
-                        if (map) {
-                          map.panTo({ lat: pin.lat, lng: pin.lon });
-                          if ((map.getZoom() ?? 0) < PIN_ZOOM) map.setZoom(PIN_ZOOM);
-                        }
-                        setSelected(null);
-                        setSelectedValuation(pin);
-                      }}
-                    >
-                      <span className="inline-block size-2.5 shrink-0 rounded-[2px]" style={{ background: VALUATION_PIN_COLOR, opacity: pin.archived ? 0.5 : 1 }} />
-                      <span className="min-w-0 flex-1">
-                        <span className="font-mono text-xs font-medium">{pin.folio}</span>
-                        {pin.client ? ` · ${pin.client}` : ""}
-                        <small className="block text-muted-foreground">{pin.statusName}{pin.archived ? " · archivado" : ""} · {new Date(pin.updatedAt).toLocaleDateString("es-MX")}</small>
-                      </span>
-                    </Button>
-                  ))}
-                </div>
-              </>
-            )}
-          </TabsContent>
-        </Tabs>
-      </aside>
+      {!stacked ? (
+        <aside className="grid content-start gap-3.5 rounded-lg border p-3">
+          {tabs}
+          {tab === "comparables" ? (
+            <>
+              {layerControls}
+              {aroundControls}
+              {radiusControls}
+              {hitsList}
+            </>
+          ) : valuationsList}
+        </aside>
+      ) : null}
 
       {popupHost && selected
         ? createPortal(
@@ -765,7 +864,7 @@ export function ComparableBaseMap({
               <img src={selected.thumbnailUrl} alt={`Foto de ${formatComparableId(selected.folio) ?? "el comparable"}`} className="h-28 w-full rounded-md object-cover" />
             ) : null}
             <strong className="text-[11px] tracking-wide uppercase" style={{ color: baseMapLayer(selected.type).color }}>
-              {formatComparableId(selected.folio) ?? "Sin número"} · {baseMapLayer(selected.type).title}
+              {formatComparableId(selected.folio) ?? "Sin número"} · {pinMarketTitle(selected)}
             </strong>
             <span className="font-semibold tabular-nums">{pinPriceLine(selected)}</span>
             {pinFeatures(selected) ? <span className="text-xs text-[#5a6b7b]">{pinFeatures(selected)}</span> : null}
@@ -797,11 +896,7 @@ export function ComparableBaseMap({
                       ))}
                     </NativeSelect>
                     <Label htmlFor="mapa-destino" className="text-xs text-[#5a6b7b]">En el mercado</Label>
-                    <NativeSelect id="mapa-destino" className="w-full" value={destination} onChange={(event) => setDestination(event.target.value as ComparableType)}>
-                      {BASE_MAP_LAYERS.map((layer) => (
-                        <NativeSelectOption key={layer.type} value={layer.type}>{layer.title}</NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    <DestinationSelect value={destination} onChange={setDestination} />
                     <Button type="button" size="sm" disabled={adding || !target} onClick={() => void addToValuation(selected)}>
                       {adding ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null} Agregar como comparable
                     </Button>
@@ -812,12 +907,13 @@ export function ComparableBaseMap({
             {valuation && !valuation.readOnly ? (
               <div className="mt-1 grid gap-1.5 border-t pt-2">
                 <Label htmlFor="mapa-destino" className="text-xs text-[#5a6b7b]">Agregar al avalúo en</Label>
-                <NativeSelect id="mapa-destino" className="w-full" value={destination} onChange={(event) => setDestination(event.target.value as ComparableType)}>
-                  {BASE_MAP_LAYERS.map((layer) => (
-                    <NativeSelectOption key={layer.type} value={layer.type}>{layer.title}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <Button type="button" size="sm" disabled={adding} onClick={() => void addToValuation(selected)}>
+                <DestinationSelect value={destination} onChange={setDestination} />
+                {already ? (
+                  <span className="text-xs font-medium text-[#2f6b3f]" data-pin-in-market="">
+                    Ya está en {COMPARABLE_TYPE_LABELS[destination].toLowerCase()} de este avalúo.
+                  </span>
+                ) : null}
+                <Button type="button" size="sm" disabled={adding || Boolean(already)} onClick={() => void addToValuation(selected)}>
                   {adding ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null} Agregar como comparable
                 </Button>
               </div>
@@ -844,6 +940,17 @@ export function ComparableBaseMap({
         )
         : null}
     </div>
+  );
+}
+
+/** The markets of a valuation by the names its sections give them (not the map's «Casas»). */
+function DestinationSelect({ value, onChange }: { value: ComparableType; onChange: (type: ComparableType) => void }) {
+  return (
+    <NativeSelect id="mapa-destino" className="w-full" value={value} onChange={(event) => onChange(event.target.value as ComparableType)}>
+      {BASE_MAP_LAYERS.map((layer) => (
+        <NativeSelectOption key={layer.type} value={layer.type}>{COMPARABLE_TYPE_LABELS[layer.type]}</NativeSelectOption>
+      ))}
+    </NativeSelect>
   );
 }
 

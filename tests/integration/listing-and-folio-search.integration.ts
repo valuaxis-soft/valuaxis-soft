@@ -46,7 +46,8 @@ test("FAL-38: by the number of the listing in its address or in its card, and by
   assert.deepEqual(await listed("3906277", other.organizationId), [], "never another firm's");
 
   // In the market's search, from another valuation of the firm.
-  assert.deepEqual(await searched("3906277"), [], "its own are not offered to it");
+  // Its own come marked with their market (video 9.5, 12:01), not hidden.
+  assert.deepEqual((await searched("3906277")).map((hit) => [hit.comparable.location, hit.inValuation]), [["Encino 1, Pueblo Inventado", ["TERRENO_VENTA"]]], "its own, marked");
   const base = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
   const second = await prisma.avaluo.create({
     data: {

@@ -34,6 +34,7 @@ import { withProvenance } from "../comparable-search/normalize";
 import {
   addressFromRecord,
   coordinatesError,
+  formatComparableId,
   todayInMexico,
   type ComparableAddress,
   type ComparableListingDetails,
@@ -50,6 +51,7 @@ import { getComparableReviewSettings } from "@/features/firm/comparable-review-s
 import { claimListings, externalIdOf, sourceNameOf } from "./listing-source";
 import type { ComparableBulkReviewPayload, ComparableInputPayload, ComparableReviewPayload, MarketSettingsPayload } from "./market-schemas";
 import {
+  COMPARABLE_TYPE_LABELS,
   COMPARABLE_TYPES,
   CUSTOM_FACTOR_KEY,
   OFFER_LEVELS,
@@ -1210,6 +1212,13 @@ export async function reuseComparable(publicId: string, user: AuthUser, type: Co
     const { avaluo, versionId } = await writableVersion(tx, publicId, user);
     const { payload, reused } = await reusedInput(tx, user.organizationId, sourceId);
     const typeId = await comparableTypeId(tx, type);
+    // Once per market (video 9.4, 04:21: the same pin added twice from the map entered twice).
+    if (reused.folio !== null && reused.folio !== undefined && await tx.comparableAvaluo.findFirst({
+      where: { IdVersionAvaluo: versionId, IdTipoComparable: typeId, BIncluido: true, propiedad: { IFolioComparable: reused.folio } },
+      select: { IdComparableAvaluo: true },
+    })) {
+      throw new ValuationWorkflowError(`${formatComparableId(reused.folio)} ya está en ${COMPARABLE_TYPE_LABELS[type].toLowerCase()} de este avalúo.`, 409);
+    }
     const id = await insertComparable(tx, { kind: "valuation", avaluo, versionId, typeId }, user, type, payload, reused);
     await recompute(tx, versionId, type);
     return id;

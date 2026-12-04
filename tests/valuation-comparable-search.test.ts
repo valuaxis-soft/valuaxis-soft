@@ -187,8 +187,10 @@ test("results of several sources are merged: one per offer, invalid and out-of-r
   ], query({ areaMax: 500 }), context, { existing: [found("ya capturado, arandas", 150, 1_000_000)] });
 
   // Equally relevant, newest first. The newer copy of the shared offer wins; "b" is out of range, "c" would not pass the capture form.
-  assert.deepEqual(response.results.map((item) => item.key), ["portal:d", "portal:a", "despacho:2"]);
-  assert.deepEqual(response.sources.map((item) => [item.id, item.count]), [["despacho", 1], ["portal", 2]]);
+  // What the market already has is offered marked, never hidden (video 9.5, 12:01: it was on the map and not in the list).
+  assert.deepEqual(response.results.map((item) => item.key), ["portal:d", "portal:a", "despacho:3", "despacho:2"]);
+  assert.deepEqual(response.results.map((item) => item.inValuation ?? []), [[], [], ["TERRENO_VENTA"], []]);
+  assert.deepEqual(response.sources.map((item) => [item.id, item.count]), [["despacho", 2], ["portal", 2]]);
 
   const limited = await runComparableSearch(
     [source("s", async () => Array.from({ length: 30 }, (_, index) => result(String(index), found(`Lote ${index}, Arandas`, 100 + index, 1000))))],

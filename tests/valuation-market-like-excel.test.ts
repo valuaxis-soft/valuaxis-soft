@@ -61,8 +61,11 @@ test("V8.10: the market is one structure in the order of the Excel, also while i
   assert.equal(capture.length, 1);
   assert.deepEqual(capture[0].apartados.map((apartado) => apartado.id.replace(/^.*-enfoque-/, "")), ["oferta", "datos", "homologacion"]);
   assert.deepEqual(tables(capture).map((table) => table.title), ["Nivel de oferta", "Comparables", "Datos de la oferta", "Homologación"]);
-  assert.deepEqual(headers(capture, marketTableId("TERRENO_VENTA", "caracteristicas")), ["REF.", "ID", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS"]);
-  assert.deepEqual(column(capture, marketTableId("TERRENO_VENTA", "caracteristicas"), "ID"), ["C-00091", "C-00092", "C-00093", "C-00094"]);
+  // V9.4 (08:05): «ID no, quítenme eso»; the number of the base is a column only when added as a datum of the card.
+  assert.deepEqual(headers(capture, marketTableId("TERRENO_VENTA", "caracteristicas")), ["REF.", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS"]);
+  const withId = pages(market({ linkedColumns: { caracteristicas: ["folio"] } }), { capture: true });
+  assert.deepEqual(headers(withId, marketTableId("TERRENO_VENTA", "caracteristicas")), ["REF.", "UBICACIÓN", "USO DE SUELO", "CARACTERÍSTICAS", "ID"]);
+  assert.deepEqual(column(withId, marketTableId("TERRENO_VENTA", "caracteristicas"), "ID"), ["C-00091", "C-00092", "C-00093", "C-00094"]);
   // Source, phone, contact and date apart, named as the card names them (video 8.9, 03:20).
   assert.deepEqual(headers(capture, marketTableId("TERRENO_VENTA", "ofertas")).slice(0, 5), ["REF.", "FUENTE O PORTAL", "TELÉFONO", "CONTACTO", "FECHA DE LA OFERTA"]);
   assert.deepEqual(column(capture, marketTableId("TERRENO_VENTA", "ofertas"), "TELÉFONO")[0], "33 0000 0001", "the editor sees the phone of the card");
@@ -71,7 +74,7 @@ test("V8.10: the market is one structure in the order of the Excel, also while i
   assert.equal(column(pages(market(), { advertiserData: true }), marketTableId("TERRENO_VENTA", "ofertas"), "CONTACTO")[0], "Contacto 1");
   // The place ids of the columns stay (what the appraiser set on them follows them): the contact has one of its own.
   assert.deepEqual(tableOf(capture, marketTableId("TERRENO_VENTA", "ofertas")).columns.map((item) => item.id), ["col-1", "col-2", "col-3", "col-contacto", "col-4", "col-5", "col-6", "col-7"]);
-  assert.deepEqual(tableOf(capture, marketTableId("TERRENO_VENTA", "caracteristicas")).columns.map((item) => item.id), ["col-1", "col-folio", "col-2", "col-3", "col-4"]);
+  assert.deepEqual(tableOf(capture, marketTableId("TERRENO_VENTA", "caracteristicas")).columns.map((item) => item.id), ["col-1", "col-2", "col-3", "col-4"]);
 
   // Without comparables, the editor keeps the structure (video 8.7: «que sí se vea la estructura siempre»); the dictamen prints nothing yet.
   const empty = market({}, []);
@@ -234,7 +237,7 @@ test("V8.12 (16:20): the layers of the map of comparables tell the kinds apart, 
   ];
   const layers = kindLayersOf(pins);
   assert.deepEqual(layers.map((layer) => [layer.title, layer.count]), [
-    ["Casa habitación en venta", 2], ["Inmuebles en venta (sin tipo)", 1], ["Terreno / Lote en venta", 1], ["Oficina en renta", 1],
+    ["Casa habitación en venta", 2], ["Casas en venta (sin tipo)", 1], ["Terreno / Lote en venta", 1], ["Oficina en renta", 1],
   ]);
   const hidden = new Set([layers[0].key]);
   assert.equal(visibleKindPins(pins, layerVisibility(), hidden).length, 3);

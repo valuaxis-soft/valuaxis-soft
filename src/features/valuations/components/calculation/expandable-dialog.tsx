@@ -17,6 +17,8 @@ export function useExpandableDialog() {
   const [expanded, setExpanded] = useState(false);
   return {
     expanded,
+    /** Grows or restores it from inside (the map's «Ver mapa grande»). */
+    setExpanded,
     className: (base: string) => cn(base, expanded && EXPANDED),
     button: (
       <Button
