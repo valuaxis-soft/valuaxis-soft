@@ -12,6 +12,7 @@
  *
  * Pure: the workspace writes it in the section as a generated block.
  */
+import { comparableTypeLabel, type ValuedGoods } from "./goods-wording";
 import type { Block } from "../model";
 import type { ReportApproach } from "../services/report-approaches";
 import type { TableNote } from "../services/table";
@@ -21,7 +22,6 @@ import { EMPTY, figure, generatedApartado, generatedBlock, generatedTable, textC
 import { FACTOR_JUSTIFICATION_TITLE } from "./market-document";
 import { machineryFactorColumns, machineryOfferFactor, type MachineryMarketDto } from "./machinery-types";
 import {
-  COMPARABLE_TYPE_LABELS,
   FACTOR_TYPE_LABELS,
   factorKey,
   findFactor,
@@ -146,13 +146,13 @@ function part(id: string, title: string, rows: Row[], notes: TableNote[]) {
 const marketSlug = (type: ComparableType) => type.toLowerCase().replace(/_/g, "-");
 
 /** A market's part, or none when it has no comparables or nothing to say. */
-function marketPart(market: Market) {
+function marketPart(market: Market, goods?: ValuedGoods) {
   if (!market.comparables.length) return [];
   const rows = factorRows(market);
   const notes = writtenJustification(market.settings.justification,
     market.comparables.map((comparable) => ({ reference: comparable.reference, text: comparable.factorJustification })));
   if (!rows.length && !notes.length) return [];
-  return [part(marketSlug(market.settings.comparableType), COMPARABLE_TYPE_LABELS[market.settings.comparableType], rows, notes)];
+  return [part(marketSlug(market.settings.comparableType), comparableTypeLabel(market.settings.comparableType, goods), rows, notes)];
 }
 
 /** The machinery market's part: the FEd, which the age gives, then its factors; the justification it wrote. */
@@ -174,11 +174,11 @@ function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumn
  * prints them, and the machinery market when there is one; none when no
  * market has comparables.
  */
-export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean } = {}): Block[] {
+export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean; goods?: ValuedGoods } = {}): Block[] {
   const parts = [
     ...[...markets]
       .sort((a, b) => PRINT_ORDER.indexOf(a.settings.comparableType) - PRINT_ORDER.indexOf(b.settings.comparableType))
-      .flatMap(marketPart),
+      .flatMap((market) => marketPart(market, options.goods)),
     ...(machinery ? machineryPart(machinery, options.vehicle === true) : []),
   ];
   return parts.length ? [generatedBlock(FACTOR_ANNEX_PREFIX, "FACTORES DE HOMOLOGACIÓN", { apartados: parts })] : [];

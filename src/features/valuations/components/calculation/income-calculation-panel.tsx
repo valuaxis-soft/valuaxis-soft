@@ -1,5 +1,6 @@
 "use client";
 
+import { rentableWords, type ValuedGoods } from "@/features/valuations/calculation/goods-wording";
 import { Columns2, Loader2, MoreHorizontal, Plus, Rows2, Trash2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -44,7 +45,7 @@ import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { collectFormulas, withFormulaTexts } from "@/features/valuations/calculation/captured-formulas";
 import { FormulaInput } from "./formula-input";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
-import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
+import { INCOME_CAPTURE, INCOME_TEMPLATE_BLOCK_IDS, goodsReason, incomeCaptureBlocks } from "@/features/valuations/calculation/income-document";
 import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, useCaptureColumns, usePublishCapturePages, type CaptureHeaderRename, type CaptureAdoption, type CaptureInsertedRow } from "../editor/capture-host";
 import { ConfigHint } from "../editor/editor-config-panel";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
@@ -340,8 +341,11 @@ export function IncomeCalculationPanel(props: {
   /** The headers of its capture tables as the appraiser named and grouped them, kept with the section. */
   captureHeaders?: SectionCaptureHeaders;
   onCaptureHeaders?: (headers: SectionCaptureHeaders) => void;
+  /** What the valuation values: a machine or a vehicle rents units, not surfaces (video 9.11, 18:18). */
+  goods?: ValuedGoods;
 }) {
-  const { valuationId } = props;
+  const { valuationId, goods } = props;
+  const words = rentableWords(goods);
   const [calculation, setCalculation] = useState<IncomeCalculationDto | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -408,10 +412,10 @@ export function IncomeCalculationPanel(props: {
     // Every row being written, also a deduction without its concept yet.
     const deductions = pagesDraft.deductions.map((deduction) => ({ concept: deduction.concept, rate: fromPercent(deduction.rate) }));
     return {
-      blocks: incomeCaptureBlocks({ ...calculation, ...typed, deductions, deductionsSplit: pagesDraft.deductionsSplit, rateTable: pagesDraft.rateTable }, computed),
+      blocks: incomeCaptureBlocks({ ...calculation, ...typed, deductions, deductionsSplit: pagesDraft.deductionsSplit, rateTable: pagesDraft.rateTable }, computed, { goods }),
       placeholderIds: INCOME_TEMPLATE_BLOCK_IDS,
     };
-  }, [calculation, pagesDraft]);
+  }, [calculation, pagesDraft, goods]);
   usePublishCapturePages(capturePages);
   // The rows of its tables are taken out and added as in any table (video 8.16, 24:36, 26:25): what the panel does with them, as it renders now.
   const [rows] = useState(() => new CaptureRowActions<IncomeTableRows>());
@@ -551,7 +555,7 @@ export function IncomeCalculationPanel(props: {
   const setRateRows = (rows: RateTableRowDto[], saveNow: boolean) => (saveNow ? commit : update)(withRateRows(draft, rows));
   const setRateCell = (rowIndex: number, cell: number, value: string) =>
     setRateRows(rateRows.map((row, index) => (index === rowIndex ? { ...row, cells: row.cells.map((item, at) => (at === cell ? value : item)) } : row)), false);
-  const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : engineInput.reason;
+  const valueText = result ? `${money(result.value)} M.N.` : engineInput.ok ? "" : goodsReason(engineInput.reason, goods);
   const rounding = (
     <RoundingMenu label="valor por ingresos" value={draft.rounding} readOnly={readOnly} followed={!draft.roundingChosen} onChange={(digits) => commit({ rounding: digits, roundingChosen: true })}>
       {/* Entered, its formula is read in the bar, as the figures above it (video 9.3, 25:08). */}
@@ -601,7 +605,7 @@ export function IncomeCalculationPanel(props: {
       {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="ingresos" /> : null}
       {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
       {!adopted && method !== "mercado" ? (
-        <p className="text-xs text-muted-foreground">La renta unitaria sale del mercado de rentas. Captúralo en su sección, o escribe la renta de cada superficie en su tabla.</p>
+        <p className="text-xs text-muted-foreground">La renta unitaria sale del mercado de rentas. Captúralo en su sección, o escribe la renta de {words.squareMetres ? "cada superficie" : "las unidades rentables"} en su tabla.</p>
       ) : null}
 
       <fieldset disabled={readOnly} className="grid gap-3 empty:hidden">
@@ -611,7 +615,7 @@ export function IncomeCalculationPanel(props: {
           <CaptureSlot at={{ table: INCOME_CAPTURE.units.table, part: "footer" }} fallback>
             {!readOnly ? (
               <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => commit({ units: [...draft.units, { description: "", area: "", unitRent: "", monthlyRent: "" }] })}>
-                <Plus data-icon="inline-start" /> Superficie rentable
+                <Plus data-icon="inline-start" /> {words.rentable}
               </Button>
             ) : null}
           </CaptureSlot>
@@ -756,7 +760,7 @@ export function IncomeCalculationPanel(props: {
         ) : null}
       </fieldset>
 
-      {method === "mercado" && !result && !engineInput.ok ? <p className="text-sm text-muted-foreground">{engineInput.reason}</p> : null}
+      {method === "mercado" && !result && !engineInput.ok ? <p className="text-sm text-muted-foreground">{goodsReason(engineInput.reason, goods)}</p> : null}
       {/* TCH and TU: each rentable surface, deduction and rating in its row of the tables of the dictamen. */}
       {method !== "mercado" ? draft.units.map((unit, index) => {
         const cellAt = (column: string) => ({ table: INCOME_CAPTURE.units.table, row: unitRowIds[index], column });
@@ -766,11 +770,11 @@ export function IncomeCalculationPanel(props: {
         return (
           <Fragment key={`unit-${index}`}>
             <CaptureSlot at={cellAt(INCOME_CAPTURE.units.description)}>
-              <Input aria-label="Concepto" className={cellInput} disabled={readOnly} placeholder="Superficie rentable" value={unit.description} onChange={(event) => update({ units: draft.units.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} />
+              <Input aria-label="Concepto" className={cellInput} disabled={readOnly} placeholder={words.rentable} value={!words.squareMetres && unit.description === "Superficie rentable" ? words.rentable : unit.description} onChange={(event) => update({ units: draft.units.map((item, i) => i === index ? { ...item, description: event.target.value } : item) })} />
             </CaptureSlot>
             <CaptureSlot at={cellAt(INCOME_CAPTURE.units.area)}>
               <FormulaInput
-                aria-label="Superficie (m²)"
+                aria-label={words.squareMetres ? "Superficie (m²)" : words.rentable}
                 className={cn(cellInput, !unit.area && inheritedArea !== null && "text-muted-foreground")}
                 disabled={readOnly}
                 // The subject's area of the rent market, as a value and not a hint: written over, the typed one rules.
@@ -783,7 +787,7 @@ export function IncomeCalculationPanel(props: {
             </CaptureSlot>
             <CaptureSlot at={cellAt(INCOME_CAPTURE.units.unitRent)}>
               <FormulaInput
-                aria-label="Renta ($/m²/mes)"
+                aria-label={`Renta (${words.unitRent})`}
                 className={cn(cellInput, !unit.unitRent && inheritedRent !== null && "text-muted-foreground")}
                 disabled={readOnly}
                 // The rent adopted in the rent market, the one the calculation uses: one rent, not a hint beside an empty cell.
@@ -805,8 +809,8 @@ export function IncomeCalculationPanel(props: {
                   value={unit.monthlyRent}
                   placeholder={money(monthly)}
                   title={`${concludedRent !== null
-                    ? `= Renta mensual concluida en el mercado de rentas, con su redondeo (${unitArea ?? 0} m² × ${money(unitRent ?? 0)} = ${money((unitArea ?? 0) * (unitRent ?? 0))} sin redondear)`
-                    : `= Superficie rentable × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}. Escribe un valor o una fórmula para sustituirla; bórralo para volver a la del sistema.`}
+                    ? `= Renta mensual concluida en el mercado de rentas, con su redondeo (${unitArea ?? 0}${words.squareMetres ? " m²" : ""} × ${money(unitRent ?? 0)} = ${money((unitArea ?? 0) * (unitRent ?? 0))} sin redondear)`
+                    : `= ${words.rentable} × Renta unitaria = ${unitArea} × ${money(unitRent ?? 0)}`}. Escribe un valor o una fórmula para sustituirla; bórralo para volver a la del sistema.`}
                   onChange={(event) => update({ units: draft.units.map((item, i) => i === index ? { ...item, monthlyRent: event.target.value } : item) })}
                 />
               </CaptureSlot>

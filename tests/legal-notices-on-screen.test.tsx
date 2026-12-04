@@ -181,7 +181,7 @@ test("«Incluir datos del anunciante» and the legend are the carátula's choice
   assert.equal(sectionMetadataFromContent({ enabled: true }).advertiserData, undefined);
   // The dictamen follows the choice: the market pages are written again when it changes.
   const sync = source("src/features/valuations/components/workspace/hooks/use-calculation-document-sync.ts");
-  assert.match(sync, /marketDocumentBlocks\(calculation, result, \{ advertiserData \}\)/);
+  assert.match(sync, /marketDocumentBlocks\(calculation, result, \{ advertiserData, goods: valuedGoodsOf\(machinery, vehicle\) \}\)/);
   assert.match(sync, /reapplyAdvertiserData\(\)/);
   assert.match(source("src/features/valuations/memory/calculation-memory.service.ts"), /advertiserData: printsAdvertiserData\(sections\)/);
 });

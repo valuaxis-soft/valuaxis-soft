@@ -9,7 +9,7 @@
 import { printableMachineryContact } from "../services/advertiser-data";
 import { amountInWords } from "../engine/amount-in-words";
 import { effectiveUsefulLife } from "../engine/factors";
-import { conservationFactor, type MachineryCostResult, type MachineryMarketResult } from "../engine/machinery";
+import { ageFormulaUsesRating, conservationFactor, machineryAgeFactorCellFormula, type MachineryCostResult, type MachineryMarketResult } from "../engine/machinery";
 import { describe, type HomologationStats } from "../engine/market";
 import type { Apartado, Block } from "../model";
 import type { TableNote, TableSummaryBox, TableSummaryRow } from "../services/table";
@@ -41,10 +41,12 @@ import {
   QUOTATION_KINDS,
   isAttachmentComplete,
   isOfferComplete,
+  machineryAgeFormulaText,
   machineryFactorColumns,
   machineryOfferFactor,
   machineryStatisticsOf,
   type MachineryCostDto,
+  type MachineryItemDto,
   type MachineryFactorColumn,
   type MachineryLinkTable,
   type MachineryMarketDto,
@@ -73,9 +75,10 @@ const mark = (marked: boolean) => (marked ? "( X )" : "(   )");
 /** An expense rate: "9%" as the book prints it, with decimals only when it has them. */
 const rate = (value: number) => percent(value, Number.isInteger(Math.round(value * 1e6) / 1e4) ? 0 : 2);
 
-/** FEd of the item, by the cells of its row: (1 − (Edad / Vida útil)^1.4) · Fcal; past its life, the life of age + 1. */
-function costAgeFormula(age: number, usefulLife: number, ratingFactor: number) {
+/** FEd of the item, by the cells of its row (Edad in B, Vida útil in C); past its life, the life of age + 1. */
+function costAgeFormula(cost: MachineryCostDto, age: number, usefulLife: number, ratingFactor: number) {
   const life = effectiveUsefulLife(age, usefulLife, true);
+  if (cost.ageFormula && cost.ageFormula.method !== "rossHeidecke") return machineryAgeFactorCellFormula(cost.ageFormula, age, life, ratingFactor);
   return `=(1-(B#/${life === usefulLife ? "C#" : life})^1.4)*${ratingFactor}`;
 }
 
@@ -84,7 +87,7 @@ const closingBox = (label: string, value: number): TableSummaryBox => ({
   id: "valor",
   position: "bottom",
   align: "end",
-  rows: [{ label, value: money(value), emphasis: "total" }, { label: "Cifra en letras:", value: amountInWords(value) }],
+  rows: [{ id: "valor", label, value: money(value), emphasis: "total" }, { id: "letras", label: "Cifra en letras:", value: amountInWords(value) }],
 });
 
 /** Whether the valuation is of a vehicle (appraisal-subject.ts, `isVehicleEssence`): its use is read in km. */
@@ -92,6 +95,12 @@ export type MachineryDocumentOptions = {
   vehicle?: boolean;
   /** The contact table prints the advertiser's name, phone and email (the carátula's «Incluir datos del anunciante…»; off by default). */
   advertiserData?: boolean;
+  /**
+   * The dictamen keeps the structure of the page while the calculation has no
+   * result yet: its tables with «—» (video 9.9, 12:38–14:10: «en los
+   * cálculos, por favor, no me oculten nada, sino que sí se muestre la tabla»).
+   */
+  structure?: boolean;
 };
 
 /** The book's names of the use of the good: hours of a machine; km of a vehicle (automobile book, H18, U22 and B63). */
@@ -101,26 +110,58 @@ export function machineryUseLabels(options: MachineryDocumentOptions = {}) {
     : { cost: "Horas", summary: "Horas", characteristic: "Horas" };
 }
 
-/** The block of the cost section. None while the item cannot be computed. */
-export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCostResult | null, options: MachineryDocumentOptions = {}): Block[] {
-  if (!result) return [];
+/** The tables of the cost page, by name: where the editor captures each datum (one table, 20 nov 2026; video 9.9: «todo es editable, son tablas»). */
+export type MachineryCostTable = "identificacion" | "estado" | "cotizacion" | "vrn-unitario" | "indexacion" | "vrn-instalado" | "vnr" | "aditamentos" | "aditamentos-vnr";
+export const machineryCostTableId = (name: MachineryCostTable) => `${COST_PREFIX}-tabla-${name}`;
+/** The subbloque of the V.R.N. by indexation, which the appraiser adds or takes out. */
+export const MACHINERY_INDEXATION_APARTADO_ID = `${COST_PREFIX}-indexacion`;
+
+/** What the exchange rate's cell prints: «No aplica» for a national quotation (video 9.9, 04:36). */
+export const exchangeRateText = (item: Pick<MachineryItemDto, "exchangeRate" | "exchangeRateApplies">) =>
+  (item.exchangeRateApplies === false ? "No aplica" : figure(item.exchangeRate, 4));
+
+/** The depreciation factors of the item that are columns of its V.N.R. (the FCo only when it is applied twice, as the book). */
+export const machineryItemFactors = (cost: Pick<MachineryCostDto, "conservationTwice">) =>
+  MACHINERY_FACTORS.filter((factor) => cost.conservationTwice || factor.key !== "conservation");
+
+/**
+ * The block of the cost section, in the order of the book's sheet «V. ENF.
+ * FÍSICO O DE COSTOS». None while the item cannot be computed, except in the
+ * editor (`capture`), where the structure is always there to capture in,
+ * with every attachment, also those still being written (video 9.9: «que
+ * todo es editable… son tablas, son subbloques»).
+ */
+export function machineryCostBlocks(
+  cost: MachineryCostDto,
+  result: MachineryCostResult | null,
+  options: MachineryDocumentOptions & { capture?: boolean } = {},
+): Block[] {
+  const capture = options.capture === true;
+  const shape = capture || options.structure === true;
+  if (!result && !shape) return [];
   const { item } = cost;
-  // With the conservation applied once, the FCo of the item is not part of its resulting factor.
-  const itemFactors = MACHINERY_FACTORS.filter((factor) => cost.conservationTwice || factor.key !== "conservation");
-  const quotation = QUOTATION_KINDS.some((kind) => kind === item.quotationKind)
-    ? [generatedTable(`${COST_PREFIX}-tabla-cotizacion`, "Cotización",
+  const itemFactors = machineryItemFactors(cost);
+  const amountOr = (value: number | undefined) => (value === undefined ? EMPTY : money(value));
+  // Being captured, each figure goes with its decimals and its formula (video 9.3, 25:08).
+  const fig = (text: string, value: number | undefined, formula?: string | null): GeneratedCell => (capture ? { text, value, ...(formula ? { formula } : {}) } : text);
+  const chosenKind = QUOTATION_KINDS.some((kind) => kind === item.quotationKind);
+  const quotation = chosenKind || capture
+    ? [generatedTable(machineryCostTableId("cotizacion"), "Cotización",
         QUOTATION_KINDS.map((kind) => figureColumn(kind)),
         [QUOTATION_KINDS.map((kind) => mark(kind === item.quotationKind))],
-        { notes: [{ position: "top", text: "Cotización:" }] })]
+        // Plain in the dictamen; being captured it shows as a table so its options can be clicked (the editor leaves plain tables out).
+        { plain: !capture, notes: [{ position: "top", text: "Cotización:" }] })]
     : [];
+  const indexation = cost.indexation?.enabled ? cost.indexation : null;
+  const indexed = result?.item.indexation;
 
   const apartados: Apartado[] = [
     generatedApartado(`${COST_PREFIX}-identificacion`, "IDENTIFICACIÓN DEL BIEN", {
       tables: [
-        generatedTable(`${COST_PREFIX}-tabla-identificacion`, "Identificación del bien",
+        generatedTable(machineryCostTableId("identificacion"), "Identificación del bien",
           [textColumn("Nombre del Bien"), textColumn("Marca", "center"), textColumn("Modelo", "center"), textColumn("No. Serie", "center"), textColumn("No. Motor", "center"), textColumn("No. Matrícula", "center")],
           [[cell(item.name), cell(item.brand), cell(item.model), cell(item.serial), cell(item.engineNumber), cell(item.plate)]]),
-        generatedTable(`${COST_PREFIX}-tabla-estado`, "Estado del bien",
+        generatedTable(machineryCostTableId("estado"), "Estado del bien",
           [textColumn("Otro"), textColumn(machineryUseLabels(options).cost, "center"), textColumn("Estado Físico", "center"), textColumn("Deficiencias"), textColumn("Piezas Especiales / Aditamentos"), textColumn("Notas")],
           [[cell(item.other), cell(item.hours), cell(item.physicalState), cell(item.deficiencies), cell(item.attachmentsNote), cell(item.notes)]]),
       ],
@@ -128,7 +169,7 @@ export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCos
     generatedApartado(`${COST_PREFIX}-vrn-unitario`, "V.R.N. UNITARIO DEL BIEN", {
       tables: [
         ...quotation,
-        generatedTable(`${COST_PREFIX}-tabla-vrn-unitario`, "V.R.N. unitario del bien",
+        generatedTable(machineryCostTableId("vrn-unitario"), "V.R.N. unitario del bien",
           [
             textColumn("Proveedor"), textColumn("Teléfono / Email"), textColumn("País de origen", "center"),
             moneyColumn("Costo Moneda Origen"), figureColumn("Tipo de Cambio"), textColumn("Fecha Actualiza", "center"),
@@ -136,28 +177,56 @@ export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCos
           ],
           [[
             cell(item.supplier), cell(item.contact), cell(item.originCountry),
-            money(item.quotedPrice ?? 0), figure(item.exchangeRate, 4), cell(item.quotationDate),
-            money(result.item.quotedMxn), figure(item.otherFactor), money(result.item.newReplacementValue),
+            item.quotedPrice === null && capture ? EMPTY : money(item.quotedPrice ?? 0), exchangeRateText(item), cell(item.quotationDate),
+            fig(amountOr(result?.item.quotedMxn), result?.item.quotedMxn, indexed ? null : "=D#*E#"), figure(item.otherFactor),
+            fig(amountOr(result?.item.newReplacementValue), result?.item.newReplacementValue, "=G#*H#"),
           ]]),
       ],
     }),
+  ];
+  if (indexation) {
+    // The automobile book's rows 30–34, for an old vehicle: its V.R.N. by the cost indices stands for the quotation.
+    const price = indexation.price ?? item.quotedPrice;
+    apartados.push(generatedApartado(MACHINERY_INDEXATION_APARTADO_ID, "VALOR DE REPOSICIÓN NUEVO POR INDEXACIÓN", {
+      tables: [generatedTable(machineryCostTableId("indexacion"), "V.R.N. por indexación",
+        [
+          moneyColumn("Precio de venta sugerido por fabricante"), figureColumn("Año de origen"), figureColumn("Índice de costo de origen"),
+          figureColumn("Año actual"), figureColumn("Índice de costo actual"), figureColumn("Factor de Indexación"),
+          moneyColumn("Precio ajustado a la fecha"), figureColumn("Tipo de cambio"), moneyColumn("V.R.N. Ajustado (Pesos Mexicanos)"),
+        ],
+        [[
+          price === null ? EMPTY : money(price), cell(indexation.originYear), figure(indexation.originIndex), cell(indexation.currentYear), figure(indexation.currentIndex),
+          fig(indexed ? figure(indexed.factor) : EMPTY, indexed?.factor, "=E#/C#"),
+          fig(amountOr(indexed?.adjustedPrice), indexed?.adjustedPrice, "=A#*F#"),
+          exchangeRateText(item),
+          fig(amountOr(indexed ? result?.item.quotedMxn : undefined), indexed ? result?.item.quotedMxn : undefined, "=G#*H#"),
+        ]],
+        { notes: [{ position: "bottom", small: true, text: "El V.R.N. ajustado por indexación sustituye al de la cotización; la depreciación sigue de él." }] })],
+    }));
+  }
+  apartados.push(
     generatedApartado(`${COST_PREFIX}-vrn-instalado`, "V.R.N. INSTALADO DEL BIEN", {
-      tables: [generatedTable(`${COST_PREFIX}-tabla-vrn-instalado`, "V.R.N. instalado del bien",
+      tables: [generatedTable(machineryCostTableId("vrn-instalado"), "V.R.N. instalado del bien",
         [...MACHINERY_EXPENSES.map((expense) => figureColumn(expense.label)), figureColumn("Suma de Gastos"), moneyColumn("V.R.N. Instalado")],
         [
-          [...MACHINERY_EXPENSES.map((expense) => rate(item[expense.key])), rate(result.item.expensesRate), money(result.item.installedValue)],
+          [
+            ...MACHINERY_EXPENSES.map((expense) => rate(item[expense.key])),
+            fig(result ? rate(result.item.expensesRate) : EMPTY, result?.item.expensesRate, "=SUM(A#:F#)"),
+            fig(amountOr(result?.item.installedValue), result?.item.installedValue),
+          ],
           // As the book: customs and freight on the quotation in pesos, the rest on the unit V.R.N.
           [
-            ...MACHINERY_EXPENSES.map((expense) =>
-              money(item[expense.key] * (expense.key === "customs" || expense.key === "freight" ? result.item.quotedMxn : result.item.newReplacementValue))),
-            money(result.item.expensesRate * result.item.newReplacementValue),
+            ...MACHINERY_EXPENSES.map((expense) => (result
+              ? money(item[expense.key] * (expense.key === "customs" || expense.key === "freight" ? result.item.quotedMxn : result.item.newReplacementValue))
+              : EMPTY)),
+            result ? money(result.item.expensesRate * result.item.newReplacementValue) : EMPTY,
             "",
           ],
         ],
         item.expensesNotes.trim() ? { notes: [{ position: "bottom", label: "Notas:", text: item.expensesNotes.trim() }] } : {})],
     }),
     generatedApartado(`${COST_PREFIX}-vnr`, "V.N.R. UNITARIO INSTALADO DEL BIEN", {
-      tables: [generatedTable(`${COST_PREFIX}-tabla-vnr`, "V.N.R. unitario instalado del bien",
+      tables: [generatedTable(machineryCostTableId("vnr"), "V.N.R. unitario instalado del bien",
         [
           textColumn("Tipo de Mantenimiento", "center"), figureColumn("Edad"), figureColumn("Vida Útil Total"),
           figureColumn("Factor Edad FEd", { group: DEPRECIATION }),
@@ -168,24 +237,28 @@ export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCos
         [[
           cell(item.maintenanceKind), figure(item.age, 0), figure(item.usefulLife, 0),
           // The editor shows the formula of each factor on clicking it (video 9.3); the dictamen prints the same text.
-          { text: figure(result.item.ageFactor), value: result.item.ageFactor, formula: costAgeFormula(item.age ?? 0, item.usefulLife ?? 0, result.item.ratingFactor) },
+          result
+            ? { text: figure(result.item.ageFactor), value: result.item.ageFactor, formula: costAgeFormula(cost, item.age ?? 0, item.usefulLife ?? 0, result.item.ratingFactor) }
+            : EMPTY,
           ...itemFactors.map((factor) => figure(item[factor.key])),
-          { text: figure(result.item.resultantFactor), value: result.item.resultantFactor, formula: `=${["D", ...itemFactors.map((_, index) => String.fromCharCode(69 + index))].map((column) => `${column}#`).join("*")}` },
-          money(result.item.value),
+          result
+            ? { text: figure(result.item.resultantFactor), value: result.item.resultantFactor, formula: `=${["D", ...itemFactors.map((_, index) => String.fromCharCode(69 + index))].map((column) => `${column}#`).join("*")}` }
+            : EMPTY,
+          fig(amountOr(result?.item.value), result?.item.value),
         ]],
-        { summaryBoxes: [{ id: "vnr", position: "bottom", align: "end", rows: [{ label: "Valor Neto de Reposición del Bien (V.N.R.):", value: money(result.item.value), emphasis: "strong" }] }] })],
+        { summaryBoxes: result ? [{ id: "vnr", position: "bottom", align: "end", rows: [{ label: "Valor Neto de Reposición del Bien (V.N.R.):", value: money(result.item.value), emphasis: "strong" }] }] : [] })],
     }),
-  ];
+  );
 
-  const attachments = cost.attachments.filter(isAttachmentComplete);
-  const computed = new Map(result.attachments.map((row) => [row.ref, row]));
-  if (attachments.length) {
+  const attachments = capture ? cost.attachments : cost.attachments.filter(isAttachmentComplete);
+  const computed = new Map(result?.attachments.map((row) => [row.ref, row]) ?? []);
+  if (attachments.length || capture) {
     apartados.push(generatedApartado(`${COST_PREFIX}-aditamentos`, "V.N.R. UNITARIO DE PIEZAS ESPECIALES / ADITAMENTOS", {
       tables: [
-        generatedTable(`${COST_PREFIX}-tabla-aditamentos`, "Piezas especiales y aditamentos",
+        generatedTable(machineryCostTableId("aditamentos"), "Piezas especiales y aditamentos",
           [figureColumn("REF"), textColumn("Aditamento"), textColumn("Marca", "center"), textColumn("Proveedor", "center"), textColumn("Fuente"), moneyColumn("Cotización en MXN"), textColumn("Cotización", "center")],
-          attachments.map((row) => [row.ref, cell(row.description), cell(row.brand), cell(row.supplier), cell(row.source), money(row.quotedPrice ?? 0), cell(row.quotationKind)])),
-        generatedTable(`${COST_PREFIX}-tabla-aditamentos-vnr`, "V.N.R. de piezas especiales y aditamentos",
+          attachments.map((row) => [cell(row.ref), cell(row.description), cell(row.brand), cell(row.supplier), cell(row.source), row.quotedPrice === null && capture ? EMPTY : money(row.quotedPrice ?? 0), cell(row.quotationKind)])),
+        generatedTable(machineryCostTableId("aditamentos-vnr"), "V.N.R. de piezas especiales y aditamentos",
           [
             figureColumn("REF"), figureColumn("F.E.E.S."), figureColumn("Gastos Ing."), figureColumn("Gastos Instal."), figureColumn("Σ Gast"),
             moneyColumn("V.R.N. Instalado"), figureColumn("Edad"), figureColumn("VUT"), figureColumn("VUR"),
@@ -195,20 +268,24 @@ export function machineryCostBlocks(cost: MachineryCostDto, result: MachineryCos
           ],
           attachments.map((row) => {
             const values = computed.get(row.ref);
-            const age = row.age ?? 0;
-            const life = row.usefulLife ?? 0;
+            const age = row.age;
+            const life = row.usefulLife;
             return [
-              row.ref, rate(row.fees), rate(row.engineering), rate(row.installation), rate(row.fees + row.engineering + row.installation),
-              money(values?.installedValue ?? 0), figure(age, 0), figure(life, 0), figure(Math.max(life - age, 0), 0),
-              figure(values?.ageFactor), figure(row.conservation), figure(row.maintenance), figure(row.technological), figure(row.economic), figure(values?.resultantFactor),
-              money(values?.value ?? 0),
+              cell(row.ref), rate(row.fees), rate(row.engineering), rate(row.installation),
+              fig(rate(row.fees + row.engineering + row.installation), row.fees + row.engineering + row.installation, "=SUM(B#:D#)"),
+              fig(amountOr(values?.installedValue), values?.installedValue), figure(age, 0), figure(life, 0),
+              fig(age === null || life === null ? EMPTY : figure(Math.max(life - age, 0), 0), age === null || life === null ? undefined : Math.max(life - age, 0), "=H#-G#"),
+              fig(figure(values?.ageFactor), values?.ageFactor, "=(H#-G#)/H#"), figure(row.conservation), figure(row.maintenance), figure(row.technological), figure(row.economic),
+              fig(figure(values?.resultantFactor), values?.resultantFactor, "=J#*K#*L#*M#*N#"),
+              fig(amountOr(values?.value), values?.value, "=F#*O#"),
             ];
           }),
-          { summaryBoxes: [{ id: "aditamentos", position: "bottom", align: "end", rows: [{ label: "Total V.N.R. de Piezas Especiales / Aditamentos:", value: money(result.attachmentsTotal), emphasis: "strong" }] }] }),
+          { summaryBoxes: result && attachments.some(isAttachmentComplete) ? [{ id: "aditamentos", position: "bottom", align: "end", rows: [{ label: "Total V.N.R. de Piezas Especiales / Aditamentos:", value: money(result.attachmentsTotal), emphasis: "strong" }] }] : [] }),
       ],
     }));
   }
 
+  if (!result) return [generatedBlock(COST_PREFIX, "ENFOQUE FÍSICO O DE COSTOS", { apartados })];
   // The physical value closes the page, under the last table.
   const last = apartados[apartados.length - 1];
   const closed = { ...last, tables: last.tables.map((table, index) => (index === last.tables.length - 1 ? withSummaryBox(table, closingBox("VALOR FÍSICO DEL BIEN V.N.R.:", result.physicalValue)) : table)) };
@@ -291,6 +368,18 @@ const justificationNotes = (market: Pick<MachineryMarketDto, "justification" | "
 };
 
 /**
+ * Under the homologation, which formula gives the FEd, with its name (video
+ * 9.11, 07:58: «debería de salir con su nombre… el nombre de la fórmula y la
+ * fórmula»). None once the FEd column was taken out.
+ */
+function ageMethodNotes(market: Pick<MachineryMarketDto, "ageFormula">): TableNote[] {
+  const text = machineryAgeFormulaText(market.ageFormula);
+  if (!text) return [];
+  const legend = ageFormulaUsesRating(market.ageFormula) ? "E = edad, VUT = vida útil total, Fcal = factor de la calificación de conservación" : "E = edad, VUT = vida útil total";
+  return [{ position: "bottom", small: true, label: "Factor de edad (FEd):", text: `${text.name}. ${text.formula}, donde ${legend}.` }];
+}
+
+/**
  * The block of the market section, with the subject of the cost capture next
  * to the offers, in the order of the book's sheet «V. ENF. MERCADO»: the
  * offer level, the summary of the comparables and their contact, the
@@ -316,7 +405,9 @@ export function machineryMarketBlocks(
   // Each offer keeps its place in the capture: the free characteristics carry one value per place.
   const places = market.offers.map((row, place) => ({ row, place })).filter(({ row }) => capture || row.ref.trim());
   const offers = places.map(({ row }) => row);
-  // Without offers yet, the dictamen still shows the structure of the market with «—» (video 9.9, 12:38: «no me oculten nada»).
+  // Without offers yet, the dictamen still shows the structure of the market with «—» (video 9.9, 12:38: «no me oculten nada»):
+  // the dictamen asks for it with `structure`, as for the cost page.
+  if (!offers.length && !capture && !options.structure) return [];
   const apartados: Apartado[] = [];
 
   // The offer level of the research: the options of the book (or the appraiser's), with an X on the one observed.
@@ -409,15 +500,20 @@ export function machineryMarketBlocks(
     .map((row) => [row.label.trim() || EMPTY, cell(row.subject), ...places.map(({ place }) => cell(row.values[place] ?? ""))]);
   apartados.push(generatedApartado(`${MARKET_PREFIX}-caracteristicas`, "CARACTERÍSTICAS TÉCNICAS", {
     tables: [generatedTable(machineryMarketTableId("caracteristicas"), "Características técnicas",
-      [textColumn("Concepto"), figureColumn("Sujeto"), ...offers.map((row) => figureColumn(`Comparable ${row.ref}`))],
+      // Each column mixes texts and figures by row: never a numeric column (video 9.9, 18:08).
+      [textColumn("Concepto"), { ...figureColumn("Sujeto"), text: true }, ...offers.map((row) => ({ ...figureColumn(`Comparable ${row.ref}`), text: true }))],
       [...description.map(fixed), ...free, ...figures.map(fixed)])],
   }));
 
   // Being captured, each figure goes with its decimals and the formula it is calculated with (video 9.3, 25:08).
   const fig = (text: string, value: number | null | undefined, more: Omit<GeneratedFigure, "text" | "value"> = {}): GeneratedCell => (capture ? { text, value, ...more } : text);
-  const homologated = capture ? offers : offers.filter((row) => isOfferComplete(row, market.usefulLife));
+  const needsRating = ageFormulaUsesRating(market.ageFormula);
+  const homologated = capture ? offers : offers.filter((row) => isOfferComplete(row, market.usefulLife, needsRating));
+  // The FEd column, unless the appraiser took it out (video 9.11, 07:30): then the factors start where it was.
+  const withAge = market.ageFormula?.method !== "none";
+  const shift = withAge ? 0 : -1;
   const computed = new Map(result?.offers.map((row) => [row.id, row]) ?? []);
-  if ((result && homologated.length) || capture) {
+  if ((result && homologated.length) || capture || options.structure) {
     const factors = machineryFactorColumns(market);
     const columns = MACHINERY_HOMOLOGATION_COLUMNS;
     const choice = machineryStatisticsOf(market);
@@ -435,7 +531,7 @@ export function machineryMarketBlocks(
           { ...figureColumn(plainLabel("installation")), id: columns.installation },
           { ...figureColumn("Σ Gast"), id: columns.expenses },
           { ...moneyColumn("Valor de oferta puesto en sitio"), id: columns.onSite },
-          { ...figureColumn("FEd", { group: HOMOLOGATION }), id: columns.age },
+          ...(withAge ? [{ ...figureColumn("FEd", { group: HOMOLOGATION }), id: columns.age }] : []),
           ...factors.map((factor) => ({ ...figureColumn(factor.label, { group: HOMOLOGATION }), id: machineryFactorColumnId(factor.key) })),
           { ...resultantColumn("FRe", HOMOLOGATION), id: columns.resultant },
           { ...moneyColumn("V.N.R. Unitario Instalado"), id: columns.value },
@@ -453,14 +549,16 @@ export function machineryMarketBlocks(
             captured(rate(row.fees), row.fees, "fees"), captured(rate(row.installation), row.installation, "installation"),
             fig(rate(row.fees + row.installation), row.fees + row.installation, { formula: "=C#+D#" }),
             fig(values ? money(values.adjustedPrice) : EMPTY, values?.adjustedPrice, { formula: "=B#*(1+E#)", typed: typed("onSite") }),
-            fig(values ? figure(values.ageFactor) : EMPTY, values?.ageFactor, {
-              formula: applied === null || row.rating === null ? null : `=(1-(${row.age}/${applied})^1.4)*${conservationFactor(row.rating)}`,
-            }),
+            ...(withAge ? [fig(values ? figure(values.ageFactor) : EMPTY, values?.ageFactor, {
+              formula: applied === null || row.age === null || (needsRating && row.rating === null)
+                ? null
+                : machineryAgeFactorCellFormula(market.ageFormula, row.age, applied, row.rating === null ? 1 : conservationFactor(row.rating)),
+            })] : []),
             ...factors.map((factor): GeneratedCell => fig(figure(machineryOfferFactor(row, factor.key)), machineryOfferFactor(row, factor.key), { typed: null })),
             fig(values ? figure(values.resultantFactor) : EMPTY, values?.resultantFactor, {
-              formula: `=${["G#", ...factors.map((_, index) => `${gridColumn(7 + index)}#`)].join("*")}`, typed: typed("resultant"),
+              formula: `=${[...(withAge ? ["G#"] : []), ...factors.map((_, index) => `${gridColumn(7 + shift + index)}#`)].join("*") || "1"}`, typed: typed("resultant"),
             }),
-            fig(values ? money(values.value) : EMPTY, values?.value, { formula: `=${gridColumn(7 + factors.length)}#*F#`, typed: typed("value") }),
+            fig(values ? money(values.value) : EMPTY, values?.value, { formula: `=${gridColumn(7 + shift + factors.length)}#*F#`, typed: typed("value") }),
             ...linkedCells("homologacion", row),
           ];
         }),
@@ -472,13 +570,15 @@ export function machineryMarketBlocks(
               position: "bottom",
               align: "end",
               rows: [
+                // The value the appraiser adopts, as a real estate market's (video 9.12, 01:01); the median while none is typed.
+                { id: "adoptado", label: "Valor homologado a utilizar:", value: money(result.adopted), emphasis: "strong" as const },
                 ...(market.additionalAmount || options.additionalAmount ? [{ id: "adicional", label: "Monto adicional a considerar:", value: money(market.additionalAmount ?? 0) }] : []),
                 { id: "valor", label: "VALOR COMPARATIVO DE MERCADO:", value: money(result.value), emphasis: "total" as const },
                 { id: "letras", label: "Cifra en letras:", value: amountInWords(result.value) },
               ],
             },
           ] : [],
-          notes: justificationNotes(market),
+          notes: [...ageMethodNotes(market), ...justificationNotes(market)],
         })],
     }));
   }

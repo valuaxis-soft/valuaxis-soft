@@ -222,7 +222,8 @@ test("the market page follows the book's sheet: offer level, comparables, charac
   ]);
   assert.deepEqual(homologation.boxes, {
     valores: [["Valor Prom. Homologado:", "$ 1,004,837.78"], ["Mediana:", "$ 978,738.73"]],
-    valor: [["VALOR COMPARATIVO DE MERCADO:", "$ 980,000.00"], ["Cifra en letras:", "(NOVECIENTOS OCHENTA MIL PESOS 00/100 M.N.)"]],
+    // The value adopted, the median while none is typed (video 9.12), as a real estate market's.
+    valor: [["Valor homologado a utilizar:", "$ 978,738.73"], ["VALOR COMPARATIVO DE MERCADO:", "$ 980,000.00"], ["Cifra en letras:", "(NOVECIENTOS OCHENTA MIL PESOS 00/100 M.N.)"]],
   });
 });
 
@@ -230,8 +231,8 @@ test("offers still being written print their data without the homologation, and 
   const partial = { ...workbookMarket, offerLevel: null, offers: [{ ...emptyOffer(0), description: "Retroexcavadora" }] };
   const [block] = machineryMarketBlocks(partial, workbookCost.item, null);
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS"]);
-  // Without offers the dictamen shows the structure too, with no rows (video 9.9, 12:38: «no me oculten nada»).
-  const [bare] = machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, workbookCost.item, null);
+  // Without offers the dictamen (which asks for the structure) shows it too, with no rows (video 9.9, 12:38: «no me oculten nada»).
+  const [bare] = machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, workbookCost.item, null, { structure: true });
   assert.equal(tableOf(bare, "motor-maquinaria-mercado-tabla-resumen").rows.length, 0);
 
   const many = { ...workbookMarket, offers: Array.from({ length: 30 }, (_, index) => ({ ...workbookMarket.offers[index % 5], ref: `C${index + 1}` })) };

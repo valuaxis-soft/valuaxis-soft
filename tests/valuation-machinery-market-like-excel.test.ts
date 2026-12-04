@@ -118,13 +118,14 @@ test("the additional amount goes on the rounded median and prints over the value
   assert.equal(result.value, 100500);
   const homologation = tableIn(machineryMarketBlocks(dto, subject, result)[0], "homologacion")!;
   const box = homologation.schema?.summaryBoxes?.find((item) => item.id === "valor");
-  assert.deepEqual(box?.rows.map((row) => row.label), ["Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO:", "Cifra en letras:"]);
+  assert.deepEqual(box?.rows.map((row) => row.label), ["Valor homologado a utilizar:", "Monto adicional a considerar:", "VALOR COMPARATIVO DE MERCADO:", "Cifra en letras:"]);
   assert.equal(valueOf({ ...market, rounding: -3 }).value, 100000, "none by default, as the book");
 });
 
 test("in the editor and in the dictamen the structure is there with no offers, in the book's order, the offer level without a mark", () => {
   // The dictamen too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»).
-  assert.equal(machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, subject, null).length, 1, "the dictamen shows the structure");
+  // The dictamen asks for its structure (use-calculation-document-sync.ts), as for the cost page.
+  assert.equal(machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, subject, null, { structure: true }).length, 1, "the dictamen shows the structure");
   const [block] = machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, subject, null, { capture: true });
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
     "BIENES SIMILARES EN VENTA", "DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS", "CÁLCULO DE V.N.R. HOMOLOGADO (MAQUINARIA EN VENTA)",

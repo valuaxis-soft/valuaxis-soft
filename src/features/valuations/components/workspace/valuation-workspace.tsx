@@ -1,5 +1,6 @@
 "use client";
 
+import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -57,7 +58,9 @@ import { ConstructionCaptureAccess, ConstructionCaptureProvider } from "@/featur
 import { withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
 import { CostCalculationPanel } from "@/features/valuations/components/calculation/cost-calculation-panel";
 import { IncomeCalculationPanel } from "@/features/valuations/components/calculation/income-calculation-panel";
-import { MachineryCostPanel, MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
+import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
+import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
+import { MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
 import { MarketCalculationPanel } from "@/features/valuations/components/calculation/market-calculation-panel";
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
@@ -663,6 +666,8 @@ export function ValuationWorkspace({
   };
   // What the subject's column of the market's characteristics starts from (V7.1-13).
   const subjectFacts = useMemo(() => findSubjectFacts(sections), [sections]);
+  // The age and useful life of the good in «I–III. DATOS», for machinery's cost and market subject (video 9.11).
+  const machinerySubjectLife = useMemo(() => (machinery ? findMachinerySubjectLife(sections) : null), [machinery, sections]);
   // The market's pages the appraiser hid, shown in its panel; «Mostrar en el dictamen» puts them back (V7.4-07).
   const marketBlocksOf = (section: AppSection) => ({
     hiddenBlocks: hiddenMarketBlocks(section),
@@ -698,9 +703,9 @@ export function ValuationWorkspace({
           <ValuationEditorPanel
             section={section}
             calculationPanel={withLiveFormulaOwner(section, !valuationId ? (template ? <TemplateCalculationNote section={section} /> : undefined) : machinery && getCanonicalSectionKey(section.id) === "COSTOS" ? (
-              <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} />
+              <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : machinery && getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
-              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} />
+              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
               <MarketCalculationPanel
                 valuationId={valuationId}
@@ -736,7 +741,9 @@ export function ValuationWorkspace({
               <MarketCalculationPanel
                 valuationId={valuationId}
                 advertiserData={printsAdvertiserData(sections)}
-                types={RENT_COMPARABLE_TYPES}
+                // A machine or a vehicle rents units, not land: its one rent market, named for it (video 9.11, 16:53).
+                types={machinery ? MACHINERY_RENT_TYPES : RENT_COMPARABLE_TYPES}
+                goods={valuedGoodsOf(machinery, vehicle)}
                 readOnly={!canEdit}
                 canReview={canReview}
                 suggestedSubjectAreas={calculationSync.suggestedSubjectAreas}
@@ -747,7 +754,7 @@ export function ValuationWorkspace({
                 report={marketReportOf(section)}
               />
             ) : getCanonicalSectionKey(section.id) === "INGRESOS" ? (
-              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} />
+              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} goods={valuedGoodsOf(machinery, vehicle)} />
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
               <div className="grid gap-3">
                 <ConclusionMismatchList {...mismatchActions} />

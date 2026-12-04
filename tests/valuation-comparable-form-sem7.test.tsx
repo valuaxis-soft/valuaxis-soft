@@ -78,8 +78,9 @@ test("V7.1-09: the card shows all ten photos of a comparable; the annex, its fic
 
 test("V7.1-08 and V7.2-09: the photos section is there from the first capture; the photos wait in memory and go up after saving", () => {
   assert.ok(!DIALOG.includes("Guarda el comparable para agregar fotografías del inmueble"));
-  assert.match(DIALOG, /<SheetFormSection title="Fotografías del inmueble">/);
-  assert.ok(DIALOG.indexOf('title="Fotografías del inmueble"') < DIALOG.indexOf("<ScreenshotSlot"), "photos come before the screenshot of the listing");
+  // The machinery offer card reuses it, as «Fotografías del bien» (video 9.9, 15:05).
+  assert.match(DIALOG, /<SheetFormSection title=\{props\.offerCard \? "Fotografías del bien" : "Fotografías del inmueble"\}>/);
+  assert.ok(DIALOG.indexOf('"Fotografías del inmueble"') < DIALOG.indexOf("<ScreenshotSlot"), "photos come before the screenshot of the listing");
   assert.match(DIALOG, /photos: pendingPhotos\.map\(\(photo\) => photo\.file\)/);
   const panel = readFileSync("src/features/valuations/components/calculation/market-calculation-panel.tsx", "utf8");
   assert.match(panel, /pending\.photos\.map\(\(photo\) => \(\) => api\.market\.uploadPhoto\(valuationId, type, added\.id, photo\)\)/);
