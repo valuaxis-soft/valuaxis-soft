@@ -17,7 +17,6 @@
  */
 import type { ComparableMachineryDetails } from "./comparable-machinery";
 import type { ComparableDto } from "./market-types";
-import type { MachineryOfferDto } from "./machinery-types";
 
 /** What the card gives the offer, and the offer the card. */
 export type MachineryCardValues = Pick<ComparableDto, "price" | "location" | "sourceName" | "contactName" | "contactPhone" | "url" | "offerDate"> & {
@@ -171,6 +170,3 @@ export function offerDescriptionFromCard(card: MachineryCardValues): string {
   const machine = card.machinery ?? {};
   return [card.propertyDetails?.kindLabel, machine.brand, machine.model, machine.year].filter((part) => part !== null && part !== undefined && String(part).trim()).join(" ").slice(0, 300);
 }
-
-/** Which card an offer has: its id in the firm's base, once it has been saved there. */
-export const offerHasCard = (offer: Pick<MachineryOfferDto, "comparableId">) => Boolean(offer.comparableId?.trim());

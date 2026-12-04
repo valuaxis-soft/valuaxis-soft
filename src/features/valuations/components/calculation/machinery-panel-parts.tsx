@@ -11,15 +11,10 @@ import {
 } from "@/features/valuations/calculation/machinery-types";
 import { CaptureSlot, SECTION_CONFIG_SLOT } from "../editor/capture-host";
 import { MACHINERY_CONSERVATION } from "@/features/valuations/engine/machinery";
-import { CALC_SECTION_HEADING } from "./calculation-table-style";
 import { useSerializedSave } from "./use-serialized-save";
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
 
 export const money = (value: number) => value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
-export const factor = (value: number | undefined) => (value === undefined ? "—" : value.toFixed(4));
-export const amount = (value: number | undefined) => (value === undefined ? "—" : money(value));
-export const cell = "h-7 min-w-0 px-1.5 text-xs";
-export const heading = CALC_SECTION_HEADING;
 
 /** Loads the machinery calculation and reports what the server holds, so the dictamen follows it. */
 export function useMachineryCalculation(valuationId: string, readOnly: boolean, onCalculation: (calculation: MachineryCalculationDto) => void) {
