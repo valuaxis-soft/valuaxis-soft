@@ -49,7 +49,7 @@ export function TablePageFitNotice({ table, formulaResults, readOnly }: { table:
   const fits = useMemo(() => {
     if (!isClient || table.schema?.plain) return true;
     const width = pageContentWidth(landscape ? "landscape" : "portrait", BINDING_MARGIN_EXTRA_PX[bindingMargin]);
-    const fit = planTablePrintFit(printFitColumns(table, formulaResults, presentation), width, { measure: canvasTextMeasure(documentFontFamily(typography)), textScale: textScaleOf(typography) });
+    const fit = planTablePrintFit(printFitColumns(table, formulaResults, presentation, { measureBold: true }), width, { measure: canvasTextMeasure(documentFontFamily(typography)), textScale: textScaleOf(typography) });
     return fit.kind === "natural" || fit.fits;
   }, [bindingMargin, formulaResults, isClient, landscape, presentation, table, typography]);
   if (fits) return null;

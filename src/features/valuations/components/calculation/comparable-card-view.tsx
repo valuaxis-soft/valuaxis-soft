@@ -184,7 +184,8 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
         id={id}
         type={type}
         assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"}
-        reference={comparable.reference}
+        // Its number is its place in a valuation: one in the base general has none (QA of video 9.4).
+        reference={card.valuation ? comparable.reference : null}
         review={printable ? null : review}
         where={card.valuation ? `Capturado en el avalúo ${card.valuation.folio}` : "En la base general, sin avalúo"}
       />

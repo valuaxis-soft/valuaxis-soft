@@ -8,11 +8,25 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Block } from "@/features/valuations/model";
 import { METHOD_TEMPLATES } from "@/features/valuations/services/method-templates";
 import { newId } from "../workspace/model/content-factories";
+import { ConfigHint } from "./editor-config-panel";
 
-/** «Método»: an alternative method with its formula and its tables, ready to fill in (video 9.2, 6:46). */
+/**
+ * «Método»: an alternative method with its formula and its tables, ready to
+ * fill in (video 9.2, 6:46), with a «?» that says how one is applied (video
+ * 9.12, 03:43: «no sabría bien cómo aplicarlo»).
+ */
 export function AddMethodMenu({ readOnly, onAdd }: { readOnly: boolean; onAdd: (block: Block) => void }) {
   const [open, setOpen] = useState(false);
   return (
+    <span className="inline-flex items-center gap-1">
+    <ConfigHint label="Cómo se aplica un método alternativo">
+      <span data-method-help="">
+        «Método» agrega el método elegido como un bloque tuyo: su fórmula, la descripción del bien, sus tablas y su valor con la cifra en letras.
+        Escribe los datos en las celdas en blanco (en la regresión, también los coeficientes que da Excel en Datos → Análisis de datos → Regresión)
+        y las demás cifras se calculan solas. Su valor no entra solo a la conclusión: para usarlo ahí, escribe en un concepto o celda de la conclusión
+        una fórmula con el nombre de su valor, por ejemplo =[VALOR DEL EQUIPO A VALOR NETO DE REPOSICIÓN (VNR)].
+      </span>
+    </ConfigHint>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
@@ -43,5 +57,6 @@ export function AddMethodMenu({ readOnly, onAdd }: { readOnly: boolean; onAdd: (
         </div>
       </PopoverContent>
     </Popover>
+    </span>
   );
 }

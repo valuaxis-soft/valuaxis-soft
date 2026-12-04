@@ -42,10 +42,16 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   )
 }
 
-function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.Props) {
+/**
+ * `coverParent`: a window opened over another one gets its own overlay, so the
+ * one behind is dimmed and cannot be pressed while it is open (video 9.4,
+ * 10:28: the card over «Buscar comparables» and the button behind it grew
+ * the search). Base UI leaves a nested dialog without overlay otherwise.
+ */
+function DialogContent({ className, children, coverParent, ...props }: DialogPrimitive.Popup.Props & { coverParent?: boolean }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay forceRender={coverParent} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

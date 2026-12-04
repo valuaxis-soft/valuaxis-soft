@@ -31,6 +31,7 @@ import { openValuationPlace } from "../calculation/calculation-precision-control
 import { CalculatedTableProvider, type CalculatedTableLock } from "./calculated-table-context";
 import { CellListProvider, type CellLists } from "./cell-list-context";
 import { deleteConfirmation } from "./delete-confirm";
+import { GoalProgramSolve } from "./goal-program-solve";
 import { OwnTableEditor } from "./own-table-editor";
 import { TableEditorItem } from "./table-editor";
 
@@ -136,6 +137,10 @@ export function EditorTable(props: {
         <OwnTableEditor {...props} actions={<LinkWithCosts table={props.table} context={context} readOnly={props.readOnly} />} />
       </CellListProvider>
     );
+  }
+  // The weights of the goal programming of «Método» are solved from their own table (video 9.15).
+  if (ensureTableV2(props.table).schema?.goalProgram === "coefficients") {
+    return <OwnTableEditor {...props} actions={<GoalProgramSolve table={props.table} readOnly={props.readOnly} onUpdate={props.onUpdate} />} />;
   }
   if (!context || !kind) return <OwnTableEditor {...props} />;
   return (

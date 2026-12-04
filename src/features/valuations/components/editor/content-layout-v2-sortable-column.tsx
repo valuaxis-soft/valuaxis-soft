@@ -6,7 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { ContentDragHandle } from "./content-layout-drag-handle";
 import { buildContentColumnDndId, type ContentContainerRef } from "./content-dnd-ids";
-import { useConceptSelection } from "./concept-selection";
+import { ContentItemSelectionCheckbox, useConceptSelection } from "./concept-selection";
 import { SubblockHandleContext } from "./subblock-handle-context";
 
 /* ------------------------------------------------------------------ */
@@ -101,6 +101,8 @@ export function V2SortableColumn({
           attributes={outer ? outer.attributes : attributes}
           listeners={outer ? outer.listeners : listeners}
         />
+        {/* While selecting, an image or a table is chosen with the concepts (video 9.9, 01:31). */}
+        {(itemType === "image" || itemType === "table") && itemId ? <ContentItemSelectionCheckbox type={itemType} id={itemId} /> : null}
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     </div>

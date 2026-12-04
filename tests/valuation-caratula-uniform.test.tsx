@@ -125,7 +125,7 @@ test("with its conclusion hidden, the carátula still prints the commercial valu
 
 test("the signature's name keeps one line, centred on its line (video 6.1)", () => {
   const html = renderToStaticMarkup(createElement(CaratulaSignaturesModule, { caratula }));
-  assert.match(html, /<div class="flex justify-center"><p class="whitespace-nowrap[^"]*" data-signature-name="true">M\. en Val\. Ing\. Nombre Inventado/);
+  assert.match(html, /<div class="flex justify-center"><p class="whitespace-nowrap[^"]*" data-signature-name="true"[^>]*>M\. en Val\. Ing\. Nombre Inventado/);
   assert.doesNotMatch(html, /break-words[^"]*font-bold/);
 });
 

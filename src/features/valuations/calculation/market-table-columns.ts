@@ -10,7 +10,8 @@
  * Pure: no React, no database.
  */
 import { kindOfComparable } from "./comparable-kinds";
-import { URBAN_PROXIMITY_LABELS } from "./comparable-card";
+import { URBAN_PROXIMITY_LABELS, formatComparableId } from "./comparable-card";
+import { printedNotes } from "../comparable-search/normalize";
 import { EMPTY, figure, money, squareMetres } from "./generated-content";
 import {
   characteristicFieldsOf,
@@ -44,6 +45,8 @@ const count = (value: number | null | undefined) => (value === null || value ===
  * manzanero) is where the factor of location comes from (video 8.9, 08:50).
  */
 const CARD_FIELDS: readonly CardField[] = [
+  // The number of the firm's base (C-00091): a column only when asked for (video 9.4, 08:05).
+  { key: "folio", label: "ID", text: (comparable) => formatComparableId(comparable.folio), figure: true },
   { key: "sourceName", label: "Fuente o portal", text: (comparable) => comparable.sourceName },
   { key: "contactPhone", label: "Teléfono", text: (comparable) => comparable.contactPhone, figure: true },
   { key: "contactName", label: "Contacto", text: (comparable) => comparable.contactName },
@@ -66,7 +69,7 @@ const CARD_FIELDS: readonly CardField[] = [
   { key: "bedrooms", label: "Recámaras", text: (comparable) => count(comparable.bedrooms), figure: true },
   { key: "bathrooms", label: "Baños", text: (comparable) => count(comparable.bathrooms), figure: true },
   { key: "parking", label: "Estacionamientos", text: (comparable) => count(comparable.propertyDetails?.parking), figure: true },
-  { key: "notes", label: "Observaciones", text: (comparable) => comparable.notes },
+  { key: "notes", label: "Observaciones", text: (comparable) => printedNotes(comparable.notes) },
 ];
 
 const CARD_FIELD_BY_KEY = new Map(CARD_FIELDS.map((field) => [field.key, field]));
@@ -126,6 +129,8 @@ function characteristicCell(comparable: ComparableDto, field: CharacteristicFiel
     case "price": return comparable.price ? money(comparable.price) : null;
     case "frontCount": return count(comparable.frontCount);
     case "landUseKey": return comparable.landUseKey || comparable.landUse?.split(" (")[0] || null;
+    // Without the note of where the search found it (video 9.5, 03:44).
+    case "notes": return printedNotes(comparable.notes);
     default: {
       const value = comparable[key];
       return value === null || value === undefined ? null : String(value);

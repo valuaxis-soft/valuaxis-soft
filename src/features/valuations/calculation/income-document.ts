@@ -11,6 +11,7 @@
  * Deterministic: the same calculation gives the same blocks, ids and tables,
  * so a valuation saved before can be written again with them.
  */
+import { isMovableGoods, rentableWords, type ValuedGoods } from "./goods-wording";
 import { RATE_TABLE_RATES, rateTableBreakdown, type IncomeApproachResult } from "../engine/income";
 import type { Apartado, AppSection, Block, TableContent } from "../model";
 import { apartadoStructuralId } from "../services/block-flow";
@@ -87,6 +88,17 @@ const percent = (value: number, digits = 2) => `${(value * 100).toLocaleString("
 const area = (value: number) => `${value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
 /** The capitalized value, with the legal tender mark, as the conclusion prints it. */
 const legalTender = (value: number) => `${money.format(value)} M.N.`;
+
+/** What the valuation values, for the names of its rentable quantity (goods-wording.ts). */
+type IncomeWording = { goods?: ValuedGoods };
+
+/** The name a rentable surface starts with (DEFAULT_INCOME). */
+const DEFAULT_RENTABLE_NAME = "Superficie rentable";
+
+/** Why the value is not there yet, in the goods' words: «Captura las unidades rentables.» for a machine. */
+export function goodsReason(reason: string, goods?: ValuedGoods): string {
+  return isMovableGoods(goods) ? reason.replace("la superficie rentable", "las unidades rentables").replace(/superficie rentable/gi, "unidades rentables") : reason;
+}
 
 /** Printed where the rate is missing: the value cannot be capitalized yet. */
 export const NO_CAPITALIZATION_RATE = "Sin tasa de capitalización";
@@ -303,7 +315,12 @@ function inheritedUnits(calculation: IncomeCalculationDto, result: IncomeApproac
  * until the seven criteria were rated). `capture`: every row being written,
  * also a surface without area or a deduction without its concept.
  */
-function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, options: { reason?: string; capture?: boolean }): Apartado[] {
+function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, options: { reason?: string; capture?: boolean; goods?: ValuedGoods }): Apartado[] {
+  // A machine or a vehicle rents units, not square metres (video 9.11, 18:18: «no hay superficies… unidades rentables»).
+  const words = rentableWords(options.goods);
+  const quantity = (value: number) => (words.squareMetres ? area(value) : value.toLocaleString("es-MX", { maximumFractionDigits: 2 }));
+  // The default name of a surface, written when the approach started, reads as the goods' one.
+  const unitName = (description: string) => (!description || description === DEFAULT_RENTABLE_NAME ? words.rentable : description);
   // Every surface prints, at zero while its area or its rent is not there (video 8.16, 07:21: nothing of a calculation is hidden for being zero).
   const units = inheritedUnits(calculation, result);
   const priced = units.filter((unit) => (unit.area ?? 0) > 0);
@@ -328,9 +345,9 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
     const monthly = unit.monthlyRent ?? concluded ?? (unit.area ?? 0) * (unit.unitRent ?? 0);
     const path = `rentableUnits.${index}`;
     return [
-      unit.description || "Superficie rentable",
-      fig(area(unit.area ?? 0), unit.area, { typed: calculation.formulas?.[`${path}.area`] ?? null }),
-      fig(`${money.format(unit.unitRent ?? 0)} /m²/mes`, unit.unitRent, { typed: calculation.formulas?.[`${path}.unitRent`] ?? null }),
+      unitName(unit.description),
+      fig(quantity(unit.area ?? 0), unit.area, { typed: calculation.formulas?.[`${path}.area`] ?? null }),
+      fig(`${money.format(unit.unitRent ?? 0)} ${words.perMonth}`, unit.unitRent, { typed: calculation.formulas?.[`${path}.unitRent`] ?? null }),
       fig(money.format(monthly), monthly, {
         // The one concluded in the rent market comes rounded from there: no formula of this table gives it.
         formula: concluded === null ? "=B#*C#" : null,
@@ -339,7 +356,7 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
     ];
   });
   const unitsTable = compacted(generatedTable(UNITS_TABLE_ID, "Renta bruta mensual",
-    [textColumn("Concepto"), figureColumn("Superficie rentable"), moneyColumn("Renta unitaria"), moneyColumn("Renta mensual")],
+    [textColumn("Concepto"), figureColumn(words.rentable), moneyColumn("Renta unitaria"), moneyColumn("Renta mensual")],
     unitRows,
     { summaryBoxes: [{ id: "total", position: "bottom", align: "end", rows: [{ id: "bruta", label: "Renta bruta mensual:", value: rentOr(gross), emphasis: "strong" }] }] }));
 
@@ -407,8 +424,8 @@ function rentApartados(calculation: IncomeCalculationDto, result: IncomeApproach
   }
 
   const missing = gross === null
-    ? (options.reason ? `${NO_UNIT_RENT}: ${options.reason}` : NO_UNIT_RENT)
-    : options.reason ?? NO_CAPITALIZATION_RATE;
+    ? (options.reason ? `${NO_UNIT_RENT}: ${goodsReason(options.reason, options.goods)}` : NO_UNIT_RENT)
+    : (options.reason ? goodsReason(options.reason, options.goods) : NO_CAPITALIZATION_RATE);
   const rounded = result && calculation.rounding !== null && calculation.rounding !== undefined;
   const annual = result ? result.netAnnualRent : net === null ? null : net * 12;
   const resultRows: [ResultRow, string, string][] = [
@@ -471,21 +488,21 @@ function withClosingPair(apartados: Apartado[]): Pick<Block, "blockFlow"> {
  * deductions, the rate table with what is rated, and the reason the value is
  * not there yet instead of a dash in every line.
  */
-export function partialIncomeBlocks(calculation: IncomeCalculationDto, reason: string): Block[] {
+export function partialIncomeBlocks(calculation: IncomeCalculationDto, reason: string, options: IncomeWording = {}): Block[] {
   if (calculation.method === "mercado") {
     const priced = Object.values(calculation.marketRate.salePrices).some((price) => price && price > 0);
     if (!priced && !calculation.rentMarket.comparables.length) return [];
     return incomeBlock([generatedApartado(apartadoId("resultado"), "DETERMINACIÓN DEL VALOR POR CAPITALIZACIÓN DE RENTAS", {
-      tables: [resultTable([["tasa", "Tasa de mercado (promedio):", EMPTY]], reason)],
+      tables: [resultTable([["tasa", "Tasa de mercado (promedio):", EMPTY]], goodsReason(reason, options.goods))],
     })]);
   }
-  return incomeBlock(rentApartados(calculation, null, { reason }));
+  return incomeBlock(rentApartados(calculation, null, { reason, goods: options.goods }));
 }
 
-export function incomeDocumentBlocks(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, reason?: string): Block[] {
-  if (!result) return reason ? partialIncomeBlocks(calculation, reason) : [];
+export function incomeDocumentBlocks(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, reason?: string, options: IncomeWording = {}): Block[] {
+  if (!result) return reason ? partialIncomeBlocks(calculation, reason, options) : [];
   if (result.marketRate) return incomeBlock(marketRateApartados(calculation, result, result.marketRate));
-  return incomeBlock(rentApartados(calculation, result, {}));
+  return incomeBlock(rentApartados(calculation, result, { goods: options.goods }));
 }
 
 /**
@@ -538,9 +555,9 @@ export const INCOME_CAPTURE = {
  * figures are what can be worked out already. The market-rate method (TR)
  * prints no table of what it captures: none here.
  */
-export function incomeCaptureBlocks(calculation: IncomeCalculationDto, result: IncomeApproachResult | null): Block[] {
+export function incomeCaptureBlocks(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, options: IncomeWording = {}): Block[] {
   if (calculation.method === "mercado") return [];
-  return incomeBlock(rentApartados(calculation, result && !result.marketRate ? result : null, { capture: true }));
+  return incomeBlock(rentApartados(calculation, result && !result.marketRate ? result : null, { capture: true, goods: options.goods }));
 }
 
 /** TR: the market rate from each rent comparable's income against its sale price. */

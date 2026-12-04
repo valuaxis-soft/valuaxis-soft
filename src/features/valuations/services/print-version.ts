@@ -47,8 +47,76 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
+ * 5. Week 9 (videos 9.4–9.12, 3 Dec 2026), one rule for the whole round:
+ *    Calculations:
+ *    - The boxes are only framed: no line between their rows nor beside the
+ *      column of the «x» (video 9.11, 19:37); a box alone in its line takes
+ *      the width its rows need, so «Cifra en letras» reads on one line
+ *      (video 9.11, 03:01).
+ *    - The boxes print the frame chosen (none too), their width fitted to
+ *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43);
+ *      on «Automático» they take the document's «Marco de las tablas» once
+ *      it has one (video 9.10, 01:02), and a box with a long value sizes its
+ *      figures' column by it, so the amount in words is not wrapped by the
+ *      short figures (QA of 4 Dec 2026).
+ *    - A table that leaves its frame on «Automático» takes the document's
+ *      («Marco de las tablas», Formato del documento), with no frame unless
+ *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).
+ *    - A cell in bold is measured in bold when the table's columns share the
+ *      page, so its longest word is not broken in two («Retroexcavador/a»,
+ *      video 9.15, 01:32; table-print-fit.ts).
+ *    - The title of a box prints with the format chosen for it (bold or not,
+ *      italics, underline, shade, size), and a row of a box with its size
+ *      (video 9.15, 02:37 and 03:31); before, every title printed bold and
+ *      every row at the table's letter. The unit, decimals, «En letra» and
+ *      rounding of a row's figure (video 9.15, 04:26–06:06) only exist once
+ *      chosen, so a dictamen concluded before has none of them.
+ *    Concepts:
+ *    - A concept in pesos («MXN») prints its unit: «$4,660,990.00 MXN»
+ *      (video 9.8, 04:18); «MXN M.N.» prints as before.
+ *    - A concept with a frame or a background keeps its text off the frame
+ *      (video 9.7, 05:23).
+ *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
+ *    - «Espacio antes» or «después» of a concept in a row of columns moves
+ *      only its column, with «Quitar huecos por columna» off too (video 9.8,
+ *      00:48; QA 4 Dec 2026): from the first row with such room, that column
+ *      flows by itself and the others keep their rows (column-flow.ts).
+ *    - The room between the pieces of a section (blocks, subbloques and
+ *      images) is half of what it was (video 9.6, 26:26).
+ *    Editor (carátula, signatures and free text):
+ *    - A free text that starts with a lone «.» or «,» followed by spaces
+ *      (written only to keep them) prints that mark blank, so the shaded
+ *      labels show no stray dot (paragraph-spacer.ts).
+ *    - The lines under a signature: the cédula with its colon and the name
+ *      the appraiser gave it («Cédula federal: 123»), his own data, his
+ *      order and his bold lines; each signature as wide as its longest line,
+ *      up to the page, so the specialty reads on one line
+ *      (caratula-preview-modules.tsx, SignatureLines).
+ *    - The carátula's title of the property prints as the appraiser wrote
+ *      it, not forced into capitals; the captions of the images and the
+ *      titles of the tables print the bold, italics and underline he gave
+ *      them (caratula-preview-modules.tsx, image-captions).
+ *    Dictamen (page numbers, conclusion and annexes):
+ *    - The carátula and the annexes print no page number unless the
+ *      document chooses otherwise, and the numbers go where it chose
+ *      (page-numbering.ts); before, every page printed «Página n de m» on
+ *      the right.
+ *    - The parts of the conclusion (chart, concept, subtitle, value) go
+ *      8px apart instead of 16px, so it fits on one page
+ *      (report-preview.tsx, tightConclusion).
+ *    - Each comparable's ficha in the photo annex prints in a frame of its
+ *      own, all its data under the photo (location, price, surface, unit
+ *      value, source, date and observations, labels in bold), at the size
+ *      chosen («Completa» fills its cell; it printed at 70 %), one, two or
+ *      three a row, whole or filling its frame (photo-layout.ts,
+ *      document-image.tsx).
+ *    - A lone image whose file does not load keeps its frame and says so,
+ *      instead of a bare line under its title (document-image.tsx).
+ *    - An image of the template with no file (its example slot) prints
+ *      nothing; it printed a dotted frame with «No se proporcionó»
+ *      (document-image.tsx).
  */
-export const CURRENT_PRINT_VERSION = 4;
+export const CURRENT_PRINT_VERSION = 5;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

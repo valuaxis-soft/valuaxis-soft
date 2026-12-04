@@ -14,8 +14,8 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
 } from "@dnd-kit/core";
-import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Plus, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,10 +24,20 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import {
   BOX_FRAME_PX,
   arrangeBoxes,
+  boxHistoryAfterChange,
+  boxLayoutOf,
+  boxesPart,
+  redoBoxes,
+  undoBoxes,
+  withBoxesPart,
   boxFrameOf,
+  boxStyleOf,
   boxRowReferenceId,
+  summaryCaptionKey,
+  withBoxValueFormat,
   printsOnlyBoxes,
   withBoxFrame,
+  withBoxStyle,
   withBoxHidden,
   withBoxMoved,
   withBoxRemoved,
@@ -43,28 +53,36 @@ import {
   withoutOwnBoxRow,
   type ArrangedBoxes,
   type BoxLineView,
+  renamedFrom,
+  type BoxHistory,
   type BoxRowView,
   type BoxTarget,
   type BoxView,
+  type ResolvedBoxStyle,
 } from "@/features/valuations/calculation/conclusion-boxes";
+import { ROUNDING_OPTIONS } from "@/features/valuations/engine/config";
 import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
-import { boxRowText } from "@/features/valuations/services/box-row-text";
-import { BOX_RULE_COLOR } from "@/features/valuations/services/document-palette";
+import { boxRowBaseFormat, boxRowText } from "@/features/valuations/services/box-row-text";
+import { BOX_RULE_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
   tableValueFormat,
   tableValueUnit,
+  type BoxRowStyle,
   type BoxShade,
+  type BoxTextSize,
   type GeneratedTableLayout,
   type TableCellV2,
   type TableV2,
+  type TableValueUnit,
 } from "@/features/valuations/services/table";
 import { evaluateTableFormulas } from "@/features/valuations/services/table-formula-engine";
 import { cn } from "@/lib/utils";
 import { useNumberPresentation } from "../number-presentation-context";
 import { CALCULATED_CELL_HINT } from "./calculated-table-context";
+import { useBoxTransfer } from "./box-transfer-context";
 import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, type BoxRowOption, type CaptureAddress } from "./capture-host";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
@@ -91,18 +109,48 @@ type BoxesEditing = {
   setFresh: (row: { key: string; formula: boolean } | null) => void;
   dragging: "box" | "row" | null;
   over: { id: string; after: boolean } | null;
+  /** The boxes' own «Deshacer» and «Rehacer»; null when there is nothing to undo or redo. */
+  undo: (() => void) | null;
+  redo: (() => void) | null;
 };
 
 const BoxesContext = createContext<BoxesEditing | null>(null);
 const useBoxes = () => useContext(BoxesContext)!;
 
-type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string };
+type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string; own: boolean };
 type DropData = { accepts: "box"; target: BoxTarget } | { accepts: "row"; box: string; row: string | null };
+
+/** A field being written keeps its own Ctrl/⌘+Z. */
+const isTextField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
 
 /** After what was moved with the keyboard is drawn again, its handle takes the focus back. */
 const focusAgain = (selector: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
 
 const without = (list: string[] | undefined, id: string) => (list ?? []).filter((item) => item !== id);
+
+/** Where the pointer is while dragging: where it was pressed and what it moved since. */
+function pointerOf(event: DragMoveEvent | DragEndEvent): { x: number; y: number } | null {
+  const start = event.activatorEvent;
+  if (!start || !("clientX" in start) || typeof start.clientX !== "number") return null;
+  return { x: start.clientX + event.delta.x, y: (start as MouseEvent).clientY + event.delta.y };
+}
+
+/** The boxes of another table under the pointer, and the box: a row dragged there passes to them (video 9.15, 03:02). */
+function otherBoxesAt(point: { x: number; y: number } | null, tableId: string): { table: string; box: string | null; element: HTMLElement } | null {
+  if (!point || typeof document.elementsFromPoint !== "function") return null;
+  for (const element of document.elementsFromPoint(point.x, point.y)) {
+    const host = element.closest<HTMLElement>("[data-boxes-table]");
+    if (!host) continue;
+    if (host.dataset.boxesTable === tableId) return null;
+    const box = element.closest<HTMLElement>("[data-box-editor]");
+    return { table: host.dataset.boxesTable!, box: box?.dataset.boxEditor ?? null, element: box ?? host };
+  }
+  return null;
+}
+
+/** The place of another group a row would pass to, marked while it is dragged over it. */
+const TRANSFER_MARK = "data-box-transfer-over";
+const unmarkTransfer = () => document.querySelectorAll(`[${TRANSFER_MARK}]`).forEach((element) => element.removeAttribute(TRANSFER_MARK));
 
 /** A row drops on the row under the pointer, over or under it; a box, on a place of the lines. */
 const collisionDetection: CollisionDetection = (args) => {
@@ -133,18 +181,45 @@ export function ConclusionBoxesScope(props: {
   removeTableRow?: BoxesEditing["removeTableRow"];
   children: ReactNode;
 }) {
-  const { table, onLayout } = props;
+  const { table } = props;
   const arranged = useMemo(() => arrangeBoxes(table), [table]);
+  // The general «Deshacer» does not reach a calculation's boxes: they keep their own (video 9.12, 02:01).
+  const [history, setHistory] = useState<BoxHistory>({ past: [], future: [] });
+  const onLayout: BoxesEditing["change"] = (change) => {
+    const current = boxLayoutOf(table) as GeneratedTableLayout;
+    setHistory((now) => boxHistoryAfterChange(now, boxesPart(current), boxesPart(change(current))));
+    props.onLayout(change);
+  };
+  const restore = (step: ReturnType<typeof undoBoxes>) => {
+    if (!step) return;
+    setHistory(step.history);
+    props.onLayout((layout) => withBoxesPart(layout, step.part));
+  };
+  const present = () => boxesPart(boxLayoutOf(table));
   const [fresh, setFresh] = useState<BoxesEditing["fresh"]>(null);
   const [dragging, setDragging] = useState<DragData | null>(null);
   const [over, setOver] = useState<BoxesEditing["over"]>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const afterOf = (event: DragMoveEvent | DragEndEvent) => event.collisions?.[0]?.data?.after === true;
+  const transfer = useBoxTransfer();
   const onDragEnd = (event: DragEndEvent) => {
     setDragging(null);
     setOver(null);
+    unmarkTransfer();
     const active = event.active.data.current as DragData | undefined;
     const drop = event.over?.data.current as DropData | undefined;
+    // Out of its boxes, over the boxes of another table: it passes to them.
+    const elsewhere = active?.kind === "row" && transfer ? otherBoxesAt(pointerOf(event), table.id) : null;
+    if (active?.kind === "row" && elsewhere && transfer) {
+      if (!active.own) {
+        toast.info("Ese renglón lo escribe el cálculo: se mueve solo dentro de sus recuadros.", { description: "Para tenerlo en otro recuadro, agrega ahí un renglón con «=» y haz clic en esta cifra." });
+        return;
+      }
+      const group = transfer.groups.find((item) => item.tableId === elsewhere.table);
+      const toBox = elsewhere.box ?? group?.boxes[0]?.id;
+      if (toBox) transfer.move({ fromTable: table.id, rowKey: active.row, toTable: elsewhere.table, toBox });
+      return;
+    }
     if (!active || !drop) return;
     if (active.kind === "box" && drop.accepts === "box") {
       onLayout((layout) => withBoxMoved(layout, arranged, active.box, drop.target));
@@ -159,6 +234,8 @@ export function ConclusionBoxesScope(props: {
   const editing: BoxesEditing = {
     table, arranged, readOnly: props.readOnly, captured: Boolean(props.captured), change: onLayout,
     writeCell: props.writeCell, removeTableRow: props.removeTableRow, fresh, setFresh, dragging: dragging?.kind ?? null, over,
+    undo: history.past.length && !props.readOnly ? () => restore(undoBoxes(history, present())) : null,
+    redo: history.future.length && !props.readOnly ? () => restore(redoBoxes(history, present())) : null,
   };
   return (
     <BoxesContext.Provider value={editing}>
@@ -168,10 +245,18 @@ export function ConclusionBoxesScope(props: {
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         autoScroll={{ canScroll: editorCanScroll, threshold: { x: 0.05, y: 0.1 } }}
         onDragStart={(event) => setDragging(event.active.data.current as DragData)}
-        onDragMove={(event) => setOver(event.over ? { id: String(event.over.id), after: afterOf(event) } : null)}
+        onDragMove={(event) => {
+          setOver(event.over ? { id: String(event.over.id), after: afterOf(event) } : null);
+          if ((event.active.data.current as DragData | undefined)?.kind !== "row" || !transfer) return;
+          const elsewhere = otherBoxesAt(pointerOf(event), table.id);
+          if (elsewhere?.element.hasAttribute(TRANSFER_MARK)) return;
+          unmarkTransfer();
+          elsewhere?.element.setAttribute(TRANSFER_MARK, "");
+        }}
         onDragCancel={() => {
           setDragging(null);
           setOver(null);
+          unmarkTransfer();
         }}
         onDragEnd={onDragEnd}
       >
@@ -214,10 +299,21 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   }
   return (
     <section
-      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2", bottom ? "mt-3" : "mb-2")}
+      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", bottom ? "mt-3" : "mb-2")}
       aria-label={bottom ? CONCLUSION_BOXES_TITLE : `${CONCLUSION_BOXES_TITLE}, arriba de la tabla`}
       data-conclusion-boxes={position}
+      data-boxes-table={editing.table.id}
       data-generated-table-boxes={bottom ? "" : undefined}
+      onKeyDown={(event) => {
+        // Ctrl/⌘+Z and Ctrl/⌘+Y (or Shift+Ctrl/⌘+Z) on the boxes, out of a field being written: their own history.
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || isTextField(event.target)) return;
+        const key = event.key.toLowerCase();
+        const step = key === "z" && !event.shiftKey ? editing.undo : (key === "y" || (key === "z" && event.shiftKey)) ? editing.redo : undefined;
+        if (step === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        step?.();
+      }}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h5 className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80" title="Se imprimen como se ven aquí. Arrastra un recuadro o un renglón a otro lugar; clic derecho para negritas, sombreado y más.">
@@ -225,6 +321,16 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </h5>
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {actions}
+          {!readOnly ? (
+            <>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Deshacer en los recuadros" title="Deshacer el último cambio de los recuadros (Ctrl/⌘+Z)" disabled={!editing.undo} onClick={() => editing.undo?.()} data-boxes-undo="">
+                <Undo2 />
+              </Button>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Rehacer en los recuadros" title="Rehacer en los recuadros (Ctrl/⌘+Y)" disabled={!editing.redo} onClick={() => editing.redo?.()} data-boxes-redo="">
+                <Redo2 />
+              </Button>
+            </>
+          ) : null}
           {bottom ? <BoxFrameSelect /> : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
@@ -261,32 +367,77 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   );
 }
 
+/** The same names as «Marco de la tabla» of «Formato de la tabla» (video 9.10: one control, one wording). */
 const BOX_FRAME_OPTIONS = [
-  { value: "", label: "Marco normal" },
+  { value: "", label: "Marco automático" },
+  { value: "none", label: "Sin marco" },
   { value: "thin", label: "Marco delgado" },
   { value: "medium", label: "Marco medio" },
   { value: "thick", label: "Marco grueso" },
 ] as const;
+const BOX_WIDTH_OPTIONS = [
+  { value: "", label: "Repartir el renglón" },
+  { value: "fit", label: "Ajustar al contenido" },
+] as const;
+const BOX_RELIEF_OPTIONS = [
+  { value: "", label: "Plano" },
+  { value: "shadow", label: "Con sombra" },
+  { value: "tone", label: "Con fondo tenue" },
+] as const;
+const BOX_SELECT = "h-6 rounded-md border border-input bg-background px-1.5 text-xs";
 
-/** How thick the frame of the boxes of the table prints (video 9.2, 20:05: «esa línea muy delgadita»): all of them, above and below. */
+/**
+ * How the boxes of the table print, all of them, above and below: the
+ * thickness of their frame or none (video 9.2, 20:05; video 9.10), as wide as
+ * what each holds (video 9.11, 19:43: «ajustarlo a su ancho») and a relief
+ * so they do not read flat (video 9.11, 03:15: «darle algún tipo de textura»).
+ */
 function BoxFrameSelect() {
   const { table, readOnly, change } = useBoxes();
   const chosen = boxFrameOf(table) ?? "";
+  const style = boxStyleOf(table);
   return (
-    <select
-      aria-label="Grosor del marco de los recuadros"
-      title="Grosor del marco de los recuadros de esta tabla, como se imprime"
-      className="h-6 rounded-md border border-input bg-background px-1.5 text-xs"
-      disabled={readOnly}
-      value={chosen}
-      data-box-frame-select=""
-      onChange={(event) => {
-        const value = event.target.value;
-        change((layout) => withBoxFrame(layout, value === "thin" || value === "medium" || value === "thick" ? value : null));
-      }}
-    >
-      {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    <>
+      <select
+        aria-label="Marco de los recuadros"
+        title="Marco de los recuadros de esta tabla, como se imprime. Automático: el «Marco de las tablas» de Formato del documento (Carátula), o el de siempre si no tiene"
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={chosen}
+        data-box-frame-select=""
+        onChange={(event) => {
+          const value = event.target.value;
+          change((layout) => withBoxFrame(layout, value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : null));
+        }}
+      >
+        {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <select
+        aria-label="Ancho de los recuadros"
+        title="Con varios recuadros en un renglón: repartirlo entre ellos, o que cada uno mida lo que lleva. Uno solo en su renglón mide siempre lo que lleva."
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={style.fit ? "fit" : ""}
+        data-box-width-select=""
+        onChange={(event) => change((layout) => withBoxStyle(layout, { fit: event.target.value === "fit" }))}
+      >
+        {BOX_WIDTH_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <select
+        aria-label="Relieve de los recuadros"
+        title="Una sombra o un fondo tenue para que el recuadro no se vea plano; se imprime así"
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={style.relief ?? ""}
+        data-box-relief-select=""
+        onChange={(event) => {
+          const value = event.target.value;
+          change((layout) => withBoxStyle(layout, { relief: value === "shadow" || value === "tone" ? value : null }));
+        }}
+      >
+        {BOX_RELIEF_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </>
   );
 }
 
@@ -327,6 +478,7 @@ function Zone({ id, target, label }: { id: string; target: BoxTarget; label: str
  */
 function LineRow({ line }: { line: BoxLineView }) {
   const alone = line.boxes.length === 1;
+  const fit = boxStyleOf(useBoxes().table).fit === true;
   return (
     <div
       className={cn("min-w-0 items-start gap-1.5", alone ? "grid" : "flex flex-wrap")}
@@ -339,7 +491,7 @@ function LineRow({ line }: { line: BoxLineView }) {
           box={box}
           line={line}
           index={index}
-          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : "max-w-full flex-[1_1_auto]"}
+          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : fit ? "max-w-full flex-[0_1_auto]" : "max-w-full flex-[1_1_auto]"}
         />
       ))}
     </div>
@@ -376,6 +528,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   const label = box.title || box.rows[0]?.label || "Recuadro";
   const chosenFrame = boxFrameOf(editing.table);
   const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
+  const relief = boxStyleOf(editing.table).relief;
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: `recuadro|${box.id}`, disabled: readOnly, data: { kind: "box", box: box.id, label } satisfies DragData });
   const { setNodeRef: setBodyRef, isOver: overBody } = useDroppable({ id: `cuerpo|${box.id}`, data: { accepts: "row", box: box.id, row: null } satisfies DropData });
   const move = (target: BoxTarget) => change((layout) => withBoxMoved(layout, arranged, box.id, target));
@@ -419,9 +572,16 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   return (
     <div
       ref={setDragRef}
-      className={cn("group/box relative min-w-0 rounded-sm border-2 bg-background", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
+      className={cn("group/box relative min-w-0 rounded-sm border-2 bg-background data-[box-transfer-over]:ring-2 data-[box-transfer-over]:ring-primary data-[box-transfer-over]:ring-offset-1", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
       // The frame in the colour it prints in, the document's palette's (QA of videos 9.2 and 9.3: navy here, light blue printed), and the thickness chosen.
-      style={{ borderColor: BOX_RULE_COLOR, ...(frameWidth ? { borderWidth: frameWidth } : {}) }}
+      // Without a frame it prints none; here a dashed line still shows where it is.
+      style={{
+        borderColor: BOX_RULE_COLOR,
+        ...(frameWidth === 0 ? { borderWidth: 1, borderStyle: "dashed" } : frameWidth ? { borderWidth: frameWidth } : {}),
+        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_RULE_COLOR}` } : {}),
+        ...(relief === "tone" ? { backgroundColor: BOX_TONE_COLOR } : {}),
+      }}
+      data-box-relief={relief}
       data-box-editor={box.id}
       data-box-hidden={box.hidden ? "" : undefined}
     >
@@ -432,14 +592,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
             <GripVertical />
           </Button>
         ) : null}
-        <TextField
-          ariaLabel={`Título del recuadro ${label}`}
-          value={box.title}
-          placeholder="Título (opcional)"
-          disabled={readOnly}
-          className="text-xs font-semibold!"
-          onCommit={(text) => change((layout) => withBoxTitle(layout, box, text))}
-        />
+        <BoxTitle box={box} label={label} />
         {!readOnly ? (
           <AddRow box={box} />
         ) : null}
@@ -493,14 +646,20 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   );
 }
 
-/** «+ Renglón»: a datum of his own, a formula or a link, and what else the calculation can put there. */
+/**
+ * «+ Renglón»: a row of his own, where a figure or a text is written, or «=»
+ * for a formula or a link, as in a cell (video 9.15, 01:57: «si esto es lo
+ * mismo, pues nomás dejar agregar renglón»). Only where the calculation has
+ * rows of its own to put there it opens a menu with them.
+ */
 function AddRow({ box }: { box: BoxView }) {
   const { table, change, arranged, setFresh } = useBoxes();
   const managed = useCaptureColumnsOf(table.id);
   const [open, setOpen] = useState(false);
+  const optionsNow = () => (managed?.boxRowOptions?.() ?? []).filter((option) => !option.beside || box.rows.some((row) => row.key === option.beside));
   // Read when the menu opens: what the calculation can add changes with it.
-  const options = open ? (managed?.boxRowOptions?.() ?? []).filter((option) => !option.beside || box.rows.some((row) => row.key === option.beside)) : [];
-  const add = (formula: boolean) => {
+  const options = open ? optionsNow() : [];
+  const add = () => {
     const next = withOwnBoxRow(table.schema?.generated?.layout ?? table.schema?.ownBoxes ?? {}, box.id);
     if (!next.key) {
       toast.info("El recuadro ya tiene el máximo de renglones tuyos.");
@@ -508,19 +667,24 @@ function AddRow({ box }: { box: BoxView }) {
     }
     const { key } = next;
     change((layout) => withBoxRowPlaced(withOwnBoxRow(layout, box.id).layout, arranged, box.id, key));
-    setFresh({ key, formula });
+    setFresh({ key, formula: false });
   };
   const choose = (option: BoxRowOption) => {
     const key = option.run();
     if (key) change((layout) => withBoxRowPlaced(withBoxRowRemoved(layout, key, false), arranged, box.id, key));
   };
+  const trigger = (props: Record<string, unknown> = {}) => (
+    <Button type="button" size="sm" variant="ghost" className="ml-auto h-6 shrink-0 px-1 text-xs text-muted-foreground" title="Agregar un renglón: escribe su nombre y su valor; con «=» el valor es una fórmula o un vínculo" data-box-add-row={box.id} {...props}>
+      <Plus data-icon="inline-start" /> Renglón
+    </Button>
+  );
+  if (!managed?.boxRowOptions) return trigger({ onClick: add });
   const groups = [...new Set(options.map((option) => option.group))];
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" className="ml-auto h-6 shrink-0 px-1 text-xs text-muted-foreground" title="Agregar un renglón a este recuadro" data-box-add-row={box.id}><Plus data-icon="inline-start" /> Renglón</Button>} />
+      <DropdownMenuTrigger render={trigger()} />
       <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-y-auto">
-        <DropdownMenuItem onClick={() => add(false)} data-box-add="dato">Dato escrito</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => add(true)} data-box-add="formula">Fórmula o vínculo con un dato del avalúo</DropdownMenuItem>
+        <DropdownMenuItem onClick={add} data-box-add="propio">Renglón propio (dato, o «=» para una fórmula)</DropdownMenuItem>
         {groups.map((group) => (
           <DropdownMenuGroup key={group}>
             <DropdownMenuSeparator />
@@ -532,6 +696,56 @@ function AddRow({ box }: { box: BoxView }) {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The title of a box, written in place, with the same format as its rows (video 9.15, 02:37: «el título también debería de tener la opción del formato»). */
+function BoxTitle({ box, label }: { box: BoxView; label: string }) {
+  const { change, readOnly, table } = useBoxes();
+  const key = summaryCaptionKey(box);
+  const style = box.titleStyle;
+  const styled = Boolean(boxLayoutOf(table).boxes?.styles?.[key]);
+  const mark = (name: "bold" | "italic" | "underline") => change((layout) => withBoxRowStyle(layout, key, { [name]: !style[name] }));
+  const items = (parts: MenuParts) => (
+    <StyleItems parts={parts} style={style} styled={styled} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
+  );
+  const field = (
+    <span
+      className={cn("flex min-w-0 flex-1 items-center rounded-sm", EDITOR_SHADE[style.shade], style.bold ? "font-bold" : "font-normal", style.italic && "italic", style.underline && "underline")}
+      onKeyDown={(event) => {
+        if (readOnly || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey) return;
+        const name = ({ b: "bold", i: "italic", u: "underline" } as const)[event.key.toLowerCase()];
+        if (!name) return;
+        event.preventDefault();
+        event.stopPropagation();
+        mark(name);
+      }}
+      data-box-title={box.id}
+      data-box-title-shade={style.shade === "none" ? undefined : style.shade}
+      data-box-title-size={style.size === "normal" ? undefined : style.size}
+    >
+      <TextField
+        ariaLabel={`Título del recuadro ${label}`}
+        value={box.title}
+        placeholder="Título (opcional)"
+        disabled={readOnly}
+        className={cn("text-xs", EDITOR_SIZE[style.size] && `${EDITOR_SIZE[style.size]}!`)}
+        onCommit={(text) => change((layout) => withBoxTitle(layout, box, text))}
+      />
+      {!readOnly ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" className="shrink-0 text-current opacity-40 hover:opacity-100 focus-visible:opacity-100" aria-label={`Formato del título «${label}»`} title="Negrita, cursiva, subrayado, sombreado y tamaño del título" data-box-title-format={box.id}><PaintBucket /></Button>} />
+          <DropdownMenuContent align="start" className="w-60">{items(DROPDOWN_PARTS)}</DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </span>
+  );
+  if (readOnly) return field;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={<span className="contents" />}>{field}</ContextMenuTrigger>
+      <ContextMenuContent className="w-60">{items(CONTEXT_PARTS)}</ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -551,7 +765,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
   const managed = useCaptureColumnsOf(table.id);
   const name = row.label.replace(/:\s*$/, "") || "renglón";
   const id = `renglon|${row.key}`;
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id, disabled: readOnly, data: { kind: "row", row: row.key, label: name } satisfies DragData });
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id, disabled: readOnly, data: { kind: "row", row: row.key, label: name, own: row.own && !row.at } satisfies DragData });
   const { setNodeRef: setDropRef } = useDroppable({ id, data: { accepts: "row", box: box.id, row: row.key } satisfies DropData });
   const printing = managed?.boxRowShown?.(row.key) ?? null;
   const hidden = row.hidden || (printing ? !printing.shown : false);
@@ -639,6 +853,8 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       className={cn(
         "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-0.5 pr-0.5 text-sm",
         EDITOR_SHADE[row.style.shade],
+        EDITOR_SIZE[row.style.size],
+        row.style.size !== "normal" && "[&_input]:[font-size:inherit] [&_textarea]:[font-size:inherit] [&_input]:h-auto",
         row.style.bold && "font-bold",
         row.style.italic && "italic",
         row.style.underline && "underline",
@@ -651,6 +867,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       data-box-row={row.key}
       data-box-row-hidden={hidden ? "" : undefined}
       data-box-shade={shaded ? row.style.shade : undefined}
+      data-box-row-size={row.style.size === "normal" ? undefined : row.style.size}
     >
       {!readOnly ? (
         <button type="button" className="flex h-6 w-4 cursor-grab touch-none items-center justify-center opacity-40 group-hover/row:opacity-100" aria-label={`Mover «${name}»`} title="Arrastra para cambiar el orden o llevarlo a otro recuadro" data-sortable-handle={row.key} aria-keyshortcuts="ArrowUp ArrowDown" {...attributes} {...listeners} onKeyDown={stepRow}>
@@ -669,6 +886,12 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           className="text-right"
           onCommit={rename}
         />
+        {renamedFrom(row) ? (
+          // A figure of the calculation under another name: what it really is stays in sight (video 9.12, 00:00: «parece moda y no es la moda»).
+          <span className="shrink-0 text-muted-foreground" title={`Cifra del cálculo: ${renamedFrom(row)}`} aria-label={`Cifra del cálculo: ${renamedFrom(row)}`} data-box-row-renamed={row.key}>
+            <Info className="size-3" aria-hidden />
+          </span>
+        ) : null}
       </span>
       <RowValue row={row} name={name} shaded={shaded} />
       {!readOnly ? (
@@ -710,6 +933,47 @@ const SHADES: Array<{ shade: BoxShade; label: string }> = [
   { shade: "solid", label: "Sombreado sólido" },
 ];
 
+/** «Tamaño» of a row or a title, the same names as a formula's (video 9.15, 03:31). */
+const SIZES: Array<{ size: BoxTextSize; label: string }> = [
+  { size: "normal", label: "Normal" },
+  { size: "large", label: "Grande" },
+  { size: "xlarge", label: "Muy grande" },
+];
+/** The letter of a row or a title in the editor, as it prints larger. */
+const EDITOR_SIZE: Record<BoxTextSize, string> = { normal: "", large: "text-base", xlarge: "text-lg" };
+
+/** Negrita, cursiva, subrayado, sombreado and tamaño: the same for a row and for a title. */
+function StyleItems({ parts, style, styled, onMark, onStyle }: {
+  parts: MenuParts;
+  style: ResolvedBoxStyle;
+  styled: boolean;
+  onMark: (mark: "bold" | "italic" | "underline") => void;
+  onStyle: (style: BoxRowStyle | null) => void;
+}) {
+  const { Item, Separator, Sub, SubTrigger, SubContent } = parts;
+  const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
+  return (
+    <>
+      <Item onClick={() => onMark("bold")} data-box-mark="bold">{check(style.bold)}Negrita</Item>
+      <Item onClick={() => onMark("italic")} data-box-mark="italic">{check(style.italic)}Cursiva</Item>
+      <Item onClick={() => onMark("underline")} data-box-mark="underline">{check(style.underline)}Subrayado</Item>
+      <Separator />
+      {SHADES.map(({ shade, label }) => (
+        <Item key={shade} onClick={() => onStyle({ shade })} data-box-shade-option={shade}>{check(style.shade === shade)}{label}</Item>
+      ))}
+      <Sub>
+        <SubTrigger data-box-size-menu="">Tamaño</SubTrigger>
+        <SubContent>
+          {SIZES.map(({ size, label }) => (
+            <Item key={size} onClick={() => onStyle({ size })} data-box-size-option={size}>{check(style.size === size)}{label}</Item>
+          ))}
+        </SubContent>
+      </Sub>
+      {styled ? <Item onClick={() => onStyle(null)}>{check(false)}Formato original</Item> : null}
+    </>
+  );
+}
+
 /** What a right click on a row offers, the same as its format button. */
 function RowMenu(props: {
   parts: MenuParts;
@@ -722,55 +986,84 @@ function RowMenu(props: {
   onRemove: () => void;
 }) {
   const { change, arranged, table } = useBoxes();
+  const transfer = useBoxTransfer();
   const { row, box } = props;
   const { Item, Separator, Sub, SubTrigger, SubContent } = props.parts;
   const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
   const others = arranged.lines.flatMap((line) => line.boxes).filter((item) => item.id !== box.id);
+  // The boxes of the other «Recuadros de conclusión de valores» of the section (video 9.15, 03:02): a row of his own goes there too.
+  const elsewhere = row.own && !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
   const at = box.rows.indexOf(row);
-  const styled = Boolean((table.schema?.generated?.layout ?? table.schema?.ownBoxes)?.boxes?.styles?.[row.key]);
-  const formula = row.own && !row.at && row.cell?.kind === "formula" ? row.cell : null;
-  const setFormat = (format: TableCellV2["format"] | null) => formula && change((layout) => {
-    const { format: _format, ...cell } = formula;
-    return withOwnBoxRowChange(layout, row.key, { cell: format ? { ...cell, format } : cell });
+  const layout = boxLayoutOf(table);
+  const styled = Boolean(layout.boxes?.styles?.[row.key]);
+  const presentation = useNumberPresentation();
+  const results = useMemo(() => evaluateTableFormulas(table), [table]);
+  // Every row offers the same: its unit, decimals, in words and rounding, whoever wrote it (video 9.15, 04:42).
+  const chosen = row.valueFormat ?? {};
+  const legacy = row.own && !row.at && row.cell?.kind === "formula" ? row.cell : null;
+  const current = chosen.format ?? boxRowBaseFormat(table, row, results, presentation);
+  const setValueFormat = (patch: NonNullable<Parameters<typeof withBoxValueFormat>[2]>) => change((layout) => {
+    if (!legacy?.format) return withBoxValueFormat(layout, row.key, patch);
+    // A formula's own format of before goes to the row's, so «Automático» means automatic.
+    const { format, ...cell } = legacy;
+    return withOwnBoxRowChange(withBoxValueFormat(layout, row.key, { format, ...patch }), row.key, { cell });
   });
+  const units = (unit: TableValueUnit) => setValueFormat({ format: tableValueFormat(unit, tableValueDecimals(current)), words: null });
+  const decimals = (count: number | undefined) => setValueFormat({ format: tableValueFormat(tableValueUnit(current), count), words: null });
   return (
     <>
-      <Item onClick={() => props.onMark("bold")} data-box-mark="bold">{check(row.style.bold)}Negrita</Item>
-      <Item onClick={() => props.onMark("italic")} data-box-mark="italic">{check(row.style.italic)}Cursiva</Item>
-      <Item onClick={() => props.onMark("underline")} data-box-mark="underline">{check(row.style.underline)}Subrayado</Item>
+      <StyleItems
+        parts={props.parts}
+        style={row.style}
+        styled={styled}
+        onMark={props.onMark}
+        onStyle={(style) => change((layout) => withBoxRowStyle(layout, row.key, style))}
+      />
       <Separator />
-      {SHADES.map(({ shade, label }) => (
-        <Item key={shade} onClick={() => change((layout) => withBoxRowStyle(layout, row.key, { shade }))} data-box-shade-option={shade}>{check(row.style.shade === shade)}{label}</Item>
-      ))}
-      {styled ? <Item onClick={() => change((layout) => withBoxRowStyle(layout, row.key, null))}>{check(false)}Formato original</Item> : null}
-      {formula ? (
-        <>
-          <Separator />
-          <Sub>
-            <SubTrigger>Unidades de valor</SubTrigger>
-            <SubContent className="max-h-80 overflow-y-auto">
-              <ValueFormatItems kind="units" parts={props.parts} current={formula.format} onUnit={(unit) => setFormat(tableValueFormat(unit, tableValueDecimals(formula.format)))} onDecimals={() => undefined} />
-            </SubContent>
-          </Sub>
-          <Sub>
-            <SubTrigger>Decimales</SubTrigger>
-            <SubContent>
-              <ValueFormatItems kind="decimals" parts={props.parts} current={formula.format} onUnit={() => undefined} onDecimals={(decimals) => setFormat(tableValueFormat(tableValueUnit(formula.format), decimals))} />
-            </SubContent>
-          </Sub>
-        </>
-      ) : null}
+      <Sub>
+        <SubTrigger data-box-units-menu="">Unidades de valor</SubTrigger>
+        <SubContent className="max-h-80 overflow-y-auto">
+          <ValueFormatItems kind="units" parts={props.parts} current={current} onUnit={units} onDecimals={() => undefined} words={{ chosen: chosen.words === true, onChoose: () => setValueFormat({ words: true }) }} />
+        </SubContent>
+      </Sub>
+      <Sub>
+        <SubTrigger data-box-decimals-menu="">Decimales</SubTrigger>
+        <SubContent>
+          <ValueFormatItems kind="decimals" parts={props.parts} current={current} onUnit={() => undefined} onDecimals={decimals} />
+        </SubContent>
+      </Sub>
+      <Sub>
+        <SubTrigger data-box-rounding-menu="">Redondeo</SubTrigger>
+        <SubContent>
+          {ROUNDING_OPTIONS.map((option) => (
+            <Item key={option.label} onClick={() => setValueFormat({ rounding: option.digits })} data-box-rounding-option={option.digits ?? "none"}>
+              {check((chosen.rounding ?? null) === option.digits)}{option.label}
+            </Item>
+          ))}
+        </SubContent>
+      </Sub>
       <Separator />
       <Item disabled={at <= 0} onClick={() => props.onShift(-1)}>Subir</Item>
       <Item disabled={at === box.rows.length - 1} onClick={() => props.onShift(1)}>Bajar</Item>
-      {others.length ? (
+      {others.length || elsewhere.length ? (
         <Sub>
-          <SubTrigger>Mover al recuadro</SubTrigger>
+          <SubTrigger data-box-move-menu="">Mover al recuadro</SubTrigger>
           <SubContent className="max-h-72 max-w-80 overflow-y-auto">
             {others.map((item) => (
               <Item key={item.id} onClick={() => change((layout) => withBoxRowMoved(layout, arranged, row.key, item.id, item.rows.length))}>
                 <span className="truncate">{item.title || item.rows[0]?.label || "Recuadro vacío"}</span>
               </Item>
+            ))}
+            {elsewhere.map((group) => (
+              <Fragment key={group.tableId}>
+                <Separator />
+                <span className="block px-2 py-1 text-xs text-muted-foreground">{group.title}</span>
+                {group.boxes.map((target) => (
+                  <Item key={target.id} onClick={() => transfer?.move({ fromTable: table.id, rowKey: row.key, toTable: group.tableId, toBox: target.id })} data-box-move-elsewhere={`${group.tableId}:${target.id}`}>
+                    <span className="truncate">{target.label}</span>
+                  </Item>
+                ))}
+              </Fragment>
             ))}
           </SubContent>
         </Sub>
@@ -874,7 +1167,9 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
     if (draft !== null && draft !== written) set({ value: draft });
     setDraft(null);
   };
-  const shown = draftText ?? draft ?? (stored ? text : written);
+  // A written figure shows as it prints (its rounding, unit, «En letra», video 9.15, 05:41) and as typed while it is written.
+  const [focused, setFocused] = useState(false);
+  const shown = draftText ?? draft ?? (stored || !focused ? text : written);
   return (
     <span className="relative min-w-0">
       <input
@@ -883,7 +1178,7 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
         aria-label={`Valor de ${name}`}
         title={unread ? unreadFormulaReason(written, { index, table }) ?? undefined : stored ?? undefined}
         disabled={readOnly}
-        placeholder="Valor"
+        placeholder="Valor o =fórmula"
         className={cn(
           "field-sizing-content h-6 max-w-56 min-w-20 rounded-sm border border-input bg-background px-1 text-right text-sm text-foreground tabular-nums outline-none focus:border-ring focus:ring-2 focus:ring-ring/30",
           (stored || writingFormula) && "font-mono text-blue-700",
@@ -891,11 +1186,15 @@ function OwnValue({ row, name, text, readOnly }: { row: BoxRowView; name: string
         )}
         value={shown}
         onMouseDown={onMouseDown}
-        onFocus={onFocus}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus(event);
+        }}
         onChange={(event) => {
           if (!changeText(event.target.value)) setDraft(event.target.value);
         }}
         onBlur={(event) => {
+          setFocused(false);
           if (owns) onBlur(event);
           else commit();
         }}

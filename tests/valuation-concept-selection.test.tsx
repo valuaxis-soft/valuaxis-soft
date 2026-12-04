@@ -57,10 +57,13 @@ test("the first line of a block or subbloque holds «Agregar» on the left and �
 
 test("«Seleccionar conceptos» shows in a container with no concepts yet, disabled with the reason (V5.5-04)", () => {
   const html = renderToStaticMarkup(createElement(ConceptSelectionScope, { concepts: [], readOnly: false, onApplySpacing: noop, actions: createElement("button", null, "Agregar") }));
-  assert.match(html, /<button[^>]*disabled=""[^>]*title="Todavía no hay conceptos aquí[^"]*"[^>]*>[\s\S]*Seleccionar conceptos<\/button>/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*title="Todavía no hay conceptos, imágenes ni tablas aquí[^"]*"[^>]*>[\s\S]*Seleccionar conceptos<\/button>/);
   assert.match(NO_CONCEPTS_TO_SELECT, /Agregar/);
   const readOnly = renderToStaticMarkup(createElement(ConceptSelectionScope, { concepts: [], readOnly: true, onApplySpacing: noop }));
   assert.doesNotMatch(readOnly, /Seleccionar conceptos/);
+  // Video 9.9, 01:31: a block of photos only lets them be chosen too.
+  const photos = renderToStaticMarkup(createElement(ConceptSelectionScope, { concepts: [], images: [{ id: "f1", title: "Vista" }], readOnly: false, onApplySpacing: noop }));
+  assert.doesNotMatch(photos, /<button[^>]*disabled=""[^>]*>[\s\S]*Seleccionar conceptos<\/button>/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -102,7 +105,7 @@ test("a row prints with labels with one concept alone or a long text too, and th
     disabled: false,
   }));
   assert.match(editorRow, /data-row-tags="shaded"/);
-  assert.match(editorRow, /data-row-tag-note=""[^>]*>Renglón: se imprime con etiquetas sombreadas/);
+  assert.match(editorRow, /data-row-tag-note=""[^>]*>Formato de celda del renglón: recuadro sombreado/);
   assert.doesNotMatch(editorRow, /data-row-tag-control|role="radiogroup"/);
 });
 

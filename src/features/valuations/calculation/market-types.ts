@@ -126,6 +126,25 @@ export const factorCountAllowed = (next: number, previous: number) => next <= MA
 /** What identifies a factor in a homologation: the firm's own key, or its type. */
 export const factorKey = (item: { type: FactorType; key?: string | null }) => item.key ?? item.type;
 
+/** The name a factor of the homologation prints with: the appraiser's, or the format's. */
+export function factorSlotName(slot: Pick<FactorSlotConfig, "type" | "label" | "key">) {
+  const key = factorKey(slot);
+  if (slot.label?.trim()) return slot.label.trim();
+  return key.startsWith("custom:") ? key.replace(/^custom:/, "").replace(/-/g, " ").replace(/^./, (first) => first.toUpperCase()) : FACTOR_TYPE_LABELS[slot.type];
+}
+
+/**
+ * The justifications written by factor (video 9.5, 04:20), in the order of the
+ * homologation's factors, each with its name; none while written by comparable.
+ */
+export function factorJustificationEntries(settings: Pick<MarketSettingsDto, "justificationBy" | "factorJustifications" | "factorSlots">): Array<{ key: string; label: string; text: string }> {
+  if (settings.justificationBy !== "factor") return [];
+  return settings.factorSlots.flatMap((slot) => {
+    const text = settings.factorJustifications?.[factorKey(slot)]?.trim();
+    return text ? [{ key: factorKey(slot), label: factorSlotName(slot), text }] : [];
+  });
+}
+
 /** Keys of the factors the firm created: "custom:" and a slug of the name. */
 export const CUSTOM_FACTOR_KEY = /^custom:[a-z0-9-]{1,50}$/;
 
@@ -484,6 +503,20 @@ export type MarketSettingsDto = {
   subjectCharacteristics?: Record<string, string>;
   /** Whether the justification of the factors prints in the dictamen; it does unless turned off. */
   showFactorJustification?: boolean;
+  /**
+   * The name each comparable's justification prints with, by comparable id;
+   * missing, «Comparable N». So it can be written by factor, «Negociación»,
+   * «Zona»… (video 9.5, 04:20: «lo de comparable 1, que fuera editable»).
+   */
+  justificationLabels?: Record<string, string>;
+  /**
+   * How the justification is written: by comparable (absent, «Comparable 1…») or by factor, one text per
+   * factor of the homologation («Negociación», «Zona»…), as his Excel's annex (video 9.5, 04:20: «yo lo trabajo
+   * y es más fácil por factor… si lo quieren manejar por factor o por comparables»).
+   */
+  justificationBy?: "factor" | null;
+  /** The text of each factor, by its key (`factorKey`), when written by factor. */
+  factorJustifications?: Record<string, string>;
   /** "Homologación por el método de regresión lineal": a reference beside the mean and median; missing, not used. */
   regression?: MarketRegressionDto | null;
   /**

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MACHINERY_CONSERVATION } from "../engine/machinery";
+import { MACHINERY_AGE_METHODS, MACHINERY_CONSERVATION } from "../engine/machinery";
 import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_FIGURES, type MachineryFigure } from "./machinery-types";
 import { MACHINERY_OFFER_FIELD_KEYS } from "./machinery-market-columns";
 import { OFFER_LEVELS } from "./market-types";
@@ -24,6 +24,9 @@ const years = z.number().finite()
 const rating = z.number().refine((value) => MACHINERY_CONSERVATION.some((row) => row.rating === value), "La calificación de conservación va de 1 a 10.").nullable();
 const depreciationFactors = { conservation: factor, maintenance: factor, technological: factor, economic: factor };
 
+/** How the FEd is worked out; an own formula is the appraiser's text, checked when it is computed. */
+const ageFormula = z.object({ method: z.enum(MACHINERY_AGE_METHODS), expression: text(300).nullable().optional() }).nullable().optional();
+
 const uniqueRefs = (rows: { ref: string }[]) => new Set(rows.map((row) => row.ref.toLowerCase())).size === rows.length;
 // Trace keys are built from the references.
 const ref = (message: string) => text(20).min(1, message).regex(/^[^.\s]+$/, "Las referencias no llevan espacios ni puntos.");
@@ -35,6 +38,7 @@ const costSchema = z.object({
     quotationKind: text(40), supplier: text(200), contact: text(200), originCountry: text(120), quotationDate: text(60),
     quotedPrice: amount,
     exchangeRate: z.number().finite().min(0).max(1e6),
+    exchangeRateApplies: z.boolean().optional(),
     otherFactor: factor,
     customs: rate, freight: rate, insurance: rate, engineering: rate, installation: rate, otherExpenses: rate,
     expensesNotes: text(1000),
@@ -54,9 +58,18 @@ const costSchema = z.object({
     ...depreciationFactors,
   })).max(40).refine(uniqueRefs, "Las referencias de los aditamentos no se pueden repetir."),
   rounding: roundingSchema,
+  indexation: z.object({
+    enabled: z.boolean(),
+    price: amount,
+    originYear: text(20),
+    originIndex: z.number().finite().min(0).max(1e9).nullable(),
+    currentYear: text(20),
+    currentIndex: z.number().finite().min(0).max(1e9).nullable(),
+  }).nullable().optional(),
   // Absent: the setting the system uses today (question 3, pending with the appraiser).
   conservationTwice: z.boolean().optional(),
   formulas: capturedFormulasSchema.optional(),
+  ageFormula,
 });
 
 const fieldKey = z.string().refine((key) => MACHINERY_OFFER_FIELD_KEYS.includes(key), "Dato inválido.");
@@ -79,10 +92,15 @@ const marketSchema = z.object({
   printedStatistics: printedStatisticsSchema.nullable().optional(),
   additionalAmount: z.number().finite().min(0).max(1e12).optional(),
   justification: text(2000).nullable().optional(),
+  showJustification: z.boolean().optional(),
+  ageFormula,
+  adoptedValue: z.number().finite().min(0).max(1e12).nullable().optional(),
+  subject: z.object({ brand: text(120).optional(), model: text(120).optional(), year: text(20).optional(), hours: text(60).optional(), age: years.optional(), usefulLife: years.optional() }).nullable().optional(),
   usefulLife: years,
   offers: z.array(z.object({
     ref: ref("Cada oferta necesita su referencia."),
     folio: z.number().int().positive().nullable().optional(),
+    comparableId: z.string().max(64).regex(/^[A-Za-z0-9-]*$/, "Ficha inválida.").optional(),
     extraFactors: z.record(z.string().regex(EXTRA_FACTOR_KEY), factor).optional(),
     description: text(300), brand: text(120), model: text(120), year: text(20), hours: text(60), attachments: text(300), date: text(60),
     price: amount,

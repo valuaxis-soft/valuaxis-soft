@@ -22,7 +22,8 @@ export const datosSection = defineSection({
         ["Bien que se valúa", "Terreno urbano con construccion habitacional de 2 niveles."],
         ["Fecha de inspección", "12 de Diciembre 2024"],
         ["Fecha del avalúo", "12 de Febrero de 2024"],
-        ["Perito valuador", "Mtro. Ing. Alvaro Gutierrez"],
+        // Who signs first, from «Firmas» of the carátula: it changes with him (video 9.6, 21:12).
+        { label: "Perito valuador", calculationKey: "signer:f1:name" },
       ],
     },
     {

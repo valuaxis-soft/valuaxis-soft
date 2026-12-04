@@ -30,26 +30,10 @@ export function createCustomSection(role: SectionDocumentRole = "chapter"): AppS
   };
 }
 
-function defaultTitleForKind(kind?: ConceptCreationKind): string {
-  switch (kind) {
-    case "date": return "Fecha";
-    case "phone": return "Teléfono";
-    case "email": return "Correo";
-    case "percent": return "Porcentaje";
-    // A paragraph has no label: its text runs edge to edge.
-    case "paragraph":
-    // Nor a formula.
-    case "formula": return "";
-    default: return "Nuevo concepto";
-  }
-}
-
 /** A concept of the kind "+ Concepto" offers: a type, or a number already in % ("percent"). */
 export function createConcept(label?: string, kind?: ConceptCreationKind): Concept {
-  const resolvedLabel =
-    label && label !== UNTITLED_CARATULA_CONCEPT
-      ? label
-      : defaultTitleForKind(kind);
+  // No «Nuevo concepto», «Fecha» or «Teléfono» written for him to erase: the field shows it, gray, until he writes (video 9.8, 07:20).
+  const resolvedLabel = label && label !== UNTITLED_CARATULA_CONCEPT ? label : "";
   const preset = conceptCreationPreset(kind);
   const concept = createIndependentConcept({ id: newId(), label: resolvedLabel, value: "", type: preset.type, valueFormat: preset.valueFormat });
   return {

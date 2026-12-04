@@ -89,7 +89,7 @@ test("a value prints with its unit in every section, with or without the concept
   // With and without the concept layout (the full-width span of old documents), the unit prints.
   for (const applyConceptLayout of [false, true]) {
     const html = render(documentBlockFlowItems(target, { applyConceptLayout }).map((item) => createElement("div", { key: item.id }, item.node)));
-    for (const printed of ["7.50 m<", "169.78 m²<", "$9,000.00<", "100 %<", "300 lts<", "+52 (348) 559 5955<"]) {
+    for (const printed of ["7.50 m<", "169.78 m²<", "$9,000.00 MXN<", "100 %<", "300 lts<", "+52 (348) 559 5955<"]) {
       assert.ok(html.includes(printed), `${printed} with applyConceptLayout=${applyConceptLayout}`);
     }
   }
@@ -318,8 +318,9 @@ test("images that share a row print as a compact framed pair with their captions
   // An image alone in its row keeps its own proportions and room, framed with the same line.
   const alone = renderItems(block({ apartados: [{ ...sketches, contentLayout: rowsOf([{ type: "image", id: "macro" }], [{ type: "image", id: "micro" }]) }] }));
   assert.doesNotMatch(alone, /aspect-video/);
-  assert.equal(alone.match(/data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white">/g)?.length, 2);
-  assert.equal(alone.match(/class="my-4"/g)?.length, 2);
+  assert.equal(alone.match(/data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white"(?: style="min-height:96px")?>/g)?.length, 2);
+  // From print version 5 the room around it is half (video 9.6, 26:26).
+  assert.equal(alone.match(/class="my-2"/g)?.length, 2);
 });
 
 test("report tables alternate gray and white rows, the first one gray", () => {

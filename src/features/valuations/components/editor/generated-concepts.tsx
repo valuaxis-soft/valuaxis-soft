@@ -1,11 +1,11 @@
 "use client";
 
-import type { Apartado, Block, Concept, ContentRowTagStyle } from "@/features/valuations/model";
-import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
+import type { Apartado, Block, Concept } from "@/features/valuations/model";
 import { withConceptLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { GENERATED_CONCEPT_HINT } from "@/features/valuations/services/concept-context-menu";
 import { supportsValueFormat } from "@/features/valuations/services/concept-value-format";
-import { resolveContentLayout, setConceptRowsTagStyle } from "@/features/valuations/services/content-layout";
+import { resolveContentLayout } from "@/features/valuations/services/content-layout";
+import { applyConceptCellFormat, type ConceptCellPatch } from "@/features/valuations/services/concept-cell-format";
 import { CommitCell } from "../calculation/commit-cell";
 import { ConceptContextMenu } from "./concept-context-menu";
 import { ConceptOptionsMenu } from "./concept-editor";
@@ -17,9 +17,20 @@ const spacingOf = (patch: Partial<Concept>): Partial<Concept> => ({
   ...("spacingAfter" in patch ? { spacingAfter: patch.spacingAfter } : {}),
 });
 
-/** The layout of a container with the rows that hold any of the concepts printed in the style ("Renglón"). */
-function withTagStyle<T extends Block | Apartado>(container: T, conceptIds: string[], tagStyle: ContentRowTagStyle | undefined): T {
-  return { ...container, contentLayout: setConceptRowsTagStyle(resolveContentLayout(container), conceptIds, tagStyle) };
+/** The container with the chosen concepts given a «Formato de celda» or an «Alineación». */
+function withCellFormat<T extends Block | Apartado>(container: T, conceptIds: string[], patch: ConceptCellPatch): T {
+  return applyConceptCellFormat(container, resolveContentLayout(container), conceptIds, patch);
+}
+
+/**
+ * Where the calculation writes concepts: the block only. It writes none in a
+ * subbloque; the ones a subbloque has are the appraiser's, added with its
+ * «Agregar» and edited in its card (video 9.12, 03:00: one of them showed
+ * here too, empty, under the subbloque's title and with «—», and could not
+ * be deleted).
+ */
+export function generatedConceptContainers(block: Block): Array<{ container: Block | Apartado; apartado?: Apartado }> {
+  return block.concepts.length ? [{ container: block }] : [];
 }
 
 /**
@@ -33,11 +44,7 @@ function withTagStyle<T extends Block | Apartado>(container: T, conceptIds: stri
  */
 export function GeneratedConcepts(props: { block: Block; readOnly: boolean; onChange: (patch: Partial<Block>) => void }) {
   const { block, readOnly } = props;
-  const containers: Array<{ container: Block | Apartado; apartado?: Apartado }> = [
-    { container: block },
-    // A subbloque of the appraiser's own is edited as any subbloque, not here.
-    ...block.apartados.filter((apartado) => !isOwnApartado(apartado)).map((apartado) => ({ container: apartado, apartado })),
-  ].filter(({ container }) => container.concepts.length > 0);
+  const containers = generatedConceptContainers(block);
   if (!containers.length) return null;
 
   const changeConcept = (id: string, change: (concept: Concept) => Concept) => {
@@ -55,12 +62,13 @@ export function GeneratedConcepts(props: { block: Block; readOnly: boolean; onCh
       apartados: block.apartados.map((apartado) => ({ ...apartado, concepts: map(apartado.concepts) })),
     });
   };
-  const applyTagStyle = (apartado: Apartado | undefined, ids: string[], tagStyle: ContentRowTagStyle | undefined) => {
+  const applyCellFormat = (apartado: Apartado | undefined, ids: string[], patch: ConceptCellPatch) => {
     if (!apartado) {
-      props.onChange({ contentLayout: withTagStyle(block, ids, tagStyle).contentLayout });
+      const next = withCellFormat(block, ids, patch);
+      props.onChange({ concepts: next.concepts, contentLayout: next.contentLayout });
       return;
     }
-    props.onChange({ apartados: block.apartados.map((item) => (item.id === apartado.id ? withTagStyle(item, ids, tagStyle) : item)) });
+    props.onChange({ apartados: block.apartados.map((item) => (item.id === apartado.id ? withCellFormat(item, ids, patch) : item)) });
   };
 
   return (
@@ -76,7 +84,7 @@ export function GeneratedConcepts(props: { block: Block; readOnly: boolean; onCh
             readOnly={readOnly}
             lockedReason={GENERATED_CONCEPT_HINT}
             onApplySpacing={(ids, field, lines) => changeConcepts(ids, { [field]: lines })}
-            onApplyTagStyle={(ids, tagStyle) => applyTagStyle(apartado, ids, tagStyle)}
+            onApplyCellFormat={(ids, patch) => applyCellFormat(apartado, ids, patch)}
           >
             {container.concepts.map((concept) => {
               const original = concept.generatedLabel ?? concept.label;

@@ -14,7 +14,9 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, SessionExpiredError } from "@/lib/api-client";
 import { formatComparableId } from "@/features/valuations/calculation/comparable-card";
-import { isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto } from "@/features/valuations/calculation/market-types";
+import {
+  COMPARABLE_TYPE_LABELS, isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto,
+} from "@/features/valuations/calculation/market-types";
 import { imageCount, NO_IMAGES, uploadListingImages, type PendingImages } from "@/features/valuations/comparable-search/listing-images";
 import {
   AI_COMPARABLES_PER_VALUATION,
@@ -27,6 +29,7 @@ import {
   WEB_SEARCH_TEXT_MIN,
   candidateInputOf,
   publishedDetails,
+  searchedKindWords,
   suggestedWebSearchText,
   type WebSearchSubject,
   type WebListingDetails,
@@ -37,6 +40,7 @@ import type {
 import type { WebSearchTarget } from "@/features/valuations/comparable-search/web-search-history";
 import { ListingImagesPicker } from "./listing-images-picker";
 import { ComparableKindField } from "./comparable-kind-field";
+import { MARKET_ACCENT } from "./market-accent";
 import { AiResultReviewNotice } from "../legal-notice";
 import { comparableClassOfType } from "@/features/valuations/calculation/comparable-classes";
 import type { ComparableKind } from "@/features/valuations/calculation/comparable-kinds";
@@ -92,21 +96,62 @@ function progressOf(running: Running) {
 function discardsText(round: Round) {
   const parts = [
     round.discards.listingPage ? `${round.discards.listingPage} por traer la liga de un listado o una búsqueda y no la del anuncio` : null,
-    round.discards.unpublished ? `${round.discards.unpublished} porque su página dice que ya no está publicado` : null,
+    round.discards.unpublished ? `${round.discards.unpublished} porque su página dice que ya no está publicado o que se vendió` : null,
+    round.discards.gone ? `${round.discards.gone} porque su página ya no existe o lleva a un listado` : null,
+    round.discards.stale ? `${round.discards.stale} por ser ${round.discards.stale === 1 ? "un anuncio viejo" : "anuncios viejos"} que no se pudo abrir: probablemente ya no está publicado` : null,
+    round.discards.outOfRange ? `${round.discards.outOfRange} por tener una superficie fuera del rango que pediste` : null,
+    round.discards.foreign ? `${round.discards.foreign} por ser refacciones o accesorios y no el bien que buscas` : null,
     round.discards.other ? `${round.discards.other} por no traer una liga válida, ser de otra operación o estar repetido` : null,
   ].filter(Boolean);
   return parts.length ? ` · Descartados: ${parts.join("; ")}` : "";
 }
-type SortKey = "area" | "price" | "unitValue" | "zone" | "portal";
+type SortKey = "area" | "price" | "unitValue" | "zone" | "portal" | "year" | "meter";
 type Sort = { key: SortKey; direction: "asc" | "desc" };
 
 /** «Recámaras 3», «Frente 12 m», «Edad 10 años»: a detail the listing published, as the table lists it. */
-function detailText(candidate: WebListingDetails, key: keyof WebListingDetails) {
+/** The labels of a listing's details; a car's or a machine's seller is not a real estate agency (video 9.10). */
+const detailLabel = (key: keyof WebListingDetails, machinery: boolean) => (machinery && key === "agency" ? "Anunciante" : WEB_LISTING_DETAIL_LABELS[key]);
+
+function detailText(candidate: WebListingDetails, key: keyof WebListingDetails, machinery = false) {
   const value = candidate[key];
   const shown = typeof value === "number" ? number(value) : value ?? "";
-  const unit = key === "frontage" || key === "depth" ? " m" : key === "age" ? ` año${value === 1 ? "" : "s"}` : "";
-  return `${WEB_LISTING_DETAIL_LABELS[key]} ${shown}${unit}`;
+  // A year is not a quantity: «2021», never «2,021».
+  if (key === "year") return `${detailLabel(key, machinery)} ${value ?? ""}`;
+  const unit = key === "frontage" || key === "depth" ? " m" : key === "age" ? ` año${value === 1 ? "" : "s"}` : key === "mileage" ? " km" : key === "hours" ? " h" : "";
+  return `${detailLabel(key, machinery)} ${shown}${unit}`;
 }
+
+/** «94,900 km» or «3,200 h»: what a vehicle or a machine has been used, as the listing published it. */
+const meterOf = (candidate: Pick<WebListingDetails, "mileage" | "hours">) =>
+  candidate.mileage != null ? `${number(candidate.mileage)} km` : candidate.hours != null ? `${number(candidate.hours)} h` : null;
+
+/**
+ * «Casas habitación en venta»: what a search of the history was for, as its
+ * heading says it (video 9.5: «no solo búsqueda 1, búsqueda 2… qué se buscó:
+ * terrenos, casas, oficinas, venta y renta»).
+ */
+export function roundSubject(round: Pick<WebSearchRoundDto, "type" | "kind" | "target">) {
+  const words = round.target === "machinery" && !round.kind
+    ? `maquinaria y equipo en ${isRentComparableType(round.type) ? "renta" : "venta"}`
+    : searchedKindWords(round.type, round.kind);
+  return words.charAt(0).toLocaleUpperCase("es-MX") + words.slice(1);
+}
+
+/**
+ * Whether a listing found in a search can become a comparable of this market:
+ * a search of any market of the valuation serves another of the same
+ * operation (video 9.5: the houses searched from «Terrenos en venta» are for
+ * «Inmuebles en venta»), never a sale for a rent.
+ */
+export const sameOperation = (round: Pick<WebSearchRoundDto, "type">, type: ComparableType) => isRentComparableType(round.type) === isRentComparableType(type);
+
+/**
+ * Whether a listing must be opened and confirmed by the appraiser before it
+ * can become a card or an offer: nobody could read its page in the search, so
+ * it may be sold, expired, a 404 or lead to a list (video 9.10: the three cars
+ * proposed were all three). Only a page read that shows it published spares it.
+ */
+export const needsLiveConfirmation = (candidate: Pick<WebSearchCandidateDto, "pageRead">) => !candidate.pageRead;
 
 const zoneOf = (candidate: WebSearchCandidateDto) =>
   [candidate.neighborhood, candidate.reference].filter(Boolean).join(" · ") || [candidate.municipality, candidate.state].filter(Boolean).join(", ");
@@ -127,6 +172,8 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   /** Every search of this market kept with the valuation, with its listings (V8.8): shown by search, oldest first. */
   const [rounds, setRounds] = useState<WebSearchRoundDto[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  /** Listings not confirmed by the search that the appraiser opened and marked «Lo abrí y sigue publicado». */
+  const [liveConfirmed, setLiveConfirmed] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState<Running | null>(null);
   const [round, setRound] = useState<Round | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +188,46 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   // Bumped on unmount and on «Nueva búsqueda»: an answer of before is not applied.
   const generation = useRef(0);
   const candidates = useMemo(() => candidatesOfRounds(rounds), [rounds]);
+  /** The search each listing was first found in: its operation says where it can be used, its kind what the card is. */
+  const roundOf = useMemo(() => {
+    const map = new Map<string, WebSearchRoundDto>();
+    for (const item of rounds) for (const candidate of item.candidates) if (!map.has(candidate.key)) map.set(candidate.key, item);
+    return map;
+  }, [rounds]);
+  /**
+   * Listings of a search of the other operation are shown, not used here; one
+   * whose page nobody could read is used once the appraiser confirmed it.
+   */
+  const usableHere = useCallback((candidate: WebSearchCandidateDto) => {
+    const found = roundOf.get(candidate.key);
+    return (!found || sameOperation(found, type)) && (!needsLiveConfirmation(candidate) || liveConfirmed.has(candidate.key));
+  }, [liveConfirmed, roundOf, type]);
+  /** «Lo abrí y sigue publicado»: unmarking it also takes the listing out of the chosen ones. */
+  const confirmLive = useCallback((key: string, confirmed: boolean) => {
+    setLiveConfirmed((current) => {
+      const next = new Set(current);
+      if (confirmed) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+    setSelected((current) => {
+      const next = new Set(current);
+      if (confirmed) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  /**
+   * The kind the cards take: that of the searches the chosen listings came
+   * from when they agree (a house found from the land market is a house),
+   * else none and each card takes the one its listing says.
+   */
+  const kindOfChosen = useCallback((chosen: WebSearchCandidateDto[]) => {
+    const kinds = new Set(chosen.map((candidate) => roundOf.get(candidate.key)?.kind?.key ?? kind?.key ?? ""));
+    if (kinds.size !== 1) return null;
+    const only = chosen[0] ? roundOf.get(chosen[0].key)?.kind ?? kind : kind;
+    return only ?? null;
+  }, [kind, roundOf]);
 
   // Read again every time the dialog opens: the subject's address may have changed, and so the request it starts with (V8.8).
   useEffect(() => {
@@ -275,11 +362,11 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   }, []);
 
   const create = useCallback(async (): Promise<MarketCalculationDto | null> => {
-    const chosen = candidates.filter((candidate) => selected.has(candidate.key) && !candidate.existing?.inValuation);
+    const chosen = candidates.filter((candidate) => selected.has(candidate.key) && !candidate.existing?.inValuation && usableHere(candidate));
     if (!chosen.length) return null;
     setCreating(true);
     try {
-      const result = await api.ai.addWebListings(valuationId, type, chosen.map(candidateInputOf), kind);
+      const result = await api.ai.addWebListings(valuationId, type, chosen.map(candidateInputOf), kindOfChosen(chosen));
       setQuota(result.quota);
       const keys = new Set(chosen.map((candidate) => candidate.key));
       // They are in the valuation now: shown as such, and not offered again.
@@ -328,7 +415,7 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
     } finally {
       setCreating(false);
     }
-  }, [candidates, images, kind, markUsed, selected, type, valuationId]);
+  }, [candidates, images, kindOfChosen, markUsed, selected, type, usableHere, valuationId]);
 
   /**
    * «Crear ofertas» of the machinery panel: the chosen listings become cards
@@ -336,11 +423,11 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
    * them go to their card in the base.
    */
   const createMachinery = useCallback(async (): Promise<MachineryListingChoice[] | null> => {
-    const chosen = candidates.filter((candidate) => selected.has(candidate.key));
+    const chosen = candidates.filter((candidate) => selected.has(candidate.key) && usableHere(candidate));
     if (!chosen.length) return null;
     setCreating(true);
     try {
-      const result = await api.ai.addMachineryListings(valuationId, type, chosen.map(candidateInputOf), kind);
+      const result = await api.ai.addMachineryListings(valuationId, type, chosen.map(candidateInputOf), kindOfChosen(chosen));
       setQuota(result.quota);
       const keys = new Set(chosen.map((candidate) => candidate.key));
       const byUrl = new Map(result.items.map((item) => [item.url, item]));
@@ -369,11 +456,11 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
     } finally {
       setCreating(false);
     }
-  }, [candidates, images, kind, markUsed, selected, type, valuationId]);
+  }, [candidates, images, kindOfChosen, markUsed, selected, type, usableHere, valuationId]);
 
   return {
     setup, setupError, text, setText, asked, rounds, candidates, selected, setSelected, images, setImagesFor, running, round, error, creating, search, restart, create,
-    createMachinery, count, setCount, quota, kind, chooseKind, target,
+    createMachinery, count, setCount, quota, kind, chooseKind, target, usableHere, liveConfirmed, confirmLive,
   };
 }
 
@@ -438,6 +525,8 @@ export function AiComparableSearchPanel({
     if (!sort) return items;
     const value = (candidate: WebSearchCandidateDto): number | string | null =>
       sort.key === "area" ? areaOf(candidate)
+        : sort.key === "year" ? candidate.year ?? null
+          : sort.key === "meter" ? candidate.mileage ?? candidate.hours ?? null
         : sort.key === "price" ? candidate.price
           : sort.key === "unitValue" ? candidate.unitValue
             : sort.key === "zone" ? zoneOf(candidate).toLowerCase() || null
@@ -465,7 +554,8 @@ export function AiComparableSearchPanel({
     setSort((current) => (current?.key !== key ? { key, direction: "asc" } : current.direction === "asc" ? { key, direction: "desc" } : null));
 
   // In the machinery panel a listing already in the base can be added again as an offer; in a market, not twice.
-  const usable = (candidate: WebSearchCandidateDto) => (machinery ? true : !candidate.existing?.inValuation);
+  // A listing of a search of the other operation (a sale, in a market of rents) stays in the history, not chosen here.
+  const usable = (candidate: WebSearchCandidateDto) => search.usableHere(candidate) && (machinery ? true : !candidate.existing?.inValuation);
   const selectable = candidates.filter(usable);
   const chosen = selectable.filter((candidate) => selected.has(candidate.key));
   const toggle = (key: string, checked: boolean) =>
@@ -552,8 +642,10 @@ export function AiComparableSearchPanel({
             value={search.text}
             disabled={busy}
             placeholder={refining
-              ? "Opcional: también los libramientos norte y sur, hasta 9,000 m². Vacío, busca más de lo mismo."
-              : machinery ? "Por ejemplo: retroexcavadoras Caterpillar 416F de 2015 a 2020 en venta en Jalisco" : "Por ejemplo: terrenos en venta de 5,000 a 7,000 m² en la mancha urbana de Arandas, Jalisco"}
+              ? machinery
+                ? "Opcional: también de 2018, o en Michoacán y Guanajuato. Vacío, busca más de lo mismo."
+                : "Opcional: también los libramientos norte y sur, hasta 9,000 m². Vacío, busca más de lo mismo."
+              : machinery ? "Por ejemplo: retroexcavadoras Caterpillar 416F de 2015 a 2020 en venta en Jalisco" : "Por ejemplo: terrenos en venta de 5,000 a 7,000 m² cerca del centro de la ciudad"}
             aria-describedby="ai-search-hint"
             onChange={(event) => search.setText(event.target.value)}
           />
@@ -622,8 +714,10 @@ export function AiComparableSearchPanel({
           <p className="flex items-start gap-1.5 rounded-md border border-dashed p-3 text-sm text-highlight-strong">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              {round?.found ? "Se encontraron pocos anuncios." : "No se encontraron anuncios nuevos."} El mercado publicado en la web para esa zona puede ser reducido:
-              amplía el rango de superficie o la zona («también las colonias vecinas», «también los libramientos») y vuelve a buscar.
+              {round?.found ? "Se encontraron pocos anuncios." : "No se encontraron anuncios nuevos."}{" "}
+              {machinery
+                ? "Lo publicado en la web puede ser poco: amplía los años, los modelos parecidos o la zona («también en estados vecinos») y vuelve a buscar."
+                : "El mercado publicado en la web para esa zona puede ser reducido: amplía el rango de superficie o la zona («también las colonias vecinas», «también los libramientos») y vuelve a buscar."}
             </span>
           </p>
         ) : null}
@@ -637,14 +731,15 @@ export function AiComparableSearchPanel({
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-highlight-strong" />
               <span>
-                Son anuncios encontrados en internet, <span className="font-medium text-foreground">sin verificar</span>. Abre cada anuncio y confirma precio, superficie y ubicación
-                antes de usarlo; lo que el anuncio no publica queda vacío.
+                Son anuncios encontrados en internet, <span className="font-medium text-foreground">sin verificar</span>. Abre cada anuncio y confirma
+                {machinery ? " precio, año, kilometraje u horas de uso y ubicación" : " precio, superficie y ubicación"} antes de usarlo; lo que el anuncio no publica queda vacío.
+                {" "}Los que dicen «No se pudo confirmar que siga publicado» se eligen solo después de abrirlos y marcar «Lo abrí y sigue publicado».
               </span>
             </p>
             {/* Matrix 1.5: the same review notice as «Pegar anuncio», next to the results. */}
             <AiResultReviewNotice />
             <p className="text-sm font-medium" data-ai-history>
-              Historial de búsquedas de {machinery ? "maquinaria y equipo" : "este mercado"}: {rounds.length} búsqueda{rounds.length === 1 ? "" : "s"}, {candidates.length} anuncio{candidates.length === 1 ? "" : "s"}
+              Historial de búsquedas {machinery ? "de maquinaria y equipo" : "del avalúo (todos sus mercados)"}: {rounds.length} búsqueda{rounds.length === 1 ? "" : "s"}, {candidates.length} anuncio{candidates.length === 1 ? "" : "s"}
             </p>
             <div className="max-h-[28rem] overflow-auto rounded-md border">
               <table className="w-full min-w-[760px] text-xs">
@@ -661,42 +756,73 @@ export function AiComparableSearchPanel({
                       </th>
                     ) : null}
                     <th className="px-2 py-1.5">Anuncio</th>
-                    <SortHeader label={machinery ? "Superficie" : land ? "Superficie" : "Sup. construida"} column="area" sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label={rent ? "Renta mensual" : "Precio"} column="price" sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label={rent ? "$/m²/mes" : "$/m²"} column="unitValue" sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label="Zona" column="zone" sort={sort} onSort={onSort} />
+                    {/* A vehicle or a machine is compared by its year and its use, not by m² (video 9.10). */}
+                    {machinery ? (
+                      <>
+                        <SortHeader label="Año" column="year" sort={sort} onSort={onSort} align="right" />
+                        <SortHeader label="Kms / horas" column="meter" sort={sort} onSort={onSort} align="right" />
+                        <SortHeader label={rent ? "Renta mensual" : "Precio"} column="price" sort={sort} onSort={onSort} align="right" />
+                      </>
+                    ) : (
+                      <>
+                        <SortHeader label={land ? "Superficie" : "Sup. construida"} column="area" sort={sort} onSort={onSort} align="right" />
+                        <SortHeader label={rent ? "Renta mensual" : "Precio"} column="price" sort={sort} onSort={onSort} align="right" />
+                        <SortHeader label={rent ? "$/m²/mes" : "$/m²"} column="unitValue" sort={sort} onSort={onSort} align="right" />
+                      </>
+                    )}
+                    <SortHeader label={machinery ? "Ubicación" : "Zona"} column="zone" sort={sort} onSort={onSort} />
                     <SortHeader label="Fuente" column="portal" sort={sort} onSort={onSort} />
                   </tr>
                 </thead>
                 {groups.map((group) => (
                   <tbody key={group.round.id} data-ai-round={group.number}>
-                    <tr className="border-t bg-muted/60">
-                      <td colSpan={7} className="px-2 py-1.5">
-                        <span className="font-semibold">Búsqueda {group.number}</span>
-                        <span className="text-muted-foreground"> · {searchedAt(group.round.searchedAt)} · {group.round.found} de {group.round.count} anuncio{group.round.count === 1 ? "" : "s"}</span>
-                        <span className="block text-muted-foreground">«{group.round.request}»</span>
+                    {/* The heading of each search stands apart from its listings: what was searched, where from, when and how many (video 9.5). */}
+                    <tr className="border-t-2 border-border bg-secondary" data-ai-round-heading>
+                      <td colSpan={7} className={`border-l-4 px-3 py-2 ${MARKET_ACCENT[group.round.type].border}`}>
+                        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-semibold">Búsqueda {group.number}: {roundSubject(group.round)}</span>
+                          {!machinery ? (
+                            <span className="text-muted-foreground" data-ai-round-market>
+                              · hecha desde {COMPARABLE_TYPE_LABELS[group.round.type]}{group.round.type === type ? " (este mercado)" : ""}
+                            </span>
+                          ) : null}
+                          <span className="text-muted-foreground tabular-nums">· {searchedAt(group.round.searchedAt)} · {group.round.found} de {group.round.count} anuncio{group.round.count === 1 ? "" : "s"}</span>
+                        </span>
+                        <span className="mt-0.5 block text-muted-foreground">Lo que se pidió: «{group.round.request}»</span>
+                        {!sameOperation(group.round, type) ? (
+                          <span className="mt-0.5 block text-highlight-strong">Son anuncios en {isRentComparableType(group.round.type) ? "renta" : "venta"}: úsalos desde un mercado {isRentComparableType(group.round.type) ? "de rentas" : "de venta"}.</span>
+                        ) : null}
                       </td>
                     </tr>
                     {!group.rows.length ? (
                       <tr className="border-t"><td colSpan={7} className="px-2 py-1.5 text-muted-foreground">Sin anuncios nuevos en esta búsqueda.</td></tr>
                     ) : null}
-                    {group.rows.map((candidate) => {
+                    {group.rows.map((candidate, index) => {
                       const area = areaOf(candidate);
+                      const meter = meterOf(candidate);
                       const folio = formatComparableId(candidate.existing?.folio);
                       const details = publishedDetails(candidate);
                       const pending = search.images[candidate.key] ?? NO_IMAGES;
                       // Images go to a card created from this listing: not to one already in the valuation or brought from the base.
                       const takesImages = !readOnly && !candidate.existing;
                       const imagesOpen = openImages === candidate.key;
+                      const unconfirmed = needsLiveConfirmation(candidate);
                       return (
                         <Fragment key={candidate.key}>
-                        <tr className="border-t align-top" data-selected={selected.has(candidate.key) || undefined}>
+                        {/* Alternate bands, so each listing reads apart from the next (video 9.5: «colores alternados»). */}
+                        <tr
+                          className={`border-t align-top ${index % 2 ? "bg-muted/50" : "bg-background"}`}
+                          data-selected={selected.has(candidate.key) || undefined}
+                          data-ai-row-band={index % 2 ? "alterna" : "base"}
+                          data-unconfirmed={unconfirmed || undefined}
+                        >
                           {!readOnly ? (
                             <td className="px-2 py-1.5">
                               <Checkbox
                                 aria-label={`Elegir ${candidate.title}`}
                                 checked={selected.has(candidate.key) && usable(candidate)}
                                 disabled={!usable(candidate)}
+                                title={unconfirmed && !usable(candidate) ? "Ábrelo y marca «Lo abrí y sigue publicado» para elegirlo" : undefined}
                                 onCheckedChange={(checked) => toggle(candidate.key, checked)}
                               />
                             </td>
@@ -711,9 +837,11 @@ export function AiComparableSearchPanel({
                                 <Badge variant="secondary" data-page-read>
                                   Página abierta: sigue publicado{candidate.verifiedFields.length ? ` · ${candidate.verifiedFields.length} datos confirmados en ella` : ""}
                                 </Badge>
+                              ) : candidate.listedInPage ? (
+                                <Badge variant="secondary" data-page-listed>Aparece hoy en el listado del portal: abre el anuncio y confírmalo</Badge>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-highlight-strong" data-page-unread>
-                                  <AlertTriangle className="size-3" /> No se pudo abrir el anuncio: confirma que siga publicado
+                                <span className="inline-flex items-center gap-1 font-medium text-highlight-strong" data-page-unread>
+                                  <AlertTriangle className="size-3" /> No se pudo confirmar que siga publicado: puede estar vendido, vencido o llevar a un listado
                                 </span>
                               )}
                               {!candidate.urlConfirmed ? (
@@ -721,14 +849,25 @@ export function AiComparableSearchPanel({
                                   <AlertTriangle className="size-3" /> La liga no salió tal cual en el buscador: ábrela antes de elegirlo
                                 </span>
                               ) : null}
-                              {!land && candidate.landArea ? <span>· Terreno {number(candidate.landArea)} m²</span> : null}
+                              {!land && candidate.landArea && !machinery ? <span>· Terreno {number(candidate.landArea)} m²</span> : null}
                               {candidate.listingDate ? <span>· Publicado {candidate.listingDate.split("-").reverse().join("/")}</span> : null}
                             </span>
+                            {unconfirmed && !readOnly && search.usableHere({ ...candidate, pageRead: true }) && (machinery || !candidate.existing?.inValuation) ? (
+                              // Video 9.10: a listing nobody could read is never chosen by accident; the appraiser opens it and says it is still published.
+                              <label className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md border border-highlight bg-background px-2 py-1 text-xs font-medium" data-confirm-live>
+                                <Checkbox
+                                  checked={search.liveConfirmed.has(candidate.key)}
+                                  onCheckedChange={(checked) => search.confirmLive(candidate.key, checked === true)}
+                                  aria-label={`Abrí «${candidate.title}» y sigue publicado`}
+                                />
+                                Lo abrí y sigue publicado
+                              </label>
+                            ) : null}
                             {candidate.notes ? <span className="mt-0.5 block text-muted-foreground">{candidate.notes}</span> : null}
                             {details.length ? (
                               <span className="mt-0.5 block" data-listing-details>
                                 <span className="font-medium">Datos del anuncio ({details.length}):</span>{" "}
-                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key)).join(" · ")}</span>
+                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key, machinery)).join(" · ")}</span>
                               </span>
                             ) : null}
                             {takesImages ? (
@@ -745,17 +884,30 @@ export function AiComparableSearchPanel({
                               </Button>
                             ) : null}
                           </td>
-                          <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
-                            {area ? `${number(area)} m²` : <span className="text-muted-foreground">{machinery ? "—" : "Superficie no publicada"}</span>}
-                          </td>
+                          {machinery ? (
+                            <>
+                              <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap" data-ai-year>
+                                {candidate.year ?? <span className="text-muted-foreground">No publicado</span>}
+                              </td>
+                              <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap" data-ai-meter>
+                                {meter ?? <span className="text-muted-foreground">No publicado</span>}
+                              </td>
+                            </>
+                          ) : (
+                            <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                              {area ? `${number(area)} m²` : <span className="text-muted-foreground">Superficie no publicada</span>}
+                            </td>
+                          )}
                           <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                             {candidate.price === null ? <span className="text-muted-foreground">Precio no publicado</span>
                               : candidate.currency === "USD" ? <>USD {number(candidate.price)}<span className="block text-muted-foreground">en dólares, sin convertir</span></>
                                 : pesos(candidate.price)}
                           </td>
-                          <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{candidate.unitValue === null ? "—" : pesos(candidate.unitValue)}</td>
+                          {!machinery ? (
+                            <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{candidate.unitValue === null ? "—" : pesos(candidate.unitValue)}</td>
+                          ) : null}
                           <td className="px-2 py-1.5">
-                            <span className="block">{zoneOf(candidate) || <span className="text-muted-foreground">Zona no publicada</span>}</span>
+                            <span className="block">{zoneOf(candidate) || <span className="text-muted-foreground">{machinery ? "Ubicación no publicada" : "Zona no publicada"}</span>}</span>
                             {candidate.neighborhood || candidate.reference
                               ? <span className="block text-muted-foreground">{[candidate.municipality, candidate.state].filter(Boolean).join(", ")}</span> : null}
                           </td>

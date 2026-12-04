@@ -1,5 +1,6 @@
 "use client";
 
+import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +17,8 @@ import { PrintVersionProvider } from "@/features/valuations/components/print-ver
 import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
+import { pageNumberOffsetOf, resolvePageNumbering, type PageNumbering } from "@/features/valuations/services/page-numbering";
+import { PageNumberOffsetProvider } from "@/features/valuations/components/document-preview-page";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { documentPaletteVars } from "@/features/valuations/services/document-palette";
 import { printsAdvertiserData } from "@/features/valuations/services/advertiser-data";
@@ -36,6 +39,7 @@ import {
   UnsavedChangesExitDialog,
 } from "@/features/valuations/components/workspace/valuation-workspace-dialogs";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { BoxTransferScope } from "@/features/valuations/components/editor/box-transfer-context";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -57,12 +61,13 @@ import { ConstructionCaptureAccess, ConstructionCaptureProvider } from "@/featur
 import { withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
 import { CostCalculationPanel } from "@/features/valuations/components/calculation/cost-calculation-panel";
 import { IncomeCalculationPanel } from "@/features/valuations/components/calculation/income-calculation-panel";
-import { MachineryCostPanel, MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
+import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
+import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
+import { MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
 import { MarketCalculationPanel } from "@/features/valuations/components/calculation/market-calculation-panel";
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
 import { CroquisGeneratorProvider, CroquisSectionAccess } from "@/features/maps/components/croquis-generator";
-import { ComparableFichasPanel } from "./comparable-fichas-panel";
 import { COMPARABLE_TYPES, RENT_COMPARABLE_TYPES, SALE_COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import { findSubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { hiddenMarketBlocks, withMarketBlocksShown, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
@@ -83,6 +88,7 @@ import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuat
 import { SaveConflictDialog } from "./save-conflict-dialog";
 import { documentImageRefs } from "@/features/valuations/services/document-images";
 import { LocalDraftNotice } from "./local-draft-notice";
+import { DocumentPageCountProbe, type DocumentPart } from "./document-page-count-probe";
 import { lastPage, returnPageLabel } from "@/features/dashboard/last-page";
 import { useEditorPlaceMemory } from "./hooks/use-editor-place-memory";
 import { useLocalDraft } from "./hooks/use-local-draft";
@@ -211,6 +217,8 @@ export function ValuationWorkspace({
   const locked = initialValuation?.locked ?? false;
   const canEdit = canEditProject(currentUser) && !locked;
   const canExport = canExportProject(currentUser);
+  // Video 9.11 (13:33): a concluded valuation is saved as a template too. It reads what is saved and changes nothing of it.
+  const canSaveAsTemplate = canEditProject(currentUser);
   // Reviewing comparables is open to reviewers too, while the valuation is not concluded.
   const canReview = canReviewComparables(currentUser) && !locked;
   const deliverablesNotice = useDeliverablesAfterConclude(valuationId, locked);
@@ -401,6 +409,8 @@ export function ValuationWorkspace({
   const palettePastel = pagePresentationChoice.palette?.pastel;
   const typeface = pagePresentationChoice.typography?.typeface;
   const textScale = pagePresentationChoice.typography?.textScale;
+  // By value too: the four parts of the page numbers' choice, as one key.
+  const pageNumbersKey = pagePresentationChoice.pageNumbers ? JSON.stringify(pagePresentationChoice.pageNumbers) : "";
   // Kept by value: a new object on every edit would repaint every page of the preview.
   const pagePresentation = useMemo(
     () => ({
@@ -410,8 +420,10 @@ export function ValuationWorkspace({
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
       ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
+      ...(pagePresentationChoice.tableFrame ? { tableFrame: pagePresentationChoice.tableFrame } : {}),
+      ...(pageNumbersKey ? { pageNumbers: JSON.parse(pageNumbersKey) as PageNumbering } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, pagePresentationChoice.tableFrame, paletteStrong, palettePastel, typeface, textScale, pageNumbersKey],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -424,6 +436,13 @@ export function ValuationWorkspace({
     canPrevious: navigationCanPrevious,
     canNext: navigationCanNext,
   } = previewNavigation;
+  // The pages of the rest of the dictamen, for the preview to number the section's pages as they print (QA of video 9.6).
+  const [documentParts, setDocumentParts] = useState<DocumentPart[]>([]);
+  const previewShownIds = useMemo(() => previewGroup?.map((section) => section.id) ?? [previewSection.id], [previewGroup, previewSection.id]);
+  const pageNumberOffset = useMemo(
+    () => pageNumberOffsetOf(documentParts, previewShownIds, resolvePageNumbering(pagePresentation.pageNumbers, printVersion)),
+    [documentParts, pagePresentation.pageNumbers, previewShownIds, printVersion],
+  );
   const externalPreviewPayload = useMemo<ExternalPreviewPayload>(() => ({
     activeSection: previewSection,
     caratula,
@@ -433,6 +452,7 @@ export function ValuationWorkspace({
     principalCoverImage,
     numberPresentation,
     pagePresentation,
+    pageNumberOffset,
     printVersion,
     // The window browses the document too: it asks this editor for the previous or next section.
     navigation: {
@@ -464,6 +484,7 @@ export function ValuationWorkspace({
     pagePresentation,
     printVersion,
     principalCoverImage,
+    pageNumberOffset,
   ]);
 
   // Sections of the appraiser's own: added at the end of the strip, renamed from the tab, removed from the editor.
@@ -662,6 +683,8 @@ export function ValuationWorkspace({
   };
   // What the subject's column of the market's characteristics starts from (V7.1-13).
   const subjectFacts = useMemo(() => findSubjectFacts(sections), [sections]);
+  // The age and useful life of the good in «I–III. DATOS», for machinery's cost and market subject (video 9.11).
+  const machinerySubjectLife = useMemo(() => (machinery ? findMachinerySubjectLife(sections) : null), [machinery, sections]);
   // The market's pages the appraiser hid, shown in its panel; «Mostrar en el dictamen» puts them back (V7.4-07).
   const marketBlocksOf = (section: AppSection) => ({
     hiddenBlocks: hiddenMarketBlocks(section),
@@ -694,12 +717,13 @@ export function ValuationWorkspace({
     <ConclusionSourcesScope value={calculationSync.conclusionSources} expected={conclusionExpected}>
       {enabledSections.map((section) => (
         <TabsContent value={section.id} key={section.id}>
+          <BoxTransferScope section={section} readOnly={!canEdit} onSections={updateSections}>
           <ValuationEditorPanel
             section={section}
             calculationPanel={withLiveFormulaOwner(section, !valuationId ? (template ? <TemplateCalculationNote section={section} /> : undefined) : machinery && getCanonicalSectionKey(section.id) === "COSTOS" ? (
-              <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} />
+              <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : machinery && getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
-              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} />
+              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
               <MarketCalculationPanel
                 valuationId={valuationId}
@@ -735,7 +759,9 @@ export function ValuationWorkspace({
               <MarketCalculationPanel
                 valuationId={valuationId}
                 advertiserData={printsAdvertiserData(sections)}
-                types={RENT_COMPARABLE_TYPES}
+                // A machine or a vehicle rents units, not land: its one rent market, named for it (video 9.11, 16:53).
+                types={machinery ? MACHINERY_RENT_TYPES : RENT_COMPARABLE_TYPES}
+                goods={valuedGoodsOf(machinery, vehicle)}
                 readOnly={!canEdit}
                 canReview={canReview}
                 suggestedSubjectAreas={calculationSync.suggestedSubjectAreas}
@@ -746,26 +772,15 @@ export function ValuationWorkspace({
                 report={marketReportOf(section)}
               />
             ) : getCanonicalSectionKey(section.id) === "INGRESOS" ? (
-              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} />
+              <IncomeCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onIncomeCalculation} approach={approachInReport(section, "ingresos")} {...captureHeadersOf(section)} goods={valuedGoodsOf(machinery, vehicle)} />
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
               <div className="grid gap-3">
                 <ConclusionMismatchList {...mismatchActions} />
                 <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
               </div>
             ) : !machinery && getCanonicalSectionKey(section.id) === "CROQUIS_COMPARABLES" ? (
-              <>
-                <CroquisSectionAccess captures={["macro", "micro"]} sections={sections} />
-                <ComparableFichasPanel
-                  section={section}
-                  readOnly={!canEdit}
-                  onChangeBlock={(blockId, update) =>
-                    updateSections((current) =>
-                      current.map((item) => (item.id === section.id ? { ...item, blocks: item.blocks.map((block) => (block.id === blockId ? update(block) : block)) } : item)),
-                    )
-                  }
-                  onUndo={() => void undo()}
-                />
-              </>
+              // The fichas of each market are in their own blocks, below the croquis, as the dictamen prints them (video 9.6, 18:06).
+              <CroquisSectionAccess captures={["macro", "micro"]} sections={sections} />
             ) : !machinery && getCanonicalSectionKey(section.id) === "MAPA_COMPARABLES" ? (
               <CroquisSectionAccess captures={["comparables"]} sections={sections} />
             ) : undefined)}
@@ -800,6 +815,7 @@ export function ValuationWorkspace({
             onUpdateConceptEverywhere={blocks.updateConceptEverywhere}
             onEditConceptOnlyHere={blocks.editConceptOnlyHere}
             onChangeConceptRelation={blocks.changeConceptRelation}
+            onChangeConceptsRelation={blocks.changeConceptsRelation}
             onUnlinkConcept={blocks.unlinkConceptEverywhere}
             onSetConceptCalculationLink={blocks.setConceptCalculationLink}
             onUpdateImage={images.updateImage}
@@ -811,6 +827,7 @@ export function ValuationWorkspace({
             onUpdateCaratula={updateCaratula}
             onUpdateMeta={updateMeta}
             documentHeaderImage={documentHeaderImage}
+            letterhead={letterhead}
             documentHeaderImageUploading={images.uploadingDocumentHeaderImage}
             onDocumentHeaderImageRemove={images.removeDocumentHeaderImage}
             onDocumentHeaderImageUpload={images.handleDocumentHeaderImageUpload}
@@ -821,12 +838,29 @@ export function ValuationWorkspace({
             onPrincipalCoverImageUpload={images.handlePrincipalCoverImageUpload}
             valuationId={valuationId}
           />
+          </BoxTransferScope>
         </TabsContent>
       ))}
     </ConclusionSourcesScope>
   );
 
+  const pageCountProbe = workspaceComposition.showPreview || splitLayout === "external" ? (
+    <DocumentPageCountProbe
+      sections={sections}
+      unaccreditedNotice={unaccreditedNotice !== null}
+      printVersion={printVersion}
+      shown={previewShownIds}
+      onParts={setDocumentParts}
+      caratula={caratula}
+      letterhead={letterhead}
+      meta={meta}
+      principalCoverImage={principalCoverImage}
+      documentHeaderImage={documentHeaderImage}
+    />
+  ) : null;
+
   const previewPanel = (
+    <PageNumberOffsetProvider offset={pageNumberOffset}>
     <ValuationPreviewPanel
       activeSection={previewSection}
       group={previewGroup}
@@ -837,6 +871,7 @@ export function ValuationWorkspace({
       principalCoverImage={principalCoverImage}
       documentHeaderImage={documentHeaderImage}
     />
+    </PageNumberOffsetProvider>
   );
 
   return (
@@ -907,7 +942,7 @@ export function ValuationWorkspace({
             onSelectSection={handleActiveSectionChange}
             onRedo={() => void redo()}
             onSave={() => void saveNow()}
-            onSaveAsTemplate={valuationId && canEdit ? () => setTemplateDialogOpen(true) : undefined}
+            onSaveAsTemplate={valuationId && canSaveAsTemplate ? () => setTemplateDialogOpen(true) : undefined}
             onSplitLayoutChange={handleSplitLayoutChange}
             onUndo={() => void undo()}
             onWorkspaceModeChange={handleWorkspaceModeChange}
@@ -957,7 +992,8 @@ export function ValuationWorkspace({
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-[1760px] p-2 sm:p-4 min-h-0 flex-1">
+      {/* Almost no room above: the «Estás en» bar of a calculation sticks right under the Estado bar (video 9.5, 07:24). */}
+      <div className="mx-auto w-full max-w-[1760px] px-2 pt-1 pb-2 sm:px-4 sm:pb-4 min-h-0 flex-1">
         {workspaceComposition.showEditor && !workspaceComposition.showPreview ? (
           <div id="valuation-form" className="h-full min-h-0 min-w-0 overflow-y-auto overscroll-contain pb-4">
             {editorPanel}
@@ -1072,7 +1108,7 @@ export function ValuationWorkspace({
         onSaveAndExit={handleSaveAndExit}
         saving={saving}
       />
-      {valuationId && canEdit ? (
+      {valuationId && canSaveAsTemplate ? (
         <SaveAsTemplateDialog
           open={templateDialogOpen}
           onOpenChange={setTemplateDialogOpen}
@@ -1100,6 +1136,8 @@ export function ValuationWorkspace({
       ) : null}
       </main>
     </Tabs>
+    {/* Last in the page: what it lays out out of sight comes after the preview the appraiser sees. */}
+    {pageCountProbe}
     </CroquisGeneratorProvider>
     </ConstructionCaptureProvider>
     </DeleteConfirmProvider>

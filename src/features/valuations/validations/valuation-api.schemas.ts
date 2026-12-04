@@ -111,6 +111,13 @@ const sectionSchema = z.looseObject({
   palette: documentPaletteSchema.optional(),
   // Its letter too: only one of the ones offered.
   typography: documentTypographySchema.optional(),
+  // And the numbers on the foot of its pages: only the choices offered.
+  pageNumbers: z.object({
+    position: z.enum(["left", "center", "right"]),
+    format: z.enum(["page-of", "page", "number"]),
+    cover: z.boolean(),
+    annexes: z.enum(["continue", "none", "roman"]),
+  }).optional(),
 });
 
 export const saveFullValuationSchema = z.object({

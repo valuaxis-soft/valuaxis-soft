@@ -95,6 +95,8 @@ export const rateLimits = {
   blogWrite: createRateLimiter({ limit: 60, windowMs: MINUTE }),
   /** «Generar borradores» of the blog: each batch is billed web searches and long drafts. */
   blogAiDrafts: createRateLimiter({ limit: 3, windowMs: 60 * MINUTE }),
+  /** «Resolver como LINGO» of the goal programming of «Método»: each one solves a linear program on the server. */
+  goalProgram: createRateLimiter({ limit: 30, windowMs: MINUTE }),
   /** The search of the public blog: a query over the text of every post, by anyone. */
   blogSearch: createRateLimiter({ limit: 30, windowMs: MINUTE }),
 };

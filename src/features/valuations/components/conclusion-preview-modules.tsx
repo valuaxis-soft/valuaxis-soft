@@ -7,7 +7,7 @@
  * amount in words, and the signatures of the carátula under FIRMAS.
  */
 import { VALUE_CHART_WIDTH, type Apartado, type Block, type CaratulaFormData, type Concept, type ValueChartStyle } from "../model";
-import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
+import { apartadoSides, resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { isSignatureConcept } from "@/features/valuations/services/document-signers";
 import { printsWith } from "@/features/valuations/services/print-version";
 import { usePrintVersion } from "./print-version-context";
@@ -105,6 +105,52 @@ function HorizontalValueChart({ rows, max }: { rows: ChartRow[]; max: number }) 
   );
 }
 
+/** The tones of the slices: the strong colour of the palette, lighter for each one after the first. */
+const SLICE_OPACITY = [1, 0.72, 0.5, 0.34, 0.22, 0.14];
+
+/**
+ * A pie (video 9.6, 08:35: «algún tipo de gráfico de pastel… que lo
+ * personalicen»): each value a slice of the whole, in the strong colour of
+ * the palette in lighter tones, with its name, its figure and its share.
+ */
+function PieValueChart({ rows }: { rows: ChartRow[] }) {
+  const total = rows.reduce((sum, row) => sum + Math.max(0, row.value), 0);
+  const radius = 58;
+  const center = { x: 66, y: 72 };
+  const legendRow = 22;
+  const height = Math.max(CHART.height - 20, rows.length * legendRow + 12);
+  // Where each slice starts and ends, around from the top.
+  const shares = rows.map((row) => Math.max(0, row.value) / total);
+  const ends = shares.map((_, index) => -Math.PI / 2 + shares.slice(0, index + 1).reduce((sum, share) => sum + share, 0) * Math.PI * 2);
+  const point = (at: number) => `${center.x + radius * Math.cos(at)},${center.y + radius * Math.sin(at)}`;
+  return (
+    <svg viewBox={`0 0 ${CHART.width} ${height}`} className="block h-auto w-full" role="img" aria-label="Gráfica de pastel de los valores del resumen">
+      {rows.map((row, index) => {
+        const share = shares[index];
+        const start = index ? ends[index - 1] : -Math.PI / 2;
+        const angle = ends[index];
+        const opacity = SLICE_OPACITY[index % SLICE_OPACITY.length];
+        // A whole circle has no arc to draw: one value alone fills it.
+        const slice = share >= 0.9999
+          ? <circle cx={center.x} cy={center.y} r={radius} className={BAR_FILL} opacity={opacity} />
+          : <path d={`M${center.x},${center.y} L${point(start)} A${radius},${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${point(angle)} Z`} className={BAR_FILL} opacity={opacity} />;
+        const y = 10 + index * legendRow;
+        return (
+          <g key={row.id} data-chart-slice={row.label}>
+            {slice}
+            <rect x={138} y={y} width={8} height={8} className={BAR_FILL} opacity={opacity} />
+            <text x={150} y={y + 7} fontSize={7.5} fontWeight={700} className="fill-[#333333]">{labelLines(row.label, 20)[0]}</text>
+            <text x={150} y={y + 16} fontSize={7.5} className="fill-[#1A1A1A] tabular-nums">
+              {barFigure(row.value, true)} · {(share * 100).toLocaleString("es-MX", { maximumFractionDigits: 1 })} %
+            </text>
+          </g>
+        );
+      })}
+      <circle cx={center.x} cy={center.y} r={radius} fill="none" strokeWidth={0.75} className="stroke-white" />
+    </svg>
+  );
+}
+
 /**
  * The chart of the values (V7.1-26; 24 Nov 2026: «una gráfica vertical… con
  * los tres valores… a un costado»): one bar per value of the resumen, small.
@@ -117,6 +163,14 @@ export function ValueChart({ rows, style = "bars", caption = true }: { rows: Cha
   if (!rows.length) return null;
   const max = Math.max(...rows.map((row) => row.value));
   if (!(max > 0)) return null;
+  if (style === "pie") {
+    return (
+      <figure className="m-0 break-inside-avoid" data-conclusion-chart data-chart-style={style}>
+        {caption ? <figcaption className="pb-0.5 text-center text-[9.5px] font-bold uppercase tracking-wide text-[color:var(--caratula-dark-blue,#00285A)]">Gráfica de valores</figcaption> : null}
+        <PieValueChart rows={rows} />
+      </figure>
+    );
+  }
   if (style === "horizontal") {
     return (
       <figure className="m-0 break-inside-avoid" data-conclusion-chart data-chart-style={style}>
@@ -343,8 +397,8 @@ function conclusionApartadoHead(block: Block, caratula: Pick<CaratulaFormData, "
   // The subbloques that share their row with another one shown: the chart beside the values.
   const enabledIds = new Set(block.apartados.filter((apartado) => apartado.enabled !== false).map((apartado) => apartado.id));
   const paired = new Set((resolveBlockFlowV2(block)?.rows ?? [])
-    .filter((row) => row.items.length === 2 && row.items.every((item) => item.type === "apartado" && enabledIds.has(item.apartadoId)))
-    .flatMap((row) => row.items.flatMap((item) => (item.type === "apartado" ? [item.apartadoId] : []))));
+    .filter((row) => apartadoSides(row).filter((side) => side.some((item) => enabledIds.has(item.apartadoId))).length > 1)
+    .flatMap((row) => row.items.flatMap((item) => (item.type === "apartado" && enabledIds.has(item.apartadoId) ? [item.apartadoId] : []))));
   // The subbloques that print, in order: the concluded value keeps with the signature that follows it.
   const printed = getBlockFlowApartadoOrder(block).filter((apartado) => apartado.enabled !== false);
   const signsNext = (subBlock: Apartado) => {

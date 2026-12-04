@@ -34,6 +34,7 @@ import { withProvenance } from "../comparable-search/normalize";
 import {
   addressFromRecord,
   coordinatesError,
+  formatComparableId,
   todayInMexico,
   type ComparableAddress,
   type ComparableListingDetails,
@@ -50,6 +51,7 @@ import { getComparableReviewSettings } from "@/features/firm/comparable-review-s
 import { claimListings, externalIdOf, sourceNameOf } from "./listing-source";
 import type { ComparableBulkReviewPayload, ComparableInputPayload, ComparableReviewPayload, MarketSettingsPayload } from "./market-schemas";
 import {
+  COMPARABLE_TYPE_LABELS,
   COMPARABLE_TYPES,
   CUSTOM_FACTOR_KEY,
   OFFER_LEVELS,
@@ -140,7 +142,8 @@ export type ReviewSnapshot = ComparableReviewDto & { reviewedById: number | null
 /** What JConfiguracion keeps of the settings; the rest has its own columns. */
 type StoredConfiguration = Partial<Pick<MarketSettingsDto,
   | "factorSlots" | "adoptedUnitValue" | "rounding" | "offerLevel" | "offerLabels" | "offerMark" | "offerIntro" | "homologationBasis"
-  | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification"
+  | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification" | "justificationLabels"
+  | "justificationBy" | "factorJustifications"
   | "regression" | "showHomologationTable" | "showHomologationNote" | "homologationNote" | "homologate" | "additionalAmountInCalculation"
   | "showAdditionalAmount" | "printedStatistics" | "fieldLabels" | "linkedColumns" | "figures">> & {
   /**
@@ -390,6 +393,9 @@ async function loadCalculation(tx: Tx, versionId: number, type: ComparableType, 
         characteristicFields: configuration.characteristicFields ?? null,
         subjectCharacteristics: configuration.subjectCharacteristics ?? {},
         showFactorJustification: configuration.showFactorJustification ?? true,
+        ...(configuration.justificationLabels ? { justificationLabels: configuration.justificationLabels } : {}),
+        ...(configuration.justificationBy === "factor" ? { justificationBy: "factor" as const } : {}),
+        ...(configuration.factorJustifications ? { factorJustifications: configuration.factorJustifications } : {}),
         regression: configuration.regression ?? null,
         showHomologationTable: configuration.showHomologationTable ?? true,
         showHomologationNote: configuration.showHomologationNote ?? true,
@@ -579,6 +585,9 @@ function storedConfiguration(settings: StoredConfiguration) {
     characteristicFields: settings.characteristicFields ?? null,
     subjectCharacteristics: settings.subjectCharacteristics ?? {},
     ...(settings.showFactorJustification === undefined ? {} : { showFactorJustification: settings.showFactorJustification }),
+    ...(settings.justificationLabels && Object.keys(settings.justificationLabels).length ? { justificationLabels: settings.justificationLabels } : {}),
+    ...(settings.justificationBy === "factor" ? { justificationBy: "factor" as const } : {}),
+    ...(settings.factorJustifications && Object.keys(settings.factorJustifications).length ? { factorJustifications: settings.factorJustifications } : {}),
     regression: settings.regression ?? null,
     ...(settings.showHomologationTable === undefined ? {} : { showHomologationTable: settings.showHomologationTable }),
     ...(settings.showHomologationNote === undefined ? {} : { showHomologationNote: settings.showHomologationNote }),
@@ -701,6 +710,10 @@ export async function saveMarketSettings(publicId: string, user: AuthUser, paylo
         characteristicFields: unlessOmitted(payload.characteristicFields, stored.characteristicFields),
         subjectCharacteristics: payload.subjectCharacteristics ?? stored.subjectCharacteristics,
         showFactorJustification: payload.showFactorJustification ?? stored.showFactorJustification,
+        justificationLabels: payload.justificationLabels ?? stored.justificationLabels,
+        // Null goes back to «by comparable»; absent (an older client) keeps what was stored.
+        justificationBy: payload.justificationBy === undefined ? stored.justificationBy : payload.justificationBy ?? undefined,
+        factorJustifications: payload.factorJustifications ?? stored.factorJustifications,
         regression: unlessOmitted(payload.regression, stored.regression),
         showHomologationTable: payload.showHomologationTable ?? stored.showHomologationTable,
         showHomologationNote: payload.showHomologationNote ?? stored.showHomologationNote,
@@ -1210,6 +1223,13 @@ export async function reuseComparable(publicId: string, user: AuthUser, type: Co
     const { avaluo, versionId } = await writableVersion(tx, publicId, user);
     const { payload, reused } = await reusedInput(tx, user.organizationId, sourceId);
     const typeId = await comparableTypeId(tx, type);
+    // Once per market (video 9.4, 04:21: the same pin added twice from the map entered twice).
+    if (reused.folio !== null && reused.folio !== undefined && await tx.comparableAvaluo.findFirst({
+      where: { IdVersionAvaluo: versionId, IdTipoComparable: typeId, BIncluido: true, propiedad: { IFolioComparable: reused.folio } },
+      select: { IdComparableAvaluo: true },
+    })) {
+      throw new ValuationWorkflowError(`${formatComparableId(reused.folio)} ya está en ${COMPARABLE_TYPE_LABELS[type].toLowerCase()} de este avalúo.`, 409);
+    }
     const id = await insertComparable(tx, { kind: "valuation", avaluo, versionId, typeId }, user, type, payload, reused);
     await recompute(tx, versionId, type);
     return id;

@@ -12,6 +12,7 @@
  *
  * Pure: the workspace writes it in the section as a generated block.
  */
+import { comparableTypeLabel, type ValuedGoods } from "./goods-wording";
 import type { Block } from "../model";
 import type { ReportApproach } from "../services/report-approaches";
 import type { TableNote } from "../services/table";
@@ -21,15 +22,14 @@ import { EMPTY, figure, generatedApartado, generatedBlock, generatedTable, textC
 import { FACTOR_JUSTIFICATION_TITLE } from "./market-document";
 import { machineryFactorColumns, machineryOfferFactor, type MachineryMarketDto } from "./machinery-types";
 import {
-  COMPARABLE_TYPE_LABELS,
-  FACTOR_TYPE_LABELS,
+  factorJustificationEntries,
   factorKey,
+  factorSlotName,
   findFactor,
   marketEngineConfig,
   marketSurfaceFormula,
   toMarketEngineInput,
   type ComparableType,
-  type FactorSlotConfig,
   type MarketCalculationDto,
 } from "./market-types";
 
@@ -56,11 +56,7 @@ type Market = Pick<MarketCalculationDto, "settings" | "comparables">;
 type Row = [factor: string, values: string, justification: string];
 
 /** The name the appraiser gave the factor, or its type's; the firm's own by its key. */
-function slotName(slot: Pick<FactorSlotConfig, "type" | "label" | "key">) {
-  const key = factorKey(slot);
-  if (slot.label?.trim()) return slot.label.trim();
-  return key.startsWith("custom:") ? key.replace(/^custom:/, "").replace(/-/g, " ").replace(/^./, (first) => first.toUpperCase()) : FACTOR_TYPE_LABELS[slot.type];
-}
+const slotName = factorSlotName;
 
 /** "0.95" or "0.90 – 1.05": the values a factor took across the comparables. */
 function range(values: number[]) {
@@ -117,18 +113,22 @@ function factorRows(market: Market): Row[] {
       return factor ? [{ reference: comparable.reference, factor }] : [];
     });
     const values = factors.flatMap(({ factor }) => (typeof factor.value === "number" ? [factor.value] : []));
-    const text = grouped(factors.map(({ reference, factor }) => ({ reference, text: factor.justification ?? "" })))
+    // Written by factor (video 9.5, 04:20), the factor's own text; otherwise what each comparable's factor says.
+    const own = market.settings.justificationBy === "factor" ? market.settings.factorJustifications?.[factorKey(slot)]?.trim() : undefined;
+    const text = own || grouped(factors.map(({ reference, factor }) => ({ reference, text: factor.justification ?? "" })))
       .map(({ label, text: reason }) => `${label} ${reason}`).join(" ");
     return values.length || text ? [[name, range(values), text || EMPTY]] : [];
   });
 }
 
-/** What the appraiser wrote of the factors in a market: the general text, then each comparable's, the same ones together. */
-function writtenJustification(general: string | null | undefined, comparables: Array<{ reference: number; text: string | null | undefined }>): TableNote[] {
+/**
+ * What the appraiser wrote of the factors in a market: the general text, then each comparable's, the same ones
+ * together, or each factor's when he writes it by factor (video 9.5, 04:20).
+ */
+function writtenJustification(general: string | null | undefined, written: Array<{ label: string; text: string }>): TableNote[] {
   const notes: TableNote[] = [
     ...(general?.trim() ? [{ position: "table" as const, justification: true, fromApproach: true, text: general.trim() }] : []),
-    ...grouped(comparables.map(({ reference, text }) => ({ reference, text: text ?? "" })))
-      .map(({ label, text }) => ({ position: "table" as const, justification: true, fromApproach: true, label, text })),
+    ...written.map(({ label, text }) => ({ position: "table" as const, justification: true, fromApproach: true, label, text })),
   ];
   return notes.length ? [{ position: "table", justification: true, fromApproach: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, ...notes] : [];
 }
@@ -146,13 +146,14 @@ function part(id: string, title: string, rows: Row[], notes: TableNote[]) {
 const marketSlug = (type: ComparableType) => type.toLowerCase().replace(/_/g, "-");
 
 /** A market's part, or none when it has no comparables or nothing to say. */
-function marketPart(market: Market) {
+function marketPart(market: Market, goods?: ValuedGoods) {
   if (!market.comparables.length) return [];
   const rows = factorRows(market);
-  const notes = writtenJustification(market.settings.justification,
-    market.comparables.map((comparable) => ({ reference: comparable.reference, text: comparable.factorJustification })));
+  const notes = writtenJustification(market.settings.justification, market.settings.justificationBy === "factor"
+    ? factorJustificationEntries(market.settings).map(({ label, text }) => ({ label: `${label}:`, text }))
+    : grouped(market.comparables.map((comparable) => ({ reference: comparable.reference, text: comparable.factorJustification ?? "" }))));
   if (!rows.length && !notes.length) return [];
-  return [part(marketSlug(market.settings.comparableType), COMPARABLE_TYPE_LABELS[market.settings.comparableType], rows, notes)];
+  return [part(marketSlug(market.settings.comparableType), comparableTypeLabel(market.settings.comparableType, goods), rows, notes)];
 }
 
 /** The machinery market's part: the FEd, which the age gives, then its factors; the justification it wrote. */
@@ -174,11 +175,11 @@ function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumn
  * prints them, and the machinery market when there is one; none when no
  * market has comparables.
  */
-export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean } = {}): Block[] {
+export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean; goods?: ValuedGoods } = {}): Block[] {
   const parts = [
     ...[...markets]
       .sort((a, b) => PRINT_ORDER.indexOf(a.settings.comparableType) - PRINT_ORDER.indexOf(b.settings.comparableType))
-      .flatMap(marketPart),
+      .flatMap((market) => marketPart(market, options.goods)),
     ...(machinery ? machineryPart(machinery, options.vehicle === true) : []),
   ];
   return parts.length ? [generatedBlock(FACTOR_ANNEX_PREFIX, "FACTORES DE HOMOLOGACIÓN", { apartados: parts })] : [];

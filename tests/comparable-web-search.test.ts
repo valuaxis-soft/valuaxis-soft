@@ -30,7 +30,7 @@ type ModelCandidate = WebListingSearchAnswer["candidates"][number];
 const NOT_PUBLISHED = {
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "",
+  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 } satisfies Partial<ModelCandidate>;
 const listing = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
   title: "Terreno en Las Lomas", propertyType: "terreno", operation: "venta", landArea: 7881, builtArea: null, price: 4_216_335,
@@ -185,8 +185,10 @@ test("the request tells the model the rules and carries the appraiser's words as
   assert.match(prompt.user, /<solicitud_anterior>\nterrenos en la mancha urbana\n<\/solicitud_anterior>/);
   assert.match(prompt.user, /<ya_encontrados>\nhttps:\/\/portal\.example\/anuncio\/1\n<\/ya_encontrados>/);
   // «Buscar 2 más»: the number in words, and only new ones.
-  assert.match(prompt.user, /reporta como máximo dos anuncios más, distintos de los ya encontrados/);
-  assert.match(prompt.system, /Reporta como máximo ese número, nunca más/);
+  assert.match(prompt.user, /el valuador quiere dos anuncios más, distintos de los ya encontrados; reporta como máximo 4 candidatos/);
+  assert.match(prompt.system, /Reporta los mejores que encuentres hasta ese máximo, nunca más/);
+  // 3 dic 2026: the range asked for travels apart, and the server holds it too.
+  assert.match(prompt.user, /Rango de superficie pedido: de 5,000 a 7,000 m²/);
   // Every datum of the listing in its field: the examples of the appraiser's videos are in the rules.
   for (const example of ["Remanso de los Conejos Poniente", "Ciudad Bugambilias", "Terreno de 12 x 30 m", "M² de frente: 12", "forma irregular", "Manuel Flores", "4 baños, 1 medio", "Piso 3", "C.P. 45238"]) {
     assert.ok(prompt.system.includes(example), example);
@@ -194,7 +196,7 @@ test("the request tells the model the rules and carries the appraiser's words as
   assert.match(prompt.system, /SU PROPIA página/);
   assert.match(prompt.system, /ya no está publicado/);
   const first = webListingSearchPrompt({ type: "INMUEBLE_RENTA", text: "otra cosa distinta", previous: [], knownUrls: [], count: 5 }, "2026-01-01");
-  assert.match(first.user, /reporta como máximo cinco anuncios\./);
+  assert.match(first.user, /el valuador quiere cinco anuncios; reporta como máximo 10 candidatos/);
   // The rules are the same bytes on every call; what changes travels in the user turn.
   assert.equal(prompt.system, first.system);
 });

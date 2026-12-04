@@ -52,6 +52,12 @@ export type GeneratedColumn = {
    * on them (names, widths, hidden) stays on the same columns.
    */
   id?: string;
+  /**
+   * Its cells are texts whatever they hold (a column of a comparable in the
+   * machinery characteristics mixes «Suzuki» and «2024»): it is never taken
+   * for a numeric column, so nothing in it is marked as a typo (video 9.9, 18:08).
+   */
+  text?: boolean;
 };
 
 /** A column of text. */
@@ -215,7 +221,7 @@ export function generatedTable(
     id,
     title,
     version: 2,
-    columns: columns.map((column, index) => ({ id: columnIds[index], name: column.name })),
+    columns: columns.map((column, index) => ({ id: columnIds[index], name: column.name, ...(column.text ? { format: { type: "text" as const } } : {}) })),
     rows: rows.map((row, rowIndex) => ({
       id: rowIds[rowIndex],
       cells: Object.fromEntries(columnIds.map((columnId, index): [string, TableCellV2] => [columnId, cellOf(row[index], grid, rowIndex, options.formulaTables)])),

@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Search, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
+import { comparableTypeLabel, goodsMarketReason, isMovableGoods, movablePageWords, type ValuedGoods } from "@/features/valuations/calculation/goods-wording";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,6 +18,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, SessionExpiredError, type ComparableFormValues } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -25,7 +27,6 @@ import type { ListingReading } from "@/features/ai/listing-prefill";
 import { DEFAULT_ENGINE_CONFIG } from "@/features/valuations/engine/config";
 import { computeMarketApproach, type MarketApproachResult } from "@/features/valuations/engine/market";
 import {
-  COMPARABLE_TYPE_LABELS,
   FACTOR_TYPES,
   FACTOR_TYPE_LABELS,
   MARKET_LABELS,
@@ -36,6 +37,7 @@ import {
   characteristicFieldsOf,
   comparableFormValues,
   factorKey,
+  factorSlotName,
   homologationBasisOf,
   homologatesAgainstLotOrSubject,
   isComparableComplete,
@@ -195,7 +197,7 @@ function settingsFrom(base: MarketSettingsDto, draft: SettingsDraft): MarketSett
 }
 
 /** "Agregar mercado de terrenos en renta". */
-const addMarketLabel = (type: ComparableType) => `Agregar mercado de ${COMPARABLE_TYPE_LABELS[type].toLowerCase()}`;
+const addMarketLabel = (type: ComparableType, goods?: ValuedGoods) => `Agregar mercado de ${comparableTypeLabel(type, goods).toLowerCase()}`;
 
 /**
  * The markets of a section, one tab each: land and buildings for sale in the
@@ -231,8 +233,11 @@ export function MarketCalculationPanel(props: {
    * (video 8.7, 06:40: «si se quita, debe estar vinculado con esto»).
    */
   report?: { included: (type: ComparableType) => boolean; onIncludedChange: (type: ComparableType, included: boolean) => void };
+  /** What the valuation values: a machine or a vehicle names its market and rents units (video 9.11, 16:53). */
+  goods?: ValuedGoods;
 }) {
   const { valuationId } = props;
+  const typeLabel = (item: ComparableType) => comparableTypeLabel(item, props.goods);
   const types = props.types ?? SALE_COMPARABLE_TYPES;
   // The market open last time (V8.2): changing the view or reloading mounts the panel again, on the same market.
   const memoryKey = marketMemoryKey(valuationId, types);
@@ -311,7 +316,7 @@ export function MarketCalculationPanel(props: {
       setShown((current) => new Set([...current, item]));
       setType(item);
       includeInReport(item, true);
-      toast.success(`Mercado de ${COMPARABLE_TYPE_LABELS[item].toLowerCase()} restaurado.`);
+      toast.success(`Mercado de ${typeLabel(item).toLowerCase()} restaurado.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo deshacer.");
     }
@@ -340,7 +345,7 @@ export function MarketCalculationPanel(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [includedKey]);
   const removeMarket = (item: ComparableType, snapshot: MarketCalculationDto) => {
-    const name = COMPARABLE_TYPE_LABELS[item].toLowerCase();
+    const name = typeLabel(item).toLowerCase();
     const count = snapshot.comparables.length;
     confirmDelete({
       title: `¿Quitar el mercado de ${name}?`,
@@ -401,14 +406,14 @@ export function MarketCalculationPanel(props: {
                 onClick={() => setType(item)}
               >
                 <span className={cn("size-2 shrink-0 rounded-full", MARKET_ACCENT[item].dot)} aria-hidden />
-                {COMPARABLE_TYPE_LABELS[item]}
+                {typeLabel(item)}
                 {props.hiddenBlocks?.[item]?.length ? (
                   <EyeOff className="size-3.5 text-amber-700 dark:text-amber-400" aria-label="Tiene bloques ocultos en el dictamen" />
                 ) : null}
               </button>
             ))}
           </div>
-          ) : <strong className="font-semibold">{COMPARABLE_TYPE_LABELS[type]}</strong>}
+          ) : <strong className="font-semibold">{typeLabel(type)}</strong>}
           {types.length > 1 ? (
             <ConfigHint label="Los mercados del avalúo">
               Abajo ves solo las páginas de este mercado; el dictamen imprime todos los agregados al informe. Cada mercado lleva sus comparables, su homologación y su
@@ -420,7 +425,7 @@ export function MarketCalculationPanel(props: {
           ) : null}
           {!props.readOnly && types.length > 1 ? missing.map((item) => (
             <Button key={item} type="button" size="xs" variant="outline" className="ml-auto" onClick={() => addMarket(item)}>
-              <Plus data-icon="inline-start" /> {addMarketLabel(item)}
+              <Plus data-icon="inline-start" /> {addMarketLabel(item, props.goods)}
             </Button>
           )) : null}
         </div>
@@ -428,7 +433,7 @@ export function MarketCalculationPanel(props: {
       <AlertDialog open={asking !== null} onOpenChange={(open) => { if (open) return; if (asking && !answered.current) includeInReport(asking, false); answered.current = false; setAsking(null); }}>
         <AlertDialogContent size="sm" data-add-market-question="">
           <AlertDialogHeader>
-            <AlertDialogTitle>{asking ? `¿Deseas agregar un enfoque de mercado de ${COMPARABLE_TYPE_LABELS[asking].toLowerCase()}?` : ""}</AlertDialogTitle>
+            <AlertDialogTitle>{asking ? `¿Deseas agregar un enfoque de mercado de ${typeLabel(asking).toLowerCase()}?` : ""}</AlertDialogTitle>
             <AlertDialogDescription>Se agrega su pestaña con sus especificaciones, sus comparables y su homologación, y sus páginas entran al dictamen.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -476,12 +481,17 @@ function MarketTypePanel(props: {
   onRemoveMarket?: (type: ComparableType, snapshot: MarketCalculationDto) => void;
   subjectFacts?: SubjectFacts;
   advertiserData?: boolean;
+  goods?: ValuedGoods;
 }) {
-  const { valuationId, type, advertiserData = false } = props;
-  const labels = MARKET_LABELS[type];
+  const { valuationId, type, advertiserData = false, goods } = props;
+  // A machine or a vehicle rents units: its subject's quantity and its rent are named so (video 9.11, 16:53).
+  const movable = isMovableGoods(goods) ? movablePageWords(type, goods) : null;
+  const labels = movable
+    ? { ...MARKET_LABELS[type], subjectArea: movable.subjectArea, adopted: `${MARKET_LABELS[type].unitValue} adoptada (${movable.unit})` }
+    : MARKET_LABELS[type];
   const { thousandsSeparator } = useNumberPresentation();
   const rent = isRentComparableType(type);
-  const perUnit = rent ? "/m²/mes" : "/m²";
+  const perUnit = movable ? movable.unit.slice(1) : rent ? "/m²/mes" : "/m²";
   const priceLabel = rent ? "Renta mensual ($)" : "Precio de oferta ($)";
   // What the panel shows: what the server stored, with the changes still on their way on top (MarketEditSession).
   const [calculation, setCalculation] = useState<MarketCalculationDto | null>(null);
@@ -491,6 +501,10 @@ function MarketTypePanel(props: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [editing, setEditing] = useState<ComparableDto | "nuevo" | null>(null);
+  /** «Buscar comparables» is opened from over the table and lives outside it: a table written again does not close it (video 9.4, 00:37). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** The order before a run of moves with the arrows: one notice for the run, whose «Deshacer» puts it all back (video 9.5, 15:50). */
+  const orderRun = useRef<{ before: string[]; timer: number } | null>(null);
   // Data read from a pasted listing, waiting in the form of a new comparable.
   const [prefill, setPrefill] = useState<{ reading: ListingReading; listingText: string; images: PendingImages } | null>(null);
   const ai = useAiAssist();
@@ -623,7 +637,7 @@ function MarketTypePanel(props: {
     const settings = settingsFrom(calculation.settings, prefilled ? { ...pagesDraft, subjectArea: String(suggestedArea) } : pagesDraft);
     const computed = compute({ settings, comparables: calculation.comparables, precision: calculation.precision });
     return {
-      blocks: marketDocumentBlocks({ ...calculation, settings }, computed.result, { capture: true, advertiserData }),
+      blocks: marketDocumentBlocks({ ...calculation, settings }, computed.result, { capture: true, advertiserData, goods }),
       unprintedReason: calculation.comparables.length ? null : "Este mercado no tiene comparables: agrega el primero en «Datos de comparables» y el bloque entra al dictamen.",
       unprinted: {
         ...(offerMarkOf(settings) === null ? { [marketApartadoId(settings.comparableType, "oferta")]: OFFER_UNMARKED_REASON } : {}),
@@ -631,7 +645,7 @@ function MarketTypePanel(props: {
       },
       placeholderIds: isRentComparableType(calculation.settings.comparableType) ? RENT_TEMPLATE_BLOCK_IDS : MARKET_TEMPLATE_BLOCK_IDS,
     };
-  }, [calculation, pagesDraft, prefilled, suggestedArea, advertiserData]);
+  }, [calculation, pagesDraft, prefilled, suggestedArea, advertiserData, goods]);
   usePublishCapturePages(capturePages);
 
   const snapshotOf = (view: MarketCalculationDto): MarketSnapshot => ({ settings: view.settings, comparables: view.comparables });
@@ -702,22 +716,56 @@ function MarketTypePanel(props: {
   });
   const snapshot = (): MarketSnapshot | null => (session.current ? snapshotOf(session.current.view) : null);
 
-  /** The comparables in a new order (dragged or sorted): references 1..n follow it; «Deshacer» puts the order back. */
-  const reorderComparables = async (ids: string[], message: string) => {
+  /**
+   * The comparables in a new order (dragged, sorted or moved with the arrows):
+   * references 1..n follow it; «Deshacer» puts the order back. One notice,
+   * replaced at each move, short and with a close button, so a run of moves
+   * does not stack notices over the rows (video 9.5, 15:50); the row moved is
+   * marked a moment and kept in view (video 9.6, 00:00).
+   */
+  const reorderComparables = async (ids: string[], message: string, moved?: string) => {
     const current = session.current;
     if (!current || readOnly) return;
-    const before = current.view.comparables.map((item) => item.id);
-    if (ids.join(",") === before.join(",")) return;
+    const now = current.view.comparables.map((item) => item.id);
+    if (ids.join(",") === now.join(",")) return;
+    const before = orderRun.current?.before ?? now;
     const byId = new Map(current.view.comparables.map((item) => [item.id, item]));
     setCalculation((view) => (view ? { ...view, comparables: ids.flatMap((id, index) => (byId.has(id) ? [{ ...byId.get(id)!, reference: index + 1 }] : [])) } : view));
+    if (moved) markMovedRow(moved);
     const ok = await run(() => api.market.reorderComparables(valuationId, type, ids));
-    if (ok) {
-      toast.success(message, {
-        description: "El dictamen los numera en este orden; lo que escribiste en sus renglones de las tablas del dictamen se mueve con cada comparable.",
-        duration: 12000,
-        action: { label: "Deshacer", onClick: () => void reorderComparables(before, "Orden anterior restaurado.") },
-      });
-    }
+    if (!ok) return;
+    if (orderRun.current) window.clearTimeout(orderRun.current.timer);
+    const duration = 6000;
+    orderRun.current = { before, timer: window.setTimeout(() => { orderRun.current = null; }, duration) };
+    toast.success(message, {
+      id: `orden-comparables-${type}`,
+      description: "El dictamen los numera en este orden; lo que escribiste en sus renglones se mueve con cada comparable.",
+      duration,
+      closeButton: true,
+      // At the top: in its corner below it covered «Ver ficha» and «Eliminar» of the last rows while he kept moving them (QA of video 9.5).
+      position: "top-center",
+      action: {
+        label: "Deshacer",
+        onClick: () => {
+          if (orderRun.current) window.clearTimeout(orderRun.current.timer);
+          orderRun.current = null;
+          void reorderComparables(before, "Orden anterior restaurado.");
+        },
+      },
+    });
+  };
+
+  /** The row of the table of comparables a comparable moved to: marked a moment and scrolled into view when it left it. */
+  const markMovedRow = (comparableId: string) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const row = panelRef.current?.ownerDocument.querySelector(`[data-comparable-row-id="${CSS.escape(comparableId)}"]`)?.closest("tr");
+      if (!row) return;
+      // Only the last one moved is lit: a run of moves follows one row.
+      for (const lit of row.ownerDocument.querySelectorAll("tr[data-row-moved]")) lit.removeAttribute("data-row-moved");
+      row.scrollIntoView({ block: "nearest" });
+      row.setAttribute("data-row-moved", "");
+      window.setTimeout(() => row.removeAttribute("data-row-moved"), 2200);
+    }));
   };
 
   /**
@@ -924,7 +972,7 @@ function MarketTypePanel(props: {
       if (input.ok) computeMarketApproach(input.input, marketEngineConfig(settings, calculation.precision), trace);
       const choice = printedStatisticsOf(settings);
       return marketBoxFormula(rowKey, input.ok ? trace : null, {
-        ...marketPageLabels(settings.comparableType),
+        ...marketPageLabels(settings.comparableType, goods),
         extra: (key) => choice.extra?.find((item) => item.id === key)?.label ?? null,
       });
     },
@@ -1051,7 +1099,7 @@ function MarketTypePanel(props: {
   const valueTrace = new Trace();
   const valueInput = toMarketEngineInput({ settings: liveSettings, comparables });
   if (valueInput.ok) computeMarketApproach(valueInput.input, marketEngineConfig(liveSettings, calculation.precision), valueTrace);
-  const valueFormula = marketBoxFormula("valor.valor", valueInput.ok ? valueTrace : null, marketPageLabels(liveSettings.comparableType));
+  const valueFormula = marketBoxFormula("valor.valor", valueInput.ok ? valueTrace : null, marketPageLabels(liveSettings.comparableType, goods));
   const valueWithRounding = (
     <RoundingMenu
       label="valor de mercado"
@@ -1059,7 +1107,7 @@ function MarketTypePanel(props: {
       readOnly={readOnly}
       onChange={(rounding) => patchSettings({ rounding })}
     >
-      <FormulaFigure formula={valueFormula} label={marketPageLabels(liveSettings.comparableType).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
+      <FormulaFigure formula={valueFormula} label={marketPageLabels(liveSettings.comparableType, goods).value} className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-market-value="">{result ? money(result.value) : ""}</FormulaFigure>
     </RoundingMenu>
   );
   // Factors rated from the catalog, whose subject rating is chosen once for all comparables.
@@ -1117,7 +1165,7 @@ function MarketTypePanel(props: {
       // Focusable from code only: after a deletion the focus waits here, so Ctrl+Z is the panel's.
       tabIndex={-1}
       className="grid gap-3 outline-none empty:hidden"
-      aria-label={`${labels.title} · ${COMPARABLE_TYPE_LABELS[type]}`}
+      aria-label={`${labels.title} · ${comparableTypeLabel(type, goods)}`}
       data-comparable-type={type}
       onKeyDown={(event) => {
         const current = snapshot();
@@ -1180,7 +1228,7 @@ function MarketTypePanel(props: {
           labels={offerLabelsOf(liveSettings)}
           mark={offerMarkOf(liveSettings)}
           intro={liveSettings.offerIntro ?? null}
-          defaultIntro={defaultOfferIntro(type)}
+          defaultIntro={defaultOfferIntro(type, goods)}
           readOnly={readOnly}
           onChange={(offer) => patchSettings({ ...offer, offerLevel: null })}
         />
@@ -1206,7 +1254,9 @@ function MarketTypePanel(props: {
               </>
             ) : null}
             {/* Searching only reads: a concluded valuation can still look, but not add. */}
-            <SearchComparablesDialog key={type} valuationId={valuationId} type={type} readOnly={readOnly} onAdded={applyServerState} googleMaps={props.googleMaps} />
+            <Button type="button" size="sm" variant="outline" onClick={() => setSearchOpen(true)} data-search-open="">
+              <Search data-icon="inline-start" /> Buscar comparables
+            </Button>
             {comparables.length ? (
               <a className={cn(buttonVariants({ variant: "ghost", size: "sm" }))} href={`/api/avaluos/${valuationId}/mercado/comparables/exportar?tipo=${type}`} download>
                 <FileDown data-icon="inline-start" /> Exportar Excel
@@ -1279,7 +1329,7 @@ function MarketTypePanel(props: {
                 const ids = comparables.map((item) => item.id);
                 const [moved] = ids.splice(index, 1);
                 ids.splice(index + by, 0, moved);
-                void reorderComparables(ids, "Orden de los comparables guardado.");
+                void reorderComparables(ids, "Orden de los comparables guardado.", comparable.id);
               }}
               onDelete={() => confirmDeleteComparable({
                 title: `¿Eliminar el comparable ${comparable.reference}?`,
@@ -1356,6 +1406,8 @@ function MarketTypePanel(props: {
               <FormulaInput id="market-base-area" grouping value={draft.baseArea} onChange={setDraftField("baseArea")} />
             </SpecField>
           ) : null}
+          {/* A machine has no frente nor fondo: they show only where one was already captured. */}
+          {!movable || draft.typicalFrontage.trim() ? (
           <SpecField
             label={specLabelOf("frontage", againstBase ? "Frente tipo en la zona" : "Frente del sujeto")}
             defaultLabel={againstBase ? "Frente tipo en la zona" : "Frente del sujeto"}
@@ -1366,6 +1418,8 @@ function MarketTypePanel(props: {
           >
             <FormulaInput id="market-typical-frontage" value={draft.typicalFrontage} onChange={setDraftField("typicalFrontage")} />
           </SpecField>
+          ) : null}
+          {!movable || draft.typicalDepth.trim() ? (
           <SpecField
             label={specLabelOf("depth", againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto")}
             defaultLabel={againstBase ? "Fondo tipo en la zona" : "Fondo del sujeto"}
@@ -1376,6 +1430,7 @@ function MarketTypePanel(props: {
           >
             <FormulaInput id="market-typical-depth" value={draft.typicalDepth} onChange={setDraftField("typicalDepth")} />
           </SpecField>
+          ) : null}
             <Field data-surface-power="">
               <FieldLabel htmlFor="market-power" className="h-6">Potencia n</FieldLabel>
               <SurfacePowerSelect id="market-power" value={liveSettings.surfacePower} onChange={(surfacePower) => patchSettings({ surfacePower })} />
@@ -1487,7 +1542,7 @@ function MarketTypePanel(props: {
               ) : null}
             </p>
           ) : live?.reason ? (
-            <p className="text-sm text-muted-foreground">{live.reason}</p>
+            <p className="text-sm text-muted-foreground">{goodsMarketReason(live.reason, type, goods)}</p>
           ) : null}
           {result?.adoptedOutsideLimits ? (
             <p role="alert" className="flex items-center gap-1 text-sm font-medium text-destructive" data-adopted-outside="">
@@ -1530,7 +1585,8 @@ function MarketTypePanel(props: {
           key={liveSettings.comparableType}
           memoryKey={`${valuationId}:${liveSettings.comparableType}`}
           readOnly={readOnly}
-          filled={Boolean(draft.justification.trim()) || comparables.some((comparable) => comparable.factorJustification?.trim())}
+          filled={Boolean(draft.justification.trim()) || comparables.some((comparable) => comparable.factorJustification?.trim())
+            || Object.values(liveSettings.factorJustifications ?? {}).some((text) => text.trim())}
           shown={liveSettings.showFactorJustification !== false}
           onShownChange={(shown) => patchSettings({ showFactorJustification: shown })}
         >
@@ -1540,11 +1596,39 @@ function MarketTypePanel(props: {
               <Textarea id="market-justification" rows={2} className="bg-background" value={draft.justification} onChange={setDraftField("justification")} />
             </Field>
           </fieldset>
-          {comparables.map((comparable) => (
+          {/* By comparable or by factor, as each appraiser works it (video 9.5, 04:20: «si lo quieren manejar por factor o por comparables»). */}
+          <fieldset disabled={readOnly} className="flex flex-wrap items-center gap-3 text-xs" data-justification-by="">
+            <legend className="sr-only">Escribir la justificación</legend>
+            <span className="text-muted-foreground">Escribirla:</span>
+            {([["comparable", "Por comparable"], ["factor", "Por factor"]] as const).map(([value, text]) => (
+              <label key={value} className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name={`justification-by-${liveSettings.comparableType}`}
+                  value={value}
+                  className="accent-primary"
+                  checked={(liveSettings.justificationBy === "factor" ? "factor" : "comparable") === value}
+                  onChange={() => patchSettings({ justificationBy: value === "factor" ? "factor" : null })}
+                />
+                {text}
+              </label>
+            ))}
+          </fieldset>
+          {liveSettings.justificationBy === "factor" ? liveSettings.factorSlots.map((slot) => (
+            <FactorSlotJustification
+              key={`${factorKey(slot)}:${liveSettings.factorJustifications?.[factorKey(slot)] ?? ""}`}
+              name={factorSlotName(slot)}
+              text={liveSettings.factorJustifications?.[factorKey(slot)] ?? ""}
+              readOnly={readOnly}
+              onCommit={(text) => patchSettings((settings) => ({ factorJustifications: withJustificationLabel(settings.factorJustifications, factorKey(slot), text, 2000) }))}
+            />
+          )) : comparables.map((comparable) => (
             <ComparableJustification
               key={`${comparable.id}:${comparable.factorJustification ?? ""}`}
               comparable={comparable}
               readOnly={readOnly}
+              label={liveSettings.justificationLabels?.[comparable.id] ?? ""}
+              onLabel={(label) => patchSettings((settings) => ({ justificationLabels: withJustificationLabel(settings.justificationLabels, comparable.id, label) }))}
               onCommit={(factorJustification) => changeComparable(comparable, (current) => ({ ...current, factorJustification }))}
             />
           ))}
@@ -1641,6 +1725,18 @@ function MarketTypePanel(props: {
           attributesHint="Lo que agregues aquí se vuelve una característica de este mercado: aparece en todas sus fichas y en la tabla 2.1, y se imprime. Una superficie con su nombre («Sup. común», 12) se imprime en m²."
         />
       ) : null}
+      <SearchComparablesDialog
+        key={type}
+        valuationId={valuationId}
+        type={type}
+        readOnly={readOnly}
+        onAdded={applyServerState}
+        googleMaps={props.googleMaps}
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        trigger={false}
+        marketFolios={comparables.map((comparable) => comparable.folio)}
+      />
     </section>
   );
 }
@@ -1694,15 +1790,63 @@ function useKeptEditorScroll(root: RefObject<HTMLElement | null>, key: string) {
 }
 
 /** "Comparable 1" and its text; sent when the appraiser leaves the field. */
-function ComparableJustification(props: { comparable: ComparableDto; readOnly: boolean; onCommit: (text: string | null) => void }) {
+/** The names of the justifications with this one written; emptied, it prints «Comparable N» again (and a factor's text goes). */
+function withJustificationLabel(labels: Record<string, string> | undefined, comparableId: string, label: string, max = 80): Record<string, string> {
+  const { [comparableId]: _previous, ...others } = labels ?? {};
+  return label.trim() ? { ...others, [comparableId]: label.trim().slice(0, max) } : others;
+}
+
+/** One factor's justification, under its name in the homologation («Negociación»); sent when the appraiser leaves it. */
+function FactorSlotJustification(props: { name: string; text: string; readOnly: boolean; onCommit: (text: string) => void }) {
+  const [value, setValue] = useState(props.text);
+  return (
+    <Field>
+      <FieldLabel className="text-sm font-semibold text-primary">{props.name}</FieldLabel>
+      <Textarea
+        aria-label={`Justificación del factor ${props.name}`}
+        rows={2}
+        className="bg-background"
+        disabled={props.readOnly}
+        value={value}
+        data-factor-justification={props.name}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          if (value.trim() !== props.text.trim()) props.onCommit(value);
+        }}
+      />
+    </Field>
+  );
+}
+
+/**
+ * One comparable's justification, with the name it prints with: «Comparable N»
+ * or the appraiser's, so he may write it by factor (video 9.5, 04:20:
+ * «yo lo trabajo y es más fácil por factor… que fuera editable»).
+ */
+function ComparableJustification(props: { comparable: ComparableDto; readOnly: boolean; label: string; onLabel: (label: string) => void; onCommit: (text: string | null) => void }) {
   const { comparable } = props;
   const [value, setValue] = useState(comparable.factorJustification ?? "");
+  const [label, setLabel] = useState(props.label);
   const id = `market-justification-${comparable.id}`;
   return (
     <Field>
-      <FieldLabel htmlFor={id} className="font-semibold text-primary">Comparable {comparable.reference}</FieldLabel>
+      <Input
+        aria-label={`Nombre de la justificación del comparable ${comparable.reference}`}
+        title="Nombre con el que se imprime: «Comparable N» o el que escribas (un factor, por ejemplo «Negociación»)."
+        className="h-7 w-64 max-w-full bg-background text-sm font-semibold text-primary"
+        autoComplete="off"
+        disabled={props.readOnly}
+        placeholder={`Comparable ${comparable.reference}`}
+        value={label}
+        onChange={(event) => setLabel(event.target.value)}
+        onBlur={() => {
+          if (label.trim() !== props.label.trim()) props.onLabel(label);
+        }}
+        data-justification-label={comparable.id}
+      />
       <Textarea
         id={id}
+        aria-label={`Justificación: ${label.trim() || `Comparable ${comparable.reference}`}`}
         rows={2}
         className="bg-background"
         disabled={props.readOnly}
@@ -1765,7 +1909,7 @@ function ComparableRowActions(props: {
 }) {
   const { comparable, readOnly } = props;
   return (
-    <span className="flex items-center gap-0.5" data-comparable-actions={formatComparableId(comparable.folio) ?? comparable.id}>
+    <span className="flex items-center gap-0.5" data-comparable-actions={formatComparableId(comparable.folio) ?? comparable.id} data-comparable-row-id={comparable.id}>
       <span
         className={cn(
           "rounded-sm px-1.5 py-0.5 text-xs whitespace-nowrap",

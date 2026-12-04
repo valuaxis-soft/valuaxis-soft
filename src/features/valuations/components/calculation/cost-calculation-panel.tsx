@@ -21,6 +21,7 @@ import {
   constructionCostOf,
   conservationCriterionOf,
   conservationCriterionOfColumns,
+  followConservationCriterion,
   conservationText,
   readConservationText,
   readInstallationShare,
@@ -61,6 +62,7 @@ import { money } from "@/features/valuations/calculation/generated-content";
 import { nextCaptureRef } from "@/features/valuations/calculation/construction-capture";
 import { Trace } from "@/features/valuations/engine/trace";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
+import { isFormulaText } from "@/features/valuations/services/formula-references";
 import { collectFormulas, withFormulaTexts, type CapturedFormulas } from "@/features/valuations/calculation/captured-formulas";
 import type { CapturePages } from "@/features/valuations/calculation/capture-display";
 import {
@@ -76,6 +78,7 @@ import {
   costPhysicalValueTable,
 } from "@/features/valuations/calculation/cost-document";
 import { SurfacePowerSelect } from "./calculation-controls";
+import { LIVE_TEXT_DELAY } from "./commit-cell";
 import { ConservationRatingSelect } from "./conservation-rating-select";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
@@ -83,7 +86,7 @@ import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
-import { numbersOf, textsOf, type Texts } from "./draft-texts";
+import { numbersOf, textsOf, withUnfinishedFormulaUndone, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { FormulaInput } from "./formula-input";
 import { FormulaFigure } from "./formula-figure";
@@ -843,6 +846,20 @@ export function installationRefProblem(refs: string[], index: number, ref: strin
  * Linked with the table of INF. CONSTRUCCIÓN it is written there too; with
  * that table unlinked, this is where it is changed.
  */
+/** The cells of Costos that hold a text, not a figure: a name, a unit, a concept. */
+const TEXT_COST_CELLS = new Set(["description", "costName", "unit", "concept"]);
+
+/**
+ * Whether what is typed in a cell of Costos is saved after a short pause,
+ * while still in it, so the preview window follows the text without Tab
+ * (QA of video 9.11): a text that is not a formula; figures wait for the
+ * cell to be left, as in a spreadsheet.
+ */
+export function savesTypedText(cell: string | undefined, text: string): boolean {
+  const key = cell?.split(".").at(-1);
+  return Boolean(key && TEXT_COST_CELLS.has(key)) && !isFormulaText(text);
+}
+
 /**
  * The name or the amount of a value added to the physical value: written
  * freely and saved when left. The panel's own save on leaving a field is
@@ -993,12 +1010,26 @@ export function CostCalculationPanel(props: {
   };
 
   const draftRef = useRef<Draft | null>(null);
+  // The cell entered and what it held then: a lone «=» left in it gives that back.
+  const entered = useRef<{ cell: string; text: string } | null>(null);
   useEffect(() => {
     draftRef.current = draft;
     typesRef.current = calculation?.types ?? [];
   });
 
   // The page of the approach as the capture holds it right now: its tables are where it is captured (one table, 20 nov 2026).
+  // A text typed in a cell is saved after a pause, while still in it, so the preview and its window follow (QA of video 9.11).
+  const typedTextTimer = useRef<number | null>(null);
+  const saveTypedText = useRef(() => {});
+  useEffect(() => {
+    saveTypedText.current = () => {
+      typedTextTimer.current = null;
+      if (draftRef.current) saveDraft(draftRef.current);
+    };
+  });
+  useEffect(() => () => {
+    if (typedTextTimer.current !== null) window.clearTimeout(typedTextTimer.current);
+  }, []);
   const derived = useMemo(() => {
     if (!calculation || !draft) return null;
     const input = inputOf(draft);
@@ -1344,7 +1375,16 @@ export function CostCalculationPanel(props: {
   // The criterion of a table: typed changes wait for the field to be left; picking a criterion or adding a state saves at once.
   const changeCriterion = (list: "constructions" | "installations", criterion: ConservationCriterionDto, commit: boolean) => {
     record(commit ? null : `criterio.${list}`);
-    const next = { ...draft, columns: { ...draft.columns, [list]: { ...draft.columns[list], conservation: criterion } } };
+    // The rows that took a state's factor from the table follow it when it changes (video 9.6, 07:21).
+    const before = conservationCriterionOfColumns(draft.columns[list]);
+    const next = {
+      ...draft,
+      columns: { ...draft.columns, [list]: { ...draft.columns[list], conservation: criterion } },
+      [list]: draft[list].map((row) => {
+        const conservation = followConservationCriterion(row.conservation, before, criterion);
+        return conservation === row.conservation ? row : { ...row, conservation };
+      }),
+    };
     setDraft(next);
     if (commit) save(next);
   };
@@ -1670,7 +1710,30 @@ export function CostCalculationPanel(props: {
     <section
       className="grid gap-2 empty:hidden"
       aria-label="Cálculo del enfoque de costos"
-      onBlur={() => save()}
+      onInput={(event) => {
+        const field = event.target;
+        if (!(field instanceof HTMLInputElement) || !savesTypedText(field.dataset.costCell, field.value)) return;
+        if (typedTextTimer.current !== null) window.clearTimeout(typedTextTimer.current);
+        typedTextTimer.current = window.setTimeout(() => saveTypedText.current(), LIVE_TEXT_DELAY);
+      }}
+      onFocus={(event) => {
+        const field = event.target;
+        if (field instanceof HTMLInputElement && field.dataset.costCell) entered.current = { cell: field.dataset.costCell, text: field.value };
+      }}
+      onBlur={(event) => {
+        // A text cell left with only the «=» of a formula begun keeps what it had (video 9.6, 05:27).
+        const field = event.target;
+        const at = entered.current;
+        if (field instanceof HTMLInputElement && at && field.dataset.costCell === at.cell) {
+          const next = withUnfinishedFormulaUndone(draft, at.cell, field.value, at.text);
+          if (next !== draft) {
+            setDraft(next);
+            save(next);
+            return;
+          }
+        }
+        save();
+      }}
       onKeyDown={(event) => history.onKeyDown(event, draft)}
       data-calculation-strip="costos"
     >

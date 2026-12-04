@@ -13,6 +13,8 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import type { BlockTitleStyle } from "../services/block-title";
 import { usePagePresentation } from "./page-presentation-context";
+import { usePrintVersion } from "./print-version-context";
+import { printsWith } from "../services/print-version";
 
 /* ── Variant type ──────────────────────────────────────────────── */
 export type DocumentThemeVariant = "caratula" | "standard";
@@ -118,6 +120,9 @@ export const STYLED_SECTION_TITLE: Record<BlockTitleStyle, string> = {
   outline: OUTLINE_SECTION_TITLE,
 };
 
+/** The room between the pieces of a section since print rule 5: half of «space-y-4». */
+const TIGHT_SECTION_GAP = "space-y-2";
+
 /* ── Theme map ─────────────────────────────────────────────────── */
 const THEMES: Record<DocumentThemeVariant, DocumentThemeTokens> = {
   caratula: CARATULA_THEME,
@@ -158,7 +163,10 @@ export function DocumentThemeProvider({
   children: ReactNode;
 }) {
   const { titleBars } = usePagePresentation();
-  const tokens = variant === "standard" && titleBars === "outline" ? OUTLINE_STANDARD_THEME : THEMES[variant];
+  const printVersion = usePrintVersion();
+  const base = variant === "standard" && titleBars === "outline" ? OUTLINE_STANDARD_THEME : THEMES[variant];
+  // Half the room between the pieces of a section (video 9.6, 26:26: «lo pueden reducir… por mitad»).
+  const tokens = variant === "standard" && printsWith(printVersion, 5) ? { ...base, sectionGap: TIGHT_SECTION_GAP } : base;
   return (
     <DocumentThemeContext.Provider value={tokens}>
       {children}

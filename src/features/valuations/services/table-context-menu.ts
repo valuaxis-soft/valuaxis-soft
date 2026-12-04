@@ -23,7 +23,7 @@ export type TableMenuAction =
   | "insert-row-above" | "insert-row-below" | "insert-column-left" | "insert-column-right" | "delete-row" | "delete-column"
   | "edit-formula" | "fill-column" | "fill-row" | "fill-column-empty" | "fill-row-empty" | "remove-formula"
   | "format" | "format-decimals" | "clear"
-  | "bold" | "italic" | "underline" | "align" | "clear-format"
+  | "bold" | "italic" | "underline" | "align" | "clear-format" | "copy-format-column" | "copy-format-row"
   | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
   | "duplicate-row" | "move-row-up" | "move-row-down" | "hide-row" | "show-row"
   | "table-format" | "caption-show" | "caption-hide"
@@ -207,6 +207,9 @@ function cellMenu(kind: TableMenuKind, target: CellMenuTarget): TableMenuGroup[]
       style({ action: "underline", label: "Subrayado" }),
       style({ action: "align", label: "Alineación", submenu: "align" }),
       style({ action: "clear-format", label: "Limpiar formato" }),
+      // The format of the cell on its whole column or row, as Excel's brush (video 9.9, 21:00).
+      style({ action: "copy-format-column", label: "Copiar formato a toda la columna" }),
+      style({ action: "copy-format-row", label: "Copiar formato a toda la fila" }),
     ],
   ];
 }
@@ -238,6 +241,15 @@ function columnMenu(kind: TableMenuKind, target: ColumnMenuTarget): TableMenuGro
         "Esta columna no se puede ocultar.",
       ),
     ],
+    // The title of the column as it prints: bold, italic, underline and alignment, as a cell's (video 9.6, 03:00: «le falta eso… a todas las tablas»).
+    // A capture table does not print: its titles take their format where the dictamen prints it.
+    [
+      { action: "bold", label: "Negrita" },
+      { action: "italic", label: "Cursiva" },
+      { action: "underline", label: "Subrayado" },
+      { action: "align", label: "Alineación", submenu: "align" },
+      { action: "clear-format", label: "Limpiar formato" },
+    ].map((item) => disabledWhen(item as TableMenuItem, kind === "capture", CAPTURE_FORMAT_HINT)),
     [structure({ action: "delete-column", label: "Eliminar columna", destructive: true }, target.canDelete, LAST_COLUMN_HINT)],
   ];
 }

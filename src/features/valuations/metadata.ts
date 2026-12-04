@@ -1,20 +1,23 @@
 import type { GeneratedVisibility, PendingBlocks, PendingBlockSettings } from "./calculation/generated-visibility";
 import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
 import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
-import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
+import type { BlockFlowV2, ConceptAlign, ConceptCellStyle, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
-import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
+import { isColumnGaps, withColumnGaps, type ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import { isBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { readFormulaDisplay, type FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { readDocumentTypography, type DocumentTypography } from "@/features/valuations/services/document-typography";
+import { readPageNumbering, type PageNumbering } from "@/features/valuations/services/page-numbering";
 import { readDocumentPalette, type DocumentPalette } from "@/features/valuations/services/document-palette";
 import { normalizeHeaderExtraFields } from "@/features/valuations/services/caratula-company-header";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "@/features/valuations/services/cover-image-focus";
 import {
   isBindingMargin,
   isTitleBandStyle,
+  isDocumentTableFrame,
+  type DocumentTableFrame,
   readDocumentTitle,
   isTitleBarStyle,
   type BindingMargin,
@@ -46,6 +49,10 @@ export type ConceptMetadata = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  /** «Formato de celda» and «Alineación» of the concept (model.ts). */
+  cellStyle?: ConceptCellStyle;
+  cellFit?: "content";
+  align?: ConceptAlign;
   valueFormat?: ConceptValueFormat;
   sourceUnit?: ConceptValueFormat;
   customUnit?: string;
@@ -96,12 +103,16 @@ export type SectionMetadata = {
   titleBars?: TitleBarStyle;
   /** The document's style of title band, carried by its carátula section. */
   titleBand?: TitleBandStyle;
+  /** The frame of the document's tables, carried by its carátula section. */
+  tableFrame?: DocumentTableFrame;
   /** The name of the document, in the band of every page, carried by its carátula section. */
   documentTitle?: string;
   /** The document's colours, carried by its carátula section. */
   palette?: DocumentPalette;
   /** The document's letter and its size, carried by its carátula section. */
   typography?: DocumentTypography;
+  /** The numbers on the foot of the pages, carried by its carátula section. */
+  pageNumbers?: PageNumbering;
   /** The carátula prints its blocks in the editor's order. */
   freeBlockOrder?: boolean;
   /** The document prints the advertisers' name and phone (matrix 1.5 bis), carried by its carátula section. */
@@ -186,7 +197,7 @@ export type ApartadoMetadata = {
   valueChartWidth?: number;
 };
 
-const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal"];
+const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal", "pie"];
 const readValueChartStyle = (value: unknown): ValueChartStyle | undefined =>
   (isRecord(value) && VALUE_CHART_STYLES.includes(value.valueChartStyle as ValueChartStyle) ? value.valueChartStyle as ValueChartStyle : undefined);
 
@@ -235,6 +246,7 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
     rowId: content.rowId,
     spacingBefore: content.spacingBefore,
     spacingAfter: content.spacingAfter,
+    ...readConceptCell(content),
     valueFormat: content.valueFormat,
     sourceUnit: content.sourceUnit,
     customUnit: content.customUnit,
@@ -263,6 +275,7 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
     rowId: conceptStringMetadata(config, "rowId"),
     spacingBefore: conceptNumberMetadata(config, "spacingBefore"),
     spacingAfter: conceptNumberMetadata(config, "spacingAfter"),
+    ...(readConfigMetadata(config, (value) => (isRecord(value) && Object.keys(readConceptCell(value)).length ? readConceptCell(value) : undefined)) ?? {}),
     valueFormat: conceptValueFormat(config),
     sourceUnit: conceptSourceUnit(config),
     customUnit: conceptStringMetadata(config, "customUnit"),
@@ -281,6 +294,20 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
 function readStoredFormulaDisplay(config: unknown): { formulaDisplay?: FormulaDisplay } {
   const formulaDisplay = readConfigMetadata(config, (value) => (isRecord(value) ? readFormulaDisplay(value.formulaDisplay) : undefined));
   return formulaDisplay ? { formulaDisplay } : {};
+}
+
+const CELL_STYLES: readonly ConceptCellStyle[] = ["shaded", "boxed", "shaded-boxed", "color"];
+const ALIGNS: readonly ConceptAlign[] = ["left", "center", "right", "justify"];
+
+/** «Formato de celda» and «Alineación» of a concept: known values only, absent otherwise. */
+export function readConceptCell(value: { cellStyle?: unknown; cellFit?: unknown; align?: unknown }): Pick<ConceptMetadata, "cellStyle" | "cellFit" | "align"> {
+  const cellStyle = CELL_STYLES.find((style) => style === value.cellStyle);
+  const align = ALIGNS.find((entry) => entry === value.align);
+  return {
+    ...(cellStyle ? { cellStyle } : {}),
+    ...(cellStyle && value.cellFit === "content" ? { cellFit: "content" as const } : {}),
+    ...(align ? { align } : {}),
+  };
 }
 
 function readHeaderDate(config: unknown): { headerDate?: "valuation" | "validity" } {
@@ -333,9 +360,11 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     bindingMargin: content.bindingMargin,
     titleBars: content.titleBars,
     titleBand: content.titleBand,
+    ...(isDocumentTableFrame(content.tableFrame) ? { tableFrame: content.tableFrame } : {}),
     ...(readDocumentTitle(content.documentTitle) ? { documentTitle: readDocumentTitle(content.documentTitle) } : {}),
     ...(palette ? { palette } : {}),
     ...(typography ? { typography } : {}),
+    ...(readPageNumbering(content.pageNumbers) ? { pageNumbers: readPageNumbering(content.pageNumbers) } : {}),
     ...(content.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(content.advertiserData ? { advertiserData: true } : {}),
     ...(content.aiToolsLegend ? { aiToolsLegend: true } : {}),
@@ -367,9 +396,11 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     bindingMargin: readConfigMetadata(config, (value) => (isRecord(value) && isBindingMargin(value.bindingMargin) ? value.bindingMargin : undefined)),
     titleBars: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBarStyle(value.titleBars) ? value.titleBars : undefined)),
     titleBand: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBandStyle(value.titleBand) ? value.titleBand : undefined)),
+    tableFrame: readConfigMetadata(config, (value) => (isRecord(value) && isDocumentTableFrame(value.tableFrame) ? value.tableFrame : undefined)),
     documentTitle: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTitle(value.documentTitle) : undefined)),
     palette: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentPalette(value.palette) : undefined)),
     typography: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTypography(value.typography) : undefined)),
+    pageNumbers: readConfigMetadata(config, (value) => (isRecord(value) ? readPageNumbering(value.pageNumbers) : undefined)),
     freeBlockOrder: sectionBooleanMetadata(config, "freeBlockOrder"),
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
     aiToolsLegend: sectionBooleanMetadata(config, "aiToolsLegend"),
@@ -819,6 +850,11 @@ function parseConceptPresentation(config: unknown): ConceptPresentation | undefi
   if (!isRecord(config)) return undefined;
   const raw = config.conceptPresentation ?? (isRecord(config.payload) ? config.payload.conceptPresentation : undefined);
   if (!raw || !isRecord(raw)) return undefined;
+  // «Quitar huecos por columna» goes with the sangría, whichever it is.
+  return withColumnGaps(parseLabelGuide(raw), isColumnGaps(raw.columnGaps) ? raw.columnGaps : undefined);
+}
+
+function parseLabelGuide(raw: Record<string, unknown>): ConceptPresentation | undefined {
 
   const DEFAULT_PX = 120; // match concept-presentation.ts
 

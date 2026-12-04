@@ -19,7 +19,7 @@ const LISTING = {
   portal: "Portal Ejemplo", url: "https://portal.example/anuncio/1", urlKind: "anuncio" as const, pageStatus: "vigente" as const, listingDate: "", notes: "",
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: 40, depth: null, frontCount: null, landUse: "Habitacional", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "",
+  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 };
 const REPORT = { candidates: [LISTING], marketNote: "" };
 
@@ -47,7 +47,7 @@ test("the search model is its own constant, apart from the extraction model", ()
 test("a search asks for the provider's web search with a cap, and answers through a strict tool", async () => {
   await withServer([{
     searches: [
-      { query: "terrenos en venta Villa Ejemplo", results: [{ url: "https://portal.example/anuncio/1", title: "Terreno" }, { url: "https://otro.example/lista", title: "Lista" }] },
+      { query: "terrenos en venta Villa Ejemplo", results: [{ url: "https://portal.example/anuncio/1", title: "Terreno", pageAge: "April 30, 2025" }, { url: "https://otro.example/lista", title: "Lista" }] },
       { query: "terrenos Villa Ejemplo inmobiliaria", errorCode: "too_many_requests" },
     ],
     report: REPORT,
@@ -59,14 +59,16 @@ test("a search asks for the provider's web search with a cap, and answers throug
 
     assert.deepEqual(result.data, REPORT);
     assert.deepEqual(result.resultUrls, ["https://portal.example/anuncio/1", "https://otro.example/lista"]);
+    // 9.4: how old the search engine says each result is, to leave out the listings likely expired.
+    assert.deepEqual(result.resultAges, { "https://portal.example/anuncio/1": "April 30, 2025", "https://otro.example/lista": null });
     assert.deepEqual(result.usage, { model: "claude-opus-5-5", inputTokens: 30_000, outputTokens: 2_000, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 2 });
     assert.deepEqual(progress, [
       { searches: 1, query: "terrenos en venta Villa Ejemplo", fetches: 0, phase: "searching" },
       { searches: 2, query: "terrenos Villa Ejemplo inmobiliaria", fetches: 0, phase: "searching" },
       { searches: 2, query: "terrenos Villa Ejemplo inmobiliaria", fetches: 0, phase: "reporting" },
     ]);
-    // A ceiling of cost that fits five listings with all their data.
-    assert.equal(server.requests[0].body.max_tokens, 20_000);
+    // A ceiling of cost that fits ten candidates with all their data.
+    assert.equal(server.requests[0].body.max_tokens, 32_000);
 
     assert.equal(server.requests.length, 1);
     const { body, headers } = server.requests[0];
@@ -203,5 +205,25 @@ test("V8.2: the pages the provider opened come back as text, each as soon as it 
     assert.ok((result.timings?.firstSearchMs ?? -1) >= 0);
     assert.ok((result.timings?.reportStartMs ?? -1) >= (result.timings?.firstSearchMs ?? 0));
     assert.ok((result.timings?.totalMs ?? -1) >= (result.timings?.reportStartMs ?? 0));
+  });
+});
+
+test("QA 4 dic: a page that answered from another address says which was asked for, and the pages that failed come back with their reason", async () => {
+  await withServer([{
+    searches: [{ query: "auto inventado en venta", results: [{ url: "https://portal.example/anuncio/1", title: "Auto" }] }],
+    fetches: [
+      { url: "https://portal.example/anuncio/1", text: "Auto Inventado: 31 resultados", answeredFrom: "https://listado.portal.example/auto-inventado" },
+      { url: "https://portal.example/anuncio/2", errorCode: "url_not_accessible" },
+      { url: "https://portal.example/anuncio/3", text: "Auto Inventado 2021. $349,900" },
+    ],
+    report: REPORT,
+    stopReason: "tool_use",
+  }], async (gateway) => {
+    const result = await gateway.searchWeb(PROMPT, webListingSearchSchema, { maxSearches: 9, maxFetches: 8, timeoutMs: 5_000 });
+    assert.deepEqual(result.pages.map((page) => [page.url, page.requestedUrl]), [
+      ["https://listado.portal.example/auto-inventado", "https://portal.example/anuncio/1"],
+      ["https://portal.example/anuncio/3", undefined],
+    ]);
+    assert.deepEqual(result.fetchFailures, [{ url: "https://portal.example/anuncio/2", error: "url_not_accessible" }]);
   });
 });

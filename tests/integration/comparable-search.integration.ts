@@ -6,6 +6,7 @@ import {
   createComparable,
   deleteComparable,
   getMarketCalculation,
+  reuseComparable,
   saveMarketSettings,
   updateComparable,
 } from "../../src/features/valuations/calculation/market.service";
@@ -68,6 +69,12 @@ async function locations(publicId: string, fixture: Fixture, search: ComparableS
   const response = await searchComparables(publicId, fixture.user, search);
   assert.deepEqual(response.sources.map((source) => source.error), [null], "the own base answers");
   return response.results.map((result) => result.comparable.location).sort();
+}
+
+/** Each result with the markets of the valuation searched from that already have it (video 9.5, 12:01: shown marked, not hidden). */
+async function marked(publicId: string, fixture: Fixture, search: ComparableSearchQuery) {
+  const response = await searchComparables(publicId, fixture.user, search);
+  return response.results.map((result) => [result.comparable.location, result.inValuation ?? []] as const).sort(([a], [b]) => a.localeCompare(b));
 }
 
 async function concludeAndReopen(publicId: string, fixture: Fixture) {
@@ -191,15 +198,23 @@ test("every random token of six characters is found, digits alone included", asy
   }
 });
 
-test("the valuation's own comparables are never offered to it, and deleted valuations are not searched", async () => {
+test("the valuation's own comparables are offered marked with their market, and deleted valuations are not searched", async () => {
   const fixture = await createValuationFixture();
   await capture(fixture.publicId, fixture, lands.slice(0, 2));
-  assert.deepEqual(await locations(fixture.publicId, fixture, query("arandas")), [], "nothing from itself");
+  // Video 9.5 (12:01): what it has is found too, marked, so the list and the map say the same.
+  assert.deepEqual(await marked(fixture.publicId, fixture, query("arandas")), [
+    ["Calle Juárez 12, col. Centro, Arandas", ["TERRENO_VENTA"]], ["Virreyes 30, Arandas", ["TERRENO_VENTA"]],
+  ]);
 
   const other = await anotherValuation(fixture);
   await capture(other, fixture, [lands[2], lands[1]]);
-  // From the first: only what it does not have yet (Virreyes is in both).
-  assert.deepEqual(await locations(fixture.publicId, fixture, query("arandas")), ["16 de Septiembre 8, Arandas"]);
+  // From the first: all, what it has marked (Virreyes is in both, once).
+  assert.deepEqual(await marked(fixture.publicId, fixture, query("arandas")), [
+    ["16 de Septiembre 8, Arandas", []], ["Calle Juárez 12, col. Centro, Arandas", ["TERRENO_VENTA"]], ["Virreyes 30, Arandas", ["TERRENO_VENTA"]],
+  ]);
+  // Another market of the valuation is not marked by them.
+  assert.ok((await marked(fixture.publicId, fixture, query("arandas", { type: "TERRENO_RENTA", filters: { types: ["TERRENO_VENTA"] } })))
+    .every(([, markets]) => !markets.includes("TERRENO_RENTA")));
   // From a third: Virreyes, captured in two valuations, comes once.
   const third = await anotherValuation(fixture);
   assert.deepEqual(await locations(third, fixture, query("arandas")), [
@@ -306,7 +321,7 @@ test("the search never returns comparables of another organization", async () =>
   assert.equal((await getMarketCalculation(theirOther, theirs.organizationId, "TERRENO_VENTA")).comparables.length, 0);
 });
 
-test("adding the chosen results creates comparables, recomputes, and they are not offered again", async () => {
+test("adding the chosen results creates comparables, recomputes, and they are offered again marked", async () => {
   const fixture = await createValuationFixture();
   await capture(fixture.publicId, fixture, [
     { ...lands[0], factors: [{ type: "NEGOCIACION", value: 0.9, subjectRating: null, comparableRating: null, justification: null }] },
@@ -326,8 +341,10 @@ test("adding the chosen results creates comparables, recomputes, and they are no
   const meanBefore = Number((await approach()).NValorPromedioHomologado);
 
   const found = (await searchComparables(current, fixture.user, query("arandas"))).results;
-  assert.equal(found.length, 3);
-  const chosen = found.filter((result) => !result.comparable.location.startsWith("Virreyes"))
+  // Its own Mixtecos comes marked; the three of the other valuation can be chosen.
+  assert.deepEqual(found.filter((result) => result.inValuation?.length).map((result) => result.comparable.location), ["Mixtecos 5, Arandas"]);
+  assert.equal(found.length, 4);
+  const chosen = found.filter((result) => !result.inValuation?.length && !result.comparable.location.startsWith("Virreyes"))
     .map(({ sourceId, origin, comparable: item }) => ({ sourceId, origin, comparable: item }));
   assert.deepEqual(await addFoundComparables(current, fixture.user, "TERRENO_VENTA", { results: chosen }), { added: 2, skipped: 0 });
 
@@ -347,8 +364,11 @@ test("adding the chosen results creates comparables, recomputes, and they are no
   assert.notEqual(Number(stored.NValorPromedioHomologado).toFixed(2), meanBefore.toFixed(2));
   assert.ok(Number(stored.NValorMercado) > 0);
 
-  // Searching again offers only what is left; adding the same again adds nothing.
-  assert.deepEqual(await locations(current, fixture, query("arandas")), ["Virreyes 30, Arandas"]);
+  // Searching again marks what was added; adding the same again adds nothing.
+  assert.deepEqual(await marked(current, fixture, query("arandas")), [
+    ["16 de Septiembre 8, Arandas", ["TERRENO_VENTA"]], ["Calle Juárez 12, col. Centro, Arandas", ["TERRENO_VENTA"]],
+    ["Mixtecos 5, Arandas", ["TERRENO_VENTA"]], ["Virreyes 30, Arandas", []],
+  ]);
   assert.deepEqual(await addFoundComparables(current, fixture.user, "TERRENO_VENTA", { results: chosen }), { added: 0, skipped: 2 });
   assert.equal((await getMarketCalculation(current, fixture.organizationId, "TERRENO_VENTA")).comparables.length, 3);
   // The valuation they came from is untouched.
@@ -374,12 +394,35 @@ test("a concluded valuation can search but not add", async () => {
   await concludeValuation({ publicId: current, organizationId: fixture.organizationId, user: fixture.user });
 
   const found = (await searchComparables(current, fixture.user, query("arandas"))).results;
-  assert.deepEqual(found.map((result) => result.comparable.location), ["Calle Juárez 12, col. Centro, Arandas"]);
+  // Its own comparable comes too, marked; the other can be looked at, not added.
+  assert.deepEqual(await marked(current, fixture, query("arandas")), [
+    ["Calle Juárez 12, col. Centro, Arandas", []], ["Mixtecos 5, Arandas", ["TERRENO_VENTA"]],
+  ]);
   await assert.rejects(
     addFoundComparables(current, fixture.user, "TERRENO_VENTA", {
-      results: found.map(({ sourceId, origin, comparable: item }) => ({ sourceId, origin, comparable: item })),
+      results: found.filter((result) => !result.inValuation?.length).map(({ sourceId, origin, comparable: item }) => ({ sourceId, origin, comparable: item })),
     }),
     (error: Error & { status?: number }) => error.status === 409,
   );
   assert.equal((await getMarketCalculation(current, fixture.organizationId, "TERRENO_VENTA")).comparables.length, 1);
+});
+
+/** Video 9.4 (01:20): the same pin added twice entered twice; the server now says where it already is. */
+test("a comparable of the base is not reused twice in the same market", async () => {
+  const fixture = await createValuationFixture();
+  await capture(fixture.publicId, fixture, lands.slice(0, 1));
+  const current = await anotherValuation(fixture);
+  await saveMarketSettings(current, fixture.user, {
+    comparableType: "TERRENO_VENTA", subjectArea: 169.78, baseArea: null, surfacePower: 6, adoptedUnitValue: null,
+    justification: null, additionalAmount: 0, factorSlots: DEFAULT_FACTOR_SLOTS,
+  });
+  const [hit] = (await searchComparables(current, fixture.user, query("juarez"))).results;
+  await reuseComparable(current, fixture.user, "TERRENO_VENTA", hit.id);
+  await assert.rejects(
+    reuseComparable(current, fixture.user, "TERRENO_VENTA", hit.id),
+    (error: Error & { status?: number }) => error.status === 409 && /ya está en terrenos en venta de este avalúo/.test(error.message),
+  );
+  assert.equal((await getMarketCalculation(current, fixture.organizationId, "TERRENO_VENTA")).comparables.length, 1);
+  // Searched again, it comes marked.
+  assert.deepEqual(await marked(current, fixture, query("juarez")), [["Calle Juárez 12, col. Centro, Arandas", ["TERRENO_VENTA"]]]);
 });

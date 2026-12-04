@@ -10,11 +10,13 @@ import { printableAdvertiser } from "../services/advertiser-data";
 import type { HomologationFigure, MarketApproachResult } from "../engine/market";
 import type { AppSection, Block, TableContent } from "../model";
 import { isContentLayout } from "../services/content-layout";
+import { pageBreakPatch } from "../services/document-structure";
 import { keptApartadoFlow } from "../services/generated-apartado-flow";
 import { ensureTableV2, type GeneratedTableLayout, type TableNote, type TableSummaryBox, type TableSummaryRow } from "../services/table";
 import { factorDecimals } from "./calculation-precision";
 import { exchangeNote, priceInPesos } from "./comparable-currency";
 import { parseDecimal } from "./free-formula";
+import { goodsMarketScope, isMovableGoods, movablePageWords, type ValuedGoods } from "./goods-wording";
 import {
   EMPTY,
   figure,
@@ -43,6 +45,7 @@ import {
   COMPARABLE_TYPE_LABELS,
   marketScope,
   FACTOR_TYPE_LABELS,
+  factorJustificationEntries,
   MARKET_LABELS,
   characteristicFieldsOf,
   factorFormulaPath,
@@ -75,7 +78,7 @@ import {
   printedStatisticsOf,
 } from "./market-types";
 import { GENERATED_ID_PREFIX, withAppraiserLayout } from "./generated-block-layout";
-import { formatComparableId } from "./comparable-card";
+import { printedNotes } from "../comparable-search/normalize";
 import { extraStatisticText } from "./market-statistics";
 import {
   MARKET_LINK_TABLES,
@@ -206,15 +209,23 @@ const PAGE: Record<ComparableType, {
   },
 };
 
+/** A market's page named for what is valued: a machine or a vehicle rents units, not square metres (video 9.11, 16:53). */
+function pageOf(type: ComparableType, goods?: ValuedGoods) {
+  return isMovableGoods(goods) ? { ...PAGE[type], ...movablePageWords(type, goods) } : PAGE[type];
+}
+
+/** «(INMUEBLES EN RENTA)», or for a machine «(EQUIPO O MAQUINARIA EN RENTA)». */
+const scopeOf = (type: ComparableType, goods?: ValuedGoods) => (isMovableGoods(goods) ? goodsMarketScope(type, goods) : marketScope(type));
+
 /** The names a market's page gives its adopted unit value and its value, as its boxes print them. */
-export const marketPageLabels = (type: ComparableType) => ({ adopted: PAGE[type].adopted, value: PAGE[type].value });
+export const marketPageLabels = (type: ComparableType, goods?: ValuedGoods) => ({ adopted: pageOf(type, goods).adopted, value: pageOf(type, goods).value });
 
 /** Above the homologation of the land rent market: its factors are those of the land sale market. */
 export const SAME_FACTORS_AS_LAND_SALE =
   "Los factores de homologación considerados son los mismos que fueron empleados en el enfoque de mercado de venta de terrenos.";
 
 /** The sentence above the offer level grid, unless the appraiser writes another. */
-export const defaultOfferIntro = (type: ComparableType) => PAGE[type].offerIntro;
+export const defaultOfferIntro = (type: ComparableType, goods?: ValuedGoods) => pageOf(type, goods).offerIntro;
 
 /**
  * Under the homologation table, as the appraiser's format reads the factors:
@@ -267,6 +278,7 @@ function printedCharacteristic(comparable: ComparableDto, field: CharacteristicF
     case "area": return comparable.area ? squareMetres(comparable.area) : null;
     // Without the space after the sign, so the amount is not cut at the end of a line.
     case "price": return comparable.price ? money(comparable.price).replace("$ ", "$") : null;
+    case "notes": return printedNotes(comparable.notes);
     default: return comparable[key];
   }
 }
@@ -279,14 +291,22 @@ export function addedCharacteristicText(text: string | undefined, kind: Characte
   return kind === "area" ? squareMetres(value) : figure(value, Number.isInteger(value) ? 0 : 2);
 }
 
+/** The format's tags of the surface, which a machine's units take the place of. */
+const MOVABLE_AREA_TAGS = new Set(["SUPERFICIE", "SUP. CONST.", "SUP. RENTABLE"]);
+
 /**
  * One line with what was captured of the comparable, in the order and with
  * the tags of the list of characteristics; or the appraiser's own text.
  */
-export function characteristicsLine(comparable: ComparableDto, fields: CharacteristicField[]) {
+export function characteristicsLine(comparable: ComparableDto, fields: CharacteristicField[], goods?: ValuedGoods) {
   if (comparable.characteristicsText?.trim()) return comparable.characteristicsText.trim();
+  // A machine's «area» is its rentable units: the format's surface tag and its m² read as units (video 9.11, 18:18).
+  const units = (field: CharacteristicField): [string, string | null | undefined] => [
+    MOVABLE_AREA_TAGS.has(field.label) ? "UNIDADES" : field.label,
+    comparable.area ? figure(comparable.area, Number.isInteger(comparable.area) ? 0 : 2) : null,
+  ];
   return printedCharacteristicFields(fields)
-    .map((field): [string, string | null | undefined] => [field.label, printedCharacteristic(comparable, field)])
+    .map((field): [string, string | null | undefined] => (isMovableGoods(goods) && field.key === "area" ? units(field) : [field.label, printedCharacteristic(comparable, field)]))
     .filter(([, value]) => value)
     .map(([tag, value]) => `${tag}: ${value}`)
     .join(" ; ") || EMPTY;
@@ -353,23 +373,28 @@ export function withComparableRowIds(blocks: Block[], comparables: ReadonlyArray
 /** The id of a subbloque of a market's page. */
 export const marketApartadoId = (type: ComparableType, name: "oferta" | "datos" | "homologacion") => `${prefixFor(type)}-enfoque-${name}`;
 
-/** The block of the market section. None while there is nothing to show. */
+/** The block of the market section: its structure also before there are comparables. */
 export function marketDocumentBlocks(
   calculation: MarketCalculationDto,
   result: MarketApproachResult | null,
   /**
    * `capture`: the page as the editor captures in it, with the homologation table though the dictamen leaves it out; never saved.
    * `advertiserData`: the offers print the advertiser's name and phone (the carátula's «Incluir datos del anunciante…»; off by default).
+   * `goods`: what the valuation values; a machine or a vehicle names its market and its units so (video 9.11, 16:53).
    */
-  options: { capture?: boolean; advertiserData?: boolean } = {},
+  options: { capture?: boolean; advertiserData?: boolean; goods?: ValuedGoods } = {},
 ): Block[] {
   const { settings } = calculation;
   // The editor sees the advertiser's name and phone it captured (video 8.9, 00:01); the dictamen prints them only when the carátula says so.
   const comparables = calculation.comparables.map((comparable) => printableAdvertiser(comparable, options.capture === true || options.advertiserData === true));
-  // The structure of the calculation shows while it is empty (video 8.7: «que sí se vea la estructura siempre, para que no se pierdan»).
-  if (!comparables.length && !options.capture) return [];
+  // The structure of the calculation shows while it is empty, in the editor (video 8.7: «que sí se vea la estructura siempre, para que
+  // no se pierdan») and in the dictamen too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»): its tables with «—».
+  // Only of a market the appraiser added (saved settings or comparables): one never added writes nothing, or every valuation
+  // printed the four markets, a machinery one with land columns, and its chapters moved the numbering (QA 4 dic 2026).
+  if (!options.capture && calculation.configured === false && !comparables.length) return [];
   const prefix = `${prefixFor(settings.comparableType)}-enfoque`;
-  const page = PAGE[settings.comparableType];
+  const page = pageOf(settings.comparableType, options.goods);
+  const movable = isMovableGoods(options.goods);
   const words = MARKET_LABELS[settings.comparableType];
   const byReference = new Map(result?.homologation.comparables.map((row) => [row.id, row]) ?? []);
   const reference = (comparable: ComparableDto) => String(comparable.reference);
@@ -409,20 +434,23 @@ export function marketDocumentBlocks(
   const advertiserNote: TableNote[] = options.capture && !options.advertiserData && comparables.some((comparable) => comparable.contactName || comparable.contactPhone)
     ? [{ position: "bottom", small: true, text: ADVERTISER_CAPTURE_NOTE }]
     : [];
-  // As the appraiser's Excel: the comparables (ref., ID, location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
-  const data = generatedApartado(`${prefix}-datos`, `DATOS DE COMPARABLES ${marketScope(settings.comparableType)}`, {
+  // As the appraiser's Excel: the comparables (ref., location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
+  // The number of the base (C-00091) is no longer a column of its own (video 9.4, 08:05: «ID no, quítenme eso»): it is a datum of
+  // the card, added with «Columna con un dato de la ficha» by whoever wants it.
+  const data = generatedApartado(`${prefix}-datos`, `DATOS DE COMPARABLES ${scopeOf(settings.comparableType, options.goods)}`, {
     tables: [
       generatedTable(`${prefix}-tabla-caracteristicas`, "Comparables",
         [
-          figureColumn("REF."), { ...figureColumn("ID"), id: COMPARABLE_ID_COLUMN }, textColumn("UBICACIÓN"), textColumn("USO DE SUELO", "center"),
-          textColumn("CARACTERÍSTICAS"), ...linkedColumns("caracteristicas"),
+          // A machine or a vehicle has no land use (video 9.11, 16:53): its column goes, the others keep their ids.
+          { ...figureColumn("REF."), id: generatedColumnId(0) }, { ...textColumn("UBICACIÓN"), id: generatedColumnId(1) },
+          ...(movable ? [] : [{ ...textColumn("USO DE SUELO", "center"), id: generatedColumnId(2) }]),
+          { ...textColumn("CARACTERÍSTICAS"), id: generatedColumnId(3) }, ...linkedColumns("caracteristicas"),
         ],
         comparables.map((comparable) => [
           reference(comparable),
-          formatComparableId(comparable.folio) ?? EMPTY,
           comparable.location,
-          landUseCell(comparable),
-          characteristicsLine(comparable, fields),
+          ...(movable ? [] : [landUseCell(comparable)]),
+          characteristicsLine(comparable, fields, options.goods),
           ...linkedCells("caracteristicas", comparable),
         ]),
         { notes: [{ position: "top", label: "Obtención del valor unitario.", text: page.intro }], rowKeys }),
@@ -455,7 +483,7 @@ export function marketDocumentBlocks(
           ? { rowKeys, ...(exchangeNotes.length || advertiserNote.length ? { notes: [...exchangeNotes, ...advertiserNote] } : {}) }
           : {
               rowKeys,
-              summaryBoxes: homologationBoxes(calculation, result).filter((box) => box.position === "bottom"),
+              summaryBoxes: homologationBoxes(calculation, result, false, options.goods).filter((box) => box.position === "bottom"),
               notes: [...exchangeNotes, ...advertiserNote, ...justificationNotes(calculation)],
             }),
     ],
@@ -466,7 +494,7 @@ export function marketDocumentBlocks(
   const factors = "FACTORES DE HOMOLOGACIÓN";
   const decimals = factorDecimals(calculation.precision);
   const homologationNote = homologationNoteOf(settings);
-  const homologation = generatedApartado(`${prefix}-homologacion`, `HOMOLOGACIÓN ${marketScope(settings.comparableType)}`, {
+  const homologation = generatedApartado(`${prefix}-homologacion`, `HOMOLOGACIÓN ${scopeOf(settings.comparableType, options.goods)}`, {
     tables: [generatedTable(`${prefix}-tabla-homologacion`, "Homologación",
       [
         figureColumn("REF"), moneyColumn(page.price), figureColumn(page.shortArea), moneyColumn(`${words.unitValue} ${page.unit}`),
@@ -505,7 +533,7 @@ export function marketDocumentBlocks(
       }),
       {
         rowKeys,
-        summaryBoxes: homologationBoxes(calculation, result, options.capture),
+        summaryBoxes: homologationBoxes(calculation, result, options.capture, options.goods),
         notes: [
           ...(settings.comparableType === "TERRENO_RENTA" ? [{ position: "top" as const, text: SAME_FACTORS_AS_LAND_SALE }] : []),
           // Right under the table, before the values (video 5.3, 13:50), and the justification after it (video 8.13, 02:02).
@@ -523,12 +551,9 @@ export function marketDocumentBlocks(
 /** A datum of the card as the header of its column: in capitals, as the headers of the books. */
 const columnTitle = (label: string) => label.toLocaleUpperCase("es-MX");
 
-/** The comparable's number in the firm's base (C-00091), beside its reference; its own id keeps the place ids of the others. */
-const COMPARABLE_ID_COLUMN = "col-folio";
-
 /** Under the offers, in the editor only: the advertiser's data are seen while capturing and print only when chosen. */
 export const ADVERTISER_CAPTURE_NOTE =
-  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en Carátula › Configuración del avalúo.";
+  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en Carátula › Configuración del avalúo › «Qué más imprime el reporte».";
 
 /** What the column of a datum of the card in the offers prints for a comparable. */
 function offerCell(comparable: ComparableDto, field: string): string {
@@ -631,14 +656,21 @@ function withoutJustificationTitle(text: string) {
  * and each comparable's with its number, in the tones of the document's
  * palette (video 8.14, 36:29). The appraiser may leave it out of the dictamen.
  */
+/** The name a comparable's justification prints with: the appraiser's (a factor, «Negociación»), or «Comparable N». */
+export function justificationLabelOf(settings: Pick<MarketSettingsDto, "justificationLabels">, comparable: { id: string; reference: number | string }) {
+  return settings.justificationLabels?.[comparable.id]?.trim().replace(/:$/, "") || `Comparable ${comparable.reference}`;
+}
+
 function justificationNotes({ settings, comparables }: MarketCalculationDto): TableNote[] {
   if (settings.showFactorJustification === false) return [];
   const general = withoutJustificationTitle(settings.justification?.trim() ?? "");
   const notes: TableNote[] = [
     ...(general ? [{ position: "table" as const, justification: true, text: general }] : []),
-    ...comparables.flatMap((comparable) => {
+    // Written by factor (video 9.5, 04:20): «Negociación: …», «Zona: …», in the order of the homologation.
+    ...factorJustificationEntries(settings).map(({ label, text }) => ({ position: "table" as const, justification: true, label: `${label}:`, text })),
+    ...(settings.justificationBy === "factor" ? [] : comparables).flatMap((comparable) => {
       const text = comparable.factorJustification?.trim();
-      return text ? [{ position: "table" as const, justification: true, label: `Comparable ${comparable.reference}:`, text }] : [];
+      return text ? [{ position: "table" as const, justification: true, label: `${justificationLabelOf(settings, comparable)}:`, text }] : [];
     }),
   ];
   return notes.length ? [{ position: "table", justification: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, ...notes] : [];
@@ -648,9 +680,12 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
 const NO_STATISTICS: MarketApproachResult["homologation"]["stats"] = { offerMin: 0, offerMax: 0, initialDispersion: 0, min: 0, max: 0, dispersion: 0, mean: 0, median: 0, count: 0, standardDeviation: 0, coefficientOfVariation: 0 };
 
 /** Above the homologation, what it is made against; below, the steps from the homologated values to the value. */
-function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null, capture = false): TableSummaryBox[] {
+function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApproachResult | null, capture = false, goods?: ValuedGoods): TableSummaryBox[] {
   const subjectArea = settings.subjectArea;
-  const page = PAGE[settings.comparableType];
+  const page = pageOf(settings.comparableType, goods);
+  // A machine rents units: its quantity prints as a plain figure, without m².
+  const movable = isMovableGoods(goods);
+  const quantity = (value: number) => (movable ? figure(value, Number.isInteger(value) ? 0 : 2) : squareMetres(value));
   const againstBase = homologationBasisOf(settings) === "LOTE_TIPO";
   // Frente and fondo of what the homologation is made against: the typical lot of the zone, or the subject; only what was captured.
   // With the names the appraiser gave them in the specifications (video 8.10, 09:22: «fondo del sujeto o fondo del bien valuado»).
@@ -674,14 +709,14 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       align: "start" as const,
       caption: "Homologación de acuerdo a:",
       rows: [
-        { label: `${specLabel(settings, "baseArea", page.baseArea)}:`, value: settings.baseArea ? squareMetres(settings.baseArea) : EMPTY, mark: againstBase },
-        { label: `${specLabel(settings, "subjectArea", page.subject)}:`, value: squareMetres(subjectArea), mark: !againstBase },
+        { label: `${specLabel(settings, "baseArea", page.baseArea)}:`, value: settings.baseArea ? quantity(settings.baseArea) : EMPTY, mark: againstBase },
+        { label: `${specLabel(settings, "subjectArea", page.subject)}:`, value: quantity(subjectArea), mark: !againstBase },
       ],
     }] : []),
     ...(zone.rows.length ? [zone] : []),
   ];
   // Without a result yet (no comparable complete, no subject's surface) its values show at zero, not hidden (video 8.16, 07:21).
-  const subjectLabel = specLabel(settings, "subjectArea", MARKET_LABELS[settings.comparableType].subjectArea.replace(" (m²)", ""));
+  const subjectLabel = specLabel(settings, "subjectArea", movable ? movablePageWords(settings.comparableType, goods).subjectArea : MARKET_LABELS[settings.comparableType].subjectArea.replace(" (m²)", ""));
   // The engine's own subtotal: area × adopted value, as the books, with or without a lote tipo.
   const area = subjectArea ?? 0;
   const adoptedUnitValue = result?.adoptedUnitValue ?? settings.adoptedUnitValue ?? 0;
@@ -710,7 +745,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
   };
   const shown = shownStatistics(settings);
   boxes.push(
-    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: `${subjectLabel} (m²):`, value: squareMetres(area) }] },
+    { id: "sujeto", position: "bottom", align: "start", rows: [{ label: movable ? `${subjectLabel}:` : `${subjectLabel} (m²):`, value: quantity(area) }] },
     // Before and after homologating: the lowest and highest unit values and their dispersion (max / min).
     { id: "dispersion", position: "bottom", align: "start", rows: shown.filter((key) => !STATISTICS_BESIDE_ADOPTED.has(key)).map(statisticRow) },
     {
@@ -727,7 +762,7 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
       position: "bottom",
       align: "end",
       rows: [
-        { id: "superficie", label: `${subjectLabel}:`, value: squareMetres(area) },
+        { id: "superficie", label: `${subjectLabel}:`, value: quantity(area) },
         { id: "subtotal", label: "Subtotal:", value: money(subtotal) },
         // Only when its box is marked (and it is in the calculation).
         ...((capture ? writesAdditionalAmount(settings) : printsAdditionalAmount(settings)) ? [{ id: "adicional", label: "Monto adicional a considerar:", value: settings.additionalAmount ? money(settings.additionalAmount) : "$ -" }] : []),
@@ -742,31 +777,48 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
 export const FICHA_PHOTO_FRAMING = { focus: { x: 50, y: 50 }, size: { fit: "cover" as const, scale: 100 } };
 
 /**
- * The data a comparable's ficha prints under its photo: price, surface and
- * observations, each only when captured.
+ * The lines a comparable's ficha prints under its photo, inside its frame
+ * (video 9.6, 15:58: «todos los datos abajo de las fotos… como una fichita,
+ * recuadrito… que aparezcan todos los datos»): its number and location, the
+ * offer (price, surface and price per m²), where it was found and when, and
+ * its observations without the internal note of where the search found it
+ * (video 9.5, 03:44). Each datum only when captured.
  */
-function fichaData(comparable: MarketCalculationDto["comparables"][number]) {
-  return [
+export function fichaLines(comparable: MarketCalculationDto["comparables"][number]): string[] {
+  const offer = [
     comparable.price ? `Precio: ${money(comparable.price)}` : null,
     comparable.area ? `Superficie: ${squareMetres(comparable.area)}` : null,
-    comparable.notes?.trim() ? `Observaciones: ${comparable.notes.trim()}` : null,
+    comparable.price && comparable.area ? `Valor unitario: ${money(comparable.price / comparable.area)}/m²` : null,
   ].filter((part): part is string => part !== null);
+  const source = [
+    comparable.sourceName?.trim() ? `Fuente: ${comparable.sourceName.trim()}` : null,
+    comparable.offerDate ? `Fecha de la oferta: ${shortDate(comparable.offerDate)}` : null,
+  ].filter((part): part is string => part !== null);
+  const notes = printedNotes(comparable.notes);
+  return [
+    `C-${comparable.reference} · ${comparable.location}`,
+    ...(offer.length ? [offer.join(" · ")] : []),
+    ...(source.length ? [source.join(" · ")] : []),
+    ...(notes ? [`Observaciones: ${notes.replace(/\s*\n\s*/g, " ")}`] : []),
+  ];
 }
+
+/** The caption lines of a ficha: every one below the photo, aligned to the left as in a card. */
+const FICHA_CAPTION_PREFIX = "ficha-";
 
 /**
  * The comparables for the annex «Croquis y fotografías de comparables», as
  * fichas (video 8.14, 27 nov 2026: «con una foto de un comparable basta y
  * sus datos… como una mini ficha»): one per comparable, its main photo (the
- * first of its gallery) with its number and location above and its price,
- * surface and observations below, laid two per row. Until then every photo
- * of every comparable printed loose, without its data. A comparable without
- * photos has no ficha.
+ * first of its gallery) with its data under it (`fichaLines`), laid two per
+ * row. Until then every photo of every comparable printed loose, without
+ * its data. A comparable without photos has no ficha (its block says so in
+ * the editor).
  */
 export function marketPhotoBlocks(calculation: MarketCalculationDto): Block[] {
   const images = calculation.comparables.flatMap((comparable) => {
     const photo = mainComparablePhoto(comparable.photos);
     if (!photo) return [];
-    const data = fichaData(comparable);
     return [
       {
         // The comparable and its main photo: another main photo rewrites the ficha, and it keeps its place (`withFichaIds`).
@@ -776,10 +828,9 @@ export function marketPhotoBlocks(calculation: MarketCalculationDto): Block[] {
         // «Encuadre» and «Zoom» set on the comparable's photo (video 5.5); without them the photo fills its frame, centered,
         // not whole with white bars at its sides (video 8.14: a ficha's photo looked wrong that way).
         framing: photo.framing ?? FICHA_PHOTO_FRAMING,
-        captions: [
-          { id: "ficha-titulo", text: `C-${comparable.reference} · ${comparable.location}`, position: "top" as const, align: "center" as const },
-          ...(data.length ? [{ id: "ficha-datos", text: data.join(" · "), position: "bottom" as const, align: "center" as const }] : []),
-        ],
+        captions: fichaLines(comparable).map((text, index) => ({
+          id: `${FICHA_CAPTION_PREFIX}${index}`, text, position: "bottom" as const, align: "left" as const,
+        })),
         enabled: true,
       },
     ];
@@ -935,7 +986,32 @@ export function withGeneratedBlocks(
   const renamed = comparables ? section.blocks.map((item) => (owns(item) ? withComparableRowIds([item], comparables)[0] : item)) : section.blocks;
   const migrated = renamed.some((item, index) => item !== section.blocks[index]) ? { ...section, blocks: renamed } : section;
   const next = replaceGeneratedBlocks(migrated, owns, blocks, { ...rest, placeAmong: placeAmongMarkets(type, options.kind ?? "calculo") });
-  return next;
+  return options.kind === "fotos" ? next : withMarketChaptersOnNewPages(next);
+}
+
+/** The chapter a market writes in its section («ENFOQUE COMPARATIVO DE MERCADO (…)»). */
+const MARKET_CHAPTER = new RegExp(`^${GENERATED_BLOCK_PREFIX}mercado-[a-z_]+-enfoque$`, "i");
+
+/**
+ * Video 9.5, 15:13: with land and buildings for sale in the same section, the
+ * chapter of the second started on the page where the first ended («debe de
+ * ir en la siguiente»). Every market chapter after the first of its section
+ * starts a page of its own, unless the appraiser chose its page break in the
+ * block's toolbar.
+ */
+function withMarketChaptersOnNewPages(section: AppSection): AppSection {
+  let seen = false;
+  let changed = false;
+  const blocks = section.blocks.map((block) => {
+    if (!MARKET_CHAPTER.test(block.id)) return block;
+    const first = !seen;
+    seen = true;
+    // A page break he chose stays (`startOnNewPage` true is the older way of choosing a new page).
+    if (first || block.pageBreak !== undefined || block.startOnNewPage) return block;
+    changed = true;
+    return { ...block, ...pageBreakPatch("new-page") };
+  });
+  return changed ? { ...section, blocks } : section;
 }
 
 /** Compares what the dictamen shows, ignoring labels the editor renumbers and photo URLs that expire. */
@@ -944,7 +1020,8 @@ function sameContent(left: Block[], right: Block[]) {
     concepts: item.concepts.map((concept) => [concept.label, concept.value, concept.generatedLabel ?? null]),
     // What prints, and what the calculation wrote under the appraiser's columns (a hidden column may be shown again).
     tables: item.tables.map((table) => [printedTable(table), printedTable(sourceOf(table) as unknown as TableContent), layoutOf(table)]),
-    images: item.images.map((image) => [image.id, image.title, image.framing ?? null]),
+    // A ficha's data under its photo too: a price or an observation changed rewrites it (video 9.6, 15:58).
+    images: item.images.map((image) => [image.id, image.title, image.framing ?? null, (image.captions ?? []).map((caption) => caption.text)]),
   });
   const shape = (blocks: Block[]) => JSON.stringify(blocks.map((item) => ({
     id: item.id,

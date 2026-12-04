@@ -148,7 +148,7 @@ test("V7.1-24: FIRMAS prints the carátula's signatures, not «Valuador: —»",
   const firmas = section.blocks[2];
   const { html } = render(firmas);
   assert.ok(html.includes("Arq. Persona Inventada"));
-  assert.ok(html.includes("Cédula profesional 1234567"));
+  assert.ok(html.includes("Cédula profesional: 1234567"));
   assert.ok(!html.includes("Firma:") && !html.includes("Registro"), "empty Registro and Firma do not print a dash");
   // Two signatures in the carátula: both sign the conclusion.
   const two = render(firmas, [...FIRMAS, { name: "Ing. Otra Persona", cedula: "7654321", role: "" }]).html;

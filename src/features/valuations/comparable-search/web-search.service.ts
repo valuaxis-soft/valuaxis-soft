@@ -41,6 +41,7 @@ import { findDuplicates } from "../calculation/comparable-card.service";
 import { getMachineryCalculation } from "../calculation/machinery.service";
 import { getMarketCalculation, importComparableIds, importToFirmBase, type ImportEntry } from "../calculation/market.service";
 import { isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto } from "../calculation/market-types";
+import { readAppraisalSubject } from "../services/appraisal-subject";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
 import { identityKeys, urlKey, withProvenance } from "./normalize";
 import { foundComparableSchema } from "./schemas";
@@ -53,6 +54,8 @@ import {
   comparableFromWebListing,
   listingUrl,
   normalizeWebListings,
+  requestedAreaRange,
+  siteOf,
   suggestedMachinerySearchText,
   suggestedWebSearchText,
   webListingSearchPrompt,
@@ -66,19 +69,21 @@ import {
 import { recordWebSearch, webListingsFound, webSearchHistory, webSearchKnownUrls, type WebSearchRound, type WebSearchTarget } from "./web-search-history";
 
 /**
- * What the provider may do for a request of `count` listings: a few general
- * searches plus one directed search per listing, and opening each listing's
- * page plus three that fail (most portals refuse the provider's reader).
- * Five listings: 9 searches and 8 pages. They were 14 and 6 for up to 40
- * listings and took 80 to 154 s; measured on 24 nov 2026, five land listings
- * took 55 s and five houses 123 s.
+ * What the provider may do for a request of `count` listings: general
+ * searches in several portals at once plus two directed searches per listing,
+ * and opening three pages per listing plus five that fail (most portals
+ * refuse the provider's reader) or that list several listings to take them
+ * from. Five listings: 16 searches and 20 pages; measured on 3 dic 2026 with
+ * 14 pages, the search spent them all and stopped short. They were 9 and 8 until 3 dic
+ * 2026: in a zone with many listings it found two of five, one expired
+ * (video 9.4), and three of five cars of the 31 Mercado Libre showed (9.10).
  */
 export function webSearchLimits(count: number) {
   const wanted = Math.min(Math.max(1, count), WEB_SEARCH_BATCH);
-  return { searches: 4 + wanted, fetches: wanted + 3 };
+  return { searches: 6 + 2 * wanted, fetches: 3 * wanted + 5 };
 }
 /** The whole search; past it the appraiser reads that it took too long. */
-export const WEB_SEARCH_TIMEOUT_MS = 240_000;
+export const WEB_SEARCH_TIMEOUT_MS = 300_000;
 /** A finished search can still be read this long. */
 const JOB_KEPT_MS = 15 * 60_000;
 const MAX_JOBS = 300;
@@ -270,7 +275,7 @@ export async function webSearchSetup(
     prisma.avaluo.findUniqueOrThrow({
       where: { IdAvaluo: valuation.IdAvaluo },
       select: {
-        tipoInmueble: { select: { SNombre: true } },
+        tipoInmueble: { select: { SNombre: true, SClave: true } },
         propiedadSujeto: {
           select: {
             NSuperficieTerreno: true,
@@ -287,7 +292,9 @@ export async function webSearchSetup(
       },
     }),
     aiComparableQuota(prisma, valuation),
-    webSearchHistory(valuation.IdAvaluo, { type, target }),
+    // Every search of the valuation's markets, whatever market it was made from (video 9.5: the houses searched from «Terrenos en venta»
+    // counted but could not be seen nor used from «Inmuebles en venta»). The dialog says where each was made.
+    webSearchHistory(valuation.IdAvaluo, { target }),
   ]);
   const subject = avaluo.propiedadSujeto;
   const place = searchPlaceOf(subject?.direccionesPropiedad[0], readSubjectLocation(subject?.JCaracteristicas ?? null)?.address);
@@ -298,8 +305,13 @@ export async function webSearchSetup(
     // What the valuation appraises: the machine of its cost approach, by name, brand, model and year.
     const machinery = await getMachineryCalculation(publicId, user.organizationId);
     const item = machinery.cost.item;
-    const kind = item.name ? kindFromText(item.name, "MAQUINARIA") : null;
-    startKind = kind && !isOtherKind(kind.key) ? kind : null;
+    // The kind its name says («Retroexcavadora 416F»); else what the valuation appraises («Automóvil», video 9.10: it started in «Maquinaria y equipo»).
+    const essence = readAppraisalSubject(subject?.JCaracteristicas ?? null, avaluo.tipoInmueble.SClave).essence;
+    const kind = [item.name, essence].flatMap((name) => {
+      const found = name ? kindFromText(name, "MAQUINARIA") : null;
+      return found && !isOtherKind(found.key) ? [found] : [];
+    })[0] ?? null;
+    startKind = kind;
     searchSubject = { propertyType: item.name || null, ...place, area: null, landUse: null };
     suggestion = suggestedMachinerySearchText(type, searchSubject, { name: item.name, brand: item.brand, model: item.model, year: item.year }, startKind);
   } else {
@@ -328,7 +340,7 @@ export async function webSearchSetup(
     maxSearches: webSearchLimits(WEB_SEARCH_BATCH).searches,
     batch: WEB_SEARCH_BATCH,
     quota,
-    // Every search of this market, with its listings: they are shown again, and turned into cards without searching again.
+    // Every search of the valuation, with its listings: they are shown again, and turned into cards without searching again.
     history: rounds,
   };
 }
@@ -388,8 +400,9 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
     if (!gateway) throw new AiAssistError(AI_NOT_ENABLED, 503);
     const limits = webSearchLimits(input.count);
     const pages = pageReader(gateway, limits.fetches + 2);
-    const { data, usage, resultUrls, pages: returned, timings } = await gateway.searchWeb(
-      webListingSearchPrompt(input, todayInMexico()),
+    const today = todayInMexico();
+    const { data, usage, resultUrls, resultAges, pages: returned, fetchFailures, timings } = await gateway.searchWeb(
+      webListingSearchPrompt(input, today),
       webListingSearchSchema,
       {
         maxSearches: limits.searches,
@@ -408,7 +421,12 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
     for (const page of returned) pages.read(page);
     const modelSeconds = (Date.now() - job.startedAt) / 1000;
     job.phase = "reading";
-    const normalized = normalizeWebListings(input.type, data, { resultUrls, knownUrls: input.knownUrls, count: input.count, pages: pages.texts });
+    const normalized = normalizeWebListings(input.type, data, {
+      resultUrls, resultAges, today, knownUrls: input.knownUrls, count: input.count, pages: pages.texts,
+      areaRange: requestedAreaRange(input.text), machinery: input.target === "machinery" || input.kind?.class === "MAQUINARIA",
+      redirects: new Map(returned.flatMap((page) => (page.requestedUrl ? [[page.requestedUrl, page.url] as const] : []))),
+      fetchFailures,
+    });
     // What each page confirms, in parallel; most were read while the model was still writing.
     let pageTokens = { input: 0, output: 0, read: 0 };
     const candidates = await Promise.all(normalized.candidates.map(async (candidate) => {
@@ -427,6 +445,13 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
       discardedListingPages: normalized.discards.listingPage,
       discardedUnpublished: normalized.discards.unpublished,
       discardedExtra: normalized.discards.extra,
+      discardedStale: normalized.discards.stale ?? 0,
+      discardedOutOfRange: normalized.discards.outOfRange ?? 0,
+      discardedForeign: normalized.discards.foreign ?? 0,
+      discardedGone: normalized.discards.gone ?? 0,
+      pagesFailed: fetchFailures?.length ?? 0,
+      portalsShown: new Set(candidates.map((candidate) => siteOf(candidate.url))).size,
+      reported: data.candidates.length,
       requested: input.count,
       pagesOpened: returned.length,
       pagesRead: pageTokens.read,

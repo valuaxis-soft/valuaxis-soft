@@ -116,7 +116,11 @@ type DraftKey =
   | "age" | "levels" | "parking" | "paving" | "blockPosition" | "publicationId"
   // «Tipo de inmueble / de bien», «Año», and an offer in dollars with its rate (24 Nov 2026).
   | "kindKey" | "kindLabel" | "year" | "currency" | "exchangeRate" | "exchangeRateDate" | "exchangeRateSource";
-type Draft = Record<DraftKey, string> & { address: Record<AddressPart, string>; streetType: StreetType; streetTypeOther: string };
+/**
+ * `streetTypeChosen`: the card's road has a type the dictamen prints. A comparable stored without one (of before, or
+ * created from a listing whose road does not say it) prints only its name; the select shows «Calle» until he picks.
+ */
+type Draft = Record<DraftKey, string> & { address: Record<AddressPart, string>; streetType: StreetType; streetTypeOther: string; streetTypeChosen: boolean };
 
 /**
  * The value of `autocomplete` of every field of the form. Chrome ignores
@@ -189,7 +193,10 @@ const emptyAddress = (): Record<AddressPart, string> =>
 
 function initialDraft(
   comparable: ComparableDto | null, type: ComparableType, prefill: ComparablePrefill = {}, listingText?: string, defaultMonths?: number,
+  seed?: ComparableSeed,
 ): Draft {
+  // A new card that starts from data already captured elsewhere (an offer of a machinery market) is a new card with them.
+  if (!comparable && seed) return withSeed(initialDraft(null, type, prefill, listingText, defaultMonths), seed);
   const address = emptyAddress();
   for (const part of ADDRESS_PARTS) address[part] = comparable?.address?.[part] ?? (comparable ? "" : prefill[part as keyof ComparablePrefill] ?? "");
   // A road read from a listing that already says its type («Av. Hidalgo») takes it, so it is not printed «Calle Av. Hidalgo».
@@ -242,11 +249,32 @@ function initialDraft(
     // A comparable of before has no type of road: it reads as «Calle».
     streetType: prefilledStreetType ?? streetTypeOf(comparable?.address),
     streetTypeOther: comparable?.address?.streetTypeOther ?? "",
+    // The help «El dictamen imprime» said «Calle Cañada de León…» where the table printed «Cañada de León…» (QA of video 9.5).
+    streetTypeChosen: !comparable || Boolean(prefilledStreetType ?? comparable.address?.streetType),
     // A new comparable may start from the data read from a pasted listing.
     ...(comparable ? {} : pick(prefill, [
       "area", "price", "sourceName", "contactName", "contactPhone", "url", "offerDate", "landUse", "landArea", "bedrooms", "bathrooms", "constructionType",
       "age", "levels", "parking", "publicationId",
     ])),
+  };
+}
+
+/** What a new card may start from besides a pasted listing: its offer, its contact and source, its kind and age, its machine's data. */
+export type ComparableSeed = Partial<Pick<ComparableDto, "price" | "location" | "sourceName" | "contactName" | "contactPhone" | "url" | "offerDate" | "propertyDetails" | "machinery">>;
+
+function withSeed(draft: Draft, seed: ComparableSeed): Draft {
+  const details = seed.propertyDetails;
+  return {
+    ...draft,
+    location: seed.location?.trim() || draft.location,
+    price: seed.price === null || seed.price === undefined ? draft.price : String(seed.price),
+    sourceName: seed.sourceName ?? draft.sourceName,
+    contactName: seed.contactName ?? draft.contactName,
+    contactPhone: seed.contactPhone ?? draft.contactPhone,
+    url: seed.url ?? draft.url,
+    offerDate: seed.offerDate ?? draft.offerDate,
+    age: details?.age === null || details?.age === undefined ? draft.age : String(details.age),
+    ...(details?.kind ? { kindKey: details.kind, kindLabel: details.kindLabel ?? "" } : {}),
   };
 }
 
@@ -423,6 +451,8 @@ export type ComparableDialogProps = {
    * it, one that already carries a machine's data is (comparable-machinery.ts).
    */
   machinery?: boolean;
+  /** The card of an offer of a machinery market (machinery-offer-ficha.tsx): it is titled as the offer, and its photos are of the good. */
+  offerCard?: boolean;
   /**
    * Real estate or machinery: the kinds the card offers. A market of a
    * valuation is of real estate; in the firm's base it is chosen
@@ -432,6 +462,8 @@ export type ComparableDialogProps = {
   onClassChange?: (kindClass: ComparableClass) => void;
   /** The valuation's day (YYYY-MM-DD), for the age from «Año»; missing, today. */
   valuationDate?: string;
+  /** A new card opens with these data (an offer of a machinery market that had no card yet); it is saved as a new card. */
+  seed?: ComparableSeed;
 };
 
 /**
@@ -461,11 +493,15 @@ export function ComparableDialog(props: ComparableDialogProps) {
       <DialogContent className={expandable.className("max-h-[92vh] overflow-y-auto sm:max-w-5xl")}>
         {expandable.button}
         <DialogHeader>
-          <DialogTitle>{comparable ? `Ficha del comparable ${comparable.reference}` : "Nuevo comparable"}</DialogTitle>
+          <DialogTitle>
+            {props.offerCard
+              ? comparable ? `Ficha de la oferta ${formatComparableId(comparable.folio) ?? comparable.reference}` : "Nueva oferta"
+              : comparable ? `Ficha del comparable ${comparable.reference}` : "Nuevo comparable"}
+          </DialogTitle>
           <DialogDescription>
             {props.readOnly
               ? "Revisa que la foto, el precio, las superficies, el contacto y la dirección coincidan con el anuncio."
-              : "Escribe sobre cualquier dato de la ficha y guarda. En los campos numéricos puedes escribir un cálculo, como =5*10000. Los factores de homologación se capturan en la tabla de homologación del panel."}
+              : `Escribe sobre cualquier dato de la ficha y guarda. En los campos numéricos puedes escribir un cálculo, como =5*10000. ${props.offerCard ? "Lo que guardes aquí se escribe en las tablas de la oferta; sus factores se capturan en la tabla de homologación." : "Los factores de homologación se capturan en la tabla de homologación del panel."}`}
             {!comparable && props.prefill ? " Los datos vienen del anuncio que pegaste: revísalos antes de guardar." : null}
           </DialogDescription>
         </DialogHeader>
@@ -489,12 +525,12 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
   const { comparable, readOnly } = props;
   const fields = props.characteristicFields.filter((field) => !TOP_FIELDS.has(field.key));
   const [draft, setDraft] = useState<Draft>(() =>
-    initialDraft(comparable, props.comparableType, props.prefill, props.listingText, props.defaultValidityMonths));
+    initialDraft(comparable, props.comparableType, props.prefill, props.listingText, props.defaultValidityMonths, props.seed));
   const [characteristics, setCharacteristics] = useState<Record<string, string>>(() =>
     initialCharacteristics(comparable, fields, props.prefill));
   const [freeText, setFreeText] = useState(comparable?.characteristicsText ?? "");
   // A machine's data instead of the land and the construction (24 Nov 2026).
-  const [machineryDraft, setMachineryDraft] = useState(() => machineryDraftOf(comparable?.machinery));
+  const [machineryDraft, setMachineryDraft] = useState(() => machineryDraftOf(comparable ? comparable.machinery : props.seed?.machinery));
   // Characteristics of this comparable only: a name and a value each, to capture and to filter the firm's base.
   const [attributes, setAttributes] = useState(() => comparable?.attributes?.map((item) => ({ ...item })) ?? []);
   // A rent can be typed as the year: the month (what is stored) is a twelfth of it.
@@ -542,8 +578,8 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
 
   const address: ComparableAddress = {
     ...Object.fromEntries(ADDRESS_PARTS.map((part) => [part, draft.address[part].trim() || null])),
-    streetType: draft.streetType,
-    ...(draft.streetType === "OTRO" ? { streetTypeOther: draft.streetTypeOther.trim() || null } : {}),
+    streetType: draft.streetTypeChosen ? draft.streetType : null,
+    ...(draft.streetTypeChosen && draft.streetType === "OTRO" ? { streetTypeOther: draft.streetTypeOther.trim() || null } : {}),
   };
   // The single line the dictamen prints: as typed («&» or «cruce con» read «esquina con»), or composed from the parts.
   const location = normalizeCrossing(draft.location) || formatAddress(address);
@@ -1086,7 +1122,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
           id={FIELD_IDS.streetType}
           className="w-full"
           value={draft.streetType}
-          onChange={(event) => setDraft((current) => ({ ...current, streetType: event.target.value as StreetType }))}
+          onChange={(event) => setDraft((current) => ({ ...current, streetType: event.target.value as StreetType, streetTypeChosen: true }))}
         >
           {STREET_TYPES.map((item) => <NativeSelectOption key={item} value={item}>{STREET_TYPE_LABELS[item]}</NativeSelectOption>)}
         </NativeSelect>
@@ -1361,7 +1397,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
   return (
     <>
       <div className="grid gap-3 text-sm" data-comparable-sheet={comparable ? "editar" : "nuevo"}>
-        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={comparable?.reference ?? null} review={comparable?.review} where={where} />
+        <ComparableCardHeader id={id ?? (comparable ? null : "Nuevo")} type={props.comparableType} assetClass={machinery ? "MAQUINARIA" : "INMUEBLE"} reference={card && !card.valuation ? null : comparable?.reference ?? null} review={comparable?.review} where={where} />
         {comparable?.updatedOn ? <ComparableValidityLine updatedOn={comparable.updatedOn} months={comparable.validityMonths ?? props.defaultValidityMonths} /> : null}
         {card ? <ComparableCardWarnings warnings={card.warnings} /> : null}
         {/* Matrix 1.5: the data «Pegar anuncio» proposed are not saved until «Guardar comparable». */}
@@ -1418,7 +1454,7 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
 
           {/* The photos and the screenshot first, side by side, as the card shows them; from the first capture, before saving (videos 7.1 and 7.2). */}
           <div className="grid gap-3 sm:grid-cols-2">
-            <SheetFormSection title="Fotografías del inmueble">
+            <SheetFormSection title={props.offerCard ? "Fotografías del bien" : "Fotografías del inmueble"}>
               <div className="flex flex-wrap gap-2" data-comparable-photos>
                 {(comparable?.photos ?? []).map((photo) => (
                   <figure

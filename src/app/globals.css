@@ -72,6 +72,12 @@
   --market-building: oklch(0.935 0.045 255);
   --market-rent: oklch(0.935 0.045 290);
   --market-land-rent: oklch(0.935 0.05 40);
+  /* The «Estás en» bar of the other calculations (video 9.5, 06:10: «costos…
+     verde, ingresos amarillo, métodos alternativos algún otro color»): soft
+     green, soft yellow and soft teal, as light as the markets'. */
+  --approach-cost: oklch(0.935 0.06 150);
+  --approach-income: oklch(0.95 0.07 100);
+  --approach-methods: oklch(0.935 0.04 200);
   --radius: 0.625rem;
   --sidebar: oklch(0.972 0.008 255);
   --sidebar-foreground: oklch(0.215 0.035 250);
@@ -230,6 +236,9 @@ article[data-document-page] .light,
   --color-market-building: var(--market-building);
   --color-market-rent: var(--market-rent);
   --color-market-land-rent: var(--market-land-rent);
+  --color-approach-cost: var(--approach-cost);
+  --color-approach-income: var(--approach-income);
+  --color-approach-methods: var(--approach-methods);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -457,4 +466,18 @@ article[data-document-page] .light,
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm, 0.25rem);
+}
+
+/* A row just moved with its arrows (video 9.6, 00:00: «que se marque este que cambió de posición»): tinted a moment. */
+tr[data-row-moved] > td {
+  background-color: color-mix(in oklch, var(--highlight) 28%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  tr[data-row-moved] > td {
+    animation: vx-row-moved 2.2s ease-out forwards;
+  }
+}
+@keyframes vx-row-moved {
+  0%, 55% { background-color: color-mix(in oklch, var(--highlight) 32%, transparent); }
+  100% { background-color: transparent; }
 }

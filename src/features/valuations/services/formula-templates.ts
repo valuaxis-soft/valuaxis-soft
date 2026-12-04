@@ -36,6 +36,8 @@ export const FORMULA_SIGNS: readonly FormulaButton[] = [
   { label: "=", title: "Igual", insert: " = " },
   { label: "≠", title: "Distinto", insert: " ≠ " },
   { label: "≈", title: "Aproximadamente", insert: " ≈ " },
+  { label: "<", title: "Menor que", insert: " < " },
+  { label: ">", title: "Mayor que", insert: " > " },
   { label: "≤", title: "Menor o igual", insert: " ≤ " },
   { label: "≥", title: "Mayor o igual", insert: " ≥ " },
   { label: "→", title: "Flecha: por lo tanto", insert: " → " },
@@ -74,6 +76,13 @@ export const FORMULA_TEMPLATES: readonly FormulaTemplate[] = [
     name: "Regresión lineal múltiple",
     source: "Y = b_0 + b_1 X_1 + b_2 X_2 + b_3 X_3 + … + b_n X_n",
     legend: "Donde:\nY = Valor estimado\nb_0 = Constante\nb_1 … b_n = Coeficiente de cada variable\nX_1 … X_n = Variables del bien",
+  },
+  {
+    key: "programacion-metas",
+    group: "Métodos alternativos",
+    name: "Programación por metas",
+    source: "Y = b_1 X_1 + b_2 X_2 + b_3 X_3 + … + b_n X_n",
+    legend: "Donde:\nY = Valor estimado del sujeto\nb_1 … b_n = Peso de cada criterio: el que hace mínima la suma de las desviaciones ∑ (p_i + n_i), con ∑ b_j X_ij + p_i − n_i = Y_i en cada comparable\nX_1 … X_n = Criterios del bien\np_i, n_i = Desviación de cada comparable por debajo y por encima de su precio",
   },
   {
     key: "mexicano",

@@ -181,7 +181,7 @@ test("«Incluir datos del anunciante» and the legend are the carátula's choice
   assert.equal(sectionMetadataFromContent({ enabled: true }).advertiserData, undefined);
   // The dictamen follows the choice: the market pages are written again when it changes.
   const sync = source("src/features/valuations/components/workspace/hooks/use-calculation-document-sync.ts");
-  assert.match(sync, /marketDocumentBlocks\(calculation, result, \{ advertiserData \}\)/);
+  assert.match(sync, /marketDocumentBlocks\(calculation, result, \{ advertiserData, goods: valuedGoodsOf\(machinery, vehicle\) \}\)/);
   assert.match(sync, /reapplyAdvertiserData\(\)/);
   assert.match(source("src/features/valuations/memory/calculation-memory.service.ts"), /advertiserData: printsAdvertiserData\(sections\)/);
 });
@@ -193,7 +193,7 @@ test("«Incluir datos del anunciante» and the legend are the carátula's choice
 test("who signs prints name, cédula and specialty; the specialty comes from a verified accreditation", () => {
   const html = renderToStaticMarkup(<SignatureLines signatures={[{ name: "Ing. Persona Inventada", cedula: "1234567", role: "", specialty: "Maestría en Valuación Inmobiliaria" }]} />);
   assert.match(html, /Ing\. Persona Inventada/);
-  assert.match(html, /Cédula profesional 1234567/);
+  assert.match(html, /Cédula profesional: 1234567/);
   assert.match(html, /data-signature-specialty="true">Maestría en Valuación Inmobiliaria/);
 
   const parsed = parseSignatures([{ name: " Ing. Persona ", cedula: "1234567", specialty: "  Especialidad en Valuación " }]);

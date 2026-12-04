@@ -163,6 +163,24 @@ export function readConservationText(text: string, criterion: ConservationCriter
   return { conservation: listed?.factor ?? null, state: listed?.label ?? typed };
 }
 
+/**
+ * A Cons. cell after the factors of its criterion change (video 9.6, 07:21:
+ * «que sí se actualicen los datos de conservación, según lo que pongo
+ * allá»): a row that holds a state of the table with the factor the table gave
+ * it («Bueno = 1») takes the state's new factor («Bueno = 0.98»). A factor the
+ * appraiser wrote himself («Bueno = 0.95», «0.9») is his and stays.
+ */
+export function followConservationCriterion(text: string, before: ConservationCriterionDto, after: ConservationCriterionDto): string {
+  if (before.kind === "ROSS_HEIDECKE" || after.kind === "ROSS_HEIDECKE") return text;
+  const read = readConservationText(text, before);
+  if (read.state === null || read.conservation === null) return text;
+  const was = conservationOfState(before, read.state);
+  if (was === null || was !== read.conservation) return text;
+  const now = after.options.find((option) => conservationOfState({ ...after, options: [option] }, read.state) !== null);
+  if (!now || now.factor === read.conservation) return text;
+  return `${now.label} = ${now.factor}`;
+}
+
 /** What picking a state of the list beside a conservation writes: the factor, its word and, with Ross-Heidecke, its calificación. */
 export type ConservationPick = { conservation: number | null; conservationState: string | null; conservationRating: number | null };
 

@@ -34,6 +34,7 @@
     "invoices:global": "tsx --env-file-if-exists=.env scripts/invoices-global.ts",
     "accreditation:review": "tsx --env-file-if-exists=.env scripts/ops/acreditacion.ts",
     "templates:clean": "tsx --env-file-if-exists=.env scripts/ops/limpiar-plantillas.ts",
+    "templates:share": "tsx --env-file-if-exists=.env scripts/ops/compartir-plantillas.ts",
     "valuations:fix-status": "tsx --env-file-if-exists=.env scripts/ops/corregir-estado-nuevo.ts",
     "valuations:refresh-layout": "tsx --env-file-if-exists=.env scripts/ops/actualizar-formato.ts",
     "valuations:review-copies": "tsx --env-file-if-exists=.env scripts/ops/revisar-copias.ts",

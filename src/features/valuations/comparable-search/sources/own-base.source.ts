@@ -1,21 +1,25 @@
 /**
- * The firm's own base: comparables its appraisers already captured in other
- * valuations. Only the organization of the search is ever read.
+ * The firm's own base: the comparables its appraisers already captured, one
+ * per number of the base, as /comparables and the map show them. Only the
+ * organization of the search is ever read.
  */
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { stableDownloadUrl } from "@/infrastructure/storage/stable-url";
-import { asRecord, decimal, inFirmBase } from "../../calculation/access";
-import { addressFromRecord, type ComparableAddress, type OperationType, type UrbanProximity } from "../../calculation/comparable-card";
+import { asRecord, decimal, firmComparableMonths, inFirmBase } from "../../calculation/access";
+import { addressFromRecord, todayInMexico, type ComparableAddress, type OperationType, type UrbanProximity } from "../../calculation/comparable-card";
+import { comparableClassOfType, isComparableClass } from "../../calculation/comparable-classes";
+import { kindOfComparable } from "../../calculation/comparable-kinds";
+import { REVIEW_TONES, reviewStatusOf, type ReviewTone } from "../../calculation/comparable-review";
+import { comparableValidity } from "../../calculation/comparable-validity";
+import { COMPARABLE_TYPES, type ComparableType } from "../../calculation/market-types";
+import { LATEST_FROM, comparableBaseConditions, latestCapturesCte } from "../../comparable-base/comparable-base.service";
+import { parseComparableListParams, type ComparableListParams } from "../../comparable-base/comparable-list-params";
 import { reusedEvidenceOf, type ReusedComparableEvidence } from "../../calculation/market.service";
 import { searchTokens } from "../normalize";
-import {
-  AREA, BUILT_AREA, CONSULTED, FIRM_BASE_FROM, LAND_AREA, classCondition, constructionTypeCondition, firmBaseCondition, jsonNumber, kindCondition,
-  landUseCondition, placeCondition, postalCodeCondition, rangeCondition, searchTextConditions, searchedNumberFirst, streetTypeCondition,
-} from "../own-base-sql";
-import { comparableClassOfType } from "../../calculation/comparable-classes";
-import type { ComparableSearchContext, ComparableSearchQuery, ComparableSearchResult, ComparableSearchSource, FoundComparable } from "../types";
+import { AREA, rangeCondition, searchedNumberFirst } from "../own-base-sql";
+import type { ComparableHitStatus, ComparableSearchContext, ComparableSearchQuery, ComparableSearchResult, ComparableSearchSource, FoundComparable } from "../types";
 
 /** Rows read before ranking: the same offer repeats across valuations, and the most relevant may not be the newest. */
 const CANDIDATES = 200;
@@ -33,7 +37,11 @@ type Row = {
   address: Prisma.JsonValue;
   coordinates: Prisma.JsonValue;
   photos: Prisma.JsonValue | null;
+  review: Prisma.JsonValue | null;
+  type: string;
   capturedAt: Date;
+  dataUpdatedAt: Date;
+  inValuation: string[] | null;
 };
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -51,7 +59,29 @@ function firstPhotoKey(photos: Prisma.JsonValue | null) {
   return typeof first.key === "string" && first.key ? first.key : null;
 }
 
-async function toResult(row: Row): Promise<ComparableSearchResult> {
+/** Its market, kind, validity and review, as its card shows them. */
+function statusOf(row: Row, today: string, firmMonths: number): ComparableHitStatus {
+  const property = asRecord(row.property);
+  const publication = asRecord(row.publication);
+  const review = asRecord(row.review);
+  const type = row.type as ComparableType;
+  const details = asRecord((property.details ?? null) as Prisma.JsonValue);
+  const kind = kindOfComparable({
+    type,
+    constructionType: text(property.constructionType),
+    propertyDetails: { kind: text(details.kind), kindLabel: text(details.kindLabel), assetClass: isComparableClass(details.assetClass) ? details.assetClass : null },
+  });
+  const validity = comparableValidity(row.dataUpdatedAt, today, (typeof publication.validityMonths === "number" ? publication.validityMonths : null) ?? firmMonths);
+  const status = reviewStatusOf(text(review.status), null, {
+    statusLabel: text(review.statusLabel),
+    statusTone: (REVIEW_TONES as readonly string[]).includes(String(review.statusTone)) ? (review.statusTone as ReviewTone) : null,
+  });
+  return { type, kindLabel: kind?.label ?? null, validUntil: validity.validUntil, expired: validity.expired, review: status };
+}
+
+const isComparableType = (value: string): value is ComparableType => (COMPARABLE_TYPES as readonly string[]).includes(value);
+
+async function toResult(row: Row, today: string, firmMonths: number): Promise<ComparableSearchResult> {
   const property = asRecord(row.property);
   const publication = asRecord(row.publication);
   const coordinates = asRecord(row.coordinates);
@@ -65,6 +95,8 @@ async function toResult(row: Row): Promise<ComparableSearchResult> {
     photoCount: Array.isArray(row.photos) ? row.photos.length : 0,
     folio: row.comparableFolio,
     thumbnailUrl: thumbnail ? await stableDownloadUrl(thumbnail).catch(() => null) : null,
+    status: statusOf(row, today, firmMonths),
+    inValuation: (row.inValuation ?? []).filter(isComparableType),
     comparable: {
       location: text(asRecord(row.address).location) ?? row.propertyName ?? "",
       area: decimal(row.area),
@@ -113,41 +145,51 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
   if (!searchTokens(query.text).length && !query.filters && [query.areaMin, query.areaMax, query.priceMin, query.priceMax].every((item) => item === null)) {
     return [];
   }
-  const types = filters.types?.length ? filters.types : [query.type];
-  const conditions = [
-    // The tenant, and only the version each valuation shows today (reopening copies comparables), or the base without a valuation.
-    firmBaseCondition(context.organizationId),
-    Prisma.sql`c."IdAvaluo" IS DISTINCT FROM ${context.valuationId}`,
-    Prisma.sql`t."SClave" IN (${Prisma.join(types)})`,
+  const today = todayInMexico();
+  const firmMonths = await firmComparableMonths(prisma, context.organizationId);
+  // The list and the map of «Buscar comparables» read the base alike (video 9.5, 12:01: «que todos los que salgan en el
+  // mapa salgan acá, y viceversa»): one row per comparable of the base, its most recent capture, with the filters of /comparables.
+  const params: ComparableListParams = {
+    ...parseComparableListParams({}),
+    q: query.text,
+    types: filters.types?.length ? filters.types : [query.type],
     // The markets of a valuation are of real estate: machinery never shows in them, and vice versa.
-    ...classCondition(comparableClassOfType(query.type)),
-    ...kindCondition(filters.kind),
-    ...searchTextConditions(query.text),
-    ...placeCondition("state", filters.state),
-    ...placeCondition("municipality", filters.municipality),
-    ...placeCondition("neighborhood", filters.neighborhood),
-    ...postalCodeCondition(filters.postalCode),
-    ...streetTypeCondition(filters.streetType),
-    ...(filters.consultedFrom ? [Prisma.sql`${CONSULTED} >= ${filters.consultedFrom}`] : []),
-    ...(filters.consultedTo ? [Prisma.sql`${CONSULTED} <= ${filters.consultedTo}`] : []),
-    ...(query.areaMin === null ? [] : [Prisma.sql`${AREA} >= ${query.areaMin}`]),
-    ...(query.areaMax === null ? [] : [Prisma.sql`${AREA} <= ${query.areaMax}`]),
-    ...(query.priceMin === null ? [] : [Prisma.sql`c."NPrecioCapturado" >= ${query.priceMin}`]),
-    ...(query.priceMax === null ? [] : [Prisma.sql`c."NPrecioCapturado" <= ${query.priceMax}`]),
+    assetClass: comparableClassOfType(query.type),
+    kind: filters.kind ?? "",
+    state: filters.state ?? "",
+    municipality: filters.municipality ?? "",
+    neighborhood: filters.neighborhood ?? "",
+    postalCode: filters.postalCode ?? "",
+    streetType: filters.streetType ?? null,
+    consultedFrom: filters.consultedFrom ?? null,
+    consultedTo: filters.consultedTo ?? null,
+    priceMin: query.priceMin,
+    priceMax: query.priceMax,
     // V7.3-12: the land and the built area apart, and the other filters of /comparables.
-    ...rangeCondition(LAND_AREA, filters.landAreaMin, filters.landAreaMax),
-    ...rangeCondition(BUILT_AREA, filters.builtAreaMin, filters.builtAreaMax),
-    ...rangeCondition(jsonNumber("bedrooms"), filters.bedrooms, undefined),
-    ...rangeCondition(jsonNumber("bathrooms"), filters.bathrooms, undefined),
-    ...landUseCondition(filters.landUse),
-    ...constructionTypeCondition(filters.constructionType),
+    landAreaMin: filters.landAreaMin ?? null,
+    landAreaMax: filters.landAreaMax ?? null,
+    builtAreaMin: filters.builtAreaMin ?? null,
+    builtAreaMax: filters.builtAreaMax ?? null,
+    bedrooms: filters.bedrooms ?? null,
+    bathrooms: filters.bathrooms ?? null,
+    landUse: filters.landUse ?? "",
+    constructionType: filters.constructionType ?? "",
+    validity: filters.validity ?? null,
+    review: filters.review ?? null,
+  };
+  const conditions = [
+    ...comparableBaseConditions(params, today, firmMonths),
+    // The area of the comparable's own type, of clients of before.
+    ...rangeCondition(AREA, query.areaMin, query.areaMax),
   ];
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
+    ${latestCapturesCte(context.organizationId)}
     SELECT
       c."UIdentificadorPublico"::text AS "id",
-      COALESCE(a."IdOrganizacion", c."IdOrganizacion") AS "organizationId",
-      a."SFolio" AS "folio",
+      c."organizationId",
+      c."valuationFolio" AS "folio",
       p."IFolioComparable" AS "comparableFolio",
+      t."SClave" AS "type",
       p."SNombre" AS "propertyName",
       ${AREA} AS "area",
       c."NPrecioCapturado" AS "price",
@@ -156,8 +198,15 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
       c."JDireccionSnapshot" AS "address",
       c."JUbicacionSnapshot" AS "coordinates",
       c."JImagenesSnapshot" AS "photos",
-      c."DFechaSeleccion" AS "capturedAt"
-    ${FIRM_BASE_FROM}
+      c."JRevision" AS "review",
+      c."DFechaSeleccion" AS "capturedAt",
+      c."DFechaActualizacionDatos" AS "dataUpdatedAt",
+      ARRAY(
+        SELECT DISTINCT ut."SClave" FROM "captures" u
+          JOIN "devpware_tipos_comparables" ut ON ut."IdTipoComparable" = u."IdTipoComparable"
+        WHERE u."baseKey" = c."baseKey" AND u."IdAvaluo" = ${context.valuationId}
+      ) AS "inValuation"
+    ${LATEST_FROM}
     WHERE ${Prisma.join(conditions, " AND ")}
     ORDER BY ${searchedNumberFirst(query.text)} c."DFechaSeleccion" DESC, c."IdComparableAvaluo" DESC
     LIMIT ${CANDIDATES}
@@ -166,7 +215,7 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
   if (rows.some((row) => row.organizationId !== context.organizationId)) {
     throw new Error("Comparable search read a row of another organization.");
   }
-  return Promise.all(rows.map(toResult));
+  return Promise.all(rows.map((row) => toResult(row, today, firmMonths)));
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

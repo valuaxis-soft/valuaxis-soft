@@ -8,6 +8,8 @@
 import { buildComparableListHref } from "../comparable-base/comparable-list-params";
 import type { StreetType } from "../calculation/comparable-card";
 import { comparableClassOfType } from "../calculation/comparable-classes";
+import { VALIDITY_STATUSES } from "../calculation/comparable-validity";
+import { REVIEW_STATUSES } from "../calculation/comparable-review";
 import type { ComparableType } from "../calculation/market-types";
 import { SEARCH_KINDS, SEARCH_OPERATIONS, searchedTypes } from "./schemas";
 
@@ -37,6 +39,9 @@ export type SearchMapFilters = {
   constructionType?: string;
   /** «Tipo de inmueble» of the card (comparable-kinds), apart from `kind` (land, built or both). */
   propertyKind?: string;
+  /** «Estatus»: "VIGENTE" or "VENCIDO". */
+  validity?: string;
+  review?: string;
 };
 
 const oneOf = <T extends string>(value: string | undefined, allowed: readonly T[]) =>
@@ -77,6 +82,8 @@ export function searchMapQuery(type: ComparableType, filters: SearchMapFilters |
     consultedFrom: filters?.consultedFrom || null,
     consultedTo: filters?.consultedTo || null,
     streetType: (filters?.streetType as StreetType | undefined) || null,
+    validity: oneOf(filters?.validity, VALIDITY_STATUSES) ?? null,
+    review: oneOf(filters?.review, REVIEW_STATUSES) ?? null,
   });
   return href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
 }

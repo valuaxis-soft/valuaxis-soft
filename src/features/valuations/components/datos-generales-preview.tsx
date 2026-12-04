@@ -2,6 +2,8 @@ import { useMemo, type ReactNode } from "react";
 import type { AppSection } from "../model";
 import { useDocumentTheme } from "@/features/valuations/components/document-theme";
 import { documentBlockFlowItems } from "./document-block-renderer";
+import { usePrintVersion } from "./print-version-context";
+import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
 import {
   AutoPaginatedDocumentFlow,
   computeDocumentLayoutKey,
@@ -12,16 +14,16 @@ import {
 const EMPTY_VALUE = "No se proporcionó";
 
 /** The printed items of Datos generales. */
-export function datosFlowItems(section: AppSection): DocumentFlowItem[] {
+export function datosFlowItems(section: AppSection, printVersion = CURRENT_PRINT_VERSION): DocumentFlowItem[] {
   return section.blocks
     .filter((block) => block.enabled)
-    .flatMap((block) => documentBlockFlowItems(block, { renderTitleBar: true }));
+    .flatMap((block) => documentBlockFlowItems(block, { renderTitleBar: true, printVersion }));
 }
 
 export function DatosPreview({ header, section }: { header: ReactNode; section: AppSection }) {
   const theme = useDocumentTheme();
   const visibleBlocks = section.blocks.filter((block) => block.enabled);
-  const items = datosFlowItems(section);
+  const items = datosFlowItems(section, usePrintVersion());
   const contentLayoutKey = useMemo(() => computeDocumentLayoutKey(section), [section]);
 
   if (!visibleBlocks.length) {

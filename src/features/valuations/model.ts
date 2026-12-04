@@ -108,6 +108,16 @@ export type ConceptValueFormat =
 
 export type ConceptDateFormat = "short" | "long" | "normal";
 
+/**
+ * «Formato de celda» of a concept (video 9.7, 08:51: «como un formato de
+ * celda»): its own, never its neighbour's in the row (video 9.7, 06:20).
+ * "shaded": a soft background; "boxed": white with a frame; "shaded-boxed":
+ * a soft background with a frame; "color": the document's strong color.
+ */
+export type ConceptCellStyle = "shaded" | "boxed" | "shaded-boxed" | "color";
+/** Where the text of a concept goes inside its own space, not the page's (video 9.8, 05:40). */
+export type ConceptAlign = "left" | "center" | "right" | "justify";
+
 export type Concept = {
   id: string;
   label: string;
@@ -120,6 +130,12 @@ export type Concept = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  /** «Formato de celda»; absent, as its row prints (`ContentLayoutRowV2.tagStyle`) or free. */
+  cellStyle?: ConceptCellStyle;
+  /** The cell's background as wide as its text; absent, as wide as its column (video 9.7, 05:45). */
+  cellFit?: "content";
+  /** «Alineación»; absent, the title and the value at the guide, as always. */
+  align?: ConceptAlign;
   valueFormat?: ConceptValueFormat;
   sourceUnit?: ConceptValueFormat;
   customUnit?: string;
@@ -291,6 +307,12 @@ export type BlockFlowContentRowRef = {
 export type BlockFlowApartadoRef = {
   type: "apartado";
   apartadoId: string;
+  /**
+   * Goes under the subbloque before it, on the same side of the row (video
+   * 9.7, 16:53): a long subbloque on one side and two or three short ones
+   * stacked on the other. Absent: it starts a side of its own.
+   */
+  stacked?: true;
 };
 
 /** A single cell item inside a V2 structural row. */
@@ -301,7 +323,8 @@ export type BlockFlowCellItem = BlockFlowContentRowRef | BlockFlowApartadoRef;
  *
  * Valid compositions:
  *  - CONTENT ROW: exactly 1 content-row ref
- *  - APARTADO ROW: 1 or 2 apartado refs
+ *  - APARTADO ROW: 1 or 2 sides of apartado refs, each side a stack of up
+ *    to 3 (`stacked` refs go under the one before them)
  *
  * Mixed content-row + apartado is NOT valid in this phase.
  */
@@ -347,7 +370,7 @@ export type Apartado = {
 export const VALUE_CHART_WIDTH = { min: 28, max: 100, beside: 42, besideMax: 50, alone: 56 } as const;
 
 /** How the chart of the values is drawn: vertical bars, bars in relief or horizontal bars. */
-export type ValueChartStyle = "bars" | "bars-3d" | "horizontal";
+export type ValueChartStyle = "bars" | "bars-3d" | "horizontal" | "pie";
 
 /** By block or subbloque of a calculation: the title the appraiser gave it and the one the calculation gives. */
 export type OwnTitles = Record<string, { title: string; original: string }>;
@@ -419,8 +442,13 @@ export type Block = {
   awaitingCalculation?: boolean;
 };
 
-/** The photos a row (2 or 3) and the size of each (in % of its cell, 50–100) of a block of photographs. */
-export type PhotoGridSettings = { perRow: 2 | 3; size: number };
+/**
+ * The photos a row (1, 2 or 3) and the size of each (in % of its cell,
+ * 50–100) of a block of photographs; for the fichas of comparables, how
+ * their photos sit in their frames too (`fit`: fill it, the default, or show
+ * the whole photo), as any image offers (video 9.6, 19:01).
+ */
+export type PhotoGridSettings = { perRow: 1 | 2 | 3; size: number; fit?: "cover" | "contain" };
 
 export const PHOTO_GRID_SIZES = { min: 50, max: 100 } as const;
 
@@ -428,9 +456,10 @@ export const PHOTO_GRID_SIZES = { min: 50, max: 100 } as const;
 export function readPhotoGrid(value: unknown): PhotoGridSettings | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { perRow, size } = value as Record<string, unknown>;
-  if (perRow !== 2 && perRow !== 3) return undefined;
+  if (perRow !== 1 && perRow !== 2 && perRow !== 3) return undefined;
   const width = typeof size === "number" && Number.isFinite(size) ? Math.min(PHOTO_GRID_SIZES.max, Math.max(PHOTO_GRID_SIZES.min, Math.round(size))) : 100;
-  return { perRow, size: width };
+  const { fit } = value as Record<string, unknown>;
+  return { perRow, size: width, ...(fit === "cover" || fit === "contain" ? { fit } : {}) };
 }
 
 export type AppSection = {
@@ -454,6 +483,10 @@ export type AppSection = {
   titleBars?: "filled" | "outline";
   /** The document's title band under the page header, blue or white with a line. Carátula section only; absent means "filled". */
   titleBand?: "filled" | "outline";
+  /** «Marco de las tablas» of the whole document (video 9.10). Carátula section only; absent means none. */
+  tableFrame?: "none" | "thin" | "medium" | "thick";
+  /** The numbers on the foot of the pages (page-numbering.ts). Carátula section only; absent, the default of its print rules. */
+  pageNumbers?: import("./services/page-numbering").PageNumbering;
   /**
    * The name of the document, in the band under the header of every page.
    * Carátula section only; absent, the one of the kind of property

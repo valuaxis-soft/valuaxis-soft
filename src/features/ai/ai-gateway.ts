@@ -53,8 +53,21 @@ export type AiPrompt = {
  */
 export type AiWebSearchProgress = { searches: number; query: string | null; fetches?: number; phase?: "searching" | "fetching" | "reporting" };
 
-/** A page the provider opened during a search, as text: the server never downloads it itself. */
-export type AiFetchedPage = { url: string; text: string };
+/**
+ * A page the provider opened during a search, as text: the server never
+ * downloads it itself. `requestedUrl` is the address it was asked to open,
+ * when the page answered from another one (a listing that ends up in a list
+ * of results, video 9.10).
+ */
+export type AiFetchedPage = { url: string; text: string; requestedUrl?: string };
+
+/**
+ * A page the provider could not open, with its reason as the provider says it:
+ * `url_not_allowed` (the site does not let it read), `url_not_accessible` (the
+ * site answered with an error: a page that no longer exists, or a site that
+ * refuses every reader), and others.
+ */
+export type AiFetchFailure = { url: string; error: string };
 
 /** Where the time of a web search went, in milliseconds from its start: for the usage record, never shown. */
 export type AiWebSearchTimings = {
@@ -102,8 +115,16 @@ export interface AiGateway {
     data: T;
     usage: AiUsage;
     resultUrls: string[];
+    /**
+     * How old the search engine says each result is («April 30, 2025», «3 days
+     * ago»), by address, as it came; null when it does not say. A listing seen
+     * last a year ago is likely no longer published.
+     */
+    resultAges?: Record<string, string | null>;
     /** The pages the provider opened and returned as text. */
     pages: AiFetchedPage[];
+    /** The pages it tried to open and could not. */
+    fetchFailures?: AiFetchFailure[];
     timings?: AiWebSearchTimings;
   }>;
 }

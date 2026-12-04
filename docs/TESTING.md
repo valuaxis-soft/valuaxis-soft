@@ -42,9 +42,21 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `formula-cells.e2e.ts` maneja en un navegador las celdas de la tabla de instalaciones especiales de Costos como en Excel (videos 9.2 y 9.3): una fórmula que lee una columna borrada da `#REF!` y ningún valor, y Ctrl+Z lo regresa; «Insertar columna» del clic derecho de una celda; un clic y escribir reemplaza la cifra, doble clic va al final; un valor escrito sobre la fórmula del sistema la ofrece en la barra (mismas condiciones).
 
+`preview-window-sync.e2e.ts` abre la vista previa en su ventana aparte con el editor solo (sin «2 pantallas») y comprueba que lo que se escribe en un concepto llega a la ventana (videos 9.7 y 9.11; mismas condiciones).
+
 `first-visit-navigation.e2e.ts` crea un avalúo desde «Nuevo avalúo» con la plantilla por defecto (video 9.2): el menú de secciones no salta ningún número romano y muestra los mismos que imprime el dictamen; la primera visita a Costos, Mercado venta, Mercado rentas, Métodos, Conclusión e Ingresos no marca «Cambios pendientes» ni guarda; «Vista previa» guarda lo que el editor muestra y, al volver a abrirlo, el menú es el mismo (mismas condiciones).
 
 `conclusion-boxes-polish.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas): en Rentas, las etiquetas largas de los recuadros se leen en un renglón en el editor y en la vista previa y el marco grueso tiene el mismo color en los dos; la barra de fórmulas de una cifra de «Determinación del valor» de Ingresos lleva el nombre de su renglón; y en Costos un clic seguido de lo que se escribe, sin pausa, deja exactamente lo escrito.
+
+`ai-search-live-confirmation.e2e.ts` (mismas condiciones, y el servidor con «Buscar con IA» encendida: `ANTHROPIC_API_KEY` y `AI_COMPARABLE_SEARCH_ENABLED=true`; apagada, se omite; no llama a la IA: la búsqueda se guarda antes en el historial): en «Buscar con IA» de un avalúo de automóvil, el tipo de bien empieza en «Automóvil»; el anuncio cuya página nadie pudo leer dice «No se pudo confirmar que siga publicado», no se elige ni con «Elegir todos» y se elige al marcar «Lo abrí y sigue publicado»; «Crear ofertas» lo agrega con marca, modelo, año y precio (QA del 4 dic 2026, video 9.10.5).
+
+`stacked-subbloques.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas) arrastra en la carátula un subbloque a la izquierda de otro y uno más debajo del corto (video 9.7): el lugar se ve y se resalta durante el arrastre, quedan dos apilados junto al largo y la vista previa los imprime igual.
+
+`link-relations.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): «Vincular con…» encuentra «Cédula profesional» escrito «cedula» (video 9.7); la fecha vinculada al encabezado lleva el ícono de vínculo y el dato de una firma ofrece la misma «Relación»; y «Vínculo» de «Seleccionar conceptos» vincula por completo dos conceptos a la vez.
+
+`signature-lines.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): en «Firmas» de la carátula nombra la cédula («Cédula federal»), agrega un dato propio, sube la especialidad y la pone en negritas con el clic derecho (videos 9.6 y 9.7); la vista previa los imprime en ese orden, con los dos puntos después de la cédula y la especialidad en un renglón.
+
+`caratula-cover-sem9.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): el zoom de «Encuadre en la carátula» sigue al ratón de 100 % a 150 % sin regresarse y el panel no se mueve; el título del bien se imprime como se escribió; «Encabezado del documento» muestra los datos del despacho; una leyenda toma negrita con Ctrl+B y cursiva con el clic derecho y así se imprime; «Datos del despacho» avisa lo que no se ha guardado, guarda al primer clic y el encabezado del avalúo lo lee; y «Diseño del subbloque» explica cuándo sirve la lista de una columna (videos 9.6 y 9.7).
 
 ## Avalúo de demostración
 

@@ -116,7 +116,7 @@ test("the radius is clamped to the slider's steps and the request needs a point 
 
 test("the hover card shows photo, type, value, surface and validity, with the texts escaped", () => {
   const html = comparablePinCardHtml(pin({ location: "Calle <Perla> & \"Ópalo\"", thumbnailUrl: "https://cdn.test/foto.jpg?x=1&y=2" }));
-  assert.match(html, /C-00012 · Inmuebles en venta/);
+  assert.match(html, /C-00012 · Casas en venta \(sin tipo\)/);
   assert.match(html, /\$3,200,000 · \$17,778\/m²/);
   assert.match(html, /180 m² · 3 rec · 2\.5 baños · terreno 250 m²/);
   assert.match(html, /Vigente hasta/);

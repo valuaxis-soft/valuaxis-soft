@@ -147,7 +147,7 @@ test("the full save accepts the signature list next to the carátula's texts", (
 test("the dictamen prints every signature, one or ten, with its cédula and title", () => {
   const render = (firmas: CaratulaFormData["firmas"]) => renderToStaticMarkup(createElement(CaratulaSignaturesModule, { caratula: { ...caratula, firmas } }));
   const two = render([ana, beto]);
-  assert.match(two, /Arq\. Ana Ruiz[\s\S]*Cédula profesional 7654321[\s\S]*Perito valuador[\s\S]*Ing\. Beto Díaz[\s\S]*Cédula profesional 1234567/);
+  assert.match(two, /Arq\. Ana Ruiz[\s\S]*Cédula profesional: 7654321[\s\S]*Perito valuador[\s\S]*Ing\. Beto Díaz[\s\S]*Cédula profesional: 1234567/);
   assert.equal(two.match(/border-t/g)?.length, 2);
   assert.match(two, /flex-wrap/);
 

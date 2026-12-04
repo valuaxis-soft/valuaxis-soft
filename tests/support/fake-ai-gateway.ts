@@ -27,7 +27,9 @@ export function createFakeAiGateway(script: {
    * addresses the provider's search returned and the pages it opened, as
    * text; its queries are reported as progress.
    */
-  webSearch?: { answer: unknown | ((prompt: AiPrompt) => unknown); resultUrls?: string[]; queries?: string[]; pages?: AiFetchedPage[]; delayMs?: number };
+  webSearch?: {
+    answer: unknown | ((prompt: AiPrompt) => unknown); resultUrls?: string[]; resultAges?: Record<string, string | null>; queries?: string[]; pages?: AiFetchedPage[]; delayMs?: number;
+  };
   /** What each long composition answers (the blog's drafts), one per call in order, or decided from the prompt. */
   compositions?: unknown[] | ((prompt: AiPrompt, index: number) => unknown);
   /** Every call fails this way. */
@@ -55,6 +57,7 @@ export function createFakeAiGateway(script: {
         data: schema.parse(typeof answer === "function" ? answer(prompt) : answer),
         usage: { ...usage("fake-search"), inputTokens: 42_000, outputTokens: 3_000, webSearches: queries.length },
         resultUrls: script.webSearch.resultUrls ?? [],
+        resultAges: script.webSearch.resultAges,
         pages,
       };
     },

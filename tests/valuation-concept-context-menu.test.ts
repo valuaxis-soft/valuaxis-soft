@@ -19,6 +19,7 @@ import {
   SOURCE_FORMAT_HINT,
   conceptContextMenu,
   spacingChoices,
+  spacingLabel,
   type ConceptMenuGroup,
   type ConceptMenuTarget,
 } from "../src/features/valuations/services/concept-context-menu";
@@ -56,13 +57,13 @@ test("a concept's right-click menu offers what its ⋮ menu and the selection do
   const groups = conceptContextMenu(textConcept);
   assert.deepEqual(groups.map((group) => group.map((item) => item.label)), [
     ["Negrita (N)", "Cursiva (K)", "Subrayado (S)"],
-    ["Formato del valor", "Tipo de dato", "Formato de fecha", "Renglón", "Espacio antes", "Espacio después", "Unir líneas", "Quitar espacios y renglones de más"],
+    ["Formato del valor", "Tipo de dato", "Formato de fecha", "Formato de celda", "Alineación", "Espacio antes", "Espacio después", "Unir líneas", "Quitar espacios y renglones de más"],
     ["Subir concepto", "Bajar concepto", "Duplicar", "Mover a…", "Seleccionar varios…"],
     ["Vincular con…", "Desvincular"],
     ["Eliminar concepto…"],
   ]);
   const enabled = groups.flat().filter((item) => !item.disabled).map((item) => item.action);
-  assert.deepEqual(enabled, ["bold", "italic", "underline", "value-format", "data-type", "row-style", "spacing-before", "spacing-after", "duplicate", "move-to", "select", "link-to", "delete"]);
+  assert.deepEqual(enabled, ["bold", "italic", "underline", "value-format", "data-type", "row-style", "align", "spacing-before", "spacing-after", "duplicate", "move-to", "select", "link-to", "delete"]);
   assert.equal(entry(groups, "delete").destructive, true);
   // What does not apply stays, disabled, with the reason.
   assert.equal(entry(groups, "move-up").hint, DRAG_TO_ORDER_HINT);
@@ -99,7 +100,7 @@ test("the concept menu follows the concept: its type, its value, a linked format
 test("a concept the calculation writes keeps its spacing, row style and selection; its value and place stay the calculation's", () => {
   const groups = conceptContextMenu({ ...textConcept, generated: true, takesTextMarks: false, canDuplicate: false, canMoveTo: false, canDelete: false });
   const enabled = groups.flat().filter((item) => !item.disabled).map((item) => item.action);
-  assert.deepEqual(enabled, ["row-style", "spacing-before", "spacing-after", "select"]);
+  assert.deepEqual(enabled, ["row-style", "align", "spacing-before", "spacing-after", "select"]);
   assert.equal(entry(groups, "value-format").hint, GENERATED_CONCEPT_HINT);
   assert.equal(entry(groups, "duplicate").hint, GENERATED_CONCEPT_HINT);
   assert.equal(entry(groups, "delete").hint, GENERATED_CONCEPT_DELETE_HINT);
@@ -107,9 +108,14 @@ test("a concept the calculation writes keeps its spacing, row style and selectio
   assert.deepEqual(groups.flat().map((item) => item.action), conceptContextMenu(textConcept).flat().map((item) => item.action));
 });
 
-test("the spacing submenus offer up to five blank lines and keep a larger one already set", () => {
-  assert.deepEqual(spacingChoices(undefined), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(spacingChoices(8), [0, 1, 2, 3, 4, 5, 8]);
+test("the spacing submenus offer up to five lines of the text and keep another one already set", () => {
+  // Video 9.8, 04:12: «1 espacio» moved one point; each choice is now a whole line of the 11 px text.
+  assert.deepEqual(spacingChoices(undefined), [0, 15, 30, 45, 60, 75]);
+  assert.deepEqual(spacingChoices(8), [0, 8, 15, 30, 45, 60, 75]);
+  assert.equal(spacingLabel(0), "Sin espacio");
+  assert.equal(spacingLabel(15), "1 renglón");
+  assert.equal(spacingLabel(30), "2 renglones");
+  assert.equal(spacingLabel(8), "8 puntos");
 });
 
 /* ── The title menu of a block, with the toolbar's reasons ─────────── */

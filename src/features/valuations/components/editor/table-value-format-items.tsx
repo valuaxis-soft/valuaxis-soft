@@ -63,16 +63,18 @@ export const DECIMAL_OPTIONS: Array<number | undefined> = [undefined, ...Array.f
  * same lists as the concepts' (video 5.7). `current` marks what it has now;
  * the choice goes to `onUnit` or `onDecimals`, each keeping the other half.
  */
-export function ValueFormatItems({ kind, parts, current, onUnit, onDecimals }: {
+export function ValueFormatItems({ kind, parts, current, onUnit, onDecimals, words }: {
   kind: "units" | "decimals";
   parts: MenuParts;
   current?: TableCellFormat;
   onUnit: (unit: TableValueUnit) => void;
   onDecimals: (decimals: number | undefined) => void;
+  /** «En letra» among the units, where a figure may print in words (the rows of a box, video 9.15, 05:41); chosen, no other unit is. */
+  words?: { chosen: boolean; onChoose: () => void };
 }) {
   const { Item, Separator } = parts;
   const { units: firmUnits } = useCustomUnits();
-  const unit = tableValueUnit(current);
+  const unit: TableValueUnit | { kind: "words" } = words?.chosen ? { kind: "words" } : tableValueUnit(current);
   const decimals = tableValueDecimals(current);
   if (kind === "decimals") {
     return DECIMAL_OPTIONS.map((option) => (
@@ -87,11 +89,12 @@ export function ValueFormatItems({ kind, parts, current, onUnit, onDecimals }: {
       <Item onClick={() => onUnit({ kind: "auto" })}>{mark(unit.kind === "auto")}Automático</Item>
       {TABLE_UNIT_OPTIONS.map((option) => {
         const next: TableValueUnit = { kind: "unit", unit: option.value as Exclude<typeof option.value, "custom"> };
-        return <Item key={option.value} onClick={() => onUnit(next)}>{mark(sameUnit(unit, next))}{option.label}</Item>;
+        return <Item key={option.value} onClick={() => onUnit(next)}>{mark(unit.kind !== "words" && sameUnit(unit, next))}{option.label}</Item>;
       })}
+      {words ? <Item onClick={words.onChoose} data-value-unit="words">{mark(words.chosen)}En letra</Item> : null}
       {firmUnits.length ? <Separator /> : null}
       {firmUnits.map((name) => (
-        <Item key={`firm:${name}`} onClick={() => onUnit({ kind: "firm", unit: name })}>{mark(sameUnit(unit, { kind: "firm", unit: name }))}{name} · del despacho</Item>
+        <Item key={`firm:${name}`} onClick={() => onUnit({ kind: "firm", unit: name })}>{mark(unit.kind !== "words" && sameUnit(unit, { kind: "firm", unit: name }))}{name} · del despacho</Item>
       ))}
       <Separator />
       <Item onClick={() => onUnit({ kind: "text" })}>{mark(unit.kind === "text")}Texto</Item>

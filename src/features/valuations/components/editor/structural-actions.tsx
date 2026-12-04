@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { IndentOffsetControl } from "./indent-offset-control";
 import { cn } from "@/lib/utils";
 import { ArrowDownToLine, ChevronDown, ChevronUp, TextAlignStart , Eye, EyeOff, FilePlus2, LayoutList, RectangleHorizontal, RectangleVertical, SeparatorHorizontal, Trash2 } from "lucide-react";
-import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
+import { COLUMN_GAPS_CHOICES, withColumnGaps, withLabelGuide, type ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import type { ApartadoPresentationMode } from "@/features/valuations/model";
 import { PAGE_BREAK_LABELS, PAGE_ORIENTATION_LABELS, type PageBreakMode, type PageOrientation } from "@/features/valuations/services/document-structure";
 
@@ -266,12 +266,17 @@ function DeleteAction({
   );
 }
 
+/**
+ * «Sangría de conceptos» of a block or subbloque (video 9.8, 04:48: «esta
+ * opción es sangría, cámbienlo en todos»; it said «Alineación») and, under
+ * it, «Quitar huecos por columna» (video 9.7, 13:59: «eliminar los espacios
+ * por columna»).
+ */
 function ConceptPresentationControl({
   conceptPresentation,
   disabled = false,
   lock,
   onChange,
-  onResetAll,
 }: {
   conceptPresentation?: ConceptPresentation;
   disabled?: boolean;
@@ -281,6 +286,7 @@ function ConceptPresentationControl({
 }) {
   const isCustom = conceptPresentation?.mode === "custom";
   const currentOffset = conceptPresentation?.labelGuideOffsetPx ?? 0;
+  const gaps = conceptPresentation?.columnGaps;
 
   return (
     <Popover>
@@ -290,25 +296,26 @@ function ConceptPresentationControl({
             type="button"
             size="icon-sm"
             variant="outline"
-            aria-label="Alineación de conceptos"
-            title={lock ?? "Alineación de conceptos"}
+            aria-label="Sangría de conceptos"
+            title={lock ?? "Sangría de conceptos y huecos por columna"}
             disabled={disabled || Boolean(lock)}
+            className={cn(gaps && "border-primary/50 bg-primary/10 text-primary")}
             data-structural-action="alignment"
           >
             <TextAlignStart/>
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-64 p-3">
+      <PopoverContent align="end" className="w-72 p-3">
         <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Alineación de conceptos</p>
+          <p className="text-xs font-medium text-muted-foreground">Sangría de conceptos</p>
           <Button
             type="button"
             size="sm"
             variant={isCustom ? "outline" : "default"}
             className="w-full justify-start text-xs"
             disabled={disabled}
-            onClick={() => onChange(undefined)}
+            onClick={() => onChange(withLabelGuide(conceptPresentation, undefined))}
           >
             Predeterminada
           </Button>
@@ -318,7 +325,7 @@ function ConceptPresentationControl({
             variant={isCustom ? "default" : "outline"}
             className="w-full justify-start text-xs"
             disabled={disabled}
-            onClick={() => onChange({ mode: "custom", labelGuideOffsetPx: 0 })}
+            onClick={() => onChange(withLabelGuide(conceptPresentation, { mode: "custom", labelGuideOffsetPx: 0 }))}
           >
             Personalizada
           </Button>
@@ -326,17 +333,48 @@ function ConceptPresentationControl({
             <IndentOffsetControl
               value={currentOffset}
               disabled={disabled}
-              onChange={(offset) => onChange({ mode: "custom", labelGuideOffsetPx: offset })}
+              onChange={(offset) => onChange(withLabelGuide(conceptPresentation, { mode: "custom", labelGuideOffsetPx: offset }))}
             />
           )}
-          {onResetAll ? (
-            <>
-              <div className="border-t pt-2" />
-            </>
-          ) : null}
+          <div className="space-y-1 border-t pt-2" role="radiogroup" aria-label="Quitar huecos por columna" data-column-gaps={gaps ?? "off"}>
+            <p className="text-xs font-medium text-muted-foreground">Quitar huecos por columna</p>
+            {COLUMN_GAPS_CHOICES.map((choice) => (
+              <Button
+                key={choice.label}
+                type="button"
+                size="sm"
+                role="radio"
+                aria-checked={gaps === choice.value}
+                variant={gaps === choice.value ? "default" : "outline"}
+                className="w-full justify-start text-xs"
+                disabled={disabled}
+                onClick={() => onChange(withColumnGaps(conceptPresentation, choice.value))}
+              >
+                {choice.label}
+              </Button>
+            ))}
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Los conceptos de esa columna van uno tras otro, cada uno con su espacio y su sangría: un concepto de dos renglones ya no deja un renglón vacío en la otra columna, y el «Espacio antes» solo mueve su columna.
+            </p>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** A small drawing of how the subbloque prints: its concepts in two columns, or one under another with the names lined up. */
+function DesignSketch({ columns = false }: { columns?: boolean }) {
+  const line = (key: number) => (
+    <span key={key} className="flex items-center gap-1">
+      <span className={cn("h-1.5 rounded-full bg-current opacity-60", columns ? "w-6" : "ml-auto w-8")} />
+      <span className="h-1.5 w-10 rounded-full bg-current opacity-30" />
+    </span>
+  );
+  return (
+    <span className={cn("grid w-full gap-1", columns ? "grid-cols-2" : "grid-cols-1 pr-16")} aria-hidden="true">
+      {[0, 1, 2, 3].map(line)}
+    </span>
   );
 }
 
@@ -369,31 +407,37 @@ function ApartadoPresentationModeControl({
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-48 p-3">
+      <PopoverContent align="end" className="w-80 p-3" data-subblock-design="">
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">Diseño del subbloque</p>
           <Button
             type="button"
             size="sm"
             variant={!isTechnical ? "default" : "outline"}
-            className="w-full justify-start text-xs"
+            className="h-auto w-full flex-col items-start gap-1 py-2 text-left text-xs whitespace-normal"
             disabled={disabled}
             onClick={() => onChange(undefined)}
           >
-            Normal: concepto y dato lado a lado
+            <span>Normal: como lo acomodas aquí</span>
+            <DesignSketch columns />
           </Button>
           <Button
             type="button"
             size="sm"
             variant={isTechnical ? "default" : "outline"}
-            className="w-full justify-start text-xs"
+            className="h-auto w-full flex-col items-start gap-1 py-2 text-left text-xs whitespace-normal"
             disabled={disabled}
             onClick={() => onChange("technical-list")}
           >
-            Lista de una columna
+            <span>Lista de una columna (ficha técnica)</span>
+            <DesignSketch />
           </Button>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            En la lista cada concepto va con su dato en un renglón angosto, uno debajo de otro, como una ficha técnica. No cambia el tamaño de la letra.
+          {/* Video 9.7, 07:39: «o me explican en qué casos, o me lo quitan». */}
+          <p className="text-[11px] leading-snug text-muted-foreground" data-subblock-design-help="">
+            Con «Normal» el dictamen imprime los conceptos en las columnas en que los acomodas aquí. Con «Lista», aunque aquí estén en dos o tres
+            columnas, el dictamen los imprime uno debajo de otro, con los nombres alineados y los datos empezando a la misma altura. Sirve para la
+            ficha técnica de una máquina o un vehículo (Marca, Modelo, Serie, Motor…), que se lee de corrido, sin tener que reacomodar los conceptos.
+            No cambia el tamaño de la letra ni lo que se ve aquí.
           </p>
         </div>
       </PopoverContent>

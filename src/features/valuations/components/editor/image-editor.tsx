@@ -1,6 +1,7 @@
 "use client";
 
 import { type ChangeEvent } from "react";
+import { MarkedCaptionInput } from "./marked-caption-input";
 import type { ImageCaption, ImageCaptionAlign, ImageCaptionPosition, ImageContent } from "@/features/valuations/model";
 import { captionsPatch, imageCaptions, moveCaption, newCaption, nextRotation } from "@/features/valuations/services/image-captions";
 
@@ -42,6 +43,7 @@ import {
   X,
 } from "lucide-react";
 
+import { ContentItemTransferMenu } from "./structure-transfer-actions";
 import { cn } from "@/lib/utils";
 import { useCroquisGenerator } from "@/features/maps/components/croquis-generator";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
@@ -218,6 +220,7 @@ export function ImageEditorItem({
             <RotateCw />
           </Button>
           <ImageFramingPopover image={image} readOnly={readOnly} onUpdate={onUpdate} />
+          <ContentItemTransferMenu item={{ type: "image", id: image.id }} size="icon-sm" />
           {onUpload && (
             <UploadButton
               accept={DOCUMENT_IMAGE_ACCEPT}
@@ -383,14 +386,14 @@ export function CaptionControls({
       </div>
       {captions.map((caption, index) => (
         <div className="flex flex-wrap items-center gap-1" key={caption.id} data-image-caption={caption.id}>
-          <Input
-            className="h-7 min-w-32 flex-1 text-xs"
+          <MarkedCaptionInput
+            className="h-7 text-xs"
             placeholder="Texto de leyenda"
             aria-label={`Leyenda ${index + 1}`}
             autoComplete="off"
             disabled={readOnly}
             value={caption.text}
-            onChange={(e) => change(caption.id, { text: e.target.value })}
+            onChange={(text) => change(caption.id, { text })}
           />
           <NativeSelect
             className="h-7 w-24 text-xs"

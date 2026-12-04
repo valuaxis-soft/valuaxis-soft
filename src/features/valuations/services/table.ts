@@ -54,6 +54,12 @@ export type TableCellV2 =
       value: string;
       format?: TableCellFormat;
       calc?: CalculatedFigure;
+      /**
+       * The datum of the valuation the cell follows, brought with «Buscar
+       * texto» (video 9.12, 08:27): its text is written again whenever that
+       * datum changes (cell-links.ts). Typing in the cell takes it off.
+       */
+      link?: string;
     }
   | {
       kind: "formula";
@@ -228,8 +234,23 @@ export type GeneratedBoxRows = {
 /** The background of a row of a box, in the colours of the document's palette. */
 export type BoxShade = "none" | "pastel" | "solid";
 
-/** What was chosen for a row of a box, over how the calculation prints it; only what was chosen is kept. */
-export type BoxRowStyle = { bold?: boolean; italic?: boolean; underline?: boolean; shade?: BoxShade };
+/** The letter of a row or a title of a box, as the «Tamaño» of a formula (video 9.15, 03:31: «aumentar su tamaño, como tipo lo de las fórmulas»). */
+export type BoxTextSize = "normal" | "large" | "xlarge";
+
+/**
+ * What was chosen for a row of a box, over how the calculation prints it; only
+ * what was chosen is kept. The title of a box keeps its own under the key of
+ * its caption (`summaryCaptionKey`, video 9.15, 02:37).
+ */
+export type BoxRowStyle = { bold?: boolean; italic?: boolean; underline?: boolean; shade?: BoxShade; size?: BoxTextSize };
+
+/**
+ * How the figure of a row of a box prints, whatever wrote it (video 9.15,
+ * 04:26–06:06): «Unidades de valor» and «Decimales» (`format`), «En letra»
+ * (`words`) and «Redondeo» (`rounding`, Excel ROUND digits), which formulas
+ * that read the row read too.
+ */
+export type BoxValueFormat = { format?: TableCellFormat; words?: boolean; rounding?: number };
 
 /** A line of boxes, over or under the table: one to three, from left to right. */
 export type BoxLine = {
@@ -258,10 +279,20 @@ export type BoxArrangement = {
   untitled?: string[];
   /** By row key. */
   styles?: Record<string, BoxRowStyle>;
+  /** How each row's figure prints, by row key. */
+  values?: Record<string, BoxValueFormat>;
 };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
-export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame">;
+export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame" | "boxStyle">;
+
+/**
+ * How the boxes of a table look beyond their frame (video 9.11, 03:15 and
+ * 19:43): as wide as what each holds instead of sharing their line
+ * (`fit`), and a relief so they do not read flat (`relief`): a shadow at
+ * their side or a soft tone inside. Absent, as always.
+ */
+export type TableBoxStyle = { fit?: boolean; relief?: "shadow" | "tone" };
 
 /**
  * A column the appraiser adds to a table the calculation writes: text or
@@ -362,8 +393,10 @@ export type GeneratedTableLayout = {
   boxRows?: Record<string, GeneratedBoxRows>;
   /** Where each box goes, the appraiser's own boxes and how their rows print. */
   boxes?: BoxArrangement;
-  /** How thick the frame of the boxes prints (video 9.2, 20:05); absent, as always (1.5 px). */
-  boxFrame?: Exclude<TableFrame, "none">;
+  /** How thick the frame of the boxes prints (video 9.2, 20:05), or none (video 9.10); absent, as always (1.5 px). */
+  boxFrame?: TableFrame;
+  /** Width and relief of the boxes (video 9.11). */
+  boxStyle?: TableBoxStyle;
   /** "Formato de la tabla": how wide it prints, over what the calculation set. */
   widthMode?: TableWidthMode;
   /** "Formato de la tabla": decimals its figures print with (0–4); the calculation's values are kept whole. */
@@ -443,6 +476,12 @@ export type TableSchema = {
   settingColumns?: string[];
   /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
   boxesOnly?: boolean;
+  /**
+   * A table of the goal programming of «Método» (video 9.15): its comparables
+   * and criteria, or the coefficients «Resolver como LINGO» writes
+   * (services/goal-program-table.ts). It prints and is edited as any table.
+   */
+  goalProgram?: "comparables" | "coefficients";
   /** The title names the table in the editor and is not printed above it. */
   hideCaption?: boolean;
   /**
@@ -493,6 +532,12 @@ export type TableSchema = {
   plain?: boolean;
   /** "content": the printed table is as wide as its columns need; absent or "page", the width of the page. */
   widthMode?: TableWidthMode;
+  /**
+   * What «Aplicar a todo el documento» gave the table last (its heights,
+   * frame, lines and width): a new table is made with it even after one of
+   * the others was changed apart (video 9.12, 10:02; table-format-scope.ts).
+   */
+  documentFormat?: TableDocumentFormat;
   /**
    * Decimals the results of the table's formulas are shown with (0–4), in the
    * editor and in print; a cell with a format of its own keeps it. Absent, a
@@ -1219,7 +1264,7 @@ export function duplicateTableRow(table: TableV2, rowIndex: number): TableV2 {
   for (const col of table.columns) {
     const cell = source.cells[col.id];
     if (cell?.kind === "value") {
-      cells[col.id] = { kind: "value", value: cell.value };
+      cells[col.id] = { kind: "value", value: cell.value, ...(cell.link ? { link: cell.link } : {}) };
     } else if (cell?.kind === "formula") {
       cells[col.id] = { ...cell, formula: formulaForRow(cell.formula, source.id, newRowId) };
     } else {
@@ -1451,33 +1496,52 @@ function formulaForRow(formula: TableFormula, fromRowId: string, toRowId: string
 const OUTSIDE_ROW_ID = "#REF!";
 
 /**
- * The same expression copied `offset` rows down its own table (up when
- * negative), as a spreadsheet copies a formula: every reference to a cell of
- * that table moves as many rows, except a row fixed with "$" (B$2, $B$2).
- * References to other tables and to concepts stay where they are.
+ * The tables a copied formula may read besides its own, by id: a reference to
+ * one of them moves along it as one to the formula's own table does (video
+ * 9.15, 00:54: «que vaya bajando el valor en automático… porque no está fija»).
  */
-function expressionShifted(expression: FormulaExpression, rowIds: string[], offset: number): FormulaExpression {
-  const shiftRow = (rowId: string) => {
-    const index = rowIds.indexOf(rowId);
+export type FormulaTablesOf = (tableId: string) => TableV2 | undefined;
+
+/** Ids in the order a formula's addresses count them, of the reference's table: the formula's own when it names none. */
+const orderOf = (own: string[], tableId: string | undefined, tablesOf: FormulaTablesOf | undefined, along: "rows" | "columns") => {
+  if (!tableId) return own;
+  const other = tablesOf?.(tableId);
+  if (!other) return null;
+  return along === "rows" ? other.rows.map((row) => row.id) : getDisplayColumns(other).map((column) => column.id);
+};
+
+/**
+ * The same expression copied `offset` rows down its own table (up when
+ * negative), as a spreadsheet copies a formula: every reference to a cell
+ * moves as many rows, except a row fixed with "$" (B$2, $B$2), also one to
+ * another table (`tablesOf`, as Excel moves «Hoja2!F1»). Concepts stay where
+ * they are; a reference to a table `tablesOf` does not know, too.
+ */
+function expressionShifted(expression: FormulaExpression, rowIds: string[], offset: number, tablesOf?: FormulaTablesOf): FormulaExpression {
+  const shiftRow = (rowId: string, ids: string[]) => {
+    const index = ids.indexOf(rowId);
     // A row that is no longer in the table stays a broken reference.
     if (index === -1) return rowId;
-    return rowIds[index + offset] ?? OUTSIDE_ROW_ID;
+    return ids[index + offset] ?? OUTSIDE_ROW_ID;
   };
-  const move = <T extends FormulaCellCorner>(corner: T): T => (corner.fixedRow ? corner : { ...corner, rowId: shiftRow(corner.rowId) });
+  const move = <T extends FormulaCellCorner>(corner: T, ids: string[] | null): T => (corner.fixedRow || !ids ? corner : { ...corner, rowId: shiftRow(corner.rowId, ids) });
   switch (expression.type) {
     case "operand": {
       const operand = expression.operand;
-      if (operand.type === "cell" && !operand.tableId) return { type: "operand", operand: move(operand) };
-      if (operand.type === "row") return { type: "operand", operand: { ...operand, rowId: shiftRow(operand.rowId) } };
-      if (operand.type === "range") return { type: "operand", operand: { ...operand, cells: operand.cells.map(move) } };
-      if (operand.type === "span" && !operand.tableId) return { type: "operand", operand: { ...operand, from: move(operand.from), to: move(operand.to) } };
+      if (operand.type === "cell") return { type: "operand", operand: move(operand, orderOf(rowIds, operand.tableId, tablesOf, "rows")) };
+      if (operand.type === "row") return { type: "operand", operand: { ...operand, rowId: shiftRow(operand.rowId, rowIds) } };
+      if (operand.type === "range") return { type: "operand", operand: { ...operand, cells: operand.cells.map((cell) => move(cell, rowIds)) } };
+      if (operand.type === "span") {
+        const ids = orderOf(rowIds, operand.tableId, tablesOf, "rows");
+        return { type: "operand", operand: { ...operand, from: move(operand.from, ids), to: move(operand.to, ids) } };
+      }
       return expression;
     }
     case "binary":
     case "compare":
-      return { ...expression, left: expressionShifted(expression.left, rowIds, offset), right: expressionShifted(expression.right, rowIds, offset) };
+      return { ...expression, left: expressionShifted(expression.left, rowIds, offset, tablesOf), right: expressionShifted(expression.right, rowIds, offset, tablesOf) };
     case "function":
-      return { ...expression, args: expression.args.map((arg) => expressionShifted(arg, rowIds, offset)) };
+      return { ...expression, args: expression.args.map((arg) => expressionShifted(arg, rowIds, offset, tablesOf)) };
     default:
       return expression;
   }
@@ -1502,7 +1566,7 @@ const isEmptyCell = (cell: TableCellV2 | undefined) => !cell || (cell.kind === "
  * the column of a reference never does, the copies stay in their column.
  * Rows whose cell already holds a value or a formula are skipped unless `overwrite`.
  */
-export function fillColumnWithFormula(table: TableV2, rowId: string, columnId: string, options: { overwrite?: boolean } = {}): TableV2 {
+export function fillColumnWithFormula(table: TableV2, rowId: string, columnId: string, options: { overwrite?: boolean; tablesOf?: FormulaTablesOf } = {}): TableV2 {
   const sourceIndex = table.rows.findIndex((row) => row.id === rowId);
   const source = table.rows[sourceIndex]?.cells[columnId];
   if (isFillableValue(source)) {
@@ -1516,7 +1580,7 @@ export function fillColumnWithFormula(table: TableV2, rowId: string, columnId: s
       if (row.id === rowId) return row;
       const current = row.cells[columnId];
       if (!options.overwrite && !isEmptyCell(current)) return row;
-      const formula = { ...source.formula, expression: expressionShifted(source.formula.expression, rowIds, index - sourceIndex) };
+      const formula = { ...source.formula, expression: expressionShifted(source.formula.expression, rowIds, index - sourceIndex, options.tablesOf) };
       return { ...row, cells: { ...row.cells, [columnId]: { ...source, formula } } };
     }),
   };
@@ -1537,30 +1601,33 @@ export function fillReplacedCount(table: TableV2, rowId: string, columnId: strin
 /**
  * The same expression copied `offset` columns to the right of where it is
  * (to the left when negative), among the columns as the table shows them:
- * every reference to a cell of the formula's own table moves as many columns,
- * except a column fixed with "$" ($B2, $B$2). Rows never move.
+ * every reference to a cell moves as many columns, except a column fixed
+ * with "$" ($B2, $B$2), also one to another table (`tablesOf`). Rows never move.
  */
-function expressionShiftedColumns(expression: FormulaExpression, columnIds: string[], offset: number): FormulaExpression {
-  const shiftColumn = (columnId: string) => {
-    const index = columnIds.indexOf(columnId);
+function expressionShiftedColumns(expression: FormulaExpression, columnIds: string[], offset: number, tablesOf?: FormulaTablesOf): FormulaExpression {
+  const shiftColumn = (columnId: string, ids: string[]) => {
+    const index = ids.indexOf(columnId);
     if (index === -1) return columnId;
-    return columnIds[index + offset] ?? OUTSIDE_ROW_ID;
+    return ids[index + offset] ?? OUTSIDE_ROW_ID;
   };
-  const move = <T extends FormulaCellCorner>(corner: T): T => (corner.fixedColumn ? corner : { ...corner, columnId: shiftColumn(corner.columnId) });
+  const move = <T extends FormulaCellCorner>(corner: T, ids: string[] | null): T => (corner.fixedColumn || !ids ? corner : { ...corner, columnId: shiftColumn(corner.columnId, ids) });
   switch (expression.type) {
     case "operand": {
       const operand = expression.operand;
-      if (operand.type === "cell" && !operand.tableId) return { type: "operand", operand: move(operand) };
-      if (operand.type === "column") return { type: "operand", operand: { ...operand, columnId: shiftColumn(operand.columnId) } };
-      if (operand.type === "range") return { type: "operand", operand: { ...operand, cells: operand.cells.map(move) } };
-      if (operand.type === "span" && !operand.tableId) return { type: "operand", operand: { ...operand, from: move(operand.from), to: move(operand.to) } };
+      if (operand.type === "cell") return { type: "operand", operand: move(operand, orderOf(columnIds, operand.tableId, tablesOf, "columns")) };
+      if (operand.type === "column") return { type: "operand", operand: { ...operand, columnId: shiftColumn(operand.columnId, columnIds) } };
+      if (operand.type === "range") return { type: "operand", operand: { ...operand, cells: operand.cells.map((cell) => move(cell, columnIds)) } };
+      if (operand.type === "span") {
+        const ids = orderOf(columnIds, operand.tableId, tablesOf, "columns");
+        return { type: "operand", operand: { ...operand, from: move(operand.from, ids), to: move(operand.to, ids) } };
+      }
       return expression;
     }
     case "binary":
     case "compare":
-      return { ...expression, left: expressionShiftedColumns(expression.left, columnIds, offset), right: expressionShiftedColumns(expression.right, columnIds, offset) };
+      return { ...expression, left: expressionShiftedColumns(expression.left, columnIds, offset, tablesOf), right: expressionShiftedColumns(expression.right, columnIds, offset, tablesOf) };
     case "function":
-      return { ...expression, args: expression.args.map((arg) => expressionShiftedColumns(arg, columnIds, offset)) };
+      return { ...expression, args: expression.args.map((arg) => expressionShiftedColumns(arg, columnIds, offset, tablesOf)) };
     default:
       return expression;
   }
@@ -1574,7 +1641,7 @@ function expressionShiftedColumns(expression: FormulaExpression, columnIds: stri
  * "$" ($B2, $B$2) does not move; the row of a reference never does. Cells
  * that already hold a value or a formula are skipped unless `overwrite`.
  */
-export function fillRowWithFormula(table: TableV2, rowId: string, columnId: string, options: { overwrite?: boolean } = {}): TableV2 {
+export function fillRowWithFormula(table: TableV2, rowId: string, columnId: string, options: { overwrite?: boolean; tablesOf?: FormulaTablesOf } = {}): TableV2 {
   const row = table.rows.find((item) => item.id === rowId);
   const source = row?.cells[columnId];
   if (row && isFillableValue(source)) {
@@ -1591,7 +1658,7 @@ export function fillRowWithFormula(table: TableV2, rowId: string, columnId: stri
     if (id === columnId) return;
     const current = cells[id];
     if (!options.overwrite && !isEmptyCell(current)) return;
-    const formula = { ...source.formula, expression: expressionShiftedColumns(source.formula.expression, columnIds, index - sourceIndex) };
+    const formula = { ...source.formula, expression: expressionShiftedColumns(source.formula.expression, columnIds, index - sourceIndex, options.tablesOf) };
     cells[id] = { ...source, formula };
   });
   return { ...table, rows: table.rows.map((item) => (item.id === rowId ? { ...item, cells } : item)) };
@@ -2076,6 +2143,8 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
 /** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
 export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules", "frameHeader"] as const;
 export type TableLineFormat = Pick<TablePrintLayout, (typeof TABLE_LINE_FORMAT_KEYS)[number]>;
+/** The heights, frame and lines of a table and how wide it prints: what «Aplicar a…» gives the others. */
+export type TableDocumentFormat = TableLineFormat & { widthMode?: "content" };
 
 export function tableLineFormat(table: Pick<TableV2, "schema">): TableLineFormat {
   const { headerHeight, rowHeight, frame, rules, frameHeader } = tablePrintLayout(table);
@@ -2119,6 +2188,16 @@ export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch
     headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...schema
   } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
+}
+
+/**
+ * "Alineación" of the table: a table as wide as the page has no room to sit
+ * at the centre or the right, so choosing either one also fits it to its
+ * content, and the alignment shows (video 9.6, 02:00: «lo alineé, pero acá no se ve»).
+ */
+export function alignTable(table: TableV2, align: TableAlign): TableV2 {
+  const aligned = setTablePrintLayout(table, { align });
+  return align !== "left" && aligned.schema?.widthMode !== "content" ? setTableWidthMode(aligned, "content") : aligned;
 }
 
 /** "Mostrar el título en el dictamen": the title printed above the table, or only naming it in the editor. */

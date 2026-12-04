@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/table";
 import type { TableContent } from "@/features/valuations/model";
 import { cn } from "@/lib/utils";
-import { BOX_FRAME_PX, arrangeBoxes, boxFrameOf, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
+import { BOX_FRAME_PX, arrangeBoxes, boxFrameOf, boxStyleOf, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
 import { boxRowPrintedText } from "../services/box-row-text";
 import {
   DEFAULT_TABLE_TITLE,
@@ -209,6 +209,9 @@ function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["posit
 const LONG_VALUE = 28;
 
 /** The background of a row in the colours of the palette, with the letter that reads over it; printed as chosen (print rules, entry 3). */
+/** «Tamaño» of a row or a title of a box (video 9.15, 03:31): larger than the table's letter. */
+const BOX_TEXT_SIZE = { normal: undefined, large: "1.25em", xlarge: "1.5em" } as const;
+
 const ROW_SHADE = {
   none: "",
   pastel: "bg-[var(--doc-zebra-strong,#E2E8F0)] text-[color:var(--doc-on-zebra-strong,inherit)]",
@@ -223,6 +226,13 @@ const ROW_SHADE = {
  * the page). Only a box wider than the page wraps its labels.
  */
 const FITTED_BOX = "max-w-full flex-[1_1_auto]";
+/** «Ajustar al contenido» (video 9.11, 19:43): as wide as what it holds, not stretched to share the line. */
+const FIT_CONTENT_BOX = "max-w-full flex-[0_1_auto]";
+/** A relief so a box does not read flat (video 9.11, 03:15): a shadow at its side, or a soft tone inside; in the document's palette. */
+const BOX_RELIEF = {
+  shadow: "shadow-[2px_2px_0_var(--doc-rule,#A9BCD6)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]",
+  tone: "bg-[var(--doc-zebra,#F1F5F9)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]",
+} as const;
 
 /**
  * The boxes over or under a table as the editor arranges them («recuadros de
@@ -232,16 +242,23 @@ const FITTED_BOX = "max-w-full flex-[1_1_auto]";
  */
 function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: TableV2; position: TableSummaryBox["position"]; formulaResults: Map<string, FormulaResult> }) {
   const presentation = useNumberPresentation();
+  const version = usePrintVersion();
   // Print rules, entry 4: each box of a line as wide as what it holds, the one that does not fit on the next line.
-  const fitted = printsWith(usePrintVersion(), 4);
+  const fitted = printsWith(version, 4);
+  // Print rules, entry 5: only framed, their width and relief as chosen (video 9.11).
+  const framedOnly = printsWith(version, 5);
+  const documentFrame = usePagePresentation().tableFrame;
+  const style = framedOnly ? boxStyleOf(tableV2) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
   const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
-  // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05).
-  const chosenFrame = boxFrameOf(tableV2);
-  const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
+  // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05); «Automático» takes the document's
+  // «Marco de las tablas» once it has one (print rules, entry 5; video 9.10, 01:02: «un solo recuadro que sí tenga esos marcos»).
+  const chosenFrame = boxFrameOf(tableV2) ?? (framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null);
+  const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
+  const look = { frameWidth, framedOnly, relief: style.relief };
   return (
     <div
       className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, only ? "" : position === "top" ? "mb-1.5" : compact ? "mt-1" : "mt-1.5")}
@@ -249,7 +266,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
     >
       {lines.map((line) => (line.boxes.length === 1 ? (
         <div className="flex" data-box-line="1" key={line.id}>
-          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} frameWidth={frameWidth} alone />
+          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} look={look} alone />
         </div>
       ) : (
         <div
@@ -260,7 +277,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
           key={line.id}
         >
           {line.boxes.map((box) => (
-            <ConclusionBox box={box} className={fitted ? FITTED_BOX : "min-w-0"} textOf={textOf} frameWidth={frameWidth} key={box.id} />
+            <ConclusionBox box={box} className={fitted ? (style.fit ? FIT_CONTENT_BOX : FITTED_BOX) : "min-w-0"} textOf={textOf} look={look} key={box.id} />
           ))}
         </div>
       )))}
@@ -268,11 +285,38 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   );
 }
 
-function ConclusionBox({ box, className, textOf, frameWidth, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; frameWidth?: number; alone?: boolean }) {
+type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone" };
+
+function ConclusionBox({ box, className, textOf, look, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; look: BoxLook; alone?: boolean }) {
+  const { frameWidth, framedOnly, relief } = look;
   const marked = box.rows.some((row) => row.mark !== undefined);
+  // Print rules, entry 5: no line between the rows nor beside the «x», only the frame (video 9.11, 19:37).
+  const ruled = marked && !framedOnly;
+  // Print rules, entry 5: a box with a long value («Cifra en letras») sizes its column by it, not by the 1px of the short
+  // ones (a column with a width never grows past its longest word), so the value reads on one line and wraps only at the
+  // page's edge (video 9.11, 03:01).
+  const longValue = framedOnly && box.rows.some((row) => textOf(row).length > LONG_VALUE);
   return (
-    <div className={cn("border-[1.5px]", BOX_RULE, className)} style={frameWidth ? { borderWidth: frameWidth } : undefined} data-conclusion-box={box.id} data-box-frame={frameWidth}>
-      {box.title ? <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p> : null}
+    <div
+      className={cn("border-[1.5px]", BOX_RULE, relief && BOX_RELIEF[relief], className)}
+      style={frameWidth !== undefined ? { borderWidth: frameWidth } : undefined}
+      data-conclusion-box={box.id}
+      data-box-frame={frameWidth}
+      data-box-relief={relief}
+    >
+      {box.title ? (
+        // Print rules, entry 5: its title with the format chosen (video 9.15, 02:37); bold, as always, otherwise.
+        framedOnly ? (
+          <p
+            className={cn("border-b px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", BOX_RULE, box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
+            style={BOX_TEXT_SIZE[box.titleStyle.size] ? { fontSize: BOX_TEXT_SIZE[box.titleStyle.size] } : undefined}
+            data-conclusion-box-title=""
+            data-box-title-shade={box.titleStyle.shade === "none" ? undefined : box.titleStyle.shade}
+          >
+            {box.title}
+          </p>
+        ) : <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p>
+      ) : null}
       <table className="w-full border-collapse">
         <tbody>
           {box.rows.map((row) => {
@@ -280,18 +324,22 @@ function ConclusionBox({ box, className, textOf, frameWidth, alone = false }: { 
             const weight = row.style.bold ? "font-bold" : row.defaultStyle.bold ? "font-normal" : "";
             return (
               <tr
-                className={cn("[-webkit-print-color-adjust:exact] [print-color-adjust:exact]", ROW_SHADE[row.style.shade], row.style.italic && "italic", row.style.underline && "underline", marked && cn("border-b last:border-b-0", BOX_RULE))}
+                className={cn("[-webkit-print-color-adjust:exact] [print-color-adjust:exact]", ROW_SHADE[row.style.shade], row.style.italic && "italic", row.style.underline && "underline", ruled && cn("border-b last:border-b-0", BOX_RULE))}
                 data-box-shade={row.style.shade === "none" ? undefined : row.style.shade}
+                // Print rules, entry 5: a row larger when asked, its value the most (video 9.15, 03:31).
+                style={framedOnly && BOX_TEXT_SIZE[row.style.size] ? { fontSize: BOX_TEXT_SIZE[row.style.size] } : undefined}
+                data-box-row-size={framedOnly && row.style.size !== "normal" ? row.style.size : undefined}
                 key={row.key}
               >
-                {marked ? <td className={cn("w-6 border-r px-1 py-px text-center font-bold", BOX_RULE, row.mark && MARKED)}>{row.mark ? "x" : ""}</td> : null}
+                {marked ? <td className={cn("w-6 px-1 py-px text-center font-bold", ruled && cn("border-r", BOX_RULE), row.mark && MARKED)}>{row.mark ? "x" : ""}</td> : null}
                 <th
                   className={cn("px-2 py-px text-right", weight || "font-semibold", alone && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
                   scope="row"
                 >
                   {row.label}
                 </th>
-                <td className={cn("px-2 py-px text-right tabular-nums", weight, value.length > LONG_VALUE ? "w-1/2 text-wrap break-words" : "w-px min-w-[72px] whitespace-nowrap")}>{value}</td>
+                {/* Alone in its line, a long value («Cifra en letras») takes the width it needs and wraps only at the page's edge (print rules, entry 5). */}
+                <td className={cn("px-2 py-px text-right tabular-nums", weight, value.length > LONG_VALUE ? (framedOnly ? "text-wrap" : "w-1/2 text-wrap break-words") : longValue ? "min-w-[72px] whitespace-nowrap" : "w-px min-w-[72px] whitespace-nowrap")} data-box-value-long={value.length > LONG_VALUE ? "" : undefined}>{value}</td>
               </tr>
             );
           })}
@@ -614,10 +662,13 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
   const framed = boxed && !plain;
   // The frame chosen in «Formato de la tabla» goes where every table's does: around its rows; with
   // «Encerrar también los títulos», around the titles of its columns too (video 9.2, 20:50).
-  const frame = frameBorder(print.frame) ?? DEFAULT_FRAME;
+  // Print rules, entry 5: «Automático» takes the document's «Marco de las tablas», none unless chosen (videos 9.9 and 9.10).
+  const documentFrame = usePagePresentation().tableFrame;
+  const chosenFrame = print.frame ?? (printsWith(printVersion, 5) ? documentFrame ?? "none" : undefined);
+  const frame = frameBorder(chosenFrame) ?? DEFAULT_FRAME;
   const halvable = useContext(TableHalvesContext) && halved && !plain && contentWidth && !getTableHeaderLayout(tableV2).hasGroups;
   const { fit, halves } = usePrintFit({ tableV2, formulaResults, presentation, plain, fragment, wrapperRef, tableRef, halvable, rowCount: printable.length });
-  const wholeFrame = framed && !halves && print.frameHeader === true;
+  const wholeFrame = framed && !halves && print.frameHeader === true && chosenFrame !== "none";
   // In two halves the rows print by lines, one of each half, and the lines of a page split its rows evenly.
   const lines = halves ? halvedLines(printable, fragment) : (fragment ? printable.slice(fragment.from, fragment.to) : printable).map((row) => ({ row, right: undefined }));
   const fitted = fit.kind === "fit" ? fit : undefined;
@@ -693,13 +744,13 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
           (plain || (contentWidth && !fitted)) && print.align === "right" && "ml-auto",
           (columnWidths || fitted) && "table-fixed",
           tableV2.schema?.keepTogether && "break-inside-avoid",
-          framed && !halves && !wholeFrame && print.frame === undefined && TABLE_FRAME,
+          framed && !halves && !wholeFrame && chosenFrame === undefined && TABLE_FRAME,
         )}
         // Only this table takes the smaller letter it needs to fit the page.
         style={fitted || wholeFrame ? { ...(fitted ? { fontSize: `${fitted.fontPx}px` } : {}), ...(wholeFrame ? { border: frame } : {}) } : undefined}
         data-table-frame-header={wholeFrame ? "" : undefined}
         data-split-table=""
-        data-table-frame={framed ? print.frame ?? "" : undefined}
+        data-table-frame={framed ? chosenFrame ?? "" : undefined}
         // Kept whole on one page when it fits: the pagination moves it, and the print engine does not break it either.
         data-keep-together={tableV2.schema?.keepTogether ? "" : undefined}
         data-table-width={tableV2.schema?.widthMode === "content" ? "content" : undefined}
@@ -714,7 +765,7 @@ function ReportDocumentTable({ table, fragment }: { table: TableContent; fragmen
         </colgroup>
         {caption ? <TableCaption className={cn("mt-0 mb-1", TABLE_TEXT_SIZE)} style={cellStyleCss(tableCellStyle(tableV2, TITLE_STYLE_KEY))}>{caption}{opens ? null : " (continúa)"}</TableCaption> : null}
         {plain ? null : renderSchemaHeader(tableV2, columns, { fit: fitted, compact: tightHeader, halves: Boolean(halves) })}
-        <TableBody style={framed && !halves && !wholeFrame && print.frame !== undefined ? { border: frame } : undefined}>
+        <TableBody style={framed && !halves && !wholeFrame && chosenFrame !== undefined ? { border: frame } : undefined}>
           {lines.map(({ row, right }, index) => (
             // Gray and white rows alternate, first one gray, as in the appraiser's own format;
             // by the row's place in the whole table, so a continuation follows on.
@@ -824,9 +875,11 @@ function usePrintFit({
   const { typography } = usePagePresentation();
   const fonts = useLoadedFonts(Boolean(typography?.typeface));
   const measure = useMemo(() => (fonts >= 0 ? canvasTextMeasure(fontFamily) : textWidthEm), [fontFamily, fonts]);
-  const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation), [tableV2, formulaResults, presentation]);
+  // Print rules, entry 5: a cell in bold is measured in bold, so its word does not break (video 9.15, 01:32).
+  const measureBold = printsWith(usePrintVersion(), 5);
+  const columns = useMemo(() => printFitColumns(tableV2, formulaResults, presentation, { measureBold }), [tableV2, formulaResults, presentation, measureBold]);
   const textScale = textScaleOf(typography);
-  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}`).join("||")}`;
+  const key = `${width}|${textScale === 1 ? "" : `${textScale}|`}${fonts ? `${fonts}|` : ""}${columns.map((column) => `${column.width ?? ""}:${column.header}:${column.cells.join("|")}:${column.bold?.map(Number).join("") ?? ""}`).join("||")}`;
   // Steps taken after layout, for this content and width only.
   const [overflow, setOverflow] = useState<{ key: string; fromStep: number }>({ key: "", fromStep: 0 });
   const measured = fragment?.fitStep;

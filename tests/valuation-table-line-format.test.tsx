@@ -32,9 +32,9 @@ const set = (table: TableV2, patch: TablePrintLayoutPatch) => setTablePrintLayou
 test("without a choice a table prints exactly as always, and undoing one leaves nothing stored", () => {
   const plain = report(own());
   assert.match(plain, /<th class="[^"]*px-1\.5 py-1 [^"]*"/);
-  // The frame every table closes its rows with (print rule 3), with no width of its own.
-  assert.match(plain, /data-table-frame=""/);
-  assert.doesNotMatch(plain, /height:|border:/);
+  // Print rule 5: a table with «Automático» takes the document's «Marco de las tablas», none unless one is chosen (video 9.9).
+  assert.match(plain, /data-table-frame="none"/);
+  assert.doesNotMatch(plain, /height:|border:(?!none)/);
   const back = set(set(own(), { headerHeight: "compact", rowHeight: 20, frame: "thick", rules: "medium" }), { headerHeight: null, rowHeight: null, frame: null, rules: null });
   assert.deepEqual(tablePrintLayout(back), {});
   assert.equal(report(back), plain);

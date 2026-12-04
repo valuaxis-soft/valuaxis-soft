@@ -7,6 +7,8 @@ import type { TableContent } from "@/features/valuations/model";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { systemFormulaText } from "@/features/valuations/services/live-formulas";
 import { CellNotice } from "./cell-notice";
+import { CellLinkStatus } from "./cell-link-status";
+import { withoutCellLink } from "@/features/valuations/services/cell-links";
 import { LIVE_WARNING_CLASS } from "@/features/valuations/components/calculation/live-cell";
 import {
   ensureTableV2,
@@ -111,6 +113,8 @@ import {
 import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
+import { ContentItemTransferMenu } from "./structure-transfer-actions";
+import { isOwnTable } from "@/features/valuations/calculation/generated-block-layout";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
@@ -125,6 +129,7 @@ import {
   bodyCellsOf,
   cellStyleCss,
   cellStyleKey,
+  copyCellFormat,
   clearTableFormat,
   headerStyleKey,
   markIsOn,
@@ -132,9 +137,11 @@ import {
   setTableCellStyles,
   tableCellStyle,
   toggleTableMark,
+  toggleTitleMark,
   writeCellTexts,
   type StyleMark,
 } from "../../services/table-cell-style";
+import { textMarkOfShortcut } from "@/features/valuations/services/text-marks";
 import {
   CaptureSlotTarget,
   captureFieldLike,
@@ -230,6 +237,13 @@ import { cn } from "@/lib/utils";
 /* ================================================================== */
 /*  V2 updater wrapper                                                 */
 /* ================================================================== */
+
+/** N, K and S of the title's right-click menu, with their keys. */
+const TITLE_MARKS: ReadonlyArray<[StyleMark, string, string]> = [
+  ["bold", "Negrita", "Ctrl+B"],
+  ["italic", "Cursiva", "Ctrl+I"],
+  ["underline", "Subrayado", "Ctrl+U"],
+];
 
 function v2Updater(fn: (table: TableV2) => TableV2): (current: TableContent) => TableContent {
   return (current) => {
@@ -720,7 +734,21 @@ function SortableColumnHeader({
     // A table the calculation writes: its columns are hidden, not deleted, and its rows keep the calculation's order.
     reasons: calculatedColumnReasons(calculated, column.id),
   }), {
-    onAction: (action) => onColumnAction(column.id, action),
+    onAction: (action) => {
+      // The title of the column, as it prints (video 9.6, 03:00); bold by default, so N takes it off.
+      const key = headerStyleKey(column.id);
+      if (action === "bold" || action === "italic" || action === "underline") {
+        onUpdate(tableId, v2Updater((v2) => toggleTableMark(v2, [key], action, action === "bold" ? () => true : undefined)));
+        return;
+      }
+      if (action === "clear-format") {
+        onUpdate(tableId, v2Updater((v2) => clearTableFormat(v2, [key])));
+        return;
+      }
+      onColumnAction(column.id, action);
+    },
+    onAlign: (align) => onUpdate(tableId, v2Updater((v2) => setTableCellStyles(v2, [headerStyleKey(column.id)], { align }))),
+    currentAlign: tableCellStyle(tableV2, headerStyleKey(column.id)).align,
     onFormat: (format) => onColumnAction(column.id, "column-format", format),
     currentFormat: column.format,
   }, selection?.tableFormat);
@@ -908,6 +936,8 @@ function EditableTableCell({
   structure: CellStructureActions;
 }) {
   const { index, highlights, begin, end } = useFormulaEditing();
+  // A reference to another table moves along the copy too, unless fixed with «$» (video 9.15, 00:54).
+  const tablesOf = (id: string) => index.tableById.get(id)?.table;
   const presentation = useNumberPresentation();
   const cell = row.cells[column.id];
   const isFormula = cell?.kind === "formula";
@@ -1002,7 +1032,21 @@ function EditableTableCell({
       }
       applyFormulaText(text);
     },
+    // «Buscar texto» leaves the cell following what it took (video 9.12, 08:27).
+    onLinkedText: (text, link) => onUpdate(tableId, v2Updater((v2) => ({
+      ...v2,
+      rows: v2.rows.map((r) => {
+        if (r.id !== row.id) return r;
+        const format = r.cells[column.id]?.format;
+        return { ...r, cells: { ...r.cells, [column.id]: { kind: "value", value: text, link, ...(format ? { format } : {}) } } };
+      }),
+    }))),
   });
+  const cellLink = cell?.kind === "value" && cell.link ? cell.link : null;
+  const unlinkCell = () => onUpdate(tableId, v2Updater((v2) => ({
+    ...v2,
+    rows: v2.rows.map((r) => (r.id !== row.id || !r.cells[column.id] ? r : { ...r, cells: { ...r.cells, [column.id]: withoutCellLink(r.cells[column.id]) } })),
+  })));
   const reference = useFormulaReferenceTarget(fieldKey, (homeTableId) => cellReferenceText(index, tableId, tableV2, row.id, column.id, homeTableId));
   // The field of a capture is its panel's (a portal): React hands its clicks to the panel, not to this cell. While a
   // formula is being written, a click on it writes this cell's reference, as on any cell (video 8.7: «se abre el editor»).
@@ -1200,6 +1244,12 @@ function EditableTableCell({
       styleActions.clearFormat();
       return;
     }
+    if (action === "copy-format-column" || action === "copy-format-row") {
+      const along = action === "copy-format-column" ? "column" : "row";
+      onUpdate(tableId, v2Updater((v2) => copyCellFormat(v2, { rowId: row.id, columnId: column.id }, along)));
+      toast.success(along === "column" ? "Formato copiado a toda la columna." : "Formato copiado a toda la fila.");
+      return;
+    }
     // Rows and columns are the table's, also on a cell of the capture: as the header's menus and the buttons above the table do.
     switch (action) {
       case "insert-row-above": structure.insertRowAbove(row.id); return;
@@ -1243,8 +1293,8 @@ function EditableTableCell({
         return;
       }
       case "edit-formula": enterCell(); return;
-      case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id))); return;
-      case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id))); return;
+      case "fill-column-empty": onUpdate(tableId, v2Updater((v2) => fillColumnWithFormula(v2, row.id, column.id, { tablesOf }))); return;
+      case "fill-row-empty": onUpdate(tableId, v2Updater((v2) => fillRowWithFormula(v2, row.id, column.id, { tablesOf }))); return;
       case "fill-column":
       case "fill-row": {
         // As Excel's fill: every cell of the column or row, what they hold replaced, asked first (video 7.4, 10:26); Ctrl+Z undoes it.
@@ -1263,7 +1313,7 @@ function EditableTableCell({
             })),
           };
         };
-        const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true })));
+        const write = () => onUpdate(tableId, v2Updater((v2) => fill(v2, row.id, column.id, { overwrite: true, tablesOf })));
         const replaced = fillReplacedCount(tableV2, row.id, column.id, along);
         if (replaced) confirmDelete({ ...fillReplaceConfirmation(replaced, along, isFormula ? "fórmula" : "valor"), onConfirm: write });
         else write();
@@ -1417,6 +1467,7 @@ function EditableTableCell({
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
             )}
+            {cellLink && !writingFormula ? <CellLinkStatus link={cellLink} readOnly={readOnly || locked} onUnlink={unlinkCell} /> : null}
           </div>
           </CellNotice>
           )}
@@ -2208,10 +2259,24 @@ export function TableEditorItem({
                 style={cellStyleCss(titleStyle)}
                 aria-label="Título de la tabla"
                 data-table-title={table.id}
+                onKeyDown={(event) => {
+                  // Ctrl/⌘+B, I, U on the title, as on a concept or a caption (video 9.6, 20:22).
+                  const mark = textMarkOfShortcut(event);
+                  if (!mark || readOnly) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)));
+                }}
               />
             </ContextMenuTrigger>
             {!readOnly ? (
               <ContextMenuContent className="w-72" aria-label="Menú del título de la tabla">
+                {TITLE_MARKS.map(([mark, label, keys]) => (
+                  <ContextMenuItem key={mark} data-title-mark={mark} onClick={() => onUpdate(table.id, v2Updater((v2) => toggleTitleMark(v2, mark)))}>
+                    {label}
+                    <span className="ml-auto text-xs text-muted-foreground">{keys}</span>
+                  </ContextMenuItem>
+                ))}
                 <MenuGroups groups={[tableFormatGroup(tableFormat)]} parts={CONTEXT_PARTS} handlers={{ onAction: (action) => void tableFormat.run(action) }} />
               </ContextMenuContent>
             ) : null}
@@ -2219,6 +2284,7 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
+          {isOwnTable(table) ? <ContentItemTransferMenu item={{ type: "table", id: table.id }} /> : null}
           {!readOnly ? (
             <ConfigHint label="Cómo se usa la tabla">
               {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}

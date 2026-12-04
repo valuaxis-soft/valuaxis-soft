@@ -267,7 +267,7 @@ test("«Buscar con IA» asks for the kind chosen: offices, backhoes; with the ma
   const prompt = webListingSearchPrompt({ type: "INMUEBLE_VENTA", kind: backhoe, text: "retroexcavadoras en Jalisco", previous: [], knownUrls: [], count: 5 }, "2026-11-24");
   assert.match(prompt.user, /Tipo de comparable que se busca: Retroexcavadoras en venta\./);
   assert.match(prompt.user, /Clase de bien: maquinaria y equipo/);
-  assert.match(prompt.user, /reporta como máximo cinco anuncios/);
+  assert.match(prompt.user, /el valuador quiere cinco anuncios; reporta como máximo 10 candidatos/);
   const plain = webListingSearchPrompt({ type: "INMUEBLE_VENTA", text: "casas en Arandas", previous: [], knownUrls: [], count: 5 }, "2026-11-24");
   assert.equal(prompt.system, plain.system);
   assert.doesNotMatch(plain.user, /Clase de bien/);

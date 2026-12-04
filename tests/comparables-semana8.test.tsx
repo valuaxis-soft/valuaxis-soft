@@ -197,7 +197,7 @@ test("audio of 26 nov: the machinery panel asks for the machine by name, brand, 
   );
   assert.match(offer.notes, /3,000 horas.*ficha C-00150 de la base del despacho/);
   // A price in dollars is not written as pesos.
-  assert.equal(offerFromListing({ ...offer, title: "x", currency: "USD", price: 50_000, listingDate: null, contactName: null, agency: null, portal: "p", contactPhone: null, url: "u", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, null, 0).price, null);
+  assert.equal(offerFromListing({ title: "x", currency: "USD", price: 50_000, listingDate: null, contactName: null, agency: null, portal: "p", contactPhone: null, url: "u", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, null, 0).price, null);
 });
 
 /* 7. The search of the base: «Agregar seleccionados (N)» beside its boxes, and «Cerrar» (V8.7, 22:28) */

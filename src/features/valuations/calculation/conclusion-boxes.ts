@@ -20,8 +20,12 @@ import {
   type BoxOwnRow,
   type BoxRowStyle,
   type BoxShade,
+  type BoxTextSize,
+  type BoxValueFormat,
+  type FormulaExpression,
   type GeneratedBoxRows,
   type GeneratedTableLayout,
+  type TableBoxStyle,
   type TableBoxes,
   type TableCellV2,
   type TableSummaryBox,
@@ -73,12 +77,30 @@ export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">):
   return table.columns.length === 2 && !table.schema?.hiddenColumns?.length && !table.schema?.headerGroups?.length;
 }
 
-/** How thick the frame of a table's boxes is when the appraiser chose it; otherwise the 1.5 px they always had. */
-export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { thin: 1, medium: 2, thick: 3 };
+/** How thick the frame of a table's boxes is when the appraiser chose it (none too, video 9.10); otherwise the 1.5 px they always had. */
+export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { none: 0, thin: 1, medium: 2, thick: 3 };
 
 export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
   const frame = boxLayoutOf(table).boxFrame;
-  return frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+  return frame === "none" || frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+}
+
+/** Width and relief of the boxes of a table (video 9.11), read safely. */
+export function boxStyleOf(table: TableV2): TableBoxStyle {
+  const style = boxLayoutOf(table).boxStyle;
+  return {
+    ...(style?.fit === true ? { fit: true } : {}),
+    ...(style?.relief === "shadow" || style?.relief === "tone" ? { relief: style.relief } : {}),
+  };
+}
+
+/** The boxes with their width and relief changed; what is left empty is taken off. */
+export function withBoxStyle<L extends TableBoxes>(layout: L, patch: { fit?: boolean | null; relief?: TableBoxStyle["relief"] | null }): L {
+  const { boxStyle: current, ...rest } = layout;
+  const fit = patch.fit === undefined ? current?.fit : patch.fit ?? undefined;
+  const relief = patch.relief === undefined ? current?.relief : patch.relief ?? undefined;
+  const style: TableBoxStyle = { ...(fit ? { fit: true } : {}), ...(relief ? { relief } : {}) };
+  return (Object.keys(style).length ? { ...rest, boxStyle: style } : rest) as L;
 }
 
 /** The boxes with the thickness of their frame chosen; null gives back the one of always. */
@@ -157,7 +179,7 @@ function seedBoxes(table: TableV2, written: TableSummaryBox[], layout: TableBoxe
 
 /* ── The arrangement ───────────────────────────────────────────────── */
 
-export type ResolvedBoxStyle = { bold: boolean; italic: boolean; underline: boolean; shade: BoxShade };
+export type ResolvedBoxStyle = { bold: boolean; italic: boolean; underline: boolean; shade: BoxShade; size: BoxTextSize };
 
 /** A row of a box as it is edited and printed. */
 export type BoxRowView = {
@@ -177,12 +199,23 @@ export type BoxRowView = {
   style: ResolvedBoxStyle;
   /** What prints unless something was chosen. */
   defaultStyle: ResolvedBoxStyle;
+  /** How its figure prints, when the appraiser chose it. */
+  valueFormat?: BoxValueFormat;
 };
+
+/** The calculation's own name of a row the appraiser renamed; null when it keeps it, or is his own. */
+export function renamedFrom(row: Pick<BoxRowView, "own" | "label" | "writtenLabel">): string | null {
+  if (row.own) return null;
+  const plain = (text: string) => text.trim().replace(/:$/, "").trim().toLowerCase();
+  return plain(row.label) && plain(row.label) !== plain(row.writtenLabel) ? row.writtenLabel.trim().replace(/:$/, "") : null;
+}
 
 export type BoxView = {
   id: string;
   title: string;
   writtenTitle: string;
+  /** The format of its title: bold unless chosen otherwise. */
+  titleStyle: ResolvedBoxStyle;
   own: boolean;
   hidden: boolean;
   rows: BoxRowView[];
@@ -198,7 +231,9 @@ export type ArrangedBoxes = {
   removedBoxes: Array<{ id: string; label: string }>;
 };
 
-const PLAIN: ResolvedBoxStyle = { bold: false, italic: false, underline: false, shade: "none" };
+const PLAIN: ResolvedBoxStyle = { bold: false, italic: false, underline: false, shade: "none", size: "normal" };
+/** A title prints in bold, as it always did. */
+const TITLE_STYLE: ResolvedBoxStyle = { ...PLAIN, bold: true };
 
 function writtenStyle(table: TableV2, seed: SeedRow): ResolvedBoxStyle {
   const { emphasis } = seed.row;
@@ -207,7 +242,7 @@ function writtenStyle(table: TableV2, seed: SeedRow): ResolvedBoxStyle {
     const label = tableCellStyle(table, cellStyleKey(seed.at.row, seed.at.label));
     const value = tableCellStyle(table, cellStyleKey(seed.at.row, seed.at.value));
     const on = (mark: "bold" | "italic" | "underline") => Boolean(label?.[mark] || value?.[mark]);
-    return { bold: on("bold"), italic: on("italic"), underline: on("underline"), shade: "none" };
+    return { ...PLAIN, bold: on("bold"), italic: on("italic"), underline: on("underline") };
   }
   if (emphasis === "total") return { ...PLAIN, bold: true, shade: "solid" };
   if (emphasis === "strong") return { ...PLAIN, bold: true, shade: "pastel" };
@@ -269,6 +304,7 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
       ...(seed.at ? { at: seed.at } : {}),
       style: { ...defaultStyle, ...definedStyle(chosen) },
       defaultStyle,
+      ...(arrangement.values?.[seed.key] ? { valueFormat: arrangement.values[seed.key] } : {}),
     };
   };
 
@@ -289,6 +325,7 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
         id: seed.id,
         title,
         writtenTitle: seed.caption,
+        titleStyle: { ...TITLE_STYLE, ...definedStyle(arrangement.styles?.[summaryCaptionKey(seed)]) },
         own: seed.own,
         hidden: hiddenBoxes.has(seed.id),
         rows: rows.filter((row) => !removed.has(row.key)).map(rowView),
@@ -537,7 +574,7 @@ export function withoutOwnBoxRow<L extends TableBoxes>(layout: L, key: string): 
     taken: without(rows.taken, key),
     ...(boxId === box ? { extra: (rows.extra ?? []).filter((item) => item.id !== row) } : {}),
   }));
-  return withBoxRowStyle(gone, key, null);
+  return withBoxValueFormat(withBoxRowStyle(gone, key, null), key, null);
 }
 
 /** The format chosen for a row; `null` gives back the one it prints with. */
@@ -546,6 +583,16 @@ export function withBoxRowStyle<L extends TableBoxes>(layout: L, key: string, st
     const { [key]: previous, ...styles } = boxes.styles ?? {};
     const next = style ? { ...previous, ...style } : null;
     return { ...boxes, styles: next && Object.keys(next).length ? { ...styles, [key]: next } : styles };
+  });
+}
+
+/** How the figure of a row prints (units, decimals, in words, rounding); `null` gives back the one of always. Only what was chosen is kept. */
+export function withBoxValueFormat<L extends TableBoxes>(layout: L, key: string, patch: { [K in keyof BoxValueFormat]?: BoxValueFormat[K] | null } | null): L {
+  return withArrangement(layout, (boxes) => {
+    const { [key]: previous, ...values } = boxes.values ?? {};
+    const merged: Record<string, unknown> = patch ? { ...previous, ...patch } : {};
+    const next = Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null && value !== undefined && value !== false)) as BoxValueFormat;
+    return { ...boxes, values: Object.keys(next).length ? { ...values, [key]: next } : values };
   });
 }
 
@@ -667,7 +714,7 @@ export function boxRowReferenceId(tableId: string, rowKey: string): string {
 }
 
 /** Every row of the boxes of a table a formula may name: not the cells of a closing table, which are named as cells. */
-export function namedBoxRows(table: TableV2): Array<{ id: string; label: string; value: string; formula?: Extract<TableCellV2, { kind: "formula" }> }> {
+export function namedBoxRows(table: TableV2): Array<{ id: string; label: string; value: string; formula?: Extract<TableCellV2, { kind: "formula" }>; rounding?: number }> {
   const layout = boxLayoutOf(table);
   if (!table.schema?.summaryBoxes?.length && !layout.boxRows && !table.schema?.generated?.source.schema?.summaryBoxes?.length) return [];
   return arrangeBoxes(table).lines.flatMap((line) => line.boxes.flatMap((box) => box.rows)).filter((row) => !row.at).map((row) => ({
@@ -676,14 +723,25 @@ export function namedBoxRows(table: TableV2): Array<{ id: string; label: string;
     // «$3,730,000.00 M.N.» is its amount.
     value: row.value.replace(/\s*M\.\s*N\.\s*$/i, ""),
     ...(row.own && row.cell?.kind === "formula" ? { formula: row.cell } : {}),
+    ...(typeof row.valueFormat?.rounding === "number" ? { rounding: row.valueFormat.rounding } : {}),
   }));
 }
 
-/** The rows of a table's boxes with a formula of their own, also the ones hidden or taken out with their box. */
+/**
+ * The rows of a table's boxes with a formula of their own, also the ones
+ * hidden or taken out with their box. A row with a «Redondeo» computes its
+ * formula rounded, so what reads it reads the rounded figure (video 9.15, 04:26).
+ */
 export function boxFormulaRows(table: TableV2): Array<{ key: string; cell: Extract<TableCellV2, { kind: "formula" }> }> {
-  return Object.entries(boxLayoutOf(table).boxRows ?? {}).flatMap(([boxId, rows]) => (rows.extra ?? []).flatMap((extra) => (
-    extra.cell?.kind === "formula" ? [{ key: `${boxId}.${extra.id}`, cell: extra.cell }] : []
-  )));
+  const layout = boxLayoutOf(table);
+  return Object.entries(layout.boxRows ?? {}).flatMap(([boxId, rows]) => (rows.extra ?? []).flatMap((extra) => {
+    if (extra.cell?.kind !== "formula") return [];
+    const key = `${boxId}.${extra.id}`;
+    const rounding = layout.boxes?.values?.[key]?.rounding;
+    if (typeof rounding !== "number") return [{ key, cell: extra.cell }];
+    const expression: FormulaExpression = { type: "function", name: "ROUND", args: [extra.cell.formula.expression, { type: "constant", value: rounding }] };
+    return [{ key, cell: { ...extra.cell, formula: { ...extra.cell.formula, expression } } }];
+  }));
 }
 
 /** The layout with each formula of its own rows changed; null leaves the row with `value` as written. */
@@ -706,8 +764,59 @@ export function withBoxCells(layout: TableBoxes, change: (row: BoxOwnRow, key: s
 export function withOwnTableBoxes(table: TableV2, change: (layout: GeneratedTableLayout) => GeneratedTableLayout): TableV2 {
   const schema = table.schema ?? { zones: [] };
   if (schema.generated) return { ...table, schema: { ...schema, generated: { ...schema.generated, layout: change(schema.generated.layout) } } };
-  const { boxLabels, boxRows, boxes } = change(schema.ownBoxes ?? {});
-  const ownBoxes: TableBoxes = { ...(boxLabels ? { boxLabels } : {}), ...(boxRows ? { boxRows } : {}), ...(boxes ? { boxes } : {}) };
+  // Its frame and look too: «Marco de los recuadros» of a table of his own was lost on the way (video 9.15).
+  const ownBoxes = boxesPart(change(schema.ownBoxes ?? {}));
   const { ownBoxes: _previous, ...rest } = schema;
   return { ...table, schema: Object.keys(ownBoxes).length ? { ...rest, ownBoxes } : rest };
+}
+
+/** What of a layout is the boxes': their names, rows, places, frame and look. */
+const BOX_PARTS = ["boxLabels", "boxRows", "boxes", "boxFrame", "boxStyle"] as const;
+
+/** The boxes of a layout, alone: what «Deshacer» of the boxes keeps and gives back. */
+export function boxesPart(layout: TableBoxes): TableBoxes {
+  const part: Record<string, unknown> = {};
+  for (const key of BOX_PARTS) if (layout[key] !== undefined) part[key] = layout[key];
+  return part as TableBoxes;
+}
+
+/** The layout with its boxes as `part` has them; the rest of the table stays as it is. */
+export function withBoxesPart<L extends TableBoxes>(layout: L, part: TableBoxes): L {
+  const next: Record<string, unknown> = { ...layout };
+  for (const key of BOX_PARTS) {
+    if (part[key] === undefined) delete next[key];
+    else next[key] = part[key];
+  }
+  return next as L;
+}
+
+/**
+ * The boxes' own «Deshacer» and «Rehacer» (video 9.12, 02:01: «que se debe de
+ * tener su propio Control Z… igual el rehacer»): what they were before each
+ * change, and what an undo took back. Up to `BOX_HISTORY_LIMIT` steps.
+ */
+export type BoxHistory = { past: TableBoxes[]; future: TableBoxes[] };
+
+const BOX_HISTORY_LIMIT = 50;
+const sameBoxes = (a: TableBoxes | undefined, b: TableBoxes) => a !== undefined && JSON.stringify(a) === JSON.stringify(b);
+
+/** A change made: the boxes before it are kept, and what was undone is forgotten. Nothing changed, nothing kept. */
+export function boxHistoryAfterChange(history: BoxHistory, before: TableBoxes, after: TableBoxes): BoxHistory {
+  if (sameBoxes(before, after)) return history;
+  const past = sameBoxes(history.past.at(-1), before) ? history.past : [...history.past, before].slice(-BOX_HISTORY_LIMIT);
+  return { past, future: [] };
+}
+
+/** «Deshacer»: the boxes to put back, and the history with the present kept for «Rehacer»; null when there is nothing. */
+export function undoBoxes(history: BoxHistory, present: TableBoxes): { part: TableBoxes; history: BoxHistory } | null {
+  const part = history.past.at(-1);
+  if (!part) return null;
+  return { part, history: { past: history.past.slice(0, -1), future: [...history.future, present] } };
+}
+
+/** «Rehacer»: the boxes an undo took back; null when there is nothing. */
+export function redoBoxes(history: BoxHistory, present: TableBoxes): { part: TableBoxes; history: BoxHistory } | null {
+  const part = history.future.at(-1);
+  if (!part) return null;
+  return { part, history: { past: [...history.past, present], future: history.future.slice(0, -1) } };
 }

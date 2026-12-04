@@ -100,7 +100,7 @@ async function searchAndWait(jar: TestCookieJar, publicId: string, body: unknown
   return finished(jar, publicId, String(started.body.data?.jobId));
 }
 
-const REQUEST = "Terrenos en venta de 5,000 a 7,000 m² en Villa Ejemplo, Jalisco";
+const REQUEST = "Terrenos en venta de 5,000 a 8,000 m² en Villa Ejemplo, Jalisco";
 const site = `https://portal-${randomUUID().slice(0, 8)}.example`;
 const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   title: `Terreno ${path}`, propertyType: "terreno", operation: "venta", landArea: 6000, builtArea: null, price: 3_000_000, currency: "MXN",
@@ -109,7 +109,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   // What else a listing may publish; here, nothing.
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "",
+  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 const ANSWER = {
@@ -260,6 +260,9 @@ test("a search answers with what was found: no invented address, $/m² computed 
   assert.deepEqual(metadata, {
     model: "fake-search", inputTokens: 42_000, outputTokens: 3_000, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 2,
     candidates: 3, discarded: 1, discardedListingPages: 0, discardedUnpublished: 0, discardedExtra: 0, requested: 5,
+    // QA of 4 dic 2026: listings whose page no longer exists, pages that failed to open and portals shown.
+    discardedGone: 0, pagesFailed: 0, portalsShown: 1,
+    discardedStale: 0, discardedOutOfRange: 0, discardedForeign: 0, reported: 4,
     pagesOpened: 0, pagesRead: 0, pageInputTokens: 0, pageOutputTokens: 0,
     firstSearchSeconds: null, lastToolSeconds: null, reportStartSeconds: null, turns: null, characters: REQUEST.length,
   });
@@ -406,7 +409,7 @@ test("«Crear fichas» fills the card with everything the listing published and 
   });
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture, "VALUADOR");
-  const started = await start(jar, fixture.publicId, { text: "Casas en venta en Villa Ejemplo, Jalisco, de 150 a 220 m²" }, "INMUEBLE_VENTA");
+  const started = await start(jar, fixture.publicId, { text: "Casas en venta en Villa Ejemplo, Jalisco, de 100 a 220 m²" }, "INMUEBLE_VENTA");
   assert.equal(started.status, 202, started.body.error);
   const found = await finished(jar, fixture.publicId, String(started.body.data?.jobId));
   assert.equal(found.status, "done");
@@ -514,9 +517,10 @@ test("V8.2: a search proposes five at most, and «Buscar 2 más» asks for two t
   assert.deepEqual(first.candidates.map((candidate) => candidate.url), numbered(1, 5).map((item) => item.url));
   assert.equal(first.count, 5);
   assert.equal(first.discards.extra, 2);
-  assert.match(fake.prompts[0].prompt.user, /reporta como máximo cinco anuncios\./);
-  assert.equal(fake.searchOptions[0].maxSearches, 9);
-  assert.equal(fake.searchOptions[0].maxFetches, 8);
+  assert.match(fake.prompts[0].prompt.user, /el valuador quiere cinco anuncios; reporta como máximo 10 candidatos/);
+  // 3 dic 2026 (video 9.4): more searches and pages, so a zone with listings gives its five.
+  assert.equal(fake.searchOptions[0].maxSearches, 16);
+  assert.equal(fake.searchOptions[0].maxFetches, 20);
 
   // Three of them become comparables; the appraiser asks for two more.
   assert.equal((await createCards(jar, fixture.publicId, first.candidates.slice(0, 3))).status, 201);
@@ -526,12 +530,12 @@ test("V8.2: a search proposes five at most, and «Buscar 2 más» asks for two t
   assert.equal(more.status, "done");
   if (more.status !== "done") return;
   const prompt = fake.prompts[1].prompt.user;
-  assert.match(prompt, /reporta como máximo dos anuncios más, distintos de los ya encontrados/);
+  assert.match(prompt, /el valuador quiere dos anuncios más, distintos de los ya encontrados; reporta como máximo 4 candidatos/);
   // Not to repeat: the two still on screen and the three already in the valuation.
   for (const item of numbered(1, 5)) assert.ok(prompt.includes(item.url), item.url);
   assert.deepEqual(more.candidates.map((candidate) => candidate.url), numbered(8, 9).map((item) => item.url));
   assert.equal(more.count, 2);
-  assert.equal(fake.searchOptions[1].maxSearches, 6);
+  assert.equal(fake.searchOptions[1].maxSearches, 10);
   // V8.8: the listings found count, used or not: five and two; three of them are comparables.
   assert.deepEqual(more.quota, { used: 7, cap: 25, cards: 3 });
   const records = await usageOf(fixture, "AI_COMPARABLE_SEARCH");
@@ -560,7 +564,7 @@ test("V8.1 and V8.8: a valuation has 25 listings found with AI at most, across i
   assert.equal(found.status, "done");
   if (found.status !== "done") return;
   assert.equal(found.candidates.length, 1);
-  assert.match(fake.prompts.at(-1)?.prompt.user ?? "", /reporta como máximo un anuncio\./);
+  assert.match(fake.prompts.at(-1)?.prompt.user ?? "", /el valuador quiere un anuncio; reporta como máximo 2 candidatos/);
 
   // Two cards do not fit: rejected whole, saying how many are left.
   const tooMany = await createCards(jar, fixture.publicId, inputsOf(numbered(301, 302)));
@@ -635,11 +639,12 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   overrideAiWebSearch(true);
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture, "VALUADOR");
-  const found = await searchAndWait(jar, fixture.publicId);
+  // No range in the request: the listing of 391 m² is not left out by its area.
+  const found = await searchAndWait(jar, fixture.publicId, { text: "Terrenos en venta en Ciudad Ejemplo, Jalisco" });
   assert.equal(found.status, "done");
   if (found.status !== "done") return;
   assert.deepEqual(found.candidates.map((candidate) => candidate.url), [page]);
-  assert.deepEqual(found.discards, { listingPage: 1, unpublished: 1, extra: 0, other: 0 });
+  assert.deepEqual(found.discards, { listingPage: 1, unpublished: 1, extra: 0, other: 0, stale: 0, outOfRange: 0, foreign: 0, gone: 0 });
   const [read] = found.candidates;
   assert.equal(read.pageRead, true);
   // V8.11: a page lists other listings too; the address is never filled from it.

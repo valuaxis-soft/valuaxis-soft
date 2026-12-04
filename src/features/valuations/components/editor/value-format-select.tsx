@@ -2,7 +2,7 @@
 
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import type { ConceptValueFormat } from "@/features/valuations/model";
-import { NUMERIC_VALUE_FORMAT_OPTIONS } from "@/features/valuations/services/concept-value-format";
+import { conceptValueFormatOptions } from "@/features/valuations/services/concept-value-format";
 import { useCustomUnits } from "./custom-units-context";
 
 /** Marks the firm's own units among the options of "Formato del valor". */
@@ -43,7 +43,7 @@ export function ValueFormatSelect({
         else onChoose(chosen as ConceptValueFormat);
       }}
     >
-      {NUMERIC_VALUE_FORMAT_OPTIONS.map((option) => (
+      {conceptValueFormatOptions(selected).map((option) => (
         <NativeSelectOption key={option.value} value={option.value}>
           {option.label}
         </NativeSelectOption>

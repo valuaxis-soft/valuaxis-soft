@@ -2,11 +2,21 @@ import type { ImageCaption, ImageContent } from "@/features/valuations/model";
 import { resolveImageWidthPercent } from "@/features/valuations/services/document-image-layout";
 import { isQuarterTurn, printedImageCaptions } from "@/features/valuations/services/image-captions";
 import { imageFramingScale, imageFramingStyle, LONE_IMAGE_MAX_HEIGHT_PX } from "@/features/valuations/services/image-framing";
+import { hasTextMarks } from "@/features/valuations/services/text-marks";
+import { printsWith } from "@/features/valuations/services/print-version";
 import { cn } from "@/lib/utils";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLayoutInvalidation } from "./document-preview-page";
+import { markedRuns } from "./document-concept-value";
+import { usePrintVersion } from "./print-version-context";
+
+/** The photo of a comparable's ficha in the annex (`marketPhotoBlocks`): `motor-ficha-<comparable>--<photo>`. */
+const isFichaImage = (image: Pick<ImageContent, "id">) => /^motor-ficha-/i.test(image.id);
 
 const EMPTY_VALUE = "No se proporcionó";
+const UNLOADED_VALUE = "La imagen no se pudo cargar: vuelve a subirla o a generarla";
+/** The room a lone image keeps while its file loads, instead of a bare line. */
+const LOADING_FRAME_MIN_HEIGHT_PX = 96;
 
 const CAPTION_ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
 
@@ -45,6 +55,13 @@ export function DocumentImage({
     maxWidth: "100%",
   } satisfies CSSProperties;
 
+  // Print rule 5 (video 9.6, 15:58): a comparable's ficha prints in a frame of its own, its data under the photo, legible.
+  const rule5 = printsWith(usePrintVersion(), 5);
+  const ficha = rule5 && isFichaImage(image);
+  // Print rule 5 (video 9.6, 18:10): a lone image whose file did not load printed as a bare line under its title; it
+  // keeps a frame and says so, and one still loading keeps the room of a photo.
+  const [failed, setFailed] = useState<string | null>(null);
+  const broken = rule5 && failed === image.src;
   const above = printedImageCaptions(image, "top");
   const below = printedImageCaptions(image, "bottom");
   const rotation = image.rotation ?? 0;
@@ -95,17 +112,30 @@ export function DocumentImage({
         recordSize(event.currentTarget);
         handleImageLoad?.();
       }}
-      onError={() => { handleImageError?.(); }}
+      onError={() => {
+        handleImageError?.();
+        setFailed(image.src);
+        handleImageLoad?.();
+      }}
     />
   );
 
+  // Print rule 5 (QA of week 9): an image of the template with no file (its example slot, «CROQUIS O FOTOGRAFÍA DE
+  // COMPARABLE») printed a dotted frame with «No se proporcionó», even in a concluded PDF; the editor still shows its slot.
+  if (rule5 && !ficha && !isRenderableImageSource(image.src)) return null;
+
   return (
-    <figure className={cn("mx-auto break-inside-avoid-page")} style={widthStyle} data-image-frame={sideBySide ? "pair" : "lone"}>
+    <figure
+      className={cn("mx-auto break-inside-avoid-page", ficha && "border border-slate-400 bg-white p-1.5")}
+      style={widthStyle}
+      data-image-frame={sideBySide ? "pair" : "lone"}
+      data-ficha={ficha ? "" : undefined}
+    >
       {Array.from({ length: Math.max(0, (captionSlots?.top ?? 0) - above.length) }, (_, index) => <CaptionRoom key={`room-top-${index}`} />)}
       {above.map((caption) => <ImageCaptionLine caption={caption} key={caption.id} />)}
-      {!isRenderableImageSource(image.src) ? (
-        <div className="flex h-24 items-center justify-center border border-dashed border-slate-300 text-[9px] italic text-slate-400">
-          {EMPTY_VALUE}
+      {!isRenderableImageSource(image.src) || broken ? (
+        <div className="flex h-24 items-center justify-center border border-dashed border-slate-300 text-[9px] italic text-slate-400" data-image-missing={broken ? "load" : "source"}>
+          {broken ? UNLOADED_VALUE : EMPTY_VALUE}
         </div>
       ) : sideBySide ? (
         <div className={cn("mx-auto aspect-video w-full", FRAME_CLASS)}>
@@ -122,7 +152,10 @@ export function DocumentImage({
           })}
         </div>
       ) : (
-        <div className={cn("mx-auto", FRAME_CLASS)} style={naturalSize ? loneFrameStyle(naturalSize.width, naturalSize.height) : undefined}>
+        <div
+          className={cn("mx-auto", FRAME_CLASS)}
+          style={naturalSize ? loneFrameStyle(naturalSize.width, naturalSize.height) : rule5 ? { minHeight: LOADING_FRAME_MIN_HEIGHT_PX } : undefined}
+        >
           {imageElement(
             naturalSize ? "block h-full w-full" : "block h-auto w-full object-contain",
             !naturalSize
@@ -134,7 +167,9 @@ export function DocumentImage({
           )}
         </div>
       )}
-      {below.map((caption) => <ImageCaptionLine caption={caption} key={caption.id} below />)}
+      {ficha
+        ? <div className="mt-1.5 grid gap-0.5" data-ficha-data="">{below.map((caption, index) => <FichaLine text={caption.text} first={index === 0} key={caption.id} />)}</div>
+        : below.map((caption) => <ImageCaptionLine caption={caption} key={caption.id} below />)}
       {Array.from({ length: Math.max(0, (captionSlots?.bottom ?? 0) - below.length) }, (_, index) => <CaptionRoom key={`room-bottom-${index}`} below />)}
     </figure>
   );
@@ -151,15 +186,32 @@ function loneFrameStyle(width: number, height: number): CSSProperties {
   };
 }
 
+/** A line of a ficha's data: «Precio: …» with its label in bold, the comparable's number and location first, in bold. */
+function FichaLine({ text, first }: { text: string; first: boolean }) {
+  const trimmed = text.trim();
+  const label = first ? null : /^([^:·]{2,40}):\s/.exec(trimmed)?.[1];
+  return (
+    <p className={cn("text-left text-[9.5px] leading-snug text-slate-700", first && "font-semibold text-slate-800")}>
+      {label ? <><span className="font-semibold">{label}:</span>{trimmed.slice(label.length + 1)}</> : trimmed}
+    </p>
+  );
+}
+
 /** The room of a caption line the image does not have: as tall as one, empty. */
 function CaptionRoom({ below = false }: { below?: boolean }) {
   return <div aria-hidden="true" className={cn(below ? "mt-1" : "mb-1", "invisible text-[9px] font-semibold")} data-caption-room="">&nbsp;</div>;
 }
 
+/** A caption with the bold, italics and underline the appraiser gave it; one concluded before prints its text as written. */
+function CaptionText({ text }: { text: string }) {
+  const marked = printsWith(usePrintVersion(), 5) && hasTextMarks(text);
+  return <>{marked ? markedRuns(text) : text}</>;
+}
+
 export function ImageCaptionLine({ caption, below = false, as: Line = "figcaption" }: { caption: ImageCaption; below?: boolean; as?: "figcaption" | "p" }) {
   return (
     <Line className={cn(below ? "mt-1" : "mb-1", "text-[9px] font-semibold text-slate-600", CAPTION_ALIGN_CLASS[caption.align])}>
-      {caption.text.trim()}
+      <CaptionText text={caption.text.trim()} />
     </Line>
   );
 }

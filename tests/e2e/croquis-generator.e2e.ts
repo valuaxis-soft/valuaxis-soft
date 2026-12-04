@@ -74,6 +74,10 @@ async function seed(croquis: Partial<CroquisSettings> = {}) {
       location: { point: SUBJECT, address: "Calle Inventada 100, Zapopan", source: "pin" },
       croquis: {
         ...DEFAULT_CROQUIS_SETTINGS,
+        // The frames these tests measure pins and names in (macro 15, micro 17): the proposal for a new croquis
+        // became 13.25 and 15 with video 9.6, and a croquis framed before keeps its own.
+        macro: { offset: [0, 0], zoom: 15 },
+        micro: { offset: [0, 0], zoom: 17 },
         includeComparables: true,
         streets: { front: "Avenida Tabachines", streets: [{ name: "Avenida Mariano Otero", category: "principal" }], styles: DEFAULT_HIGHLIGHT_STYLES, names: true },
         lines: [{ id: "l1", color: "#7d10a8", weight: 6, points: [at(-150, 250), at(-190, 420), at(-60, 560)], name: LINE }],
@@ -552,7 +556,7 @@ test("nothing arranged on a generated croquis is lost on closing: it is kept, sa
   // A croquis just added: what is arranged after generating is its own too.
   await openImage();
   await page.getByRole("button", { name: "Generar croquis de localización" }).click();
-  await page.getByRole("button", { name: "Agregar como croquis nuevo" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Agregar como croquis nuevo" }).click();
   await page.locator("[data-croquis-done]").waitFor({ timeout: 60_000 });
   await settle(page);
   const added = await labelOnScreen(page, LINE);
@@ -616,10 +620,15 @@ async function streetEverywhere(page: Page) {
   const ways = Array.from({ length: 60 }, (_, index) => ({ id: index + 1, n: UNDER, r: 1, g: [at((index - 30) * 45, -2600), at((index - 30) * 45, 2600)] }));
   await page.route("**/api/mapas/calles?**", (route) => route.fulfill({ json: { data: { ways } } }));
 }
-const bubble = async (page: Page) => (await page.locator("[data-stub-bubble]").allInnerTexts()).join();
+/** The name in the note beside the mouse (since video 9.6 it is ours, not Google's bubble), or "" when none shows. */
+const bubble = async (page: Page) => {
+  const note = page.locator("[data-croquis-tip]");
+  return (await note.isVisible()) ? (await note.locator("[data-croquis-tip-name]").innerText()).trim() : "";
+};
 
 test("a click on a name, on its handle or ending a drag never reaches the street under it (1 Dec 2026)", { skip: SKIP, timeout: 240_000 }, async (t) => {
-  const id = await seed({ includeComparables: false });
+  // At the zoom this was written for (the default became 13.25 with video 9.6): the name and the streets under it at their distances.
+  const id = await seed({ includeComparables: false, macro: { offset: [0, 0], zoom: 15 } });
   const { page, errors } = await openPage(id);
   await streetEverywhere(page);
   await openGenerator(page);
@@ -817,4 +826,124 @@ test("no notice of the panel moves the controls while he works (1 Dec 2026)", { 
     assert.deepEqual(errors, []);
     await page.context().close();
   }
+});
+
+/** Video 9.6 (3 Dec 2026), 9:07 to 15:30: three invented streets, the subject facing one of them. */
+const FRONT = "Calle Frente Inventada";
+const NORTH = "Avenida Norte Inventada";
+const SOUTH = "Calle Sur Inventada";
+async function threeStreets(page: Page) {
+  const ways = [
+    { id: 1, n: FRONT, r: 4, g: [at(-25, -2500), at(-25, 2500)] },
+    { id: 2, n: NORTH, r: 1, g: [at(600, -2500), at(600, 2500)] },
+    { id: 3, n: SOUTH, r: 4, g: [at(-700, -2500), at(-700, 2500)] },
+  ];
+  await page.route("**/api/mapas/calles?**", (route) => route.fulfill({ json: { data: { ways } } }));
+}
+
+/** Where a point of the map is on the page. */
+const onPage = (page: Page, point: readonly [number, number]) =>
+  page.evaluate((target) => {
+    const map = (window as unknown as { __stubMap: { div: HTMLElement; toPixel: (at: unknown) => { x: number; y: number } } }).__stubMap;
+    const rect = map.div.getBoundingClientRect();
+    const pixel = map.toPixel({ lat: () => target[0], lng: () => target[1] });
+    return { x: rect.left + pixel.x, y: rect.top + pixel.y };
+  }, point as [number, number]);
+
+test("video 9.6: the street's note only informs, a street taken away stays away, and the croquis has two clear buttons", { skip: SKIP, timeout: 300_000 }, async (t) => {
+  const id = await seed({
+    includeComparables: false,
+    lines: [],
+    streets: { front: FRONT, streets: [{ name: NORTH, category: "principal" }], styles: DEFAULT_HIGHLIGHT_STYLES, names: true },
+  });
+  const { page, errors } = await openPage(id);
+  await threeStreets(page);
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  const painted = async () => {
+    await settle(page);
+    return (await storedSettings(id)).streets.streets.map((street) => street.name);
+  };
+  assert.deepEqual(await painted(), [NORTH]);
+
+  // 11: over a street, a small note beside the mouse with its name and what a click does; it takes no click.
+  const north = await onPage(page, at(600, 700));
+  await page.mouse.move(north.x - 30, north.y + 40);
+  await page.mouse.move(north.x, north.y, { steps: 6 });
+  const note = page.locator("[data-croquis-tip]");
+  await note.waitFor();
+  assert.equal(await bubble(page), NORTH);
+  assert.match(await note.innerText(), /Avenida principal · clic: quitar/);
+  assert.equal(await note.evaluate((element) => getComputedStyle(element).pointerEvents), "none");
+  const box = (await note.boundingBox())!;
+  assert.ok(box.x > north.x || box.x + box.width < north.x || box.y > north.y || box.y + box.height < north.y, "beside the mouse, not under it");
+  assert.ok(box.height < 48, `small: ${box.height}px`);
+  assert.equal(await page.locator("[data-stub-bubble]").count(), 0, "no Google bubble with its ✕");
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-letrero-informativo-despues.png") });
+  // The click goes to the street under the note: it is taken away, and the note says the next click paints it again.
+  await page.mouse.click(north.x, north.y);
+  assert.deepEqual(await painted(), []);
+  assert.match(await note.innerText(), /Clic: resaltar como avenida principal/);
+  await page.getByText(`${NORTH}: ya no se resalta`).waitFor();
+
+  // 12: the subject's pin dragged by mistake brings back no street; its notice undoes the drag.
+  const pin = (await page.locator("[data-stub-marker='Inmueble sujeto']").boundingBox())!;
+  const before = (await call(world.a.admin, "GET", `/api/avaluos/${id}/ubicacion`)).data.location.point as [number, number];
+  await drag(page, { x: pin.x + 15, y: pin.y + 30 }, { x: pin.x + 60, y: pin.y + 30 });
+  await page.getByText("Pin del inmueble movido").waitFor();
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-pin-movido-deshacer.png") });
+  await settle(page);
+  assert.deepEqual((await storedSettings(id)).streets.streets.map((street) => street.name), [], "the avenue taken away stays away");
+  assert.equal((await storedSettings(id)).streets.front, FRONT);
+  await page.getByRole("button", { name: "Deshacer" }).last().click();
+  await settle(page);
+  const back = (await call(world.a.admin, "GET", `/api/avaluos/${id}/ubicacion`)).data.location.point as [number, number];
+  assert.ok(Math.abs(back[0] - before[0]) < 1e-9 && Math.abs(back[1] - before[1]) < 1e-9, "the pin is back");
+  assert.deepEqual(await painted(), []);
+
+  // 16: the proposal, macro at 13.25 and micro at 15 on the subject.
+  await page.getByRole("button", { name: "Proponer macro y micro" }).click();
+  await settle(page);
+  const proposed = await storedSettings(id);
+  assert.deepEqual([proposed.macro, proposed.micro], [{ offset: [0, 0], zoom: 13.25 }, { offset: [0, 0], zoom: 15 }]);
+  assert.match(await page.locator("[data-croquis-frame='macro']").innerText(), /zoom 13\.25/);
+  // 15 (QA, 4 Dec 2026): the note of the croquis on the map reads in one line, as tall as the other's button.
+  const note915 = (await page.locator("[data-croquis-frame-active]").boundingBox())!;
+  const other915 = (await page.locator("[data-croquis-frame='micro']").getByRole("button", { name: "Encuadrar en el mapa" }).boundingBox())!;
+  assert.ok(note915.height <= 32 && Math.abs(note915.height - other915.height) < 1, `one line: ${note915.height}px`);
+  await page.locator("[data-croquis-frame='micro']").scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-encuadres-propuestos.png") });
+
+  // 14: no button of its own in the notices; «Generar» places the croquis and «Agregar como croquis nuevo» adds another beside it.
+  const actions = page.locator("[data-croquis-actions]");
+  assert.equal(await actions.getByRole("button", { name: "Agregar como croquis nuevo" }).isDisabled(), true, "nothing to keep yet");
+  for (const gone of ["Generar ahora", "Generar otro croquis", "Cerrar el generador"]) {
+    assert.equal(await page.locator("[data-croquis-generator]").getByRole("button", { name: gone }).count(), 0, gone);
+  }
+  // The server draws with OpenStreetMap's streets (Overpass); when every mirror is down it answers 503 and nothing more can be seen here.
+  const first = page.waitForResponse((response) => response.request().method() === "POST" && /\/croquis$/.test(response.url()));
+  await page.getByRole("button", { name: "Generar croquis de localización" }).click();
+  if ((await first).status() === 503) {
+    t.diagnostic("Overpass no respondió (503): no se pudo generar la imagen; lo de antes sí se probó");
+    await page.context().close();
+    return;
+  }
+  const done = page.locator("[data-croquis-done]");
+  await done.waitFor({ timeout: 60_000 });
+  assert.match(await done.innerText(), /Listo\./);
+  assert.equal(await done.getByRole("button").count(), 0);
+  for (const gone of ["Generar ahora", "Generar otro croquis", "Cerrar el generador"]) {
+    assert.equal(await page.locator("[data-croquis-generator]").getByRole("button", { name: gone }).count(), 0, gone);
+  }
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-botones-despues.png") });
+  const added = page.waitForResponse((response) => response.request().method() === "POST" && /\/croquis$/.test(response.url()));
+  await actions.getByRole("button", { name: "Agregar como croquis nuevo" }).click();
+  await added;
+  await page.getByText(/agregado junto al anterior/).first().waitFor({ timeout: 60_000 });
+  await closeGenerator(page);
+  // Macro and micro twice: the first pair and the one added beside it.
+  await page.waitForTimeout(800);
+  assert.equal(await page.getByRole("button", { name: "Croquis", exact: true }).count(), 4);
+  assert.deepEqual(errors, []);
+  await page.context().close();
 });

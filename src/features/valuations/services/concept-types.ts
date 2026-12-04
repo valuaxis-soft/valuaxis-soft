@@ -88,3 +88,17 @@ export function conceptDataTypePatch(concept: Pick<Concept, "type" | "valueForma
     options: preset.type === "list" ? concept.options ?? [] : undefined,
   };
 }
+
+/**
+ * What the title field of a concept shows, gray, while it is empty: what
+ * the concept is (video 9.8, 07:20: «todo lo que está así… debe ser nada más
+ * indicativo»). It is never written in the concept nor printed.
+ */
+export function conceptTitlePlaceholder(concept: Pick<Concept, "type" | "valueFormat">): string {
+  switch (concept.type) {
+    case "date": return "Fecha";
+    case "phone": return "Teléfono";
+    case "email": return "Correo";
+    default: return concept.valueFormat === "percent" ? "Porcentaje" : "Nuevo concepto";
+  }
+}

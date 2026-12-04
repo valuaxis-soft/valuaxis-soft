@@ -10,6 +10,7 @@ const STYLES: Array<{ value: ValueChartStyle; label: string }> = [
   { value: "bars", label: "Barras verticales" },
   { value: "bars-3d", label: "Barras en relieve (3D)" },
   { value: "horizontal", label: "Barras horizontales" },
+  { value: "pie", label: "Pastel" },
 ];
 
 /**

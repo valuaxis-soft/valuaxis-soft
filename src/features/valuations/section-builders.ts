@@ -2,7 +2,10 @@ import { AppSection, Block, Concept, ConceptCreationKind, ConceptValueFormat, Im
 import { conceptCreationPreset } from "./services/concept-types";
 
 /** `kind`: the type the concept is born with, as "+ Concepto" would make it; a text when left out. `unit`: the unit it prints with. */
-type ConceptInput = [label: string, value?: string, kind?: ConceptCreationKind, unit?: ConceptValueFormat] | { id: string; label: string; value?: string };
+type ConceptInput =
+  | [label: string, value?: string, kind?: ConceptCreationKind, unit?: ConceptValueFormat]
+  /** `calculationKey`: what it follows (a signer's datum, «signer:f1:name»); `id` absent, its place's. */
+  | { id?: string; label: string; value?: string; calculationKey?: string };
 type ImageInput = { id?: string; title: string; src?: string; layoutWidth?: ImageLayoutWidth; layoutWidthPercent?: number };
 type TableInput = {
   id?: string;
@@ -47,10 +50,11 @@ const slug = (value: string) =>
 const makeConcept = (prefix: string, input: ConceptInput, index: number): Concept => {
   const [label, value = "", kind, unit] = Array.isArray(input) ? input : [input.label, input.value ?? ""];
   return {
-    id: Array.isArray(input) ? `${prefix}-concept-${index + 1}` : input.id,
+    id: (Array.isArray(input) ? undefined : input.id) ?? `${prefix}-concept-${index + 1}`,
     label,
     value,
     enabled: true,
+    ...(!Array.isArray(input) && input.calculationKey ? { calculationKey: input.calculationKey } : {}),
     ...(kind ? conceptCreationPreset(kind) : {}),
     ...(unit ? { valueFormat: unit } : {}),
   };

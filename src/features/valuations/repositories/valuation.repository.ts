@@ -110,11 +110,14 @@ export type ValuationSectionDto = {
   bindingMargin?: "normal" | "wide";
   titleBars?: "filled" | "outline";
   titleBand?: "filled" | "outline";
+  tableFrame?: "none" | "thin" | "medium" | "thick";
   documentTitle?: string;
   /** The document's colours, on the carátula section. */
   palette?: SectionMetadata["palette"];
   /** The document's letter and size, on the carátula section. */
   typography?: SectionMetadata["typography"];
+  /** The numbers on the foot of the pages, on the carátula section. */
+  pageNumbers?: SectionMetadata["pageNumbers"];
   freeBlockOrder?: boolean;
   /** The carátula's choices of what prints: the advertisers' data and the legend of AI tools. */
   advertiserData?: boolean;
@@ -196,6 +199,9 @@ export type ValuationConceptDto = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  cellStyle?: import("@/features/valuations/model").ConceptCellStyle;
+  cellFit?: "content";
+  align?: import("@/features/valuations/model").ConceptAlign;
   valueFormat?: ConceptValueFormat;
   customUnit?: string;
   options?: string[];
@@ -740,9 +746,11 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.bindingMargin ? { bindingMargin: sectionMetadata.bindingMargin } : {}),
     ...(sectionMetadata.titleBars ? { titleBars: sectionMetadata.titleBars } : {}),
     ...(sectionMetadata.titleBand ? { titleBand: sectionMetadata.titleBand } : {}),
+    ...(sectionMetadata.tableFrame ? { tableFrame: sectionMetadata.tableFrame } : {}),
     ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
     ...(sectionMetadata.typography ? { typography: sectionMetadata.typography } : {}),
+    ...(sectionMetadata.pageNumbers ? { pageNumbers: sectionMetadata.pageNumbers } : {}),
     ...(sectionMetadata.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),

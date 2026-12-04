@@ -11,11 +11,15 @@ export interface BaseMapLayer {
   color: string;
 }
 
-/** In the order of the demonstration: buildings for sale first, land for rent last. */
+/**
+ * In the order of the demonstration: buildings for sale first, land for rent
+ * last. On the map the buildings read «Casas» (video 9.5, 12:42: «todo lo que
+ * diga inmuebles, pues casas»); the markets of a valuation keep their names.
+ */
 export const BASE_MAP_LAYERS: readonly BaseMapLayer[] = [
-  { type: "INMUEBLE_VENTA", title: COMPARABLE_TYPE_LABELS.INMUEBLE_VENTA, color: "#1f7ac2" },
+  { type: "INMUEBLE_VENTA", title: "Casas en venta", color: "#1f7ac2" },
   { type: "TERRENO_VENTA", title: COMPARABLE_TYPE_LABELS.TERRENO_VENTA, color: "#2f8a4f" },
-  { type: "INMUEBLE_RENTA", title: COMPARABLE_TYPE_LABELS.INMUEBLE_RENTA, color: "#8e44ad" },
+  { type: "INMUEBLE_RENTA", title: "Casas en renta", color: "#8e44ad" },
   { type: "TERRENO_RENTA", title: COMPARABLE_TYPE_LABELS.TERRENO_RENTA, color: "#b06d10" },
 ];
 
@@ -77,6 +81,50 @@ export const kindLayerKey = (pin: { type: ComparableType; kind?: { key: string }
 
 const operationOf = (type: ComparableType) => (type === "INMUEBLE_RENTA" || type === "TERRENO_RENTA" ? "en renta" : "en venta");
 
+/**
+ * What a pin is, in words: its kind and operation («Casa habitación en
+ * venta») or, without a kind, its market as the map names it («Casas en
+ * venta (sin tipo)»).
+ */
+export function pinMarketTitle(pin: { type: ComparableType; kind?: { label: string } | null }) {
+  return pin.kind ? `${pin.kind.label} ${operationOf(pin.type)}` : `${baseMapLayer(pin.type).title} (sin tipo)`;
+}
+
+/**
+ * The quick filters over the map (video 9.4, 09:15: «el filtro de terrenos,
+ * inmuebles… poder cambiar rápidamente»): land or buildings, sale or rent,
+ * each a pair of the four markets.
+ */
+export const QUICK_LAYER_GROUPS = [
+  { key: "terrenos", label: "Terrenos", types: ["TERRENO_VENTA", "TERRENO_RENTA"] },
+  { key: "casas", label: "Casas", types: ["INMUEBLE_VENTA", "INMUEBLE_RENTA"] },
+  { key: "venta", label: "Venta", types: ["TERRENO_VENTA", "INMUEBLE_VENTA"] },
+  { key: "renta", label: "Renta", types: ["TERRENO_RENTA", "INMUEBLE_RENTA"] },
+] as const satisfies ReadonlyArray<{ key: string; label: string; types: readonly ComparableType[] }>;
+export type QuickLayerGroup = (typeof QUICK_LAYER_GROUPS)[number];
+
+/** On while any market of the group is on. */
+export const quickGroupOn = (layers: LayerVisibility, group: QuickLayerGroup) => group.types.some((type) => layers[type]);
+
+/**
+ * The layers after pressing a quick filter: off, its markets go off; on, the
+ * markets of the group that cross the other axis (land or buildings with sale
+ * or rent) as it is on, or all of the group when nothing of that axis is on.
+ */
+export function toggledQuickGroup(layers: LayerVisibility, group: QuickLayerGroup): LayerVisibility {
+  const next = { ...layers };
+  if (quickGroupOn(layers, group)) {
+    for (const type of group.types) next[type] = false;
+    return next;
+  }
+  const axis = group.key === "terrenos" || group.key === "casas" ? ["venta", "renta"] : ["terrenos", "casas"];
+  const crossing = QUICK_LAYER_GROUPS.filter((item) => axis.includes(item.key) && quickGroupOn(layers, item));
+  for (const type of group.types) {
+    next[type] = !crossing.length || crossing.some((item) => (item.types as readonly ComparableType[]).includes(type));
+  }
+  return next;
+}
+
 export function kindLayersOf(pins: readonly { type: ComparableType; kind?: { key: string; label: string } | null }[]): KindLayer[] {
   const layers = new Map<string, KindLayer>();
   for (const pin of pins) {
@@ -90,7 +138,7 @@ export function kindLayersOf(pins: readonly { type: ComparableType; kind?: { key
     layers.set(key, {
       key,
       type: pin.type,
-      title: pin.kind ? `${pin.kind.label} ${operationOf(pin.type)}` : `${market.title} (sin tipo)`,
+      title: pinMarketTitle(pin),
       color: market.color,
       count: 1,
     });

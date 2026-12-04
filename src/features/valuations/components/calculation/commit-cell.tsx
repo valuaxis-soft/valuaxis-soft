@@ -8,7 +8,7 @@ import { CellNotice } from "@/features/valuations/components/editor/cell-notice"
 import { editCellAtEnd, enterCellOnClick, useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
 import { isFormulaText, MISSING_REFERENCE_TEXT } from "@/features/valuations/services/formula-references";
 import { isWaiting, liveFormulaText, readableFormulaText, systemFormulaText } from "@/features/valuations/services/live-formulas";
-import { numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
+import { isUnfinishedFormula, numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
 import { cn } from "@/lib/utils";
 import { CAPTURE_CELL_WRITE_EVENT, focusCaptureCell } from "./calc-table-context-menu";
 import { cellLabel, placeInTable, useLiveFormulaOwner } from "./formula-input";
@@ -19,6 +19,9 @@ import { LIVE_WARNING_CLASS, useLiveCell } from "./live-cell";
  * value with its decimals), and while focused the text as typed (`value`: a
  * number, a formula such as =0.9/1.05, or a text). What was typed is sent
  * once, when the cell is left or Enter is pressed; Escape gives up the edit.
+ * A text cell also sends what is typed after a short pause (LIVE_TEXT_DELAY),
+ * so the preview, beside or in its own window, follows without Enter (video
+ * 9.11, 00:55); Escape then sends back what the cell held on entering.
  *
  * A numeric cell with a `formulaKey` writes formulas as the document's tables
  * do: typing "=" shows the formula bar with its operations and "Buscar
@@ -30,6 +33,22 @@ import { LIVE_WARNING_CLASS, useLiveCell } from "./live-cell";
  * reference deleted or circular keeps the last number, marked in amber with
  * the reason in its tooltip. Plain arithmetic is sent as typed.
  */
+/** The pause after which a text cell sends what is typed while still in it. */
+export const LIVE_TEXT_DELAY = 600;
+
+/**
+ * What a text cell sends while still being typed in, or null: plain text that
+ * differs from what it holds. A number, a formula or a cell that offers the
+ * system's formula wait for Enter or for leaving the cell, as in a spreadsheet.
+ * A text cell that also takes formulas (a description in Costos) sends its
+ * text too: the window apart showed it only after Tab (QA of video 9.11).
+ */
+export function liveTextToSend(editing: string | null, value: string, options: { numeric?: boolean; editText?: string }): string | null {
+  if (editing === null || options.numeric || options.editText !== undefined) return null;
+  if (isFormulaText(editing) || editing === value) return null;
+  return editing;
+}
+
 export function CommitCell(props: {
   value: string;
   display?: string;
@@ -59,6 +78,8 @@ export function CommitCell(props: {
   const [editing, setEditing] = useState<string | null>(null);
   // Escape leaves the cell without sending: the blur that follows must know.
   const cancelled = useRef(false);
+  // What the cell held on entering, while what is typed was already sent live: Escape sends it back.
+  const entry = useRef<string | null>(null);
   const { index } = useFormulaEditing();
   const withFormulas = Boolean(props.formulaKey);
   const owner = useLiveFormulaOwner();
@@ -96,7 +117,7 @@ export function CommitCell(props: {
    * emptied formula, was lost (17 nov 2026). See `writeCaptureCell`.
    */
   const send = useEffectEvent((text: string) => {
-    if (props.disabled || text === props.value) return;
+    if (props.disabled || text === props.value || isUnfinishedFormula(text)) return;
     if (withFormulas && isFormulaText(text)) {
       const formulaText = captured(text);
       if (formulaText.ok) props.onCommit(formulaText.text);
@@ -128,11 +149,27 @@ export function CommitCell(props: {
     // A numeric cell writes "10%" as the 0.1 it counts as.
     const typed = editing !== null && props.numeric ? percentAsNumberText(editing) : editing;
     const untouched = !props.value && props.editText !== undefined && typed === props.editText;
-    // A live formula read back as written is the one kept.
-    if (!cancelled.current && typed !== null && typed !== props.value && typed !== live.readable && !untouched) props.onCommit(typed);
+    // A live formula read back as written is the one kept. A lone «=» is a formula begun and left: the cell keeps
+    // what it had, as a numeric one does, and never stores the sign, which no clearing could take off (video 9.6, 06:34).
+    if (!cancelled.current && typed !== null && !isUnfinishedFormula(typed) && typed !== props.value && typed !== live.readable && !untouched) props.onCommit(typed);
+    // Given up after part of it was sent live: the cell goes back to what it held.
+    if (cancelled.current && entry.current !== null && entry.current !== props.value) props.onCommit(entry.current);
+    entry.current = null;
     cancelled.current = false;
     setEditing(null);
   };
+  const sendLive = useEffectEvent(() => {
+    const text = liveTextToSend(editing, props.value, { numeric: props.numeric, editText: props.editText });
+    // A formula being written in the bar is the bar's to send.
+    if (text === null || props.disabled || formulaOwnsEdit) return;
+    if (entry.current === null) entry.current = props.value;
+    props.onCommit(text);
+  });
+  useEffect(() => {
+    if (editing === null) return undefined;
+    const timer = window.setTimeout(sendLive, LIVE_TEXT_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [editing]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (formulaOwnsEdit) {
       formula.onKeyDown(event);

@@ -7,7 +7,7 @@ import {
   moveConceptIntoRows,
   type ConceptDropPosition,
 } from "@/features/valuations/services/concept-layout";
-import { createContext, useContext, useState, type ComponentProps, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useState, type ClipboardEvent, type ComponentProps, type FocusEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { closestCenter, DndContext, DragOverlay, useDraggable, useDroppable } from "@dnd-kit/core";
@@ -28,11 +28,10 @@ import { AlignHorizontalDistributeCenter,
          Check,
          ChevronDown,
          ChevronUp, 
-         Copy,
          CopyPlus,
          Eraser,
          EllipsisVertical, 
-         FilePlus2, FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
+         FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
          LockKeyhole, Minus, Plus, Trash2, TriangleAlert, Unlink } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
@@ -65,7 +64,9 @@ import {
 } from "@/features/valuations/services/caratula-blocks";
 
 import { ValuationDateField } from "../editor/valuation-date-field";
-import { HeaderDateNotice, useHeaderDates } from "./header-date-notice";
+import { HeaderDateLinkIcon, HeaderDateNotice, useHeaderDates } from "./header-date-notice";
+import { LinkRelationChoices, useLinkRelations } from "./link-relation-choices";
+import { unavailableRelations } from "@/features/valuations/services/link-relations";
 import { conceptDatePatch } from "@/features/valuations/services/header-dates";
 import { TextMarksField, type MarkedTextField } from "./text-marks-toolbar";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
@@ -78,10 +79,10 @@ import type { NumberPresentation } from "@/features/valuations/services/number-p
 import { useCustomUnits } from "./custom-units-context";
 import { MAX_CUSTOM_UNIT_LENGTH, findCustomUnit, normalizeCustomUnit } from "@/features/firm/custom-units";
 import { useDeleteConcepts } from "./delete-confirm";
-import { MoveConceptMenuItem } from "./structure-transfer-actions";
+import { InsertTableBelowMenuItem, MoveConceptMenuItem } from "./structure-transfer-actions";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { FormulaConceptField } from "./formula-concept-field";
-import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptDataTypePatch, conceptDataTypeValue } from "@/features/valuations/services/concept-types";
+import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptDataTypePatch, conceptDataTypeValue, conceptTitlePlaceholder } from "@/features/valuations/services/concept-types";
 
 import { ValueFormatSelect, firmUnitOptionValue } from "./value-format-select";
 import { useRefusedDraft } from "./refused-draft";
@@ -89,7 +90,9 @@ import { conclusiveLabelRefusal } from "@/features/valuations/services/intangibl
 
 import { Textarea } from "@/components/ui/textarea";
 import { DraftAssist } from "./draft-assist";
+import { pastedHtmlHasRows, pastedRows } from "@/features/valuations/services/concept-paste";
 import { ConceptContextMenu } from "./concept-context-menu";
+import { SPACING_UNIT_HINT } from "@/features/valuations/services/concept-context-menu";
 import { LinkConceptDialog, useLinkSuggestion } from "./concept-link-actions";
 import { useStructureTransfer } from "../workspace/structure-transfer-context";
 import { linkedPlaces } from "@/features/valuations/services/concept-link-suggestions";
@@ -214,6 +217,7 @@ function ConceptCalculationLinkIcon({ concept, readOnly }: { concept: Concept; r
   const sources = useContext(ConclusionSourcesContext);
   const signers = useDocumentSigners();
   const transfer = useStructureTransfer();
+  const relations = useLinkRelations();
   if (!link?.isCalculated(concept) || concept.calculationUnlinked) return null;
   const signer = followedSignerLabel(concept, signers.signatures);
   // Which value it is linked to (video 8.14, 49:02: «está vinculado… pero no sé a cuál»).
@@ -233,6 +237,13 @@ function ConceptCalculationLinkIcon({ concept, readOnly }: { concept: Concept; r
       readOnly={readOnly}
       onUnlink={() => unlinkFromCalculation(link, concept.id)}
       onRelink={() => link.onSetLinked(concept.id, true)}
+      relation={relations ? (
+        <LinkRelationChoices
+          current="value"
+          unavailable={unavailableRelations("calculation")}
+          onChoose={(mode) => (mode === "unlink" ? unlinkFromCalculation(link, concept.id) : relations.apply([concept.id], mode))}
+        />
+      ) : undefined}
       places={places.map((place) => ({
         label: normalizeConceptTitle(place.concept.label) || "Sin título",
         detail: `${place.location} · comparte ${place.shares}`,
@@ -454,6 +465,9 @@ function ConceptDragOverlay({ concept }: { concept: Concept }) {
   );
 }
 
+/** Why a choice of «Relación» is off where the list cannot change links. */
+const NO_RELATION_HERE = "No se puede cambiar aquí.";
+
 function ConceptLinkStatus({
   conceptId,
   state,
@@ -512,73 +526,21 @@ function ConceptLinkStatus({
             )) : <p className="text-xs text-muted-foreground">No se encontró otro concepto con este dato.</p>}
             <p className="text-[11px] text-muted-foreground">Al cambiarlo aquí o allá, cambia en todos estos lugares. «Desvincular» lo separa.</p>
           </div>
-          <p className="text-xs font-medium text-muted-foreground">Relación</p>
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Vincular concepto"
-              aria-label="Vincular concepto"
-              className={cn(state === "full" && "bg-muted text-blue-600 dark:text-blue-400")}
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("full")}
-            >
-              <Link2 />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Vincular solo dato"
-              aria-label="Vincular solo dato"
-              className={cn(state === "partial" && "bg-muted text-green-600")}
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("value")}
-            >
-              <Link />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Copiar concepto"
-              aria-label="Copiar concepto"
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("copyConcept")}
-            >
-              <Copy />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Copiar solo dato"
-              aria-label="Copiar solo dato"
-              disabled={!onChangeRelation}
-              onClick={() => onChangeRelation?.("copyValue")}
-            >
-              <FilePlus2 />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              title="Desvincular"
-              aria-label="Desvincular"
-              disabled={!onUnlink}
-              onClick={onUnlink}
-            >
-              <Unlink />
-            </Button>
-          </div>
+          <LinkRelationChoices
+            current={isFull ? "full" : "value"}
+            onChoose={(mode) => (mode === "unlink" ? onUnlink?.() : onChangeRelation?.(mode))}
+            unavailable={{
+              ...(onChangeRelation ? {} : { full: NO_RELATION_HERE, value: NO_RELATION_HERE, copyConcept: NO_RELATION_HERE, copyValue: NO_RELATION_HERE }),
+              ...(onUnlink ? {} : { unlink: NO_RELATION_HERE }),
+            }}
+          />
         </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-/** The blank lines before or after the concept in the document, one row of the ⋮ menu each. */
+/** The room before or after the concept in the document, in points (15 are a line), one row of the ⋮ menu each. */
 function ConceptSpacingInline({
   concept,
   field,
@@ -611,7 +573,7 @@ function ConceptSpacingInline({
         >
           <Minus className="size-3" />
         </Button>
-        <span className="min-w-[1.5rem] text-center text-xs tabular-nums">{spacing}</span>
+        <span className="min-w-[2.5rem] text-center text-xs tabular-nums" title={SPACING_UNIT_HINT}>{spacing} pt</span>
         <Button
           type="button"
           size="icon-sm"
@@ -1089,6 +1051,7 @@ export function ConceptOptionsMenu({
             </Button>
           ) : null}
           {moveSource ? <MoveConceptMenuItem source={moveSource} conceptId={concept.id} disabled={readOnly} /> : null}
+          {moveSource && moveSource.sectionId !== "caratula" ? <InsertTableBelowMenuItem source={moveSource} conceptId={concept.id} disabled={readOnly} /> : null}
           {/* The same «Vincular con…» and «Desvincular» as the right-click menu. */}
           {onLinkTo || lockedReason || (linked && onUnlink) ? (
             <>
@@ -1323,6 +1286,7 @@ export function ConceptEditorRow({
   layout,
   moveSource,
   onDuplicate,
+  onPasteRows,
   onMove,
   onRemove,
   onUpdate,
@@ -1344,6 +1308,7 @@ export function ConceptEditorRow({
   layout: "default" | "caratulaGrid";
   moveSource?: ContainerAddress;
   onDuplicate?: (conceptId: string) => void;
+  onPasteRows?: (conceptId: string, field: "label" | "value", rows: string[][]) => void;
   onMove?: (conceptId: string, direction: -1 | 1) => void;
   onRemove: (conceptId: string) => void;
   onUpdate: (conceptId: string, patch: Partial<Concept>) => void;
@@ -1359,7 +1324,10 @@ export function ConceptEditorRow({
   const effectiveConcept = resolveEffectiveConcept(concept, allConcepts);
   const valueFormatEverywhere = useContext(ConceptValueFormatEverywhereContext);
   const cleanConceptLabel = normalizeConceptTitle(effectiveConcept.label);
-  const titleMissing = requireTitle && !cleanConceptLabel.trim();
+  // A concept just added has an empty title and shows what it is, gray (conceptTitlePlaceholder): only one emptied by hand is missing it.
+  const [titleTouched, setTitleTouched] = useState(false);
+  const titleMissing = requireTitle && titleTouched && !cleanConceptLabel.trim();
+  const titlePlaceholder = conceptTitlePlaceholder(effectiveConcept);
   const [isValueFocused, setIsValueFocused] = useState(false);
   const [isTitleFocused, setIsTitleFocused] = useState(false);
   const conceptType = effectiveConcept.type ?? "text";
@@ -1381,6 +1349,7 @@ export function ConceptEditorRow({
     toast("¿Vincular el dato?", {
       description: "La fórmula solo trae el valor de otro concepto. Al vincularlo, los dos muestran siempre el mismo dato y aparece el ícono de vinculado.",
       duration: 15_000,
+      closeButton: true,
       action: { label: "Vincular dato", onClick: () => onChangeRelation(concept.id, "value", source) },
     });
   };
@@ -1431,9 +1400,20 @@ export function ConceptEditorRow({
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
     suggestLinkAfter(field.hasAttribute("data-concept-title") ? "title" : "value");
   };
+  // Several lines pasted from Excel fill this concept and the ones under it (video 9.8, 08:24): any lines in a
+  // title, a table of rows in a value (a value of several lines pasted from elsewhere stays one value).
+  const pasteRows = onPasteRows && !readOnly ? (event: ClipboardEvent<HTMLDivElement>) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+    const isTitle = field.hasAttribute("data-concept-title");
+    const rows = pastedRows(event.clipboardData.getData("text/plain"));
+    if (!rows || (!isTitle && !pastedHtmlHasRows(event.clipboardData.getData("text/html")))) return;
+    event.preventDefault();
+    onPasteRows(concept.id, isTitle ? "label" : "value", rows);
+  } : undefined;
   // The right-click menu of the row: what its ⋮ menu and "Seleccionar conceptos" do, in every section.
   const withContextMenu = (content: ReactNode, options: { showValueFormat: boolean; writeValue: (value: string) => void; order: boolean }) => {
-    const row = <div className="@container w-full min-w-0">{content}</div>;
+    const row = <div className="@container w-full min-w-0" onPasteCapture={pasteRows}>{content}</div>;
     return readOnly ? row : (
       <ConceptContextMenu
         concept={effectiveConcept}
@@ -1613,11 +1593,11 @@ export function ConceptEditorRow({
               className={cn("min-h-10 min-w-0 resize-none py-2 leading-snug", CONCEPT_TITLE_CLASS)}
               data-concept-title
               disabled={readOnly}
-              placeholder="Título"
+              placeholder={titlePlaceholder}
               rows={1}
               value={title.draft ?? (isTitleFocused ? concept.label : cleanConceptLabel)}
               onBlur={handleTitleBlur}
-              onChange={(event) => title.change(event.target.value.replace(/\s*\n\s*/g, " "), (label) => handleLinkedAwareUpdate({ label }))}
+              onChange={(event) => { setTitleTouched(true); title.change(event.target.value.replace(/\s*\n\s*/g, " "), (label) => handleLinkedAwareUpdate({ label })); }}
               onFocus={() => setIsTitleFocused(true)}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
@@ -1631,10 +1611,10 @@ export function ConceptEditorRow({
             className={cn("h-10 min-w-0", CONCEPT_TITLE_CLASS)}
             data-concept-title
             disabled={readOnly}
-            placeholder="Título"
+            placeholder={titlePlaceholder}
             value={title.draft ?? (isTitleFocused ? concept.label : cleanConceptLabel)}
             onBlur={handleTitleBlur}
-            onChange={(event) => title.change(event.target.value, (label) => handleLinkedAwareUpdate({ label }))}
+            onChange={(event) => { setTitleTouched(true); title.change(event.target.value, (label) => handleLinkedAwareUpdate({ label })); }}
             onFocus={() => setIsTitleFocused(true)}
           />
           )}
@@ -1716,6 +1696,7 @@ export function ConceptEditorRow({
         </div>
         <div className={grid.actions}>
           {cleanTextButton((value) => handleLinkedAwareUpdate({ value }))}
+          <HeaderDateLinkIcon concept={{ id: concept.id, type: effectiveConcept.type, headerDate: concept.headerDate }} readOnly={readOnly} onPatch={handleLinkedAwareUpdate} />
           {calculationLinked ? <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} /> : (
           <ConceptLinkStatus
             conceptId={concept.id}
@@ -1816,6 +1797,7 @@ export function ConceptEditorRow({
               className={cn("w-full", CONCEPT_TITLE_CLASS)}
               data-concept-title
               disabled={readOnly}
+              placeholder={titlePlaceholder}
               value={title.draft ?? (isTitleFocused ? concept.label : cleanConceptLabel)}
               onBlur={() => {
                 setIsTitleFocused(false);
@@ -1826,7 +1808,7 @@ export function ConceptEditorRow({
                 }
                 if (cleanConceptLabel !== concept.label) onUpdate(concept.id, { label: cleanConceptLabel });
               }}
-              onChange={(event) => title.change(event.target.value, (label) => onUpdate(concept.id, { label }))}
+              onChange={(event) => { setTitleTouched(true); title.change(event.target.value, (label) => onUpdate(concept.id, { label })); }}
               onFocus={() => setIsTitleFocused(true)}
             />
             {titleMissing ? <FieldError>Escribe un título para este campo.</FieldError> : null}
@@ -1845,6 +1827,7 @@ export function ConceptEditorRow({
               className={cn("h-10 min-w-0", CONCEPT_TITLE_CLASS)}
               data-concept-title
               disabled={readOnly}
+              placeholder={titlePlaceholder}
               value={title.draft ?? (isTitleFocused ? concept.label : cleanConceptLabel)}
               onBlur={() => {
                 setIsTitleFocused(false);
@@ -1855,7 +1838,7 @@ export function ConceptEditorRow({
                 }
                 if (cleanConceptLabel !== concept.label) onUpdate(concept.id, { label: cleanConceptLabel });
               }}
-              onChange={(event) => title.change(event.target.value, (label) => onUpdate(concept.id, { label }))}
+              onChange={(event) => { setTitleTouched(true); title.change(event.target.value, (label) => onUpdate(concept.id, { label })); }}
               onFocus={() => setIsTitleFocused(true)}
             />
             {titleMissing ? <FieldError>Escribe un título para este campo.</FieldError> : null}
@@ -1921,6 +1904,7 @@ export function ConceptEditorRow({
       )}
       <div className="flex shrink-0 items-start justify-end gap-1">
         {cleanTextButton((value) => onUpdate(concept.id, { value }))}
+        <HeaderDateLinkIcon concept={{ id: concept.id, type: effectiveConcept.type, headerDate: concept.headerDate }} readOnly={readOnly} onPatch={(patch) => onUpdate(concept.id, patch)} />
         <ConceptCalculationLinkIcon concept={effectiveConcept} readOnly={readOnly} />
         <ConceptOptionsMenu
           concept={effectiveConcept}

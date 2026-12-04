@@ -166,7 +166,8 @@ const comparableCardCases: Case[] = [
     // Reviewing comparables is the reviewer's job too (AVALUO_REVISAR), though the valuation is read-only for that role.
     expected: { ADMINISTRADOR: 200, VALUADOR: 200, REVISOR: 200, CONSULTA: 403 } },
   { name: "use an existing comparable", method: "POST", path: (id) => `/api/avaluos/${id}/mercado/comparables/reusar?tipo=TERRENO_VENTA`,
-    body: () => ({ comparableId: [...comparablesByValuation.values()].at(-1) }), fresh: true, prepare: withComparable, expected: editors(201) },
+    // The comparable comes from another valuation: one already in this valuation is refused as a duplicate (409).
+    body: () => ({ comparableId: comparablesByValuation.get(shared) }), fresh: true, prepare: () => withComparable(shared), expected: editors(201) },
   { name: "upload a reference screenshot", method: "POST", path: (id) => `/api/avaluos/${id}/mercado/comparables/${comparablesByValuation.get(id)}/pantalla?tipo=TERRENO_VENTA`,
     form: () => screenshot as FormData, fresh: true,
     prepare: async (valuation) => { await withComparable(valuation); screenshot = await screenshotForm(); },

@@ -6,7 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
-import { AiGatewayError, type AiFetchedPage, type AiGateway, type AiPrompt, type AiUsage, type AiWebSearchOptions } from "@/features/ai/ai-gateway";
+import { AiGatewayError, type AiFetchFailure, type AiFetchedPage, type AiGateway, type AiPrompt, type AiUsage, type AiWebSearchOptions } from "@/features/ai/ai-gateway";
 
 /** Extraction is a small, fast task: the cheapest current model. */
 export const DEFAULT_EXTRACTION_MODEL = "claude-haiku-4-5";
@@ -33,15 +33,25 @@ const COMPOSING_MAX_TOKENS = 16_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 /**
  * A ceiling of cost for one search, thinking included. Five listings with all
- * their data measured 7,500 to 9,500 tokens of output; nine, 13,150.
+ * their data measured 7,500 to 9,500 tokens of output; nine, 13,150. Since 3
+ * dic 2026 a search of five may report up to ten candidates.
  */
-const SEARCH_MAX_TOKENS = 20_000;
-/** What is kept of the text of a page the provider opened, for the server to read it again. */
-const FETCHED_PAGE_MAX_CHARS = 30_000;
+const SEARCH_MAX_TOKENS = 32_000;
+/**
+ * What is kept of the text of a page the provider opened, for the server to
+ * read it again and to find in a list of a portal the listings it shows.
+ */
+const FETCHED_PAGE_MAX_CHARS = 60_000;
 /** Times a search paused by the provider (`pause_turn`) or ended without its answer is sent back. */
 const SEARCH_MAX_CONTINUATIONS = 3;
-/** What is read of a page opened during a search: a listing's data is at its top. */
-const FETCH_MAX_CONTENT_TOKENS = 6_000;
+/**
+ * What is read of a page opened during a search. It was 6,000 until 4 dic
+ * 2026: a portal's list of listings (Autocosmos, Propiedades.com) came cut
+ * inside its menus, before its first listing, and the search could not take
+ * listings from it (video 9.10, 3 of 5 cars). The model opens the pages from
+ * its code and reads only what it prints, so a longer page costs little.
+ */
+const FETCH_MAX_CONTENT_TOKENS = 20_000;
 /** The client tool the model answers a web search with: its input is the answer, held to the schema. */
 const REPORT_TOOL = "report_results";
 
@@ -122,8 +132,12 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
       const timer = setTimeout(() => { timedOut = true; controller.abort(); }, search.timeoutMs);
       const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt.user }];
       const resultUrls = new Set<string>();
+      const resultAges: Record<string, string | null> = {};
       let usage: AiUsage = { model: searchModel, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 };
       const pages: AiFetchedPage[] = [];
+      const fetchFailures: AiFetchFailure[] = [];
+      // The address each opening asked for, by its id: the result may come from another one, or fail.
+      const fetchRequests = new Map<string, string>();
       const started = Date.now();
       const since = () => Date.now() - started;
       let firstSearchMs: number | null = null;
@@ -186,22 +200,37 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
             }
             if (block.type === "server_tool_use" && block.name === "web_fetch") {
               fetches += 1;
+              const url = (block.input as { url?: unknown } | null)?.url;
+              if (typeof url === "string") fetchRequests.set(block.id, url);
               lastToolMs = since();
               search.onProgress?.({ searches, query: lastQuery, fetches, phase: "fetching" });
             }
             // An error of the search comes as an object in place of the list of results.
             if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
-              for (const result of block.content) resultUrls.add(result.url);
+              for (const result of block.content) {
+                resultUrls.add(result.url);
+                // The first age said of an address is kept; a later result of the same page does not erase it.
+                if (resultAges[result.url] == null) resultAges[result.url] = result.page_age ?? null;
+              }
             }
             // A page the provider opened is as found as one its search listed; its text is kept to be read again.
             if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") {
               resultUrls.add(block.content.url);
               const source = block.content.content.source;
               if (source.type === "text" && source.data.trim()) {
-                const page = { url: block.content.url, text: source.data.slice(0, FETCHED_PAGE_MAX_CHARS) };
+                const requested = fetchRequests.get(block.tool_use_id);
+                const page: AiFetchedPage = {
+                  url: block.content.url,
+                  text: source.data.slice(0, FETCHED_PAGE_MAX_CHARS),
+                  ...(requested && requested !== block.content.url ? { requestedUrl: requested } : {}),
+                };
                 pages.push(page);
                 search.onPage?.(page);
               }
+            } else if (block.type === "web_fetch_tool_result") {
+              const requested = fetchRequests.get(block.tool_use_id);
+              const error = (block.content as { error_code?: unknown }).error_code;
+              if (requested) fetchFailures.push({ url: requested, error: typeof error === "string" ? error : "unknown" });
             }
           });
           const message = await stream.finalMessage();
@@ -216,7 +245,9 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
               data: parsed.data,
               usage,
               resultUrls: [...resultUrls],
+              resultAges,
               pages,
+              fetchFailures,
               timings: { firstSearchMs, lastToolMs, reportStartMs, totalMs: since(), turns },
             };
           }

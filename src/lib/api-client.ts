@@ -42,6 +42,8 @@ import type { ConclusionCalculationDto, ConclusionSettingsDto } from "@/features
 import type { IncomeCalculationDto, IncomeInputDto } from "@/features/valuations/calculation/income-types";
 import type { MachineryCalculationDto, MachineryInputDto } from "@/features/valuations/calculation/machinery-types";
 import type { StatisticalCalculationDto } from "@/features/valuations/calculation/statistical-types";
+import type { GoalProgramRequest } from "@/features/valuations/calculation/goal-program-request";
+import type { GoalProgrammingOutcome } from "@/features/valuations/engine/goal-programming";
 import type { TeamRole } from "@/features/team/team-rules";
 import type { MyInvitationDto, SentInvitationDto, TeamDto } from "@/features/team/team.service";
 import type { ComparableReviewSettingsInput, FirmSettingsInput } from "@/features/firm/firm-schemas";
@@ -197,12 +199,16 @@ export type ComparableSearchFilters = {
   constructionType?: string;
   /** «Tipo de inmueble» of the card (comparable-kinds); empty, any. */
   propertyKind?: string;
+  /** «Estatus»: "VIGENTE" or "VENCIDO"; empty, both. */
+  validity?: string;
+  /** «Revisión»: a state of the review ("POR_REVISAR" is «Sin revisar»); empty, any. */
+  review?: string;
 };
 
 const SEARCH_FILTER_PARAMS = {
   state: "estado", municipality: "municipio", neighborhood: "colonia", postalCode: "cp", kind: "inmueble", operation: "operacion",
   consultedFrom: "consultaDesde", consultedTo: "consultaHasta", streetType: "vialidad", landUse: "uso", constructionType: "construccion",
-  propertyKind: "tipoBien",
+  propertyKind: "tipoBien", validity: "vigencia", review: "revision",
 } as const;
 
 /** The server answered 401: the session expired or was revoked. */
@@ -639,6 +645,11 @@ export const api = {
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
+  },
+  /** «Resolver como LINGO» of the goal programming block of «Método» (video 9.15). */
+  goalProgram: {
+    solve: (id: ApiId, input: GoalProgramRequest) =>
+      request<GoalProgrammingOutcome>(`/avaluos/${id}/programacion-metas`, { method: "POST", body: JSON.stringify(input) }),
   },
   statistical: {
     get: (id: ApiId, type: ComparableType, read: MarkedPart["read"] = "first") => request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico?tipo=${type}`, undefined, { id, part: `ESTADISTICO:${type}`, read }),
