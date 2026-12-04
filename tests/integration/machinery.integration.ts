@@ -262,3 +262,19 @@ test("the machinery homologation takes the FEd and five factors; a sixth beyond 
   assert.equal((await getMachineryCalculation(fixture.publicId, fixture.organizationId)).market.factorColumns?.length, 7);
   await assert.rejects(save(8), refused);
 });
+
+test("the V.R.N. por indexación and «No aplica» as exchange rate are saved and reloaded (video 9.9)", async () => {
+  const fixture = await machineryFixture();
+  const indexation = { enabled: true, price: 25_000, originYear: "1966", originIndex: 31.4, currentYear: "2025", currentIndex: 309.52 };
+  await saveMachineryCalculation(fixture.publicId, fixture.user, machineryInputSchema.parse({ cost: { ...workbookCost, indexation } }));
+  const step = async (key: string) => Number((await stored(fixture.publicId)).executions.flatMap((row) => row.resultados).find((row) => row.SClaveResultado === key)?.NValorNumerico);
+  assert.ok(Math.abs(await step("meh.bien.indexacion.factor") - 9.857324840764331) < 1e-6, "factor de indexación");
+  assert.ok(Math.abs(await step("meh.bien.indexacion.precio") - 246_433.1210191083) < 0.01, "precio ajustado");
+  assert.deepEqual((await getMachineryCalculation(fixture.publicId, fixture.organizationId)).cost.indexation, indexation);
+
+  // A national quotation: «No aplica» counts at 1, so the V.R.N. is the quotation in pesos.
+  const national = { ...workbookCost, item: { ...workbookCost.item, quotedPrice: 1_147_250, exchangeRate: 1, exchangeRateApplies: false } };
+  await saveMachineryCalculation(fixture.publicId, fixture.user, machineryInputSchema.parse({ cost: { ...national, indexation: null } }));
+  assert.equal((await stored(fixture.publicId)).physical, 933000, "same value as US$65,000 × 17.65");
+  assert.equal((await getMachineryCalculation(fixture.publicId, fixture.organizationId)).cost.item.exchangeRateApplies, false);
+});
