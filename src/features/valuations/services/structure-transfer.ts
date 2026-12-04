@@ -323,7 +323,6 @@ export function moveContentTo(
 /*  IMAGES — "Mover a…"                                                */
 /* ================================================================== */
 
-const IMAGE_DATOS_REASON = "Las imágenes de Datos generales se guardan aparte: súbelas de nuevo donde las quieras.";
 const GENERATED_IMAGE_REASON = "Esta imagen la escribe el cálculo (las fichas de comparables): se ordena en su bloque, no se mueve.";
 
 /** Why an image cannot go from `source` to `destination`, or null. */
@@ -333,8 +332,8 @@ function imageMoveReason(sections: AppSection[], source: ContainerAddress, image
   if (!from || !to || !from.container.images.some((image) => image.id === imageId)) return MISSING_REASON;
   if (imageId.toLowerCase().startsWith("motor-")) return GENERATED_IMAGE_REASON;
   if (isCaratula(to.section)) return CARATULA_CONTENT_REASON;
-  const between = source.sectionId !== destination.sectionId;
-  if (between && (isRelationManagedImageSection(source.sectionId) || isRelationManagedImageSection(destination.sectionId))) return IMAGE_DATOS_REASON;
+  // A photo of Datos goes out of it with its file, as «Seleccionar conceptos → Mover a…» takes it (QA of video 9.6); into it, none.
+  if (source.sectionId !== destination.sectionId && isRelationManagedImageSection(destination.sectionId)) return RELATION_IMAGES_REASON;
   // Into a block the calculation writes it would not stay (it keeps only what its subbloques hold).
   if (!destination.apartadoId && isGeneratedBlock({ id: destination.blockId })) return LOCKED_BLOCK_REASON;
   return null;

@@ -907,6 +907,10 @@ test("video 9.6: the street's note only informs, a street taken away stays away,
   const proposed = await storedSettings(id);
   assert.deepEqual([proposed.macro, proposed.micro], [{ offset: [0, 0], zoom: 13.25 }, { offset: [0, 0], zoom: 15 }]);
   assert.match(await page.locator("[data-croquis-frame='macro']").innerText(), /zoom 13\.25/);
+  // 15 (QA, 4 Dec 2026): the note of the croquis on the map reads in one line, as tall as the other's button.
+  const note915 = (await page.locator("[data-croquis-frame-active]").boundingBox())!;
+  const other915 = (await page.locator("[data-croquis-frame='micro']").getByRole("button", { name: "Encuadrar en el mapa" }).boundingBox())!;
+  assert.ok(note915.height <= 32 && Math.abs(note915.height - other915.height) < 1, `one line: ${note915.height}px`);
   await page.locator("[data-croquis-frame='micro']").scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "croquis-encuadres-propuestos.png") });
 
