@@ -47,7 +47,8 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
- * 5. Videos 9.6–9.12 (3 Dec 2026), calculations:
+ * 5. Week 9 (videos 9.4–9.12, 3 Dec 2026), one rule for the whole round:
+ *    Calculations:
  *    - The boxes are only framed: no line between their rows nor beside the
  *      column of the «x» (video 9.11, 19:37); a box alone in its line takes
  *      the width its rows need, so «Cifra en letras» reads on one line
@@ -57,6 +58,14 @@
  *    - A table that leaves its frame on «Automático» takes the document's
  *      («Marco de las tablas», Formato del documento), with no frame unless
  *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).
+ *    Concepts:
+ *    - A concept in pesos («MXN») prints its unit: «$4,660,990.00 MXN»
+ *      (video 9.8, 04:18); «MXN M.N.» prints as before.
+ *    - A concept with a frame or a background keeps its text off the frame
+ *      (video 9.7, 05:23).
+ *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
+ *    - The room between the pieces of a section (blocks, subbloques and
+ *      images) is half of what it was (video 9.6, 26:26).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

@@ -197,6 +197,9 @@ export type ValuationConceptDto = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  cellStyle?: import("@/features/valuations/model").ConceptCellStyle;
+  cellFit?: "content";
+  align?: import("@/features/valuations/model").ConceptAlign;
   valueFormat?: ConceptValueFormat;
   customUnit?: string;
   options?: string[];

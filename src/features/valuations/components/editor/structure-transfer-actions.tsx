@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal, Type } from "lucide-react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Table2, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal, Type } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,9 +26,12 @@ import {
   blockDestinationSections,
   blockMoveLockReason,
   conceptDestinations,
+  contentItemDestinations,
+  contentItemLockReason,
   structureLockReason,
   transferPositions,
   type ContainerAddress,
+  type ContentItem,
   type TransferDestination,
   type TransferPosition,
 } from "@/features/valuations/services/structure-transfer";
@@ -114,7 +117,7 @@ const containerOptions = (destinations: TransferDestination[], onPick: (destinat
  * When the destination holds nothing to choose around, the move happens at once.
  */
 function useMoveWithPosition({ moving, onMove }: {
-  moving: { conceptIds?: readonly string[]; apartadoId?: string };
+  moving: { conceptIds?: readonly string[]; apartadoId?: string; item?: ContentItem };
   onMove: (destination: TransferDestination, position: TransferPosition | undefined) => void;
 }) {
   const transfer = useStructureTransfer();
@@ -478,6 +481,93 @@ export function PasteApartadoButton({ section, block }: { section: AppSection; b
     >
       <ClipboardPaste data-icon="inline-start" />
       Pegar subbloque
+    </Button>
+  );
+}
+
+/** The Block or Apartado the table or image being edited is in: its «Duplicar» and «Mover a…» act there. */
+const ContentItemSourceContext = createContext<ContainerAddress | null>(null);
+
+export function ContentItemSource({ address, children }: { address: ContainerAddress | undefined; children: ReactNode }) {
+  return <ContentItemSourceContext.Provider value={address ?? null}>{children}</ContentItemSourceContext.Provider>;
+}
+
+const ITEM_NAMES = { table: "la tabla", image: "la imagen" } as const;
+
+/**
+ * «Duplicar», «Mover a…» and «Insertar tabla debajo» of a table or an image
+ * (video 9.12, 06:52 and 07:03), as a concept has them in its ⋮ menu. Shown
+ * only where the editor knows the Block or Apartado it is in.
+ */
+export function ContentItemTransferMenu({ item, size = "icon" }: { item: ContentItem; size?: "icon" | "icon-sm" }) {
+  const transfer = useStructureTransfer();
+  const source = useContext(ContentItemSourceContext);
+  const [moving, setMoving] = useState(false);
+  const { pick, positionPicker } = useMoveWithPosition({
+    moving: { item },
+    onMove: (destination, position) => { if (source) transfer?.moveItem(source, item, destination.address, position); },
+  });
+  if (!transfer || !source) return null;
+  const lock = transfer.readOnly ? READ_ONLY_LOCK : contentItemLockReason(transfer.sections, source, item);
+  const copyLock = lock ?? contentItemLockReason(transfer.sections, source, item, true);
+  const name = ITEM_NAMES[item.type];
+  const options = moving ? containerOptions(contentItemDestinations(transfer.sections, source), pick) : [];
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button type="button" size={size} variant="outline" aria-label={`Duplicar o mover ${name}`} title={lock ?? `Duplicar o mover ${name}, o insertar una tabla debajo`} data-content-item-menu={item.id}>
+              <Ellipsis />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem disabled={Boolean(copyLock)} title={copyLock ?? undefined} onClick={() => transfer.duplicateItem(source, item)}>
+            <CopyPlus />
+            Duplicar
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={Boolean(lock)} title={lock ?? undefined} onClick={() => setMoving(true)}>
+            <FolderInput />
+            Mover a…
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={transfer.readOnly} onClick={() => transfer.insertTableAfter(source, item)}>
+            <Table2 />
+            Insertar tabla debajo
+          </DropdownMenuItem>
+          {copyLock ? <p className="px-1.5 py-1 text-xs text-muted-foreground">{copyLock}</p> : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DestinationPicker
+        open={moving}
+        onOpenChange={setMoving}
+        title={item.type === "table" ? "Mover la tabla" : "Mover la imagen"}
+        description="Elige el bloque o subbloque, de esta sección o de otra; después, el lugar dentro de él."
+        options={options}
+      />
+      {positionPicker}
+    </>
+  );
+}
+
+/** «Insertar tabla debajo» of a concept's ⋮ menu: the new table goes right under its row, not at the end. */
+export function InsertTableBelowMenuItem({ source, conceptId, disabled = false }: { source: ContainerAddress; conceptId: string; disabled?: boolean }) {
+  const transfer = useStructureTransfer();
+  if (!transfer) return null;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="justify-start"
+      title="Una tabla nueva justo debajo de este concepto, en vez de al final del bloque"
+      disabled={disabled || transfer.readOnly}
+      data-insert-table-below={conceptId}
+      onClick={() => transfer.insertTableAfter(source, { type: "concept", id: conceptId })}
+    >
+      <Table2 data-icon="inline-start" />
+      Insertar tabla debajo
     </Button>
   );
 }

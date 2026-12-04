@@ -42,6 +42,7 @@ import {
   X,
 } from "lucide-react";
 
+import { ContentItemTransferMenu } from "./structure-transfer-actions";
 import { cn } from "@/lib/utils";
 import { useCroquisGenerator } from "@/features/maps/components/croquis-generator";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
@@ -218,6 +219,7 @@ export function ImageEditorItem({
             <RotateCw />
           </Button>
           <ImageFramingPopover image={image} readOnly={readOnly} onUpdate={onUpdate} />
+          <ContentItemTransferMenu item={{ type: "image", id: image.id }} size="icon-sm" />
           {onUpload && (
             <UploadButton
               accept={DOCUMENT_IMAGE_ACCEPT}

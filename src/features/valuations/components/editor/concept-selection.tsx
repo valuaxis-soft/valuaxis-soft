@@ -6,20 +6,17 @@ import { AlignHorizontalDistributeCenter, Check, CopyPlus, Eraser, Hash, ListChe
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { Concept, ConceptValueFormat, ContentRowTagStyle } from "@/features/valuations/model";
+import type { Concept, ConceptValueFormat } from "@/features/valuations/model";
+import { ALIGN_CHOICES, CELL_FIT_CHOICES, CELL_STYLE_CHOICES, type ConceptCellPatch } from "@/features/valuations/services/concept-cell-format";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
-import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, hasTextToClean } from "@/features/valuations/services/text-cleanup";
+import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, hasTextToClean, takesTextCleanup } from "@/features/valuations/services/text-cleanup";
+import { NOT_A_TEXT_HINT, SPACING_UNIT_HINT } from "@/features/valuations/services/concept-context-menu";
+import { toast } from "sonner";
 import type { TextMark } from "@/features/valuations/services/text-marks";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ValueFormatSelect } from "./value-format-select";
 import { IndentOffsetControl } from "./indent-offset-control";
 import { useDeleteConcepts } from "./delete-confirm";
-
-const TAG_STYLE_OPTIONS: Array<{ value: ContentRowTagStyle | ""; label: string }> = [
-  { value: "", label: "Columnas" },
-  { value: "white", label: "Etiquetas, fondo blanco" },
-  { value: "shaded", label: "Etiquetas sombreadas" },
-];
 
 const TEXT_MARKS: Array<{ mark: TextMark; letter: string; title: string; className: string }> = [
   { mark: "bold", letter: "N", title: "Negrita", className: "font-bold" },
@@ -55,11 +52,11 @@ export function useConceptSelection() {
 
 /**
  * What the container of a concept does with its concepts, for the
- * right-click menu of one of them: its row printed as columns or labels
- * ("Renglón") and "Seleccionar conceptos" started with it chosen.
+ * right-click menu of one of them: its «Formato de celda» and «Alineación»
+ * and "Seleccionar conceptos" started with it chosen.
  */
 type ConceptContainerActions = {
-  applyTagStyle?: (conceptIds: string[], tagStyle: ContentRowTagStyle | undefined) => void;
+  applyCellFormat?: (conceptIds: string[], patch: ConceptCellPatch) => void;
   startSelection: (conceptId: string) => void;
 };
 
@@ -69,9 +66,6 @@ const ConceptContainerActionsContext = createContext<ConceptContainerActions | n
 export function useConceptContainerActions() {
   return useContext(ConceptContainerActionsContext);
 }
-
-/** The choices of "Renglón": columns of equal width, or labels on white or shaded. */
-export const TAG_STYLE_CHOICES = TAG_STYLE_OPTIONS;
 
 /** The checkbox a concept row shows while its container is selecting concepts. */
 export function ConceptSelectionCheckbox({ conceptId, label }: { conceptId: string; label: string }) {
@@ -112,8 +106,8 @@ function SelectionSpacing({ label, field, chosen, onApply }: { label: string; fi
       >
         <Minus />
       </Button>
-      <span className="min-w-[1.5rem] text-center tabular-nums" title={spacing === null ? "Los seleccionados tienen espacios distintos" : undefined}>
-        {chosen.length ? spacing ?? "—" : "—"}
+      <span className="min-w-[2.5rem] text-center tabular-nums" title={spacing === null ? "Los seleccionados tienen espacios distintos" : SPACING_UNIT_HINT}>
+        {chosen.length && spacing !== null ? `${spacing} pt` : "—"}
       </span>
       <Button
         type="button"
@@ -216,6 +210,36 @@ function SelectionValueFormat({ disabled, onApply }: { disabled: boolean; onAppl
   );
 }
 
+/** A list of the bar that applies its choice to the chosen concepts and goes back to its name. */
+function ChoiceSelect<T extends string>({ label, title, choices, disabled, onChoose }: {
+  label: string;
+  title: string;
+  choices: ReadonlyArray<{ value: T | undefined; label: string }>;
+  disabled: boolean;
+  onChoose: (value: T | undefined) => void;
+}) {
+  return (
+    <NativeSelect
+      aria-label={`${label} de los seleccionados`}
+      title={title}
+      size="sm"
+      className="h-7 w-40"
+      disabled={disabled}
+      value=""
+      onChange={(event) => {
+        const chosen = choices.find((choice) => (choice.value ?? "") === event.target.value.slice(1));
+        if (chosen) onChoose(chosen.value);
+      }}
+    >
+      <NativeSelectOption value="" disabled>{label}…</NativeSelectOption>
+      {choices.map((choice) => (
+        // A leading «=» keeps the default choice («Libre») apart from the placeholder.
+        <NativeSelectOption key={choice.label} value={`=${choice.value ?? ""}`}>{choice.label}</NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+}
+
 const separator = <span className="mx-1 h-4 border-l" aria-hidden="true" />;
 
 export function ConceptSelectionScope({
@@ -223,7 +247,7 @@ export function ConceptSelectionScope({
   readOnly,
   onApplySpacing,
   onApplyIndent,
-  onApplyTagStyle,
+  onApplyCellFormat,
   onApplyTextMark,
   onApplyValueFormat,
   onCleanText,
@@ -241,8 +265,8 @@ export function ConceptSelectionScope({
   onApplySpacing: (conceptIds: string[], field: SpacingField, lines: number) => void;
   /** Gives the cells of every chosen concept the same "Sangría" (undefined: the default), in one update. */
   onApplyIndent?: (conceptIds: string[], presentation: ConceptPresentation | undefined) => void;
-  /** Prints the rows of the chosen concepts as columns or as labels ("Renglón"), in one update. */
-  onApplyTagStyle?: (conceptIds: string[], tagStyle: ContentRowTagStyle | undefined) => void;
+  /** «Formato de celda», its width or «Alineación» of every chosen concept, in one update. */
+  onApplyCellFormat?: (conceptIds: string[], patch: ConceptCellPatch) => void;
   /** Bold, italic or underline on the whole value of every chosen text, in one update. */
   onApplyTextMark?: (conceptIds: string[], mark: TextMark) => void;
   /** Gives every chosen text or number concept the format, in one update. */
@@ -316,7 +340,7 @@ export function ConceptSelectionScope({
       aria-pressed={active}
       disabled={!concepts.length}
       title={concepts.length
-        ? "Elegir varios conceptos para darles el mismo espacio, sangría, renglón o formato, duplicarlos, moverlos o eliminarlos juntos"
+        ? "Elegir varios conceptos para darles el mismo espacio, sangría, formato de celda, alineación o formato del valor, duplicarlos, moverlos o eliminarlos juntos"
         : emptyReason}
       data-concept-selection-start=""
       onClick={() => (active ? stop() : setSelecting(true))}
@@ -351,21 +375,12 @@ export function ConceptSelectionScope({
       {onApplyValueFormat ? (
         <SelectionValueFormat disabled={!chosen.length} onApply={(format, customUnit) => onApplyValueFormat(chosenIds, format, customUnit)} />
       ) : lockedButton("Formato del valor", <Hash data-icon="inline-start" />)}
-      {onApplyTagStyle ? (
-        <NativeSelect
-          aria-label="Renglón de los seleccionados"
-          title="Cómo se imprimen los renglones de los seleccionados: en columnas o con etiquetas"
-          size="sm"
-          className="h-7 w-44"
-          disabled={!chosen.length}
-          value=""
-          onChange={(event) => onApplyTagStyle(chosenIds, event.target.value === "" ? undefined : (event.target.value as ContentRowTagStyle))}
-        >
-          <NativeSelectOption value="" disabled>Renglón…</NativeSelectOption>
-          {TAG_STYLE_OPTIONS.map((option) => (
-            <NativeSelectOption key={option.label} value={option.value}>{option.label}</NativeSelectOption>
-          ))}
-        </NativeSelect>
+      {onApplyCellFormat ? (
+        <>
+          <ChoiceSelect label="Formato de celda" title="Fondo y recuadro de cada seleccionado, como el formato de celda de Excel" choices={CELL_STYLE_CHOICES} disabled={!chosen.length} onChoose={(cellStyle) => onApplyCellFormat(chosenIds, { cellStyle })} />
+          <ChoiceSelect label="Ancho del fondo" title="El fondo o el recuadro, del ancho de la columna o ajustado al texto" choices={CELL_FIT_CHOICES} disabled={!chosen.length} onChoose={(cellFit) => onApplyCellFormat(chosenIds, { cellFit })} />
+          <ChoiceSelect label="Alineación" title="Dónde va el texto de cada seleccionado dentro de su propio espacio" choices={ALIGN_CHOICES} disabled={!chosen.length} onChoose={(align) => onApplyCellFormat(chosenIds, { align })} />
+        </>
       ) : null}
       {onApplyTextMark || lockedReason ? (
         <span className="flex items-center gap-0.5" role="group" aria-label="Formato del texto de los seleccionados">
@@ -387,7 +402,24 @@ export function ConceptSelectionScope({
         </span>
       ) : null}
       {onCleanText ? (
-        <Button type="button" size="xs" variant="outline" disabled={!chosen.some(hasTextToClean)} title={chosen.some(hasTextToClean) ? CLEAN_TEXT_HINT : NOTHING_TO_CLEAN_HINT} onClick={() => onCleanText(chosenIds)}>
+        // Offered whenever a text is chosen (video 9.9, 02:25: «seleccionar todos y borrar»); with nothing to remove, it says so.
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={!chosen.some(takesTextCleanup)}
+          title={chosen.some(takesTextCleanup) ? CLEAN_TEXT_HINT : NOT_A_TEXT_HINT}
+          data-selection-clean-text=""
+          onClick={() => {
+            const dirty = chosen.filter(hasTextToClean).map((concept) => concept.id);
+            if (!dirty.length) {
+              toast(NOTHING_TO_CLEAN_HINT);
+              return;
+            }
+            onCleanText(dirty);
+            toast(`Se limpió el texto de ${dirty.length === 1 ? "1 concepto" : `${dirty.length} conceptos`}.`);
+          }}
+        >
           <Eraser data-icon="inline-start" />
           {CLEAN_TEXT_LABEL}
         </Button>
@@ -435,7 +467,7 @@ export function ConceptSelectionScope({
   ) : null;
 
   return (
-    <ConceptContainerActionsContext.Provider value={readOnly ? null : { applyTagStyle: onApplyTagStyle, startSelection: start }}>
+    <ConceptContainerActionsContext.Provider value={readOnly ? null : { applyCellFormat: onApplyCellFormat, startSelection: start }}>
     <ConceptSelectionContext.Provider value={active ? { selected, toggle } : null}>
       {actions || selectButton ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-border pb-2" data-container-actions="">

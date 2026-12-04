@@ -53,6 +53,7 @@ import { followsSigners } from "./document-signers";
 import type { FormulaDisplay } from "./formula-notation";
 import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
 import { withBoxCells } from "../calculation/conclusion-boxes";
+import { isOwnTable } from "../calculation/generated-block-layout";
 import type { FormulaExpression, FormulaOperand, TableBoxes, TableFormula, TableRow, TableSchema } from "./table";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
 
@@ -1119,7 +1120,7 @@ function shortName(text: string | undefined, fallback: string): string {
 export function transferPositions(
   sections: AppSection[],
   destination: ContainerAddress,
-  moving: { conceptIds?: readonly string[]; apartadoId?: string } = {},
+  moving: { conceptIds?: readonly string[]; apartadoId?: string; item?: ContentItem } = {},
 ): TransferPositionOption[] {
   const found = findContainer(sections, destination);
   if (!found) return [];
@@ -1138,7 +1139,7 @@ export function transferPositions(
     const row = rowsById.get(rowId);
     if (!row) return;
     const items = row.columns.flatMap((column) => column.items.slice(0, 1));
-    const staying = items.filter((item) => !(item.type === "concept" && movingConcepts.has(item.id)));
+    const staying = items.filter((item) => !(item.type === "concept" && movingConcepts.has(item.id)) && !(moving.item && item.type === moving.item.type && item.id === moving.item.id));
     if (!staying.length) return;
     options.push({
       key: `row:${rowId}`,
@@ -1170,4 +1171,149 @@ export function transferPositions(
   }
   options.push({ key: "end", label: "Al final", position: AT_END });
   return options;
+}
+
+/* ================================================================== */
+/*  TABLES AND IMAGES — «Duplicar», «Mover a…» and inserting in place   */
+/* ================================================================== */
+
+/** A table or an image of a Block or Apartado. */
+export type ContentItem = { type: "table" | "image"; id: string };
+
+const CALCULATED_TABLE_REASON = "Esta tabla la escribe el cálculo: no se duplica ni se mueve.";
+const PINNED_TABLE_REASON = "Esta tabla se llena desde su lugar: no se mueve.";
+const DATOS_IMAGES_REASON = "Las imágenes de Datos generales se suben en esa sección: no se llevan ahí desde otra, ni de ahí a otra.";
+const DATOS_IMAGE_COPY_REASON = "Las imágenes de Datos generales se suben una por una: para otra, usa «Agregar → Imagen».";
+
+function holdsItem(container: Block | Apartado, item: ContentItem): boolean {
+  return item.type === "table" ? container.tables.some((table) => table.id === item.id) : container.images.some((image) => image.id === item.id);
+}
+
+/** The layout row that holds the item, or undefined. */
+function rowOfItem(container: Block | Apartado, item: ContentItem): ContentLayoutRowV2 | undefined {
+  return resolveContentLayout(container).rows.find((row) => row.columns.some((column) => column.items.some((ref) => ref.type === item.type && ref.id === item.id)));
+}
+
+/** Why the item cannot be duplicated (or moved), or null. `copy`: also what keeps it from being copied. */
+export function contentItemLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem, copy = false): string | null {
+  const found = findContainer(sections, address);
+  if (!found || !holdsItem(found.container, item)) return MISSING_REASON;
+  if (item.type === "table" && !isOwnTable(item)) return CALCULATED_TABLE_REASON;
+  return copy ? imageCopyReason(address, item) : null;
+}
+
+/** Why a copy of the image cannot be made: in Datos generales each image is a file of its own service. */
+const imageCopyReason = (address: ContainerAddress, item: ContentItem) =>
+  item.type === "image" && isRelationManagedImageSection(address.sectionId) ? DATOS_IMAGE_COPY_REASON : null;
+
+/**
+ * The container with `table` or `image` added, in a row of its own at
+ * `position`. The row is placed before the item joins the lists: the layout
+ * would otherwise place it already, beside the images of the last row.
+ */
+function withPlacedItem<T extends Block | Apartado>(container: T, added: { table?: TableContent; image?: ImageContent }, position: TransferPosition): T {
+  const ref: ContentItem = added.table ? { type: "table", id: added.table.id } : { type: "image", id: added.image!.id };
+  const [row] = freshRows(resolveContentLayout(container), [[{ id: `c-${newId()}`, items: [ref] }]]);
+  const placed = placeRows(container, [row], position);
+  return {
+    ...placed,
+    tables: added.table ? [...placed.tables, added.table] : placed.tables,
+    images: added.image ? [...placed.images, added.image] : placed.images,
+  };
+}
+
+/**
+ * A copy of the table or image right after it, in a row of its own (video
+ * 9.12, 06:52: «quería nada más duplicar para que me apareciera otra»), as
+ * «Duplicar» of a concept. The table keeps its columns, rows, data and
+ * format; a formula that reads its own cells reads the copy's.
+ */
+export function duplicateContentItem(sections: AppSection[], address: ContainerAddress, item: ContentItem): TransferResult {
+  const lock = contentItemLockReason(sections, address, item, true);
+  if (lock) return unchanged(sections, lock);
+  const { container } = findContainer(sections, address)!;
+  const row = rowOfItem(container, item);
+  const position: TransferPosition = row ? { placement: "after", anchor: { type: "row", rowId: row.id } } : AT_END;
+  if (item.type === "table") {
+    const table = container.tables.find((candidate) => candidate.id === item.id)!;
+    const context = createCopyContext({ ...container, concepts: [], tables: [table], images: [] } as Apartado, sections, {});
+    const copy = copyTable(table, context);
+    return { changed: true, sections: mapContainer(sections, address, (current) => withPlacedItem(current, { table: copy }, position)) };
+  }
+  const image = container.images.find((candidate) => candidate.id === item.id)!;
+  const copy = copyImage(image, newId(), createCopyContext({ ...container, concepts: [], tables: [], images: [] } as Apartado, sections, {}));
+  return { changed: true, sections: mapContainer(sections, address, (current) => withPlacedItem(current, { image: copy }, position)) };
+}
+
+/** The container without the item: its column, and its row when it was alone in it, go too. */
+function withoutItem<T extends Block | Apartado>(container: T, item: ContentItem): T {
+  const layout = resolveContentLayout(container);
+  const rows = layout.rows
+    .map((row) => ({
+      ...row,
+      columns: row.columns
+        .map((column) => ({ ...column, items: column.items.filter((ref) => !(ref.type === item.type && ref.id === item.id)) }))
+        .filter((column) => column.items.length > 0),
+    }))
+    .filter((row) => row.columns.length > 0);
+  return {
+    ...container,
+    tables: item.type === "table" ? container.tables.filter((table) => table.id !== item.id) : container.tables,
+    images: item.type === "image" ? container.images.filter((image) => image.id !== item.id) : container.images,
+    contentLayout: { version: 2, rows },
+  };
+}
+
+/**
+ * Moves the table or image, with its id, to another Block or Apartado of
+ * this or another section (video 9.12, 07:03: «no sé enviar una tabla»), or
+ * to another place of its own: at its end, or at `position`.
+ */
+export function moveContentItemTo(
+  sections: AppSection[],
+  source: ContainerAddress,
+  item: ContentItem,
+  destination: ContainerAddress,
+  position?: TransferPosition,
+): TransferResult {
+  if (!position && sameContainer(source, destination)) return unchanged(sections, "Ya está ahí.");
+  const lock = contentItemLockReason(sections, source, item);
+  if (lock) return unchanged(sections, lock);
+  const from = findContainer(sections, source)!;
+  const to = findContainer(sections, destination);
+  if (!to) return unchanged(sections, MISSING_REASON);
+  if (item.type === "table" && contentMoveRulesForSection(from.section).pinnedItems.has(contentItemKey("table", item.id))) return unchanged(sections, PINNED_TABLE_REASON);
+  if (isCaratula(to.section) && !isCaratula(from.section)) return unchanged(sections, CARATULA_CONTENT_REASON);
+  if (item.type === "image" && source.sectionId !== destination.sectionId && (isRelationManagedImageSection(destination.sectionId) || isRelationManagedImageSection(source.sectionId))) return unchanged(sections, DATOS_IMAGES_REASON);
+  const crossBlock = source.blockId !== destination.blockId || source.sectionId !== destination.sectionId;
+  const blockLock = crossBlock ? blockLockReason(from.section, source.blockId) ?? blockLockReason(to.section, destination.blockId) : null;
+  if (blockLock) return unchanged(sections, blockLock);
+
+  const table = item.type === "table" ? from.container.tables.find((candidate) => candidate.id === item.id) : undefined;
+  const image = item.type === "image" ? from.container.images.find((candidate) => candidate.id === item.id) : undefined;
+  let next = mapContainer(sections, source, (container) => {
+    const removed = withoutItem(container, item);
+    return "apartados" in removed ? removed : { ...removed, contentLayout: resolveContentLayout(removed) };
+  });
+  next = mapContainer(next, destination, (container) => withPlacedItem(container, { table, image }, position ?? AT_END));
+  return { changed: true, sections: next };
+}
+
+/** Every Block and Apartado a table or image may go to; its own too, to change its place inside it. */
+export function contentItemDestinations(sections: AppSection[], source: ContainerAddress): TransferDestination[] {
+  return conceptDestinations(sections, source).filter((destination) => !isCaratula({ id: destination.address.sectionId }) || destination.address.sectionId === source.sectionId);
+}
+
+/**
+ * A new table (or a recuadro) put right after the item `after` of the
+ * container, in a row of its own, instead of at the end of everything it
+ * holds (video 9.12, 07:03: «me la inserta hasta el final, y luego para subirla…»).
+ */
+export function insertTableAfter(sections: AppSection[], address: ContainerAddress, after: { type: "concept" | "table" | "image"; id: string }, table: TableContent): TransferResult {
+  const found = findContainer(sections, address);
+  if (!found) return unchanged(sections, MISSING_REASON);
+  if (isCaratula(found.section)) return unchanged(sections, CARATULA_CONTENT_REASON);
+  const row = resolveContentLayout(found.container).rows.find((candidate) => candidate.columns.some((column) => column.items.some((ref) => ref.type === after.type && ref.id === after.id)));
+  const position: TransferPosition = row ? { placement: "after", anchor: { type: "row", rowId: row.id } } : AT_END;
+  return { changed: true, sections: mapContainer(sections, address, (container) => withPlacedItem(container, { table }, position)) };
 }

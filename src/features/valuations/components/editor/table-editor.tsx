@@ -111,6 +111,8 @@ import {
 import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
+import { ContentItemTransferMenu } from "./structure-transfer-actions";
+import { isOwnTable } from "@/features/valuations/calculation/generated-block-layout";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
@@ -2240,6 +2242,7 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
+          {isOwnTable(table) ? <ContentItemTransferMenu item={{ type: "table", id: table.id }} /> : null}
           {!readOnly ? (
             <ConfigHint label="Cómo se usa la tabla">
               {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}

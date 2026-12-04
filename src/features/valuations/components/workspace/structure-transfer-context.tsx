@@ -7,6 +7,9 @@ import type { Apartado, AppSection, Block } from "@/features/valuations/model";
 import {
   duplicateApartado,
   duplicateBlock,
+  duplicateContentItem,
+  insertTableAfter,
+  moveContentItemTo,
   moveApartadoTo,
   moveBlockToSection,
   moveConceptGroupToDrop,
@@ -14,6 +17,7 @@ import {
   pasteApartado,
   pasteBlock,
   type ContainerAddress,
+  type ContentItem,
   type TransferPosition,
   type TransferResult,
 } from "@/features/valuations/services/structure-transfer";
@@ -24,6 +28,8 @@ import {
   type ImportPlan,
 } from "@/features/valuations/services/structure-import";
 import type { ContentDropSource, ContentDropTarget, ContentMoveRules } from "@/features/valuations/services/content-drop";
+import { withDocumentTableFormat } from "@/features/valuations/services/table-format-scope";
+import { createTable } from "./model/content-factories";
 
 /** What "Copiar" took: pasted as a new copy each time, from the content as it was then. */
 type StructureClipboard =
@@ -47,6 +53,12 @@ type StructureTransfer = {
   moveConcepts: (source: ContainerAddress, conceptIds: string[], destination: ContainerAddress, position?: TransferPosition) => boolean;
   /** Drops the chosen concepts where one of them was dragged to, together and in their order. */
   dropConceptGroup: (sectionId: string, source: ContentDropSource, conceptIds: string[], target: ContentDropTarget, rules: ContentMoveRules) => boolean;
+  /** «Duplicar» of a table or an image: a copy right after it. */
+  duplicateItem: (address: ContainerAddress, item: ContentItem) => void;
+  /** «Mover a…» of a table or an image. */
+  moveItem: (source: ContainerAddress, item: ContentItem, destination: ContainerAddress, position?: TransferPosition) => void;
+  /** A new table right after a concept, table or image, instead of at the end. */
+  insertTableAfter: (address: ContainerAddress, after: { type: "concept" | "table" | "image"; id: string }) => void;
   pasteBlock: (sectionId: string) => void;
   pasteApartado: (destination: BlockAddress) => void;
   /**
@@ -132,6 +144,15 @@ export function StructureTransferProvider({
     },
     moveConcepts: (source, conceptIds, destination, position) =>
       apply((current) => moveConceptsTo(current, source, conceptIds, destination, position), conceptIds.length === 1 ? "Concepto movido." : "Conceptos movidos."),
+    duplicateItem: (address, item) => {
+      apply((current) => duplicateContentItem(current, address, item), item.type === "table" ? "Tabla duplicada." : "Imagen duplicada.");
+    },
+    moveItem: (source, item, destination, position) => {
+      apply((current) => moveContentItemTo(current, source, item, destination, position), item.type === "table" ? "Tabla movida." : "Imagen movida.");
+    },
+    insertTableAfter: (address, after) => {
+      apply((current) => insertTableAfter(current, address, after, withDocumentTableFormat(createTable(), current)), "Tabla insertada aquí.");
+    },
     dropConceptGroup: (sectionId, source, conceptIds, target, rules) =>
       apply((current) => moveConceptGroupToDrop(current, sectionId, source, conceptIds, target, rules)),
     pasteBlock: (sectionId) => {

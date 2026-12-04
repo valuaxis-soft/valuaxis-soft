@@ -9,7 +9,7 @@
 import { editGeneratedTable } from "../calculation/generated-table-layout";
 import { isOwnTable } from "../calculation/generated-block-layout";
 import type { AppSection, TableContent } from "../model";
-import { ensureTableV2, lineFormatPatch, setTablePrintLayout, type TableLineFormat } from "./table";
+import { ensureTableV2, lineFormatPatch, setTablePrintLayout, tableLineFormat, type TableLineFormat } from "./table";
 
 export type TableFormatScope = "section" | "document";
 
@@ -38,4 +38,33 @@ export function withTableLineFormat(sections: AppSection[], tableId: string, sco
 export function countScopeTables(sections: readonly AppSection[], tableId: string, scope: TableFormatScope): number {
   return sections.filter((section) => scope === "document" || holds(section, tableId)).reduce((total, section) => total + section.blocks.reduce((sum, block) =>
     sum + [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)].filter((table) => !ensureTableV2(table).schema?.plain).length, 0), 0);
+}
+
+const sameLineFormat = (a: TableLineFormat, b: TableLineFormat) => JSON.stringify(a, Object.keys(a).sort()) === JSON.stringify(b, Object.keys(b).sort());
+
+/**
+ * The format every table of the appraiser's in the document shares, when
+ * they all share one other than the default: what «Aplicar a todo el
+ * documento» left. Null when there is none or they differ.
+ */
+export function documentTableLineFormat(sections: readonly AppSection[]): TableLineFormat | null {
+  const tables = sections.flatMap((section) => section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]))
+    .filter((table) => isOwnTable(table))
+    .map((table) => ensureTableV2(table))
+    .filter((table) => !table.schema?.plain && !table.schema?.boxesOnly);
+  if (!tables.length) return null;
+  const first = tableLineFormat(tables[0]);
+  if (!Object.keys(first).length) return null;
+  return tables.every((table) => sameLineFormat(tableLineFormat(table), first)) ? first : null;
+}
+
+/**
+ * A new table with the format the document's tables share (video 9.12,
+ * 10:02: «que las tablas se creen con el formato último que establecieron
+ * para todo el documento»); as it comes when they share none.
+ */
+export function withDocumentTableFormat(table: TableContent, sections: readonly AppSection[]): TableContent {
+  const format = documentTableLineFormat(sections);
+  if (!format || ensureTableV2(table).schema?.boxesOnly) return table;
+  return withLineFormat(table, format);
 }

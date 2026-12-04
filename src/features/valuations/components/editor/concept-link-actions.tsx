@@ -133,6 +133,8 @@ export function useLinkSuggestion(conceptId: string, onLink: ((sourceId: string)
           ? "Al vincularlo, los dos muestran siempre el mismo dato y aparece el ícono de vinculado."
           : `Ahí dice «${conceptPreview(suggestion.source.value)}». Al vincularlo, este concepto toma ese dato y los dos muestran siempre el mismo.`,
         duration: 15_000,
+        // It covers the last concepts of the column: it closes with its «×» (video 9.8, 03:20).
+        closeButton: true,
         action: { label: "Vincular", onClick: () => onLink(suggestion.source.id) },
       });
     }, 150);

@@ -108,6 +108,16 @@ export type ConceptValueFormat =
 
 export type ConceptDateFormat = "short" | "long" | "normal";
 
+/**
+ * «Formato de celda» of a concept (video 9.7, 08:51: «como un formato de
+ * celda»): its own, never its neighbour's in the row (video 9.7, 06:20).
+ * "shaded": a soft background; "boxed": white with a frame; "shaded-boxed":
+ * a soft background with a frame; "color": the document's strong color.
+ */
+export type ConceptCellStyle = "shaded" | "boxed" | "shaded-boxed" | "color";
+/** Where the text of a concept goes inside its own space, not the page's (video 9.8, 05:40). */
+export type ConceptAlign = "left" | "center" | "right" | "justify";
+
 export type Concept = {
   id: string;
   label: string;
@@ -120,6 +130,12 @@ export type Concept = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  /** «Formato de celda»; absent, as its row prints (`ContentLayoutRowV2.tagStyle`) or free. */
+  cellStyle?: ConceptCellStyle;
+  /** The cell's background as wide as its text; absent, as wide as its column (video 9.7, 05:45). */
+  cellFit?: "content";
+  /** «Alineación»; absent, the title and the value at the guide, as always. */
+  align?: ConceptAlign;
   valueFormat?: ConceptValueFormat;
   sourceUnit?: ConceptValueFormat;
   customUnit?: string;

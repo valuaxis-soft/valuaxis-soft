@@ -1,6 +1,7 @@
 import type { TableContent } from "@/features/valuations/model";
 import { appendTableColumn, ensureTableV2, insertTableRow } from "@/features/valuations/services/table";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
+import { withDocumentTableFormat } from "@/features/valuations/services/table-format-scope";
 import { createConclusionBoxes, createTable, type NewTableKind } from "../model/content-factories";
 import { changedTableCell, type EditorHistoryOptions } from "../model/editor-history";
 import {
@@ -13,27 +14,31 @@ import type { EditorState } from "./use-editor-state";
 /** Table edits: add, update, add column/row, remove. */
 export function useTableMutations({
   updateSectionBlocks,
-}: Pick<EditorState, "updateSectionBlocks">) {
+  updateSections,
+}: Pick<EditorState, "updateSectionBlocks" | "updateSections">) {
   const addTable = (sectionId: string, blockId: string, apartadoId?: string, kind: NewTableKind = "table") => {
-    const table = kind === "boxes" ? createConclusionBoxes() : createTable();
-    const added = { type: "table" as const, id: table.id };
-    updateSectionBlocks(sectionId, (blocks) =>
-      blocks.map((block) => {
-        if (block.id !== blockId) return block;
-        if (!apartadoId) {
-          return withAddedBlockContent({ ...block, tables: [...block.tables, table] }, added);
-        }
-        return {
-          ...block,
-          apartados: block.apartados.map((subBlock) => {
-            if (subBlock.id !== apartadoId) return subBlock;
-            return withAddedApartadoContent({ ...subBlock, tables: [...subBlock.tables, table] }, added);
-          }),
-        };
-      }),
-    );
+    updateSections((current) => {
+      // A new table comes with the format the document's tables share («Aplicar a todo el documento», video 9.12).
+      const table = kind === "boxes" ? createConclusionBoxes() : withDocumentTableFormat(createTable(), current);
+      const added = { type: "table" as const, id: table.id };
+      return current.map((section) => section.id !== sectionId ? section : {
+        ...section,
+        blocks: section.blocks.map((block) => {
+          if (block.id !== blockId) return block;
+          if (!apartadoId) {
+            return withAddedBlockContent({ ...block, tables: [...block.tables, table] }, added);
+          }
+          return {
+            ...block,
+            apartados: block.apartados.map((subBlock) => {
+              if (subBlock.id !== apartadoId) return subBlock;
+              return withAddedApartadoContent({ ...subBlock, tables: [...subBlock.tables, table] }, added);
+            }),
+          };
+        }),
+      });
+    });
   };
-
 
   const updateTable = (
     sectionId: string,

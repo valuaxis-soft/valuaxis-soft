@@ -1,11 +1,11 @@
 import type { GeneratedVisibility, PendingBlocks, PendingBlockSettings } from "./calculation/generated-visibility";
 import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
 import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
-import type { BlockFlowV2, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
+import type { BlockFlowV2, ConceptAlign, ConceptCellStyle, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
-import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
+import { isColumnGaps, withColumnGaps, type ConceptPresentation } from "@/features/valuations/services/concept-presentation";
 import { isBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { readFormulaDisplay, type FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { readDocumentTypography, type DocumentTypography } from "@/features/valuations/services/document-typography";
@@ -48,6 +48,10 @@ export type ConceptMetadata = {
   rowId?: string;
   spacingBefore?: number;
   spacingAfter?: number;
+  /** «Formato de celda» and «Alineación» of the concept (model.ts). */
+  cellStyle?: ConceptCellStyle;
+  cellFit?: "content";
+  align?: ConceptAlign;
   valueFormat?: ConceptValueFormat;
   sourceUnit?: ConceptValueFormat;
   customUnit?: string;
@@ -239,6 +243,7 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
     rowId: content.rowId,
     spacingBefore: content.spacingBefore,
     spacingAfter: content.spacingAfter,
+    ...readConceptCell(content),
     valueFormat: content.valueFormat,
     sourceUnit: content.sourceUnit,
     customUnit: content.customUnit,
@@ -267,6 +272,7 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
     rowId: conceptStringMetadata(config, "rowId"),
     spacingBefore: conceptNumberMetadata(config, "spacingBefore"),
     spacingAfter: conceptNumberMetadata(config, "spacingAfter"),
+    ...(readConfigMetadata(config, (value) => (isRecord(value) && Object.keys(readConceptCell(value)).length ? readConceptCell(value) : undefined)) ?? {}),
     valueFormat: conceptValueFormat(config),
     sourceUnit: conceptSourceUnit(config),
     customUnit: conceptStringMetadata(config, "customUnit"),
@@ -285,6 +291,20 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
 function readStoredFormulaDisplay(config: unknown): { formulaDisplay?: FormulaDisplay } {
   const formulaDisplay = readConfigMetadata(config, (value) => (isRecord(value) ? readFormulaDisplay(value.formulaDisplay) : undefined));
   return formulaDisplay ? { formulaDisplay } : {};
+}
+
+const CELL_STYLES: readonly ConceptCellStyle[] = ["shaded", "boxed", "shaded-boxed", "color"];
+const ALIGNS: readonly ConceptAlign[] = ["left", "center", "right", "justify"];
+
+/** «Formato de celda» and «Alineación» of a concept: known values only, absent otherwise. */
+export function readConceptCell(value: { cellStyle?: unknown; cellFit?: unknown; align?: unknown }): Pick<ConceptMetadata, "cellStyle" | "cellFit" | "align"> {
+  const cellStyle = CELL_STYLES.find((style) => style === value.cellStyle);
+  const align = ALIGNS.find((entry) => entry === value.align);
+  return {
+    ...(cellStyle ? { cellStyle } : {}),
+    ...(cellStyle && value.cellFit === "content" ? { cellFit: "content" as const } : {}),
+    ...(align ? { align } : {}),
+  };
 }
 
 function readHeaderDate(config: unknown): { headerDate?: "valuation" | "validity" } {
@@ -825,6 +845,11 @@ function parseConceptPresentation(config: unknown): ConceptPresentation | undefi
   if (!isRecord(config)) return undefined;
   const raw = config.conceptPresentation ?? (isRecord(config.payload) ? config.payload.conceptPresentation : undefined);
   if (!raw || !isRecord(raw)) return undefined;
+  // «Quitar huecos por columna» goes with the sangría, whichever it is.
+  return withColumnGaps(parseLabelGuide(raw), isColumnGaps(raw.columnGaps) ? raw.columnGaps : undefined);
+}
+
+function parseLabelGuide(raw: Record<string, unknown>): ConceptPresentation | undefined {
 
   const DEFAULT_PX = 120; // match concept-presentation.ts
 

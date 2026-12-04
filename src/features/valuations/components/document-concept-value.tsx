@@ -4,7 +4,10 @@ import type { Concept } from "@/features/valuations/model";
 import {
   formatConceptValueForDocument,
   getConceptUrlHref,
+  withPrintedCurrency,
 } from "@/features/valuations/services/concept-value-format";
+import { printsWith } from "@/features/valuations/services/print-version";
+import { usePrintVersion } from "./print-version-context";
 import { conceptTakesFormula } from "@/features/valuations/services/valuation-formulas";
 import { isFormulaErrorLabel, isUnreadFormulaText, PRINTED_FORMULA_ERROR } from "@/features/valuations/services/table-formula-engine";
 import { hasTextMarks, parseTextMarks } from "@/features/valuations/services/text-marks";
@@ -36,10 +39,13 @@ export function DocumentConceptValue({
   fallback?: string;
 }) {
   const presentation = useNumberPresentation();
+  const printVersion = usePrintVersion();
   if (isFormulaErrorLabel(concept.value)) return PRINTED_FORMULA_ERROR;
   // A formula that cannot be read prints «—» too, never as written (FAL-09).
   if (conceptTakesFormula(concept) && isUnreadFormulaText(concept.value)) return PRINTED_FORMULA_ERROR;
-  const value = formatConceptValueForDocument(concept, presentation);
+  const formatted = formatConceptValueForDocument(concept, presentation);
+  // The unit of an amount prints with it (video 9.8, 04:18: «que aparezcan siempre las unidades de valor»).
+  const value = printsWith(printVersion, 5) ? withPrintedCurrency(concept, formatted) : formatted;
   const href = getConceptUrlHref(concept);
 
   if (href && value) {
