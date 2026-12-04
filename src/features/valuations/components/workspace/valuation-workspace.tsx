@@ -896,7 +896,6 @@ export function ValuationWorkspace({
       onShowSection={handleActiveSectionChange}
     >
     {valuationId ? <SaveConflictDialog valuationId={valuationId} /> : null}
-    {pageCountProbe}
     <DeleteConfirmProvider onUndo={canEdit ? () => void undo() : undefined}>
     <ConstructionCaptureProvider value={calculationSync.constructionCapture}>
     <CroquisGeneratorProvider
@@ -1137,6 +1136,8 @@ export function ValuationWorkspace({
       ) : null}
       </main>
     </Tabs>
+    {/* Last in the page: what it lays out out of sight comes after the preview the appraiser sees. */}
+    {pageCountProbe}
     </CroquisGeneratorProvider>
     </ConstructionCaptureProvider>
     </DeleteConfirmProvider>
