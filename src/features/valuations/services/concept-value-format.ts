@@ -26,6 +26,16 @@ export const NUMERIC_VALUE_FORMAT_OPTIONS: Array<{ value: ConceptValueFormat; la
   { value: "custom", label: "Otra unidad" },
 ];
 
+/**
+ * The formats a concept's «Formato del valor» offers (video 9.8, 02:49:
+ * «déjenme solo las oficiales»): «MXN», which prints its unit; «MXN M.N.»,
+ * the one the calculation writes on the concluded value, only stays in the
+ * list of the concept that already has it.
+ */
+export function conceptValueFormatOptions(current?: string) {
+  return NUMERIC_VALUE_FORMAT_OPTIONS.filter((option) => option.value !== "mxn-mn" || current === "mxn-mn");
+}
+
 export function isBoundaryDistanceValueFormat(value: unknown): value is ConceptValueFormat {
   return value === "plain" || value === "m" || value === "km" || value === "cm" ||
     value === "mm" || value === "custom";
@@ -235,6 +245,16 @@ export function formatConceptValueForDocument(
     return formatPhoneForDocument(concept.value);
   }
   return formatNumericConceptValue(concept, presentation);
+}
+
+/**
+ * An amount in pesos («MXN») as a concept prints it in the dictamen: with
+ * its unit, «$4,660,990.00 MXN» (video 9.8, 04:18). «MXN M.N.» already
+ * carries «M.N.»; a figure that is not an amount prints as it is.
+ */
+export function withPrintedCurrency(concept: Pick<Concept, "type" | "value" | "valueFormat" | "customUnit" | "sourceUnit">, formatted: string): string {
+  if (!formatted || !isNumericConcept(concept) || resolveConceptValueFormat(concept) !== "mxn") return formatted;
+  return formatted.startsWith("$") || formatted.startsWith("-$") ? `${formatted} MXN` : formatted;
 }
 
 export function formatNumericConceptValue(

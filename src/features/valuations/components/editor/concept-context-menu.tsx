@@ -18,20 +18,22 @@ import type { Concept, ConceptDateFormat, ConceptValueFormat } from "@/features/
 import {
   conceptContextMenu,
   spacingChoices,
+  spacingLabel,
   type ConceptMenuAction,
   type ConceptMenuItem,
   type ConceptMenuTarget,
 } from "@/features/valuations/services/concept-context-menu";
 import { CONCEPT_CREATION_OPTIONS, conceptDataTypePatch, conceptDataTypeValue } from "@/features/valuations/services/concept-types";
 import {
-  NUMERIC_VALUE_FORMAT_OPTIONS,
+  conceptValueFormatOptions,
   resolveConceptValueFormat,
   resolveEffectiveSourceUnit,
 } from "@/features/valuations/services/concept-value-format";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { TEXT_MARK_EVENT, type TextMark, type TextMarkEventDetail } from "@/features/valuations/services/text-marks";
 import { findCustomUnit } from "@/features/firm/custom-units";
-import { TAG_STYLE_CHOICES, useConceptContainerActions } from "./concept-selection";
+import { useConceptContainerActions } from "./concept-selection";
+import { ALIGN_CHOICES, CELL_FIT_CHOICES, CELL_STYLE_CHOICES } from "@/features/valuations/services/concept-cell-format";
 import { useCustomUnits } from "./custom-units-context";
 import { useDeleteConcepts } from "./delete-confirm";
 import { LinkConceptDialog } from "./concept-link-actions";
@@ -136,7 +138,7 @@ export function ConceptContextMenu({
   const selectedText = useRef<SelectedText | null>(null);
   const groups = conceptContextMenu({
     ...target,
-    canRowStyle: Boolean(container?.applyTagStyle),
+    canRowStyle: Boolean(container?.applyCellFormat),
     canSelect: Boolean(container),
     canMoveTo: Boolean(moveSource),
     canLink: Boolean(onLinkTo),
@@ -181,7 +183,7 @@ export function ConceptContextMenu({
       case "value-format":
         return (
           <ContextMenuRadioGroup value={selectedFormat}>
-            {NUMERIC_VALUE_FORMAT_OPTIONS.map((option) => (
+            {conceptValueFormatOptions(selectedFormat).map((option) => (
               <ContextMenuRadioItem key={option.value} value={option.value} onClick={() => onPatch(valueFormatPatch(concept, option.value))}>
                 {option.label}
               </ContextMenuRadioItem>
@@ -214,19 +216,44 @@ export function ConceptContextMenu({
           </ContextMenuRadioGroup>
         );
       case "row-style":
-        return TAG_STYLE_CHOICES.map((option) => (
-          <ContextMenuItem key={option.label} onClick={() => container?.applyTagStyle?.([concept.id], option.value === "" ? undefined : option.value)}>
-            {option.label}
-          </ContextMenuItem>
-        ));
+        // «Formato de celda», as Excel's (video 9.7, 08:51), and how wide its background goes (05:45).
+        return (
+          <>
+            <ContextMenuRadioGroup value={concept.cellStyle ?? ""}>
+              {CELL_STYLE_CHOICES.map((option) => (
+                <ContextMenuRadioItem key={option.label} value={option.value ?? ""} onClick={() => container?.applyCellFormat?.([concept.id], { cellStyle: option.value })}>
+                  {option.label}
+                </ContextMenuRadioItem>
+              ))}
+            </ContextMenuRadioGroup>
+            <ContextMenuSeparator />
+            <ContextMenuRadioGroup value={concept.cellFit ?? ""}>
+              {CELL_FIT_CHOICES.map((option) => (
+                <ContextMenuRadioItem key={option.label} value={option.value ?? ""} disabled={!concept.cellStyle} onClick={() => container?.applyCellFormat?.([concept.id], { cellFit: option.value })}>
+                  {option.label}
+                </ContextMenuRadioItem>
+              ))}
+            </ContextMenuRadioGroup>
+          </>
+        );
+      case "align":
+        return (
+          <ContextMenuRadioGroup value={concept.align ?? ""}>
+            {ALIGN_CHOICES.map((option) => (
+              <ContextMenuRadioItem key={option.label} value={option.value ?? ""} onClick={() => container?.applyCellFormat?.([concept.id], { align: option.value })}>
+                {option.label}
+              </ContextMenuRadioItem>
+            ))}
+          </ContextMenuRadioGroup>
+        );
       case "spacing-before":
       case "spacing-after": {
         const field = item.action === "spacing-before" ? "spacingBefore" : "spacingAfter";
         return (
           <ContextMenuRadioGroup value={String(concept[field] ?? 0)}>
-            {spacingChoices(concept[field]).map((lines) => (
-              <ContextMenuRadioItem key={lines} value={String(lines)} onClick={() => onPatch({ [field]: lines })}>
-                {lines === 0 ? "Sin espacio" : lines === 1 ? "1 renglón" : `${lines} renglones`}
+            {spacingChoices(concept[field]).map((points) => (
+              <ContextMenuRadioItem key={points} value={String(points)} onClick={() => onPatch({ [field]: points })}>
+                {spacingLabel(points)}
               </ContextMenuRadioItem>
             ))}
           </ContextMenuRadioGroup>

@@ -102,7 +102,7 @@ test("a row prints with labels with one concept alone or a long text too, and th
     disabled: false,
   }));
   assert.match(editorRow, /data-row-tags="shaded"/);
-  assert.match(editorRow, /data-row-tag-note=""[^>]*>Renglón: se imprime con etiquetas sombreadas/);
+  assert.match(editorRow, /data-row-tag-note=""[^>]*>Formato de celda del renglón: recuadro sombreado/);
   assert.doesNotMatch(editorRow, /data-row-tag-control|role="radiogroup"/);
 });
 

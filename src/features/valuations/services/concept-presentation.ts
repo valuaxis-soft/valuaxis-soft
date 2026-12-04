@@ -23,7 +23,54 @@ export type ConceptPresentation = {
   mode?: "custom";
   /** Offset in px from DEFAULT_GUIDE_PX. Positive = rightward, negative = leftward. */
   labelGuideOffsetPx?: number;
+  /**
+   * Only on a block or subbloque: «Quitar huecos por columna» (videos 9.7,
+   * 13:59 and 9.8, 01:44). The concepts of the columns named go one under
+   * the other in their column, each with its own spacing, instead of waiting
+   * for the tallest concept of their row: a concept of two lines no longer
+   * leaves a blank line in the other column. Absent: row by row, as always.
+   */
+  columnGaps?: ColumnGaps;
 };
+
+/** The columns whose concepts flow on their own: one of them, or all. */
+export type ColumnGaps = "left" | "center" | "right" | "all";
+
+export const COLUMN_GAPS_CHOICES: ReadonlyArray<{ value: ColumnGaps | undefined; label: string }> = [
+  { value: undefined, label: "No: cada renglón a la misma altura" },
+  { value: "left", label: "Columna izquierda" },
+  { value: "center", label: "Columna central" },
+  { value: "right", label: "Columna derecha" },
+  { value: "all", label: "Todas las columnas" },
+];
+
+export const isColumnGaps = (value: unknown): value is ColumnGaps => value === "left" || value === "center" || value === "right" || value === "all";
+
+/** The container's presentation with «Quitar huecos por columna» set (undefined: off), its sangría kept. */
+export function withColumnGaps(presentation: ConceptPresentation | undefined, columnGaps: ColumnGaps | undefined): ConceptPresentation | undefined {
+  const { columnGaps: _previous, ...rest } = presentation ?? {};
+  const next: ConceptPresentation = { ...rest, ...(columnGaps ? { columnGaps } : {}) };
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** The container's presentation with its sangría set (undefined: the default), «Quitar huecos» kept. */
+export function withLabelGuide(presentation: ConceptPresentation | undefined, guide: ConceptPresentation | undefined): ConceptPresentation | undefined {
+  return withColumnGaps(guide ? { mode: guide.mode, labelGuideOffsetPx: guide.labelGuideOffsetPx } : undefined, presentation?.columnGaps);
+}
+
+/**
+ * Which columns of a row of `columnCount` flow on their own: the left one is
+ * the first, the right one the last, the central one the middle of three.
+ */
+export function flowingColumns(columnGaps: ColumnGaps | undefined, columnCount: number): boolean[] {
+  return Array.from({ length: columnCount }, (_, index) => {
+    if (!columnGaps || columnCount < 2) return false;
+    if (columnGaps === "all") return true;
+    if (columnGaps === "left") return index === 0;
+    if (columnGaps === "right") return index === columnCount - 1;
+    return columnCount === 3 && index === 1;
+  });
+}
 
 /* ── Canonical constants ────────────────────────────────────────── */
 

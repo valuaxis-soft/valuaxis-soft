@@ -54,6 +54,25 @@ export function copyConceptAsIndependent(source: Concept, id: string): Concept {
   });
 }
 
+/**
+ * What belongs to a concept's place and not to its datum: its spacing, its
+ * width, its row, its «Formato de celda» and «Alineación». A link shares the
+ * title and the value, never these (video 9.8, 00:00: the VIN came with the
+ * spacing of the concept it was linked to, «no jalarlo ni con sangría ni con
+ * espacios, sino simplemente el dato y su concepto»).
+ */
+const PLACE_FIELDS = ["spacingBefore", "spacingAfter", "layoutSpan", "rowId", "cellStyle", "cellFit", "align"] as const;
+
+/** The concept with the place of `own` (absent: none), whatever the place of the one it was made from. */
+function withOwnPlace(concept: Concept, own?: Concept): Concept {
+  const next: Concept = { ...concept };
+  for (const field of PLACE_FIELDS) {
+    if (own && own[field] !== undefined) (next as Record<string, unknown>)[field] = own[field];
+    else delete next[field];
+  }
+  return next;
+}
+
 function ensureLabelKey(concept: Concept) {
   return concept.labelKey ?? keyPrefix(concept.id, "label");
 }
@@ -62,9 +81,9 @@ function ensureValueKey(concept: Concept) {
   return concept.valueKey ?? keyPrefix(concept.id, "value");
 }
 
-export function linkConceptFully(source: Concept, id: string): Concept {
+export function linkConceptFully(source: Concept, id: string, own?: Concept): Concept {
   return {
-    ...source,
+    ...withOwnPlace(source, own),
     id,
     label: normalizeConceptTitle(source.label),
     type: source.type ?? "text",
@@ -74,9 +93,9 @@ export function linkConceptFully(source: Concept, id: string): Concept {
   };
 }
 
-export function linkConceptValueOnly(source: Concept, id: string): Concept {
+export function linkConceptValueOnly(source: Concept, id: string, own?: Concept): Concept {
   return {
-    ...source,
+    ...withOwnPlace(source, own),
     id,
     label: normalizeConceptTitle(source.label),
     type: source.type ?? "text",
@@ -320,9 +339,9 @@ export function changeExistingConceptRelation(
     ? ensureSourceKeysForLink(source, mode)
     : source;
   const nextConcept = mode === "full"
-    ? linkConceptFully(sourceWithKeys, target.id)
+    ? linkConceptFully(sourceWithKeys, target.id, target)
     : mode === "value"
-      ? linkConceptValueOnly(sourceWithKeys, target.id)
+      ? linkConceptValueOnly(sourceWithKeys, target.id, target)
         : mode === "copyConcept"
         ? unlinkConcept({
             ...target,

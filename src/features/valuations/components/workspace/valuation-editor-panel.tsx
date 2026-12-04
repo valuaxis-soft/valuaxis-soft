@@ -152,7 +152,9 @@ import { canRemoveSection, SECTION_TITLE_MAX } from "@/features/valuations/servi
 import { blockContentHidden, blockPrintsNothing } from "@/features/valuations/services/hidden-content";
 import { pageBreakPatch, resolvePageBreak, resolvePageOrientation } from "@/features/valuations/services/document-structure";
 import { isNumericConcept, supportsValueFormat } from "@/features/valuations/services/concept-value-format";
-import { setConceptRowsTagStyle } from "@/features/valuations/services/content-layout";
+import { applyConceptCellFormat } from "@/features/valuations/services/concept-cell-format";
+import { createConcept } from "@/features/valuations/components/workspace/model/content-factories";
+import { pasteConceptRows } from "@/features/valuations/services/concept-paste";
 import { applyTextMark, type TextMark } from "@/features/valuations/services/text-marks";
 import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { blockDisplayName, coverLinesBlock, shownCoverImage } from "@/features/valuations/services/cover-lines";
@@ -996,9 +998,10 @@ function SortableBlockEditor(props: {
           onApplyValueFormat={(conceptIds, valueFormat, customUnit) =>
             props.onUpdateConcepts(section.id, block.id, formattableConceptIds(block.concepts, conceptIds), valueFormatPatch(valueFormat, customUnit))
           }
-          onApplyTagStyle={(conceptIds, tagStyle) =>
-            props.onUpdateBlock(section.id, block.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(block), conceptIds, tagStyle) })
-          }
+          onApplyCellFormat={(conceptIds, patch) => {
+            const next = applyConceptCellFormat(block, resolveContentLayout(block), conceptIds, patch);
+            props.onUpdateBlock(section.id, block.id, { concepts: next.concepts, contentLayout: next.contentLayout });
+          }}
           onApplyTextMark={(conceptIds, mark) => props.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark))}
           onCleanText={(conceptIds) => props.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch)}
           onDuplicate={(conceptIds) => props.onDuplicateConcepts(section.id, block.id, conceptIds)}
@@ -1053,6 +1056,10 @@ function SortableBlockEditor(props: {
               onRemove: (conceptId) => props.onRemoveConcept(section.id, block.id, conceptId),
               onUpdate: (conceptId, patch) => props.onUpdateConcept(section.id, block.id, conceptId, patch),
               onDuplicate: (conceptId) => props.onDuplicateConcepts(section.id, block.id, [conceptId]),
+              onPasteRows: (conceptId, field, rows) => {
+                const next = pasteConceptRows(block, resolveContentLayout(block), conceptId, field, rows, () => createConcept());
+                props.onUpdateBlock(section.id, block.id, { concepts: next.concepts, contentLayout: next.contentLayout });
+              },
               moveSource: { sectionId: section.id, blockId: block.id },
               onUpdateEverywhere: props.onUpdateConceptEverywhere,
               onChangeRelation: props.onChangeConceptRelation,
@@ -1413,9 +1420,10 @@ function ContentApartadoEditor({
         onApplyValueFormat={(conceptIds, valueFormat, customUnit) =>
           editor.onUpdateConcepts(section.id, block.id, formattableConceptIds(subBlock.concepts, conceptIds), valueFormatPatch(valueFormat, customUnit), subBlock.id)
         }
-        onApplyTagStyle={(conceptIds, tagStyle) =>
-          editor.onUpdateApartado(section.id, block.id, subBlock.id, { contentLayout: setConceptRowsTagStyle(resolveContentLayout(subBlock), conceptIds, tagStyle) })
-        }
+        onApplyCellFormat={(conceptIds, patch) => {
+          const next = applyConceptCellFormat(subBlock, resolveContentLayout(subBlock), conceptIds, patch);
+          editor.onUpdateApartado(section.id, block.id, subBlock.id, { concepts: next.concepts, contentLayout: next.contentLayout });
+        }}
         onApplyTextMark={(conceptIds, mark) => editor.onUpdateConcepts(section.id, block.id, conceptIds, textMarkPatch(mark), subBlock.id)}
         onCleanText={(conceptIds) => editor.onUpdateConcepts(section.id, block.id, conceptIds, cleanTextPatch, subBlock.id)}
         onDuplicate={(conceptIds) => editor.onDuplicateConcepts(section.id, block.id, conceptIds, subBlock.id)}
@@ -1452,6 +1460,10 @@ function ContentApartadoEditor({
           onUpdate: (conceptId, patch) =>
             editor.onUpdateSubConcept(section.id, block.id, subBlock.id, conceptId, patch),
           onDuplicate: (conceptId) => editor.onDuplicateConcepts(section.id, block.id, [conceptId], subBlock.id),
+          onPasteRows: (conceptId, field, rows) => {
+            const next = pasteConceptRows(subBlock, resolveContentLayout(subBlock), conceptId, field, rows, () => createConcept());
+            editor.onUpdateApartado(section.id, block.id, subBlock.id, { concepts: next.concepts, contentLayout: next.contentLayout });
+          },
           moveSource: { sectionId: section.id, blockId: block.id, apartadoId: subBlock.id },
           onUpdateEverywhere: editor.onUpdateConceptEverywhere,
           // A subbloque links its concepts like its block: «Vincular con…», the suggestion, the relation buttons.

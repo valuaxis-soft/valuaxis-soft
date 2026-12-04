@@ -21,6 +21,7 @@ import {
 import { ConceptEditorRow } from "./concept-editor";
 import { ImageEditorItem } from "./image-editor";
 import { EditorTable } from "./construction-capture-table";
+import { ContentItemSource } from "./structure-transfer-actions";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { findBoundarySource, findBoundaryTable, getTerrenoElementKind } from "../../sections/terreno";
@@ -51,6 +52,7 @@ import {
 import { buildContentColumnDndId } from "./content-dnd-ids";
 import { ContentDragPreview } from "./content-layout-drag-preview";
 import { CONTENT_LAYOUT_V2_MAX_COLUMNS_PER_ROW } from "../../services/content-layout";
+import { ALIGN_CHOICES, CELL_STYLE_CHOICES } from "../../services/concept-cell-format";
 
 /* ------------------------------------------------------------------ */
 /*  Generic container type                                            */
@@ -75,6 +77,8 @@ export type EditableConceptCallbacks = {
   onUpdate: (conceptId: string, patch: Partial<Concept>) => void;
   /** "Duplicar" of the concept's ⋮ menu: a copy right after it. */
   onDuplicate?: (conceptId: string) => void;
+  /** Several lines pasted in a title or a value (from Excel): they fill the concept and the ones under it (concept-paste.ts). */
+  onPasteRows?: (conceptId: string, field: "label" | "value", rows: string[][]) => void;
   /** Where the concepts live, for "Mover a…" of their ⋮ menu. */
   moveSource?: import("@/features/valuations/services/structure-transfer").ContainerAddress;
   onUpdateEverywhere?: (conceptId: string, patch: Partial<Pick<Concept, "label" | "value">>) => void;
@@ -570,11 +574,21 @@ export function EditableContentLayout({
 /*  Exported: row content with per-row SortableContext                 */
 /* ------------------------------------------------------------------ */
 
-/** What a row printed with labels says over it in the editor: the style is chosen with "Seleccionar conceptos" or the right-click menu. */
+/** What a row printed with labels («Renglón» of before) says over it in the editor; a concept given its own format takes it out of the row's. */
 const ROW_TAG_NOTE: Record<ContentRowTagStyle, string> = {
-  white: "Renglón: se imprime con etiquetas, fondo blanco",
-  shaded: "Renglón: se imprime con etiquetas sombreadas",
+  white: "Formato de celda del renglón: fondo blanco con recuadro",
+  shaded: "Formato de celda del renglón: recuadro sombreado",
 };
+
+/** What a concept's own «Formato de celda» and «Alineación» say over it in the editor: they print, the editor shows them. */
+function conceptFormatNote(concept: Concept): string | null {
+  const parts = [
+    concept.cellStyle ? CELL_STYLE_CHOICES.find((choice) => choice.value === concept.cellStyle)?.label : undefined,
+    concept.cellStyle && concept.cellFit === "content" ? "ajustado al texto" : undefined,
+    concept.align ? `alineación: ${ALIGN_CHOICES.find((choice) => choice.value === concept.align)?.label.toLowerCase()}` : undefined,
+  ].filter(Boolean);
+  return parts.length ? `Formato de celda: ${parts.join(" · ")}` : null;
+}
 
 export function V2RowContent({
   row,
@@ -716,7 +730,10 @@ export function renderLayoutItem({
   if (itemRef.type === "concept") {
     const concept = conceptsById.get(itemRef.id);
     if (!concept) return null;
+    const formatNote = conceptFormatNote(concept);
     return (
+      <>
+      {formatNote ? <p className="px-1 text-[11px] text-muted-foreground" data-concept-format-note="">{formatNote}</p> : null}
       <ConceptEditorRow
         concept={concept}
         concepts={allContainerConcepts}
@@ -728,6 +745,7 @@ export function renderLayoutItem({
         onRemove={conceptCallbacks.onRemove}
         onUpdate={conceptCallbacks.onUpdate}
         onDuplicate={conceptCallbacks.onDuplicate}
+        onPasteRows={conceptCallbacks.onPasteRows}
         moveSource={conceptCallbacks.moveSource}
         onUpdateEverywhere={conceptCallbacks.onUpdateEverywhere}
         onChangeRelation={conceptCallbacks.onChangeRelation}
@@ -738,6 +756,7 @@ export function renderLayoutItem({
         showTerrenoLengthHint={showTerrenoLengthHint}
         allConcepts={allConcepts}
       />
+      </>
     );
   }
 
@@ -745,29 +764,34 @@ export function renderLayoutItem({
     const image = imagesById.get(itemRef.id);
     if (!image) return null;
     return (
-      <ImageEditorItem
-        image={image}
-        onRemove={imageCallbacks.onRemove}
-        onUpdate={imageCallbacks.onUpdate}
-        readOnly={readOnly}
-      />
+      <ContentItemSource address={conceptCallbacks.moveSource}>
+        <ImageEditorItem
+          image={image}
+          onRemove={imageCallbacks.onRemove}
+          onUpdate={imageCallbacks.onUpdate}
+          readOnly={readOnly}
+        />
+      </ContentItemSource>
     );
   }
 
   if (itemRef.type === "table") {
     const table = tablesById.get(itemRef.id);
     if (!table) return null;
-    if (renderTable) return renderTable(table);
     return (
-      <EditorTable
-        table={table}
-        onAddColumn={tableCallbacks.onAddColumn}
-        onAddRow={tableCallbacks.onAddRow}
-        onRemove={tableCallbacks.onRemove}
-        onUpdate={tableCallbacks.onUpdate}
-        readOnly={readOnly}
-        footer={tableFooter?.tableId === table.id ? tableFooter.node : undefined}
-      />
+      <ContentItemSource address={conceptCallbacks.moveSource}>
+        {renderTable ? renderTable(table) : (
+          <EditorTable
+            table={table}
+            onAddColumn={tableCallbacks.onAddColumn}
+            onAddRow={tableCallbacks.onAddRow}
+            onRemove={tableCallbacks.onRemove}
+            onUpdate={tableCallbacks.onUpdate}
+            readOnly={readOnly}
+            footer={tableFooter?.tableId === table.id ? tableFooter.node : undefined}
+          />
+        )}
+      </ContentItemSource>
     );
   }
 

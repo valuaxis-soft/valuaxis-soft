@@ -14,7 +14,7 @@ import { CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT } from "./text-cleanup";
 
 export type ConceptMenuAction =
   | "bold" | "italic" | "underline"
-  | "value-format" | "data-type" | "date-format" | "row-style" | "spacing-before" | "spacing-after" | "join-lines" | "clean-text"
+  | "value-format" | "data-type" | "date-format" | "row-style" | "align" | "spacing-before" | "spacing-after" | "join-lines" | "clean-text"
   | "move-up" | "move-down" | "duplicate" | "move-to" | "select"
   | "link-to" | "unlink"
   | "delete";
@@ -44,7 +44,7 @@ export const SOURCE_FORMAT_HINT = "Lo toma del concepto ligado: cámbialo en el 
 export const NOT_A_DATE_HINT = "Solo las fechas tienen formato de fecha.";
 export const NO_LINE_BREAKS_HINT = "El dato no tiene saltos de línea.";
 export const NOT_A_TEXT_HINT = "Solo los textos tienen espacios o renglones de más.";
-export const NO_ROW_STYLE_HINT = "El renglón se elige desde el bloque o subbloque.";
+export const NO_ROW_STYLE_HINT = "El formato de celda se elige desde el bloque o subbloque.";
 export const FIRST_CONCEPT_HINT = "Ya es el primero.";
 export const LAST_CONCEPT_HINT = "Ya es el último.";
 export const DRAG_TO_ORDER_HINT = "Arrástralo con la flecha para cambiarlo de lugar.";
@@ -66,7 +66,7 @@ export type ConceptMenuTarget = {
   hasLineBreaks: boolean;
   /** «Quitar espacios y renglones de más»: something to remove, nothing to remove, or not a text. Absent: not a text. */
   textCleanup?: "enabled" | "clean" | "unsupported";
-  /** The container prints its rows as columns or labels ("Renglón"). */
+  /** The container gives its concepts a «Formato de celda» and an «Alineación». */
   canRowStyle: boolean;
   /** Absent: the concept is ordered by dragging it. */
   order?: { canMoveUp: boolean; canMoveDown: boolean };
@@ -111,7 +111,8 @@ export function conceptContextMenu(target: ConceptMenuTarget): ConceptMenuGroup[
       own({ action: "value-format", label: "Formato del valor", submenu: true }, target.valueFormat === "enabled", valueFormatHint),
       own({ action: "data-type", label: "Tipo de dato", submenu: true }),
       own({ action: "date-format", label: "Formato de fecha", submenu: true }, target.date, NOT_A_DATE_HINT),
-      presentation({ action: "row-style", label: "Renglón", submenu: true }, target.canRowStyle, NO_ROW_STYLE_HINT),
+      presentation({ action: "row-style", label: "Formato de celda", submenu: true }, target.canRowStyle, NO_ROW_STYLE_HINT),
+      presentation({ action: "align", label: "Alineación", submenu: true }, target.canRowStyle, NO_ROW_STYLE_HINT),
       presentation({ action: "spacing-before", label: "Espacio antes", submenu: true }),
       presentation({ action: "spacing-after", label: "Espacio después", submenu: true }),
       own({ action: "join-lines", label: "Unir líneas" }, target.hasLineBreaks, NO_LINE_BREAKS_HINT),
@@ -134,11 +135,33 @@ export function conceptContextMenu(target: ConceptMenuTarget): ConceptMenuGroup[
   ];
 }
 
-/** The blank lines the spacing submenus offer. */
+/**
+ * One line of the document's text, in the points «Espacio antes» and
+ * «Espacio después» are stored in: 11 px letters at 1.375 their height. The
+ * menus said «5 renglones» and moved 5 points (video 9.9, 00:00): a line of
+ * the menus is now a whole line of text.
+ */
+export const LINE_POINTS = 15;
+
+/** What the numbers of «Espacio antes» and «Espacio después» are: points, the same in every control. */
+export const SPACING_UNIT_HINT = `En puntos: ${LINE_POINTS} puntos son un renglón de texto. El clic derecho ofrece renglones completos.`;
+
+/** The whole lines the spacing submenus offer. */
 export const SPACING_CHOICES = [0, 1, 2, 3, 4, 5] as const;
 
-/** The spacing submenus' choices, with the concept's own value among them when it is larger. */
+/** The spacing submenus' choices, in points, with the concept's own value among them when it is not a whole line. */
 export function spacingChoices(current: number | undefined): number[] {
   const value = Math.max(0, Math.round(current ?? 0));
-  return SPACING_CHOICES.includes(value as (typeof SPACING_CHOICES)[number]) ? [...SPACING_CHOICES] : [...SPACING_CHOICES, value];
+  const lines = SPACING_CHOICES.map((count) => count * LINE_POINTS);
+  return lines.includes(value) ? lines : [...lines, value].sort((a, b) => a - b);
+}
+
+/** What a spacing in points reads as: whole lines, or points when it is not. */
+export function spacingLabel(points: number): string {
+  if (points <= 0) return "Sin espacio";
+  if (points % LINE_POINTS === 0) {
+    const lines = points / LINE_POINTS;
+    return lines === 1 ? "1 renglón" : `${lines} renglones`;
+  }
+  return `${points} puntos`;
 }

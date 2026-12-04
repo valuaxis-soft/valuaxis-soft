@@ -702,13 +702,19 @@ function renamedConcepts(blocks: Block[]) {
   return renamed;
 }
 
-/** The blank lines the appraiser set before and after each concept of the blocks, by id in lower case. */
+/** The blank lines, «Formato de celda» and «Alineación» the appraiser set on each concept of the blocks, by id in lower case. */
 function conceptSpacing(blocks: Block[]) {
-  const spacing = new Map<string, Pick<Concept, "spacingBefore" | "spacingAfter">>();
+  const spacing = new Map<string, Pick<Concept, "spacingBefore" | "spacingAfter" | "cellStyle" | "cellFit" | "align">>();
   for (const block of blocks) {
     for (const concept of [...block.concepts, ...block.apartados.flatMap((apartado) => apartado.concepts)]) {
-      if (concept.spacingBefore || concept.spacingAfter) {
-        spacing.set(concept.id.toLowerCase(), { spacingBefore: concept.spacingBefore, spacingAfter: concept.spacingAfter });
+      if (concept.spacingBefore || concept.spacingAfter || concept.cellStyle || concept.align) {
+        spacing.set(concept.id.toLowerCase(), {
+          spacingBefore: concept.spacingBefore,
+          spacingAfter: concept.spacingAfter,
+          ...(concept.cellStyle ? { cellStyle: concept.cellStyle } : {}),
+          ...(concept.cellFit ? { cellFit: concept.cellFit } : {}),
+          ...(concept.align ? { align: concept.align } : {}),
+        });
       }
     }
   }

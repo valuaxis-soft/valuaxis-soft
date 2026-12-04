@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import { VALUE_CHART_WIDTH, type Block, type Concept, type ImageContent, type Apartado, type TableContent, type ContentLayoutRowV2 } from "@/features/valuations/model";
+import { VALUE_CHART_WIDTH, type Block, type Concept, type ImageContent, type Apartado, type TableContent, type ContentLayoutItemRef, type ContentLayoutRowV2 } from "@/features/valuations/model";
 import { resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { resolveContentLayout, rowPrintsAsTags } from "@/features/valuations/services/content-layout";
 import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valuations/services/visible-numbering";
@@ -10,7 +10,10 @@ import { resolvePageBreak, resolvePageOrientation } from "@/features/valuations/
 import { printedImageCaptions } from "@/features/valuations/services/image-captions";
 import { PAIRED_APARTADOS_CLASS_NAME, useDocumentTheme } from "@/features/valuations/components/document-theme";
 import { formatConceptTitleWithColon } from "@/features/valuations/services/concept-title";
-import { labelGuideColumns, resolveCellConceptGuide } from "@/features/valuations/services/concept-presentation";
+import { DEFAULT_GUIDE_PX, labelGuideColumns, resolveCellConceptGuide } from "@/features/valuations/services/concept-presentation";
+import { mergeFlowingRows, type FlowingRow } from "@/features/valuations/services/column-flow";
+import { rowTagCellStyle } from "@/features/valuations/services/concept-cell-format";
+import type { ConceptAlign, ConceptCellStyle } from "@/features/valuations/model";
 import { apartadoPrintsNothing, blockPrintsNothing, conceptPrints, tablePrints } from "@/features/valuations/services/hidden-content";
 import { MIN_ROWS_BEFORE_BREAK, MIN_ROWS_WITH_TAIL, type DocumentTableFragment } from "@/features/valuations/services/table-pagination";
 import { ensureTableV2, printsTightRows, tablePrintLayout } from "@/features/valuations/services/table";
@@ -180,6 +183,9 @@ export function documentBlockFlowItems(
   // What a table of the block's own rows is under, for where it goes on to another page.
   const blockContinuation = tableContinuations(printsTitle ? blockTitleText(block.title) : "", block);
 
+  // «Quitar huecos por columna»: runs of the block's own rows of concepts print as groups.
+  const mergedBlockRows = mergeBlockContentRows(structuralRows, layoutRowsById, block);
+
   // Each structural row as its own flow item
   for (const structuralRow of structuralRows) {
     const firstItem = structuralRow.items[0];
@@ -187,7 +193,10 @@ export function documentBlockFlowItems(
 
     // CONTENT ROW
     if (firstItem.type === "content-row" && structuralRow.items.length === 1) {
-      const layoutRow = layoutRowsById.get(firstItem.rowId);
+      const merged = mergedBlockRows.get(structuralRow.id);
+      // A row printed inside the group of the rows before it.
+      if (merged === null) continue;
+      const layoutRow = merged ?? layoutRowsById.get(firstItem.rowId);
       // A row whose every item is hidden prints nothing, not even its room.
       if (!layoutRow || !hasVisibleItems(layoutRow, block)) continue;
       const rowIndex = previous === "content" ? directRowIndex + 1 : 0;
@@ -285,7 +294,7 @@ export function documentBlockFlowItems(
       }
       const apartadoRows = subBlock.presentationMode === "technical-list"
         ? []
-        : resolveContentLayout(subBlock).rows.filter((layoutRow) => hasVisibleItems(layoutRow, subBlock));
+        : flowingRowsOf(resolveContentLayout(subBlock).rows.filter((layoutRow) => hasVisibleItems(layoutRow, subBlock)), subBlock);
       const renderFurtherRow = (layoutRow: ContentLayoutRowV2, rowIndex: number, tableFragment?: DocumentTableFragment) => (
         <DocumentApartadoRows
           subBlock={subBlock}
@@ -476,6 +485,51 @@ function hasVisibleItems(layoutRow: ContentLayoutRowV2, container: ContentContai
   return visibleRowItems(layoutRow, container).length > 0;
 }
 
+/** The rows of a block or subbloque, the ones that flow by column merged into groups (column-flow.ts). */
+function flowingRowsOf(rows: ContentLayoutRowV2[], container: ContentContainer & Pick<Block, "conceptPresentation">): FlowingRow[] {
+  return mergeFlowingRows(rows, container.conceptPresentation?.columnGaps, (row) => visibleRowItems(row, container).every((itemRef) => itemRef.type === "concept"));
+}
+
+/**
+ * The block's own rows of concepts that flow by column: the first structural
+ * row of each group gives the group, the others of it are null (printed in
+ * it). Rows not in a group are not in the map.
+ */
+function mergeBlockContentRows(
+  structuralRows: Array<{ id: string; items: Array<{ type: string; rowId?: string }> }>,
+  layoutRowsById: Map<string, ContentLayoutRowV2>,
+  block: Block,
+): Map<string, FlowingRow | null> {
+  const result = new Map<string, FlowingRow | null>();
+  if (!block.conceptPresentation?.columnGaps) return result;
+  let run: Array<{ structuralId: string; row: ContentLayoutRowV2 }> = [];
+  const close = () => {
+    const merged = flowingRowsOf(run.map((entry) => entry.row), block);
+    let index = 0;
+    for (const row of merged) {
+      const rows = row.flowRows ?? [row];
+      if (row.flowRows) {
+        result.set(run[index].structuralId, row);
+        for (let other = 1; other < rows.length; other += 1) result.set(run[index + other].structuralId, null);
+      }
+      index += rows.length;
+    }
+    run = [];
+  };
+  for (const structuralRow of structuralRows) {
+    const first = structuralRow.items[0];
+    const layoutRow = first?.type === "content-row" && structuralRow.items.length === 1 && first.rowId ? layoutRowsById.get(first.rowId) : undefined;
+    if (!layoutRow) {
+      close();
+      continue;
+    }
+    // A row that prints nothing is skipped, as the loop skips it.
+    if (hasVisibleItems(layoutRow, block)) run.push({ structuralId: structuralRow.id, row: layoutRow });
+  }
+  close();
+  return result;
+}
+
 /**
  * The row holds a table with "Espacio antes" (or "después") of "Formato de la
  * tabla": that room is the whole gap on that side, not added to the row's own.
@@ -516,7 +570,7 @@ function DocumentContentRow({
   tableFragment,
   afterTableRoom = false,
 }: {
-  layoutRow: ContentLayoutRowV2;
+  layoutRow: FlowingRow;
   rowIndex: number;
   conceptsById: Map<string, Concept>;
   imagesById: Map<string, ImageContent>;
@@ -530,6 +584,7 @@ function DocumentContentRow({
 }) {
   const theme = useDocumentTheme();
   const photoGrid = useContext(PhotoGridContext);
+  const current = printsWith(usePrintVersion(), 5);
   const columnCount = layoutRow.columns.length;
   const shortPhotoRow = photoGrid > 0 && columnCount < photoGrid && layoutRow.columns.every((column) =>
     column.items.length === 1 && column.items[0].type === "image" && !imagesById.get(column.items[0].id)?.croquis);
@@ -575,61 +630,108 @@ function DocumentContentRow({
     sharedRule && theme.conceptRule,
   );
 
-  // Data labels, one concept alone or several side by side (rowPrintsAsTags): framed or shaded where
-  // they are, so the labels keep their guide and the data does not move (video 6.1).
-  const tagStyle = rowPrintsAsTags(layoutRow.tagStyle, visibleItems) ? layoutRow.tagStyle : undefined;
-
   // Images side by side keep their frames level: one without a caption keeps the room of its neighbour's.
   const captionSlots = columnCount > 1 ? imageCaptionSlots(visibleItems, imagesById) : undefined;
 
-  return (
-    <div className={rowClassName} data-row-tags={tagStyle}>
-      {layoutRow.columns.map((column) => {
-        const cellGuidePx = resolveCellConceptGuide(column.conceptPresentation, containerPresentation);
+  // Data labels of a row («Renglón» of before), one concept alone or several side by side (rowPrintsAsTags).
+  const rowTags = (row: ContentLayoutRowV2) => {
+    const items = row.columns.flatMap((column) => column.items).filter((itemRef) => visibleItems.some((visible) => visible.id === itemRef.id && visible.type === itemRef.type));
+    return rowPrintsAsTags(row.tagStyle, items) ? row.tagStyle : undefined;
+  };
+
+  const renderItem = (itemRef: ContentLayoutItemRef, column: ContentLayoutRowV2["columns"][number], row: ContentLayoutRowV2) => {
+    if (itemRef.type === "concept") {
+      const concept = conceptsById.get(itemRef.id);
+      // An empty concept prints nothing: no «Nuevo concepto:» and «—» (FAL-31).
+      if (!concept || !conceptPrints(concept)) return null;
+      if (isSignatureConcept(concept)) return <DocumentSignature key={itemRef.id} concept={concept} />;
+      const tagStyle = rowTags(row);
+      // Its own «Formato de celda», or its row's: never its neighbour's (video 9.7, 06:20).
+      const cellStyle = concept.cellStyle ?? rowTagCellStyle(tagStyle);
+      if (concept.type === "paragraph") {
+        // A paragraph has no title: its text alone goes in the label; its cell's «Sangría» indents it (video 9.9, 02:49).
+        const indent = current && column.conceptPresentation?.mode === "custom" ? Math.max(0, resolveCellConceptGuide(column.conceptPresentation, undefined) - DEFAULT_GUIDE_PX) : 0;
         return (
-          <div key={column.id} className="min-w-0">
-            {column.items.map((itemRef) => {
-              if (itemRef.type === "concept") {
-                const concept = conceptsById.get(itemRef.id);
-                // An empty concept prints nothing: no «Nuevo concepto:» and «—» (FAL-31).
-                if (!concept || !conceptPrints(concept)) return null;
-                if (isSignatureConcept(concept)) return <DocumentSignature key={itemRef.id} concept={concept} />;
-                if (concept.type === "paragraph") {
-                  // A paragraph has no title: its text alone goes in the label.
-                  return <DocumentParagraph key={itemRef.id} concept={concept} className={conceptTagClassName(tagStyle)} tagStyle={tagStyle} style={conceptSpacingStyle(concept)} />;
-                }
-                return (
-                  <DocumentConceptCell
-                    key={itemRef.id}
-                    concept={concept}
-                    applyConceptLayout={applyConceptLayout}
-                    labelGuidePx={cellGuidePx}
-                    ruled={!sharedRule}
-                    tagStyle={tagStyle}
-                  />
-                );
-              }
-              if (itemRef.type === "image") {
-                const image = imagesById.get(itemRef.id);
-                if (!image || image.enabled === false) return null;
-                // Images sharing a row (location sketches) print as a compact framed pair.
-                return (
-                  <div className={shownColumns > 1 ? "my-1" : "my-4"} key={itemRef.id}>
-                    <DocumentImage image={image} sideBySide={shownColumns > 1} captionSlots={captionSlots} />
-                  </div>
-                );
-              }
-              if (itemRef.type === "table") {
-                const table = tablesById.get(itemRef.id);
-                // A table with only its headers prints nothing (FAL-17).
-                if (!table || !tablePrints(table)) return null;
-                return <DocumentTable key={itemRef.id} table={table} variant="report" fragment={tableFragment} />;
-              }
-              return null;
+          <ConceptCellBox key={itemRef.id} concept={concept} cellStyle={cellStyle} padded={current}>
+            {(className, style) => (
+              <DocumentParagraph
+                concept={concept}
+                className={className}
+                tagStyle={tagStyle}
+                style={{ ...style, ...(indent ? { paddingLeft: indent } : {}), ...(concept.align ? { textAlign: concept.align } : {}) }}
+              />
+            )}
+          </ConceptCellBox>
+        );
+      }
+      return (
+        <DocumentConceptCell
+          key={itemRef.id}
+          concept={concept}
+          applyConceptLayout={applyConceptLayout}
+          labelGuidePx={resolveCellConceptGuide(column.conceptPresentation, containerPresentation)}
+          ruled={!sharedRule}
+          tagStyle={tagStyle}
+          cellStyle={cellStyle}
+          padded={current}
+        />
+      );
+    }
+    if (itemRef.type === "image") {
+      const image = imagesById.get(itemRef.id);
+      if (!image || image.enabled === false) return null;
+      // Images sharing a row (location sketches) print as a compact framed pair.
+      return (
+        <div className={shownColumns > 1 ? "my-1" : current ? "my-2" : "my-4"} key={itemRef.id}>
+          <DocumentImage image={image} sideBySide={shownColumns > 1} captionSlots={captionSlots} />
+        </div>
+      );
+    }
+    if (itemRef.type === "table") {
+      const table = tablesById.get(itemRef.id);
+      // A table with only its headers prints nothing (FAL-17).
+      if (!table || !tablePrints(table)) return null;
+      return <DocumentTable key={itemRef.id} table={table} variant="report" fragment={tableFragment} />;
+    }
+    return null;
+  };
+
+  // «Quitar huecos por columna»: the columns that flow stack their concepts; the others keep them row by row.
+  if (layoutRow.flowRows && layoutRow.flowing) {
+    const rows = layoutRow.flowRows;
+    return (
+      <div
+        className={cn(rowSpacing, "gap-x-4 gap-y-px")}
+        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows.length}, auto)` }}
+        data-column-flow=""
+      >
+        {layoutRow.columns.map((_, columnIndex) => layoutRow.flowing![columnIndex] ? (
+          <div key={columnIndex} className="flex min-w-0 flex-col gap-y-px" style={{ gridColumn: columnIndex + 1, gridRow: `1 / span ${rows.length}` }} data-flowing-column={columnIndex}>
+            {rows.flatMap((row) => {
+              const column = row.columns[columnIndex];
+              return column ? column.items.map((itemRef) => renderItem(itemRef, column, row)) : [];
             })}
           </div>
-        );
-      })}
+        ) : rows.map((row, rowPosition) => {
+          const column = row.columns[columnIndex];
+          return (
+            <div key={`${columnIndex}-${row.id}`} className="min-w-0" style={{ gridColumn: columnIndex + 1, gridRow: rowPosition + 1 }}>
+              {column ? column.items.map((itemRef) => renderItem(itemRef, column, row)) : null}
+            </div>
+          );
+        }))}
+      </div>
+    );
+  }
+
+  const tagStyle = rowTags(layoutRow);
+  return (
+    <div className={rowClassName} data-row-tags={tagStyle}>
+      {layoutRow.columns.map((column) => (
+        <div key={column.id} className="min-w-0">
+          {column.items.map((itemRef) => renderItem(itemRef, column, layoutRow))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -644,12 +746,45 @@ function imageCaptionSlots(items: Array<{ type: string; id: string }>, imagesByI
   };
 }
 
-/** The frame of a data label, white or shaded: an inset line, so it adds no room and nothing moves. */
-function conceptTagClassName(tagStyle: ContentLayoutRowV2["tagStyle"]) {
-  if (!tagStyle) return undefined;
+/**
+ * «Formato de celda» of a concept: a frame (an inset line, so it adds no
+ * room and nothing moves), a soft background, both, or the document's color.
+ * `padded`: the text keeps off the frame (video 9.7, 05:23: «se encima la
+ * letra con el borde»).
+ */
+function conceptCellClassName(cellStyle: ConceptCellStyle | undefined, padded: boolean) {
+  if (!cellStyle) return undefined;
+  const framed = cellStyle === "boxed" || cellStyle === "shaded-boxed";
   return cn(
-    "shadow-[inset_0_0_0_1px_var(--doc-rule,#A9BCD6)]",
-    tagStyle === "shaded" ? "bg-[var(--doc-pastel-soft,#E7EEF7)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : "bg-white",
+    framed && "shadow-[inset_0_0_0_1px_var(--doc-rule,#A9BCD6)]",
+    cellStyle === "boxed" && "bg-white",
+    (cellStyle === "shaded" || cellStyle === "shaded-boxed") && "bg-[var(--doc-pastel-soft,#E7EEF7)]",
+    cellStyle === "color" && "bg-[var(--doc-pastel,#BDD7EE)] text-[color:var(--doc-on-pastel,var(--caratula-dark-blue,#00285A))] [&_*]:[color:inherit]",
+    cellStyle !== "boxed" && "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]",
+    padded && "px-1.5",
+  );
+}
+
+const JUSTIFY_BOX: Record<ConceptAlign, string> = { left: "justify-start", center: "justify-center", right: "justify-end", justify: "justify-start" };
+
+/**
+ * The box of a concept with a «Formato de celda»: as wide as its column, or
+ * as its text («Ajustado al texto»), placed by its alignment inside its own
+ * space. `children` draws the concept with the class and style it is given.
+ */
+function ConceptCellBox({ concept, cellStyle, padded, children }: {
+  concept: Concept;
+  cellStyle: ConceptCellStyle | undefined;
+  padded: boolean;
+  children: (className: string | undefined, style: React.CSSProperties) => React.ReactNode;
+}) {
+  const spacing = conceptSpacingStyle(concept);
+  const className = conceptCellClassName(cellStyle, padded);
+  if (!cellStyle || concept.cellFit !== "content") return <>{children(className, spacing)}</>;
+  return (
+    <div className={cn("flex min-w-0", JUSTIFY_BOX[concept.align ?? "left"])} style={spacing} data-cell-fit="content">
+      {children(cn(className, "w-fit max-w-full"), {})}
+    </div>
   );
 }
 
@@ -663,44 +798,64 @@ function DocumentConceptCell({
   labelGuidePx,
   ruled,
   tagStyle,
+  cellStyle,
+  padded,
 }: {
   concept: Concept;
   applyConceptLayout: boolean;
   labelGuidePx?: number;
-  /** Printed as a data label: framed on white or shaded, in its place, with no room added around it. */
+  /** Printed as a data label of its row («Renglón» of before): marks it. */
   tagStyle?: ContentLayoutRowV2["tagStyle"];
+  /** Its «Formato de celda», its own or its row's. */
+  cellStyle?: ConceptCellStyle;
+  /** The text keeps off the frame (print rule 5). */
+  padded: boolean;
   /** Carries its own hairline; false when the row draws one for all its concepts. */
   ruled: boolean;
 }) {
   const theme = useDocumentTheme();
   const layoutClass = applyConceptLayout && concept.layoutSpan === "full" ? "col-span-2" : "";
-  // The room the appraiser gives a concept ("Espacio") prints in every section and layout.
-  const layoutStyle = conceptSpacingStyle(concept);
-
-  // When a guide px is provided, override the theme grid with a fixed-pixel template
-  const gridStyle = labelGuidePx != null
-    ? { gridTemplateColumns: labelGuideColumns(labelGuidePx) }
-    : undefined;
+  const label = formatConceptTitleWithColon(concept.label);
 
   return (
-    <div
-      className={cn(
-        theme.conceptRowGrid,
-        theme.conceptRow,
-        ruled && !tagStyle && theme.conceptRule,
-        conceptTagClassName(tagStyle),
-        layoutClass,
+    <ConceptCellBox concept={concept} cellStyle={cellStyle} padded={padded}>
+      {(className, style) => concept.align ? (
+        // Aligned, the title and the value read as one line inside the concept's own space (video 9.8, 05:40).
+        <div
+          className={cn(theme.conceptRow, ruled && !cellStyle && theme.conceptRule, className, layoutClass)}
+          data-concept-tag={tagStyle}
+          data-cell-style={cellStyle}
+          data-concept-align={concept.align}
+          style={{ ...style, textAlign: concept.align }}
+        >
+          {label ? <><strong className={theme.conceptLabel}>{label}</strong>{" "}</> : null}
+          <span className={cn(theme.conceptValue, "text-[length:inherit] [text-align:inherit]")}>
+            <DocumentConceptValue concept={concept} fallback="—" />
+          </span>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            theme.conceptRowGrid,
+            theme.conceptRow,
+            ruled && !cellStyle && theme.conceptRule,
+            className,
+            layoutClass,
+          )}
+          data-concept-tag={tagStyle}
+          data-cell-style={cellStyle}
+          // When a guide px is provided, override the theme grid with a fixed-pixel template.
+          style={labelGuidePx != null ? { ...style, gridTemplateColumns: labelGuideColumns(labelGuidePx) } : style}
+        >
+          <strong className={cn(theme.conceptLabel, "text-right")}>
+            {label}
+          </strong>
+          <span className={theme.conceptValue}>
+            <DocumentConceptValue concept={concept} fallback="—" />
+          </span>
+        </div>
       )}
-      data-concept-tag={tagStyle}
-      style={gridStyle ? { ...layoutStyle, ...gridStyle } : layoutStyle}
-    >
-      <strong className={cn(theme.conceptLabel, "text-right")}>
-        {formatConceptTitleWithColon(concept.label)}
-      </strong>
-      <span className={theme.conceptValue}>
-        <DocumentConceptValue concept={concept} fallback="—" />
-      </span>
-    </div>
+    </ConceptCellBox>
   );
 }
 
@@ -814,7 +969,7 @@ function DocumentApartado({
       ) : (
         <ApartadoContentRows
           subBlock={subBlock}
-          rows={rows ?? resolveContentLayout(subBlock).rows}
+          rows={rows ?? flowingRowsOf(resolveContentLayout(subBlock).rows, subBlock)}
           firstRowIndex={0}
           applyConceptLayout={applyConceptLayout}
           tableFragment={tableFragment}

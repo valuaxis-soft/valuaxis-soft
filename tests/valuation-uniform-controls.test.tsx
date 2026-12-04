@@ -19,7 +19,7 @@ import { editorSnapshotEquals } from "../src/features/valuations/components/work
 import { withDuplicatedConcepts } from "../src/features/valuations/components/workspace/model/section-content";
 import { addCustomUnitTo, removeCustomUnitFrom, renameCustomUnitIn } from "../src/features/firm/custom-units";
 import type { Block, Concept } from "../src/features/valuations/model";
-import { CONCEPT_CREATION_OPTIONS, conceptDataTypePatch, conceptDataTypeValue } from "../src/features/valuations/services/concept-types";
+import { CONCEPT_CREATION_OPTIONS, conceptDataTypePatch, conceptDataTypeValue, conceptTitlePlaceholder } from "../src/features/valuations/services/concept-types";
 import { initialMeta } from "../src/features/valuations/services/valuation-constants";
 import { createInitialSections } from "../src/features/valuations/sections";
 import { caratulaFromValuation } from "../src/features/valuations/components/workspace/model/initial-hydration";
@@ -135,7 +135,9 @@ test("a percentage is a number in %, a list starts with no options", () => {
   const percent = createConcept(undefined, "percent");
   assert.equal(percent.type, "number");
   assert.equal(percent.valueFormat, "percent");
-  assert.equal(percent.label, "Porcentaje");
+  // The title comes blank, with its kind as the placeholder (video 9.8: «Nuevo concepto» had to be erased each time).
+  assert.equal(percent.label, "");
+  assert.equal(conceptTitlePlaceholder(percent), "Porcentaje");
   const list = createConcept(undefined, "list");
   assert.equal(list.type, "list");
   assert.deepEqual(list.options, []);

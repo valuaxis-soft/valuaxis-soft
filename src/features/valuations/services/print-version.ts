@@ -47,8 +47,16 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
+ * 5. Videos 9.4–9.11, concepts (3 Dec 2026):
+ *    - A concept in pesos («MXN») prints its unit: «$4,660,990.00 MXN»
+ *      (video 9.8, 04:18); «MXN M.N.» prints as before.
+ *    - A concept with a frame or a background keeps its text off the frame
+ *      (video 9.7, 05:23).
+ *    - A paragraph takes the «Sangría» of its cell (video 9.9, 02:49).
+ *    - The room between the pieces of a section (blocks, subbloques and
+ *      images) is half of what it was (video 9.6, 26:26).
  */
-export const CURRENT_PRINT_VERSION = 4;
+export const CURRENT_PRINT_VERSION = 5;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
