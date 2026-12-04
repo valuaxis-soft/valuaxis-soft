@@ -33,9 +33,10 @@ const COMPOSING_MAX_TOKENS = 16_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 /**
  * A ceiling of cost for one search, thinking included. Five listings with all
- * their data measured 7,500 to 9,500 tokens of output; nine, 13,150.
+ * their data measured 7,500 to 9,500 tokens of output; nine, 13,150. Since 3
+ * dic 2026 a search of five may report up to ten candidates.
  */
-const SEARCH_MAX_TOKENS = 20_000;
+const SEARCH_MAX_TOKENS = 32_000;
 /** What is kept of the text of a page the provider opened, for the server to read it again. */
 const FETCHED_PAGE_MAX_CHARS = 30_000;
 /** Times a search paused by the provider (`pause_turn`) or ended without its answer is sent back. */
@@ -122,6 +123,7 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
       const timer = setTimeout(() => { timedOut = true; controller.abort(); }, search.timeoutMs);
       const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt.user }];
       const resultUrls = new Set<string>();
+      const resultAges: Record<string, string | null> = {};
       let usage: AiUsage = { model: searchModel, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 };
       const pages: AiFetchedPage[] = [];
       const started = Date.now();
@@ -191,7 +193,11 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
             }
             // An error of the search comes as an object in place of the list of results.
             if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
-              for (const result of block.content) resultUrls.add(result.url);
+              for (const result of block.content) {
+                resultUrls.add(result.url);
+                // The first age said of an address is kept; a later result of the same page does not erase it.
+                if (resultAges[result.url] == null) resultAges[result.url] = result.page_age ?? null;
+              }
             }
             // A page the provider opened is as found as one its search listed; its text is kept to be read again.
             if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") {
@@ -216,6 +222,7 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
               data: parsed.data,
               usage,
               resultUrls: [...resultUrls],
+              resultAges,
               pages,
               timings: { firstSearchMs, lastToolMs, reportStartMs, totalMs: since(), turns },
             };

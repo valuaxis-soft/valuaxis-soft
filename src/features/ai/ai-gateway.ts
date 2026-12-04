@@ -102,6 +102,12 @@ export interface AiGateway {
     data: T;
     usage: AiUsage;
     resultUrls: string[];
+    /**
+     * How old the search engine says each result is («April 30, 2025», «3 days
+     * ago»), by address, as it came; null when it does not say. A listing seen
+     * last a year ago is likely no longer published.
+     */
+    resultAges?: Record<string, string | null>;
     /** The pages the provider opened and returned as text. */
     pages: AiFetchedPage[];
     timings?: AiWebSearchTimings;
