@@ -201,12 +201,14 @@ export type ComparableSearchFilters = {
   propertyKind?: string;
   /** «Estatus»: "VIGENTE" or "VENCIDO"; empty, both. */
   validity?: string;
+  /** «Revisión»: a state of the review ("POR_REVISAR" is «Sin revisar»); empty, any. */
+  review?: string;
 };
 
 const SEARCH_FILTER_PARAMS = {
   state: "estado", municipality: "municipio", neighborhood: "colonia", postalCode: "cp", kind: "inmueble", operation: "operacion",
   consultedFrom: "consultaDesde", consultedTo: "consultaHasta", streetType: "vialidad", landUse: "uso", constructionType: "construccion",
-  propertyKind: "tipoBien", validity: "vigencia",
+  propertyKind: "tipoBien", validity: "vigencia", review: "revision",
 } as const;
 
 /** The server answered 401: the session expired or was revoked. */

@@ -254,6 +254,8 @@ export function comparableBaseConditions(params: ComparableListParams, today: st
     ...streetTypeCondition(params.streetType ?? undefined),
     ...(params.validity === "VIGENTE" ? [Prisma.sql`${VALID_UNTIL(firmMonths)} >= ${today}::date`] : []),
     ...(params.validity === "VENCIDO" ? [Prisma.sql`${VALID_UNTIL(firmMonths)} < ${today}::date`] : []),
+    // A comparable never reviewed has no state: it is «Sin revisar».
+    ...(params.review ? [Prisma.sql`COALESCE(NULLIF(c."JRevision"->>'status', ''), 'POR_REVISAR') = ${params.review}`] : []),
     ...(params.located === "con" ? [Prisma.sql`${COMPARABLE_POINT} IS NOT NULL`] : []),
     ...(params.located === "sin" ? [Prisma.sql`${COMPARABLE_POINT} IS NULL`] : []),
   ];

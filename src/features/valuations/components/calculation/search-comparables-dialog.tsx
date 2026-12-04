@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { STREET_TYPES, STREET_TYPE_LABEL, STREET_TYPE_LABELS, formatComparableId, formatDay } from "@/features/valuations/calculation/comparable-card";
 import { isOtherKind, kindOptions } from "@/features/valuations/calculation/comparable-kinds";
 import { VALIDITY_STATUSES, VALIDITY_STATUS_LABELS } from "@/features/valuations/calculation/comparable-validity";
+import { REVIEW_STATUSES, REVIEW_STATUS_LABELS } from "@/features/valuations/calculation/comparable-review";
 import {
   COMPARABLE_TYPES,
   COMPARABLE_TYPE_LABELS,
@@ -307,7 +308,7 @@ export function SearchComparablesDialog({
           <div className={mode === "ai" ? "hidden" : "contents"}>
           <form className="grid gap-3" onSubmit={search} noValidate data-comparable-search-form="">
             {/* The quick search (video 9.5, 10:40): where, what, which operation and its status; the rest under «Más filtros». */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] lg:items-end">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_auto] lg:items-end">
               <Field className="sm:col-span-2 lg:col-span-1">
                 <FieldLabel htmlFor="comparable-search-text">Zona, colonia, municipio o calle</FieldLabel>
                 <Input
@@ -338,6 +339,14 @@ export function SearchComparablesDialog({
                 <NativeSelect id="comparable-search-validity" className="w-full" {...field("validity")}>
                   <NativeSelectOption value="">Cualquiera</NativeSelectOption>
                   {VALIDITY_STATUSES.map((status) => <NativeSelectOption key={status} value={status}>{VALIDITY_STATUS_LABELS[status]}</NativeSelectOption>)}
+                </NativeSelect>
+              </Field>
+              {/* Video 9.5, 10:40: «vigente, vencido… no revisado». The review is apart from the validity, as the list shows both. */}
+              <Field>
+                <FieldLabel htmlFor="comparable-search-review">Revisión</FieldLabel>
+                <NativeSelect id="comparable-search-review" className="w-full" {...field("review")}>
+                  <NativeSelectOption value="">Cualquiera</NativeSelectOption>
+                  {REVIEW_STATUSES.map((status) => <NativeSelectOption key={status} value={status}>{REVIEW_STATUS_LABELS[status]}</NativeSelectOption>)}
                 </NativeSelect>
               </Field>
               <Button type="submit" className="sm:col-span-2 lg:col-span-1" disabled={busy !== null}>

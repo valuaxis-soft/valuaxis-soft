@@ -12,6 +12,7 @@
 import { STREET_TYPE_LABELS, type StreetType } from "../calculation/comparable-card";
 import { parseDecimal } from "../calculation/free-formula";
 import { VALIDITY_STATUS_LABELS, type ValidityStatus } from "../calculation/comparable-validity";
+import { isBuiltInStatus, REVIEW_STATUS_LABELS } from "../calculation/comparable-review";
 import { isLandComparableType, isRentComparableType, type ComparableType } from "../calculation/market-types";
 import { SEARCH_TEXT_MIN, searchText } from "./normalize";
 import { searchedTypes } from "./schemas";
@@ -27,7 +28,7 @@ export type SearchOperation = keyof typeof OPERATION_LABELS;
 /** The places and choices of the form; empty does not filter. */
 export const PLACE_KEYS = [
   "state", "municipality", "neighborhood", "postalCode", "operation", "consultedFrom", "consultedTo", "streetType", "landUse", "constructionType",
-  "validity",
+  "validity", "review",
 ] as const;
 type PlaceKey = (typeof PLACE_KEYS)[number];
 /** V7.3-12: the land and the built area apart, as in /comparables («Superficie» alone did not say which). */
@@ -41,7 +42,7 @@ export const defaultKindChoice = (type: ComparableType) => (isLandComparableType
 export const emptySearchDraft = (type: ComparableType): SearchDraft => ({
   text: "", landAreaMin: "", landAreaMax: "", builtAreaMin: "", builtAreaMax: "", priceMin: "", priceMax: "", bedrooms: "", bathrooms: "",
   state: "", municipality: "", neighborhood: "", postalCode: "", consultedFrom: "", consultedTo: "", streetType: "", landUse: "", constructionType: "",
-  validity: "",
+  validity: "", review: "",
   kindChoice: defaultKindChoice(type),
   operation: isRentComparableType(type) ? "RENTA" : "VENTA",
 });
@@ -162,6 +163,7 @@ export function activeFilterTexts(draft: SearchDraft, type: ComparableType, kind
   if (draft.kindChoice !== defaults.kindChoice) texts.push(`Tipo de inmueble: ${kindLabel}`);
   if (draft.operation !== defaults.operation) texts.push(`Operación: ${OPERATION_LABELS[draft.operation as SearchOperation] ?? draft.operation}`);
   if (draft.validity) texts.push(`Estatus: ${VALIDITY_STATUS_LABELS[draft.validity as ValidityStatus] ?? draft.validity}`);
+  if (draft.review) texts.push(`Revisión: ${isBuiltInStatus(draft.review) ? REVIEW_STATUS_LABELS[draft.review] : draft.review}`);
   const named: Array<[keyof SearchDraft, string]> = [
     ["state", "Estado"], ["municipality", "Municipio"], ["neighborhood", "Colonia"], ["postalCode", "C.P."],
     ["consultedFrom", "Consultado desde"], ["consultedTo", "Consultado hasta"], ["landUse", "Uso de suelo"], ["constructionType", "Tipo de construcción"],

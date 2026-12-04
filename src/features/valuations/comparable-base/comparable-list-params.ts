@@ -7,6 +7,7 @@ import { OPERATION_TYPES, STREET_TYPES, type OperationType, type StreetType } fr
 import { COMPARABLE_CLASSES, type ComparableClass } from "../calculation/comparable-classes";
 import { isKnownKindKey } from "../calculation/comparable-kinds";
 import { VALIDITY_STATUSES, type ValidityStatus } from "../calculation/comparable-validity";
+import { REVIEW_STATUSES, type BuiltInReviewStatus } from "../calculation/comparable-review";
 import { COMPARABLE_TYPES, type ComparableType } from "../calculation/market-types";
 
 export const COMPARABLE_LIST_PAGE_SIZE = 25;
@@ -91,6 +92,8 @@ export type ComparableListParams = {
   from: string | null;
   to: string | null;
   validity: ValidityStatus | null;
+  /** «Revisión» of «Buscar comparables» (video 9.5, 10:40): one state of the review; «Sin revisar» counts the ones never reviewed. */
+  review?: BuiltInReviewStatus | null;
   located: LocatedFilter | null;
   /**
    * "Fecha de consulta" from and to and «Tipo de vialidad», the filters of
@@ -174,6 +177,7 @@ export function parseComparableListParams(searchParams: Record<string, RawParam>
     from: dayOf(searchParams.desde),
     to: dayOf(searchParams.hasta),
     validity: oneOf(searchParams.vigencia, VALIDITY_STATUSES, (raw) => raw.toUpperCase()),
+    review: oneOf(searchParams.revision, REVIEW_STATUSES, (raw) => raw.toUpperCase()),
     located: oneOf(searchParams.ubicacion, LOCATED_FILTERS),
     consultedFrom: dayOf(searchParams.consultaDesde),
     consultedTo: dayOf(searchParams.consultaHasta),
@@ -188,7 +192,7 @@ export function hasAdvancedFilters(params: ComparableListParams) {
     || params.types.length || params.operation || params.assetClass || params.kind || params.constructionType || params.landUse || params.source || params.attribute || params.attributeValue
     || [params.landAreaMin, params.landAreaMax, params.builtAreaMin, params.builtAreaMax, params.bedrooms, params.bathrooms, params.priceMin, params.priceMax]
       .some((value) => value !== null)
-    || params.from || params.to || params.validity || params.located || params.consultedFrom || params.consultedTo || params.streetType);
+    || params.from || params.to || params.validity || params.review || params.located || params.consultedFrom || params.consultedTo || params.streetType);
 }
 
 export const hasFilters = (params: ComparableListParams) => Boolean(params.q) || hasAdvancedFilters(params);
@@ -228,6 +232,7 @@ export function buildComparableListHref(params: Partial<ComparableListParams>) {
   set("desde", params.from);
   set("hasta", params.to);
   set("vigencia", params.validity?.toLowerCase());
+  set("revision", params.review?.toLowerCase());
   set("ubicacion", params.located);
   set("consultaDesde", params.consultedFrom);
   set("consultaHasta", params.consultedTo);

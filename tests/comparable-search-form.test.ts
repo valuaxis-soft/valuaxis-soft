@@ -90,3 +90,12 @@ test("no client's town in the examples the appraiser sees (9.4, 06:43)", () => {
     assert.doesNotMatch(readFileSync(file, "utf8"), /Arandas/, file);
   }
 });
+
+test("«Revisión» (9.5, 10:40: «no revisado») travels as a filter, is a search on its own and is said when nothing is found", () => {
+  const draft = { ...emptySearchDraft("TERRENO_VENTA"), review: "POR_REVISAR" };
+  const result = searchFiltersOf(draft, "TERRENO_VENTA");
+  assert.ok("filters" in result);
+  assert.equal(result.filters.review, "POR_REVISAR");
+  assert.deepEqual(activeFilterTexts(draft, "TERRENO_VENTA", "Terreno / Lote"), ["Revisión: Sin revisar"]);
+  assert.equal(advancedFilterCount(draft), 0, "a quick field, not under «Más filtros»");
+});

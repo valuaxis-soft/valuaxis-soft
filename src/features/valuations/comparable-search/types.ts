@@ -9,6 +9,7 @@ import type { ComparableType } from "../calculation/market-types";
 import type { StreetType } from "../calculation/comparable-card";
 import type { ReviewTone } from "../calculation/comparable-review";
 import type { ValidityStatus } from "../calculation/comparable-validity";
+import type { BuiltInReviewStatus } from "../calculation/comparable-review";
 import type { ReusedComparableEvidence } from "../calculation/market.service";
 
 /** Filters of the search form beside the text; each one left out does not filter. */
@@ -42,6 +43,8 @@ export type ComparableSearchFilters = {
   kind?: string;
   /** «Estatus» (video 9.5, 10:40): only the valid comparables, or only the expired ones. */
   validity?: ValidityStatus;
+  /** «Revisión» (video 9.5, 10:40: «no revisado»): one state of the review; «Sin revisar» counts the ones never reviewed. */
+  review?: BuiltInReviewStatus;
 };
 
 export type ComparableSearchQuery = {
