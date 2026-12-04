@@ -611,7 +611,7 @@ export function AiComparableSearchPanel({
             disabled={busy}
             placeholder={refining
               ? "Opcional: también los libramientos norte y sur, hasta 9,000 m². Vacío, busca más de lo mismo."
-              : machinery ? "Por ejemplo: retroexcavadoras Caterpillar 416F de 2015 a 2020 en venta en Jalisco" : "Por ejemplo: terrenos en venta de 5,000 a 7,000 m² en la mancha urbana de Arandas, Jalisco"}
+              : machinery ? "Por ejemplo: retroexcavadoras Caterpillar 416F de 2015 a 2020 en venta en Jalisco" : "Por ejemplo: terrenos en venta de 5,000 a 7,000 m² cerca del centro de la ciudad"}
             aria-describedby="ai-search-hint"
             onChange={(event) => search.setText(event.target.value)}
           />

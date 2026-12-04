@@ -8,7 +8,7 @@
 import "./support/no-ai-key";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { offerFromListing } from "../src/features/valuations/comparable-search/machinery-offers";
@@ -243,4 +243,19 @@ test("9.5: each search of the history says what was searched, and a listing serv
   assert.match(panel, /Historial de búsquedas \{machinery \? "de maquinaria y equipo" : "del avalúo \(todos sus mercados\)"\}/);
   const service = source("src/features/valuations/comparable-search/web-search.service.ts");
   assert.match(service, /webSearchHistory\(valuation\.IdAvaluo, \{ target \}\)/);
+});
+
+test("«Buscar con IA» and every other visible text give invented examples, not the town of a real valuation", () => {
+  const panel = source("src/features/valuations/components/calculation/ai-comparable-search.tsx");
+  assert.match(panel, /"Por ejemplo: terrenos en venta de 5,000 a 7,000 m² cerca del centro de la ciudad"/);
+  // A string literal of the app (not a comment nor a name of the engine's profiles) never names Arandas.
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    return entry.isDirectory() ? files(path) : /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+  const offenders = files("src").flatMap((path) => readFileSync(path, "utf8").split("\n")
+    .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
+    .filter((line) => /(["'`])[^"'`\n]*\barandas\b[^"'`\n]*\1/i.test(line))
+    .map((line) => `${path}: ${line.trim()}`));
+  assert.deepEqual(offenders, []);
 });
