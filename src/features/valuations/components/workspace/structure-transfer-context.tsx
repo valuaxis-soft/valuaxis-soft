@@ -11,6 +11,7 @@ import {
   moveBlockToSection,
   moveConceptGroupToDrop,
   moveConceptsTo,
+  moveImageTo,
   pasteApartado,
   pasteBlock,
   type ContainerAddress,
@@ -45,6 +46,8 @@ type StructureTransfer = {
   moveBlock: (sectionId: string, blockId: string, destinationSectionId: string) => void;
   moveApartado: (source: Required<ContainerAddress>, destination: BlockAddress, position?: TransferPosition) => void;
   moveConcepts: (source: ContainerAddress, conceptIds: string[], destination: ContainerAddress, position?: TransferPosition) => boolean;
+  /** "Mover a…" of an image or croquis: to another Block or Apartado, or another place of its own. */
+  moveImage: (source: ContainerAddress, imageId: string, destination: ContainerAddress, position?: TransferPosition) => boolean;
   /** Drops the chosen concepts where one of them was dragged to, together and in their order. */
   dropConceptGroup: (sectionId: string, source: ContentDropSource, conceptIds: string[], target: ContentDropTarget, rules: ContentMoveRules) => boolean;
   pasteBlock: (sectionId: string) => void;
@@ -56,6 +59,8 @@ type StructureTransfer = {
   importStructure: (sectionId: string, plan: ImportPlan, options: ImportOptions) => boolean;
   /** The document as it is now, also from a callback that runs after a field commits. */
   latestSections: () => AppSection[];
+  /** The editor's «Deshacer», for the notice of a change made from a block's own controls (the order of the fichas). */
+  undo?: () => void;
 };
 
 const StructureTransferContext = createContext<StructureTransfer | null>(null);
@@ -132,6 +137,8 @@ export function StructureTransferProvider({
     },
     moveConcepts: (source, conceptIds, destination, position) =>
       apply((current) => moveConceptsTo(current, source, conceptIds, destination, position), conceptIds.length === 1 ? "Concepto movido." : "Conceptos movidos."),
+    moveImage: (source, imageId, destination, position) =>
+      apply((current) => moveImageTo(current, source, imageId, destination, position), "Imagen movida."),
     dropConceptGroup: (sectionId, source, conceptIds, target, rules) =>
       apply((current) => moveConceptGroupToDrop(current, sectionId, source, conceptIds, target, rules)),
     pasteBlock: (sectionId) => {
@@ -158,6 +165,7 @@ export function StructureTransferProvider({
       return true;
     },
     latestSections: () => sectionsRef.current,
+    undo: onUndo,
   };
 
   return <StructureTransferContext.Provider value={value}>{children}</StructureTransferContext.Provider>;

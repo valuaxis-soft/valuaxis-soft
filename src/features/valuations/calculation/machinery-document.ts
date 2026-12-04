@@ -57,6 +57,7 @@ import type { FormulaCellPlace } from "../services/live-formulas";
 import { extraStatisticText, statisticLabel } from "./market-statistics";
 import { linkedColumnId } from "./market-table-columns";
 import { offerLabelsOf, offerMarkOf, type PrintedStatistics, type StatisticKey } from "./market-types";
+import { printedNotes } from "../comparable-search/normalize";
 
 /** Prefix of every block the machinery calculation writes. */
 export const MACHINERY_BLOCK_PREFIX = `${GENERATED_BLOCK_PREFIX}maquinaria`;
@@ -374,7 +375,7 @@ export function machineryMarketBlocks(
         // The editor sees the advertiser's data it captured; the dictamen prints them only when the carátula says so.
         offers.map((offer) => ({ offer, shown: printableMachineryContact(offer, capture || options.advertiserData === true) }))
           .map(({ offer, shown: row }) => [
-            row.ref, cell(row.contact), cell(row.company), cell(row.phone), cell(row.email), cell(row.link), cell(row.location), cell(row.notes),
+            row.ref, cell(row.contact), cell(row.company), cell(row.phone), cell(row.email), cell(row.link), cell(row.location), cell(printedNotes(row.notes) ?? ""),
             ...linkedCells("contacto", offer),
           ])),
     ],

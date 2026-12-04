@@ -37,8 +37,12 @@ import { DocumentPreviewHeader } from "./document-preview-header";
 import {
   AutoPaginatedDocumentFlow,
   computeDocumentLayoutKey,
+  DocumentPageFooterProvider,
+  PAGE_NUMBER_KIND_ATTRIBUTE,
+  useDocumentPageNumbers,
   type DocumentFlowItem,
 } from "./document-preview-page";
+import { pageNumberKind, resolvePageNumbering } from "@/features/valuations/services/page-numbering";
 import {
   AiToolsLegend,
   CaratulaCoverModule,
@@ -137,6 +141,9 @@ export function ReportPreview({
 
   // A section that prints nothing yet has no page: it says so instead of a blank viewer that reads as still loading (video 9.3, 27:00).
   const printsNothing = !isCaratula && !isDatosSection(props.section) && !sharedWith.length && sectionFlowItems(props.section, unaccreditedNotice, undefined, printVersion).length === 0;
+  // The feet of the pages as they print, in the format the document chose; the count starts at the section's first page.
+  const { pageNumbers } = usePagePresentation();
+  useDocumentPageNumbers(documentRef, resolvePageNumbering(pageNumbers, printVersion), `${props.section.id}:${printsNothing}`);
 
   return (
     <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg">
@@ -190,8 +197,13 @@ export function ReportPreview({
           </div>
         ) : (
         <PreviewViewer key={props.section.id} className="h-full">
+          <DocumentPageFooterProvider enabled>
           {/* Carátula: no gray background — page fills the desk naturally */}
-          <div ref={documentRef} className={isCaratula ? "min-h-full p-4 sm:p-6 lg:p-8" : "min-h-full bg-muted/40 p-4 sm:p-6 lg:p-8"}>
+          <div
+            ref={documentRef}
+            className={isCaratula ? "min-h-full p-4 sm:p-6 lg:p-8" : "min-h-full bg-muted/40 p-4 sm:p-6 lg:p-8"}
+            {...{ [PAGE_NUMBER_KIND_ATTRIBUTE]: pageNumberKind((group && group.length > 1 ? group[0] : undefined) ?? props.section) }}
+          >
             {sharedWith.length && group ? (
               <ContinuousSectionsDocument
                 caratula={props.caratula}
@@ -204,6 +216,7 @@ export function ReportPreview({
               <SectionDocument {...props} />
             )}
           </div>
+          </DocumentPageFooterProvider>
         </PreviewViewer>
         )}
       </CardContent>
@@ -377,14 +390,29 @@ export function sectionFlowItems(
   if (isTerrenoSection(section)) return terrenoFlowItems(section);
   if (isConstruccionSection(section)) return construccionFlowItemsInFlow(section, printVersion);
   const applyConceptLayout = PRE_MARKET_LAYOUT_SECTION_KEYS.has(getCanonicalSectionKey(section.id));
-  return withUnaccreditedNotice(section, sectionBlockItems(section, applyConceptLayout, caratula), unaccreditedNotice);
+  return withUnaccreditedNotice(section, sectionBlockItems(section, applyConceptLayout, caratula, printVersion), unaccreditedNotice);
+}
+
+/** The room between the parts of the conclusion from print rule 5, instead of the one between the parts of a section. */
+const CONCLUSION_GAP = "mt-2";
+
+/**
+ * Video 9.6, 24:15: the conclusion (chart, resumen, the text under it,
+ * declarations, value and signature) fitted on one page and no longer did:
+ * «hay muchos espacios de separación entre la gráfica y un concepto, y luego
+ * un subtítulo». From print rule 5 its parts go half as far from each other.
+ */
+function tightConclusion(items: DocumentFlowItem[]): DocumentFlowItem[] {
+  return items.map((item, index) => (index === 0 || item.continuesPrevious || item.startOnNewPage
+    ? item
+    : { ...item, continuesPrevious: true, node: <div className={CONCLUSION_GAP} data-conclusion-tight="">{item.node}</div> }));
 }
 
 /**
  * The blocks of a section other than the carátula. The conclusion's value
  * and its FIRMAS print in the despacho's format (video 7.1).
  */
-function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, caratula?: Pick<CaratulaFormData, "firmas">): DocumentFlowItem[] {
+function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, caratula?: Pick<CaratulaFormData, "firmas">, printVersion = CURRENT_PRINT_VERSION): DocumentFlowItem[] {
   const print = (block: Block, options?: { renderApartadoHead?: (subBlock: Apartado, displayLabel: string) => ApartadoHead | null }) =>
     reportBlockFlowItems(block, applyConceptLayout, options);
   const key = getCanonicalSectionKey(section.id);
@@ -394,7 +422,8 @@ function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, car
   const items = section.blocks
     .filter((block) => block.enabled)
     // FAL-11: the photographs of the subject and of the comparables, two per row with their captions.
-    .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block)), photoGridOf(block).perRow) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
+    .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block, printVersion)), photoGridOf(block).perRow) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
+  if (conclusion && printsWith(printVersion, 5)) return tightConclusion(items);
   return halved ? inTableHalves(items) : items;
 }
 
@@ -595,7 +624,8 @@ function ReportSection({
 }) {
   const theme = useDocumentTheme();
   const unaccreditedNotice = useUnaccreditedNotice();
-  const items = withUnaccreditedNotice(section, sectionBlockItems(section, applyConceptLayout, caratula), unaccreditedNotice);
+  const printVersion = usePrintVersion();
+  const items = withUnaccreditedNotice(section, sectionBlockItems(section, applyConceptLayout, caratula, printVersion), unaccreditedNotice);
   const contentLayoutKey = useMemo(() => computeDocumentLayoutKey(section), [section]);
 
   return (

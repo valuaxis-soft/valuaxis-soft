@@ -47,8 +47,24 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
+ * 5. Videos 9.4–9.12 (3 Dec 2026), one rule for the whole round:
+ *    - The carátula and the annexes print no page number unless the
+ *      document chooses otherwise, and the numbers go where it chose
+ *      (page-numbering.ts); before, every page printed «Página n de m» on
+ *      the right.
+ *    - The parts of the conclusion (chart, concept, subtitle, value) go
+ *      8px apart instead of 16px, so it fits on one page
+ *      (report-preview.tsx, tightConclusion).
+ *    - Each comparable's ficha in the photo annex prints in a frame of its
+ *      own, all its data under the photo (location, price, surface, unit
+ *      value, source, date and observations, labels in bold), at the size
+ *      chosen («Completa» fills its cell; it printed at 70 %), one, two or
+ *      three a row, whole or filling its frame (photo-layout.ts,
+ *      document-image.tsx).
+ *    - A lone image whose file does not load keeps its frame and says so,
+ *      instead of a bare line under its title (document-image.tsx).
  */
-export const CURRENT_PRINT_VERSION = 4;
+export const CURRENT_PRINT_VERSION = 5;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

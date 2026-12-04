@@ -10,6 +10,7 @@ import { printableAdvertiser } from "../services/advertiser-data";
 import type { HomologationFigure, MarketApproachResult } from "../engine/market";
 import type { AppSection, Block, TableContent } from "../model";
 import { isContentLayout } from "../services/content-layout";
+import { pageBreakPatch } from "../services/document-structure";
 import { keptApartadoFlow } from "../services/generated-apartado-flow";
 import { ensureTableV2, type GeneratedTableLayout, type TableNote, type TableSummaryBox, type TableSummaryRow } from "../services/table";
 import { factorDecimals } from "./calculation-precision";
@@ -76,6 +77,7 @@ import {
 } from "./market-types";
 import { GENERATED_ID_PREFIX, withAppraiserLayout } from "./generated-block-layout";
 import { formatComparableId } from "./comparable-card";
+import { printedNotes } from "../comparable-search/normalize";
 import { extraStatisticText } from "./market-statistics";
 import {
   MARKET_LINK_TABLES,
@@ -267,6 +269,7 @@ function printedCharacteristic(comparable: ComparableDto, field: CharacteristicF
     case "area": return comparable.area ? squareMetres(comparable.area) : null;
     // Without the space after the sign, so the amount is not cut at the end of a line.
     case "price": return comparable.price ? money(comparable.price).replace("$ ", "$") : null;
+    case "notes": return printedNotes(comparable.notes);
     default: return comparable[key];
   }
 }
@@ -528,7 +531,7 @@ const COMPARABLE_ID_COLUMN = "col-folio";
 
 /** Under the offers, in the editor only: the advertiser's data are seen while capturing and print only when chosen. */
 export const ADVERTISER_CAPTURE_NOTE =
-  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en Carátula › Configuración del avalúo.";
+  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en Carátula › Configuración del avalúo › «Qué más imprime el reporte».";
 
 /** What the column of a datum of the card in the offers prints for a comparable. */
 function offerCell(comparable: ComparableDto, field: string): string {
@@ -742,31 +745,48 @@ function homologationBoxes({ settings }: MarketCalculationDto, result: MarketApp
 export const FICHA_PHOTO_FRAMING = { focus: { x: 50, y: 50 }, size: { fit: "cover" as const, scale: 100 } };
 
 /**
- * The data a comparable's ficha prints under its photo: price, surface and
- * observations, each only when captured.
+ * The lines a comparable's ficha prints under its photo, inside its frame
+ * (video 9.6, 15:58: «todos los datos abajo de las fotos… como una fichita,
+ * recuadrito… que aparezcan todos los datos»): its number and location, the
+ * offer (price, surface and price per m²), where it was found and when, and
+ * its observations without the internal note of where the search found it
+ * (video 9.5, 03:44). Each datum only when captured.
  */
-function fichaData(comparable: MarketCalculationDto["comparables"][number]) {
-  return [
+export function fichaLines(comparable: MarketCalculationDto["comparables"][number]): string[] {
+  const offer = [
     comparable.price ? `Precio: ${money(comparable.price)}` : null,
     comparable.area ? `Superficie: ${squareMetres(comparable.area)}` : null,
-    comparable.notes?.trim() ? `Observaciones: ${comparable.notes.trim()}` : null,
+    comparable.price && comparable.area ? `Valor unitario: ${money(comparable.price / comparable.area)}/m²` : null,
   ].filter((part): part is string => part !== null);
+  const source = [
+    comparable.sourceName?.trim() ? `Fuente: ${comparable.sourceName.trim()}` : null,
+    comparable.offerDate ? `Fecha de la oferta: ${shortDate(comparable.offerDate)}` : null,
+  ].filter((part): part is string => part !== null);
+  const notes = printedNotes(comparable.notes);
+  return [
+    `C-${comparable.reference} · ${comparable.location}`,
+    ...(offer.length ? [offer.join(" · ")] : []),
+    ...(source.length ? [source.join(" · ")] : []),
+    ...(notes ? [`Observaciones: ${notes.replace(/\s*\n\s*/g, " ")}`] : []),
+  ];
 }
+
+/** The caption lines of a ficha: every one below the photo, aligned to the left as in a card. */
+const FICHA_CAPTION_PREFIX = "ficha-";
 
 /**
  * The comparables for the annex «Croquis y fotografías de comparables», as
  * fichas (video 8.14, 27 nov 2026: «con una foto de un comparable basta y
  * sus datos… como una mini ficha»): one per comparable, its main photo (the
- * first of its gallery) with its number and location above and its price,
- * surface and observations below, laid two per row. Until then every photo
- * of every comparable printed loose, without its data. A comparable without
- * photos has no ficha.
+ * first of its gallery) with its data under it (`fichaLines`), laid two per
+ * row. Until then every photo of every comparable printed loose, without
+ * its data. A comparable without photos has no ficha (its block says so in
+ * the editor).
  */
 export function marketPhotoBlocks(calculation: MarketCalculationDto): Block[] {
   const images = calculation.comparables.flatMap((comparable) => {
     const photo = mainComparablePhoto(comparable.photos);
     if (!photo) return [];
-    const data = fichaData(comparable);
     return [
       {
         // The comparable and its main photo: another main photo rewrites the ficha, and it keeps its place (`withFichaIds`).
@@ -776,10 +796,9 @@ export function marketPhotoBlocks(calculation: MarketCalculationDto): Block[] {
         // «Encuadre» and «Zoom» set on the comparable's photo (video 5.5); without them the photo fills its frame, centered,
         // not whole with white bars at its sides (video 8.14: a ficha's photo looked wrong that way).
         framing: photo.framing ?? FICHA_PHOTO_FRAMING,
-        captions: [
-          { id: "ficha-titulo", text: `C-${comparable.reference} · ${comparable.location}`, position: "top" as const, align: "center" as const },
-          ...(data.length ? [{ id: "ficha-datos", text: data.join(" · "), position: "bottom" as const, align: "center" as const }] : []),
-        ],
+        captions: fichaLines(comparable).map((text, index) => ({
+          id: `${FICHA_CAPTION_PREFIX}${index}`, text, position: "bottom" as const, align: "left" as const,
+        })),
         enabled: true,
       },
     ];
@@ -935,7 +954,32 @@ export function withGeneratedBlocks(
   const renamed = comparables ? section.blocks.map((item) => (owns(item) ? withComparableRowIds([item], comparables)[0] : item)) : section.blocks;
   const migrated = renamed.some((item, index) => item !== section.blocks[index]) ? { ...section, blocks: renamed } : section;
   const next = replaceGeneratedBlocks(migrated, owns, blocks, { ...rest, placeAmong: placeAmongMarkets(type, options.kind ?? "calculo") });
-  return next;
+  return options.kind === "fotos" ? next : withMarketChaptersOnNewPages(next);
+}
+
+/** The chapter a market writes in its section («ENFOQUE COMPARATIVO DE MERCADO (…)»). */
+const MARKET_CHAPTER = new RegExp(`^${GENERATED_BLOCK_PREFIX}mercado-[a-z_]+-enfoque$`, "i");
+
+/**
+ * Video 9.5, 15:13: with land and buildings for sale in the same section, the
+ * chapter of the second started on the page where the first ended («debe de
+ * ir en la siguiente»). Every market chapter after the first of its section
+ * starts a page of its own, unless the appraiser chose its page break in the
+ * block's toolbar.
+ */
+function withMarketChaptersOnNewPages(section: AppSection): AppSection {
+  let seen = false;
+  let changed = false;
+  const blocks = section.blocks.map((block) => {
+    if (!MARKET_CHAPTER.test(block.id)) return block;
+    const first = !seen;
+    seen = true;
+    // A page break he chose stays (`startOnNewPage` true is the older way of choosing a new page).
+    if (first || block.pageBreak !== undefined || block.startOnNewPage) return block;
+    changed = true;
+    return { ...block, ...pageBreakPatch("new-page") };
+  });
+  return changed ? { ...section, blocks } : section;
 }
 
 /** Compares what the dictamen shows, ignoring labels the editor renumbers and photo URLs that expire. */
@@ -944,7 +988,8 @@ function sameContent(left: Block[], right: Block[]) {
     concepts: item.concepts.map((concept) => [concept.label, concept.value, concept.generatedLabel ?? null]),
     // What prints, and what the calculation wrote under the appraiser's columns (a hidden column may be shown again).
     tables: item.tables.map((table) => [printedTable(table), printedTable(sourceOf(table) as unknown as TableContent), layoutOf(table)]),
-    images: item.images.map((image) => [image.id, image.title, image.framing ?? null]),
+    // A ficha's data under its photo too: a price or an observation changed rewrites it (video 9.6, 15:58).
+    images: item.images.map((image) => [image.id, image.title, image.framing ?? null, (image.captions ?? []).map((caption) => caption.text)]),
   });
   const shape = (blocks: Block[]) => JSON.stringify(blocks.map((item) => ({
     id: item.id,

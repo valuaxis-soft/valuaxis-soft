@@ -26,6 +26,7 @@ import {
   blockDestinationSections,
   blockMoveLockReason,
   conceptDestinations,
+  imageDestinations,
   structureLockReason,
   transferPositions,
   type ContainerAddress,
@@ -190,6 +191,46 @@ export function MoveConceptPicker({ source, conceptId, open, onOpenChange }: {
         open={open}
         onOpenChange={onOpenChange}
         title="Mover el concepto"
+        description="Elige el bloque o subbloque, de esta sección o de otra; después, el lugar dentro de él."
+        options={options}
+      />
+      {positionPicker}
+    </>
+  );
+}
+
+/**
+ * "Mover a…" of an image or croquis, as an item of its ⋮ menu (video 9.6,
+ * 16:43: the croquis he generated twice could not be taken to each block).
+ */
+export function MoveImageMenuItem({ source, imageId }: { source: ContainerAddress; imageId: string }) {
+  const transfer = useStructureTransfer();
+  const [open, setOpen] = useState(false);
+  const { pick, positionPicker } = useMoveWithPosition({
+    moving: {},
+    onMove: (destination, position) => { transfer?.moveImage(source, imageId, destination.address, position); },
+  });
+  const lock = !transfer ? "No se puede mover desde aquí." : transfer.readOnly ? "El avalúo es de solo lectura." : null;
+  const options = open && transfer ? containerOptions(imageDestinations(transfer.sections, source, imageId), pick) : [];
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="justify-start"
+        title={lock ?? "Llevar la imagen a otro bloque o subbloque, de esta sección o de otra, o a otro lugar del suyo"}
+        disabled={Boolean(lock)}
+        data-image-move={imageId}
+        onClick={() => setOpen(true)}
+      >
+        <FolderInput data-icon="inline-start" />
+        Mover a…
+      </Button>
+      <DestinationPicker
+        open={open}
+        onOpenChange={setOpen}
+        title="Mover la imagen"
         description="Elige el bloque o subbloque, de esta sección o de otra; después, el lugar dentro de él."
         options={options}
       />

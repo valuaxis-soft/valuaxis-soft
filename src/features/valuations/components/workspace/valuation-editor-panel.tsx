@@ -81,6 +81,9 @@ import { SignaturesEditor } from "../editor/signatures-editor";
 import { GeneratedApartadoFlow, GeneratedApartadoFrame, RemovedApartados, RemovedTables } from "../editor/generated-apartado-flow";
 import { GeneratedBlockTables } from "../editor/generated-block-tables";
 import { GeneratedConcepts } from "../editor/generated-concepts";
+import { ComparableFichas } from "./comparable-fichas-panel";
+import { isComparableFichasBlock } from "@/features/valuations/services/photo-layout";
+import { blockLeftOutOfReport, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
 
 import { Check, Eye, EyeOff, GripVertical, PencilLine, Plus, Trash2, X } from "lucide-react";
 
@@ -1800,6 +1803,10 @@ function GeneratedBlockEditor({
         </span>
         {!readOnly ? <RemovedApartados block={{ ...block, apartados: savedApartados }} onRestore={(id) => setOut("apartado", id, "removed", false)} /> : null}
       </div>
+      {/* A market's fichas, where they print: under the croquis of the annex (video 9.6, 15:31: a table where the photos should be). */}
+      {isComparableFichasBlock(block) ? (
+        <ComparableFichas block={block} readOnly={readOnly} onUpdateBlock={onUpdateBlock} unprinted={fichasUnprintedReason(block, allSections)} />
+      ) : null}
       {block.enabled ? <GeneratedConcepts block={block} readOnly={readOnly} onChange={onUpdateBlock} /> : null}
       {shown ? (
         <GeneratedBlockTables
@@ -2141,4 +2148,14 @@ function SectionTitleField({ title, onCommit, onCancel }: { title: string; onCom
       </Button>
     </span>
   );
+}
+
+/**
+ * Why the fichas of a market do not print: its market is out of the dictamen
+ * («Agregar al informe valuatorio» off). Video 9.6, 19:45: «no aparecen
+ * terrenos en venta» while the block showed its five photos.
+ */
+function fichasUnprintedReason(block: Block, sections: AppSection[]): string | null {
+  if (!blockLeftOutOfReport(block, excludedReportApproaches(sections))) return null;
+  return "Estas fichas no se imprimen: su mercado no está en el dictamen. Actívalo con «Agregar al informe valuatorio» en su sección de cálculo y salen aquí.";
 }

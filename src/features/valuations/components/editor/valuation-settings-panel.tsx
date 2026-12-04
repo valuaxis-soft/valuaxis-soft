@@ -14,6 +14,7 @@ import { documentPagePresentation } from "@/features/valuations/services/page-pr
 import { ConfigFold, EditorConfigPanel } from "./editor-config-panel";
 import { DocumentNumberFormatControl } from "./number-format-control";
 import { DocumentPageFormatControl } from "./page-format-control";
+import { DocumentPageNumbersControl } from "./page-numbers-control";
 import { ReportPrintChoicesControl } from "./report-print-choices-control";
 
 /**
@@ -59,10 +60,12 @@ export function ValuationSettingsPanel({
           <div className="grid gap-3">
             <DocumentNumberFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
             <DocumentPageFormatControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
+            <DocumentPageNumbersControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
             <DocumentTypographyControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
-            {valuationId ? <ReportPrintChoicesControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} /> : null}
           </div>
         </ConfigFold>
+        {/* Video 9.5 (13:11): inside the fold «Incluir datos del anunciante» was «un poquito perdidiza»; it shows unfolded. */}
+        {valuationId ? <ReportPrintChoicesControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} /> : null}
         <DocumentPaletteControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
         {valuationId ? <PrecisionAccess valuationId={valuationId} readOnly={readOnly} /> : null}
       </div>

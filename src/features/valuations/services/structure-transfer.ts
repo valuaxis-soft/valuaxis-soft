@@ -246,6 +246,66 @@ export function moveConceptsTo(
   return { changed: true, sections: next };
 }
 
+/* ================================================================== */
+/*  IMAGES — "Mover a…"                                                */
+/* ================================================================== */
+
+const IMAGE_DATOS_REASON = "Las imágenes de Datos generales se guardan aparte: súbelas de nuevo donde las quieras.";
+const GENERATED_IMAGE_REASON = "Esta imagen la escribe el cálculo (las fichas de comparables): se ordena en su bloque, no se mueve.";
+
+/** Why an image cannot go from `source` to `destination`, or null. */
+function imageMoveReason(sections: AppSection[], source: ContainerAddress, imageId: string, destination: ContainerAddress): string | null {
+  const from = findContainer(sections, source);
+  const to = findContainer(sections, destination);
+  if (!from || !to || !from.container.images.some((image) => image.id === imageId)) return MISSING_REASON;
+  if (imageId.toLowerCase().startsWith("motor-")) return GENERATED_IMAGE_REASON;
+  if (isCaratula(to.section)) return CARATULA_CONTENT_REASON;
+  const between = source.sectionId !== destination.sectionId;
+  if (between && (isRelationManagedImageSection(source.sectionId) || isRelationManagedImageSection(destination.sectionId))) return IMAGE_DATOS_REASON;
+  // Into a block the calculation writes it would not stay (it keeps only what its subbloques hold).
+  if (!destination.apartadoId && isGeneratedBlock({ id: destination.blockId })) return LOCKED_BLOCK_REASON;
+  return null;
+}
+
+/**
+ * Moves one image (a photo, a croquis) to another Block or Apartado, of this
+ * section or another (video 9.6, 16:43: «los quería arrastrar a cada
+ * apartado y no se puede»). It keeps its id, file, size, captions and
+ * framing; it takes a row of its own at `position`, the end without one.
+ */
+export function moveImageTo(
+  sections: AppSection[],
+  source: ContainerAddress,
+  imageId: string,
+  destination: ContainerAddress,
+  position?: TransferPosition,
+): TransferResult {
+  if (!position && sameContainer(source, destination)) return unchanged(sections, "La imagen ya está ahí.");
+  const reason = imageMoveReason(sections, source, imageId, destination);
+  if (reason) return unchanged(sections, reason);
+  const image = findContainer(sections, source)!.container.images.find((item) => item.id === imageId)!;
+  const layout = resolveContentLayout(findContainer(sections, source)!.container);
+  const rows = layout.rows
+    .map((row) => ({ ...row, columns: row.columns.map((column) => ({ ...column, items: column.items.filter((item) => !(item.type === "image" && item.id === imageId)) })).filter((column) => column.items.length) }))
+    .filter((row) => row.columns.length);
+  let next = mapContainer(sections, source, (container) => ({
+    ...container,
+    images: container.images.filter((item) => item.id !== imageId),
+    contentLayout: { version: 2, rows },
+  }));
+  const own: ContentLayoutColumnV2[][] = [[{ id: `c-image-${imageId}`, items: [{ type: "image", id: imageId }] }]];
+  next = mapContainer(next, destination, (container) => ({
+    ...placeRows(container, freshRows(resolveContentLayout(container), own), position ?? AT_END),
+    images: [...container.images, image],
+  }));
+  return { changed: true, sections: next };
+}
+
+/** Every Block and Apartado an image may go to; its own container too, to change its place there. */
+export function imageDestinations(sections: AppSection[], source: ContainerAddress, imageId: string): TransferDestination[] {
+  return conceptDestinations(sections, source).filter((destination) => destination.here || imageMoveReason(sections, source, imageId, destination.address) === null);
+}
+
 function isChosenConcept(column: ContentLayoutColumnV2, chosen: ReadonlySet<string>) {
   const item = column.items[0];
   return item?.type === "concept" && chosen.has(item.id);

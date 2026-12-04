@@ -10,6 +10,7 @@
  * Pure: no React, no database.
  */
 import { formatComparableId } from "./comparable-card";
+import { printedNotes } from "../comparable-search/normalize";
 import { EMPTY, figure, money, percent } from "./generated-content";
 import type { MachineryLinkTable, MachineryMarketDto, MachineryOfferDto } from "./machinery-types";
 import { linkedColumnId } from "./market-table-columns";
@@ -43,7 +44,7 @@ export const MACHINERY_OFFER_FIELDS: readonly MachineryOfferField[] = [
   { key: "email", label: "Correo", text: (offer) => cell(offer.email) },
   { key: "link", label: "Link", text: (offer) => cell(offer.link) },
   { key: "location", label: "Ubicación", text: (offer) => cell(offer.location) },
-  { key: "notes", label: "Observaciones", text: (offer) => cell(offer.notes) },
+  { key: "notes", label: "Observaciones", text: (offer) => cell(printedNotes(offer.notes)) },
   { key: "fees", label: "F.E.E.S.", text: (offer) => rate(offer.fees), figure: true },
   { key: "installation", label: "Gastos Instal.", text: (offer) => rate(offer.installation), figure: true },
   { key: "age", label: "Edad", text: (offer) => (offer.age === null ? EMPTY : figure(offer.age, 0)), figure: true },

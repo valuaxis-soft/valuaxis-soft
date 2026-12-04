@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DownloadDictamenPdfButton } from "./download-dictamen-pdf-button";
@@ -10,7 +10,8 @@ import { UnaccreditedNoticeProvider } from "@/features/accreditation/components/
 import { SendDictamenEmailDialog } from "./send-dictamen-email-dialog";
 import { NumberPresentationProvider } from "@/features/valuations/components/number-presentation-context";
 import { ContinuousSectionsDocument, SectionDocument } from "@/features/valuations/components/report-preview";
-import { DocumentPageFooterProvider, numberDocumentPages } from "@/features/valuations/components/document-preview-page";
+import { DocumentPageFooterProvider, PAGE_NUMBER_KIND_ATTRIBUTE, useDocumentPageNumbers } from "@/features/valuations/components/document-preview-page";
+import { pageNumberKind, resolvePageNumbering } from "@/features/valuations/services/page-numbering";
 import { aiToolsLegendPlace, sectionWithAiToolsLegend } from "@/features/valuations/services/ai-tools-legend";
 import { DOCUMENT_SECTION_ATTRIBUTE, UNAVAILABLE_IMAGE_SRC } from "@/features/valuations/services/missing-images";
 import { STORED_IMAGES_ATTRIBUTE } from "@/features/valuations/services/pagination-state";
@@ -72,16 +73,10 @@ export function ValuationDictamen({
   const [sections, setSections] = useState(initial.sections);
   const { principalCoverImage, imagesState } = useStoredValuationImages({ setSections, valuationId, withoutAddress: UNAVAILABLE_IMAGE_SRC });
   const documentHeaderImage = getDocumentHeaderImage(sections);
-  // "Página n de m" across every section: written whenever the pages change, as each section paginates on its own.
+  // "Página n de m" across every section (or the numbering the document chose): written whenever the pages change, as each section paginates on its own.
   const documentRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const container = documentRef.current;
-    if (!container) return;
-    numberDocumentPages(container);
-    const observer = new MutationObserver(() => numberDocumentPages(container));
-    observer.observe(container, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
+  const pagePresentation = documentPagePresentation(sections);
+  useDocumentPageNumbers(documentRef, resolvePageNumbering(pagePresentation.pageNumbers, initialValuation.printVersion));
 
   // The approaches left out of the dictamen do not print, and a section that continues the one before shares its pages.
   const printableGroups = useMemo(() => {
@@ -131,12 +126,16 @@ export function ValuationDictamen({
         <DocumentPageFooterProvider enabled>
         <UnaccreditedNoticeProvider show={unaccreditedNotice}>
         <NumberPresentationProvider presentation={documentNumberPresentation(sections)}>
-        <PagePresentationProvider presentation={documentPagePresentation(sections)}>
+        <PagePresentationProvider presentation={pagePresentation}>
         <PrintVersionProvider version={initialValuation.printVersion}>
           <DictamenPages>
             {printableGroups.map((group) => (
               // Where an image that could not be loaded is, for the PDF to say it.
-              <div className="contents" key={group.map((section) => section.id).join("+")} {...{ [DOCUMENT_SECTION_ATTRIBUTE]: group.map((section) => section.title).join(" / ") }}>{group.length === 1 ? (
+              <div
+                className="contents"
+                key={group.map((section) => section.id).join("+")}
+                {...{ [DOCUMENT_SECTION_ATTRIBUTE]: group.map((section) => section.title).join(" / "), [PAGE_NUMBER_KIND_ATTRIBUTE]: pageNumberKind(group[0]) }}
+              >{group.length === 1 ? (
               <SectionDocument
                 caratula={initial.caratula}
                 letterhead={letterhead}

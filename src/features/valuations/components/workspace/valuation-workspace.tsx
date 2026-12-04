@@ -16,6 +16,7 @@ import { PrintVersionProvider } from "@/features/valuations/components/print-ver
 import { CURRENT_PRINT_VERSION } from "@/features/valuations/services/print-version";
 import { documentNumberPresentation } from "@/features/valuations/services/number-presentation";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
+import type { PageNumbering } from "@/features/valuations/services/page-numbering";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { documentPaletteVars } from "@/features/valuations/services/document-palette";
 import { printsAdvertiserData } from "@/features/valuations/services/advertiser-data";
@@ -62,7 +63,6 @@ import { MarketCalculationPanel } from "@/features/valuations/components/calcula
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
 import { CroquisGeneratorProvider, CroquisSectionAccess } from "@/features/maps/components/croquis-generator";
-import { ComparableFichasPanel } from "./comparable-fichas-panel";
 import { COMPARABLE_TYPES, RENT_COMPARABLE_TYPES, SALE_COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import { findSubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { hiddenMarketBlocks, withMarketBlocksShown, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
@@ -211,6 +211,8 @@ export function ValuationWorkspace({
   const locked = initialValuation?.locked ?? false;
   const canEdit = canEditProject(currentUser) && !locked;
   const canExport = canExportProject(currentUser);
+  // Video 9.11 (13:33): a concluded valuation is saved as a template too. It reads what is saved and changes nothing of it.
+  const canSaveAsTemplate = canEditProject(currentUser);
   // Reviewing comparables is open to reviewers too, while the valuation is not concluded.
   const canReview = canReviewComparables(currentUser) && !locked;
   const deliverablesNotice = useDeliverablesAfterConclude(valuationId, locked);
@@ -401,6 +403,8 @@ export function ValuationWorkspace({
   const palettePastel = pagePresentationChoice.palette?.pastel;
   const typeface = pagePresentationChoice.typography?.typeface;
   const textScale = pagePresentationChoice.typography?.textScale;
+  // By value too: the four parts of the page numbers' choice, as one key.
+  const pageNumbersKey = pagePresentationChoice.pageNumbers ? JSON.stringify(pagePresentationChoice.pageNumbers) : "";
   // Kept by value: a new object on every edit would repaint every page of the preview.
   const pagePresentation = useMemo(
     () => ({
@@ -410,8 +414,9 @@ export function ValuationWorkspace({
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
       ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
+      ...(pageNumbersKey ? { pageNumbers: JSON.parse(pageNumbersKey) as PageNumbering } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale, pageNumbersKey],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -753,19 +758,8 @@ export function ValuationWorkspace({
                 <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
               </div>
             ) : !machinery && getCanonicalSectionKey(section.id) === "CROQUIS_COMPARABLES" ? (
-              <>
-                <CroquisSectionAccess captures={["macro", "micro"]} sections={sections} />
-                <ComparableFichasPanel
-                  section={section}
-                  readOnly={!canEdit}
-                  onChangeBlock={(blockId, update) =>
-                    updateSections((current) =>
-                      current.map((item) => (item.id === section.id ? { ...item, blocks: item.blocks.map((block) => (block.id === blockId ? update(block) : block)) } : item)),
-                    )
-                  }
-                  onUndo={() => void undo()}
-                />
-              </>
+              // The fichas of each market are in their own blocks, below the croquis, as the dictamen prints them (video 9.6, 18:06).
+              <CroquisSectionAccess captures={["macro", "micro"]} sections={sections} />
             ) : !machinery && getCanonicalSectionKey(section.id) === "MAPA_COMPARABLES" ? (
               <CroquisSectionAccess captures={["comparables"]} sections={sections} />
             ) : undefined)}
@@ -907,7 +901,7 @@ export function ValuationWorkspace({
             onSelectSection={handleActiveSectionChange}
             onRedo={() => void redo()}
             onSave={() => void saveNow()}
-            onSaveAsTemplate={valuationId && canEdit ? () => setTemplateDialogOpen(true) : undefined}
+            onSaveAsTemplate={valuationId && canSaveAsTemplate ? () => setTemplateDialogOpen(true) : undefined}
             onSplitLayoutChange={handleSplitLayoutChange}
             onUndo={() => void undo()}
             onWorkspaceModeChange={handleWorkspaceModeChange}
@@ -1072,7 +1066,7 @@ export function ValuationWorkspace({
         onSaveAndExit={handleSaveAndExit}
         saving={saving}
       />
-      {valuationId && canEdit ? (
+      {valuationId && canSaveAsTemplate ? (
         <SaveAsTemplateDialog
           open={templateDialogOpen}
           onOpenChange={setTemplateDialogOpen}

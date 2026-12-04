@@ -46,6 +46,8 @@ import { cn } from "@/lib/utils";
 import { useCroquisGenerator } from "@/features/maps/components/croquis-generator";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { UploadButton } from "./image-upload-control";
+import { MoveImageMenuItem } from "./structure-transfer-actions";
+import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { ImageThumbnail } from "./image-lightbox";
 import { ImageFramingControl } from "./image-framing-control";
 import { DOCUMENT_IMAGE_ACCEPT } from "@/features/valuations/services/document-image-upload";
@@ -150,12 +152,15 @@ export function ImageDocumentSizeControl({
 
 export function ImageEditorItem({
   image,
+  moveSource,
   onRemove,
   onUpdate,
   onUpload,
   readOnly,
 }: {
   image: ImageContent;
+  /** Where the image lives, for "Mover a…" of its ⋮ menu; without it the image is not moved from here. */
+  moveSource?: ContainerAddress;
   onRemove: (imageId: string) => void;
   onUpdate: (imageId: string, patch: Partial<ImageContent>) => void;
   /** Optional generic upload/replace trigger. When provided, an upload button appears. */
@@ -263,6 +268,11 @@ export function ImageEditorItem({
                 <div className="mt-1 border-t pt-2">
                   <ImageDocumentSizeControl image={image} readOnly={readOnly} onUpdate={onUpdate} />
                 </div>
+                {moveSource && !readOnly ? (
+                  <div className="mt-1 flex flex-col border-t pt-1">
+                    <MoveImageMenuItem source={moveSource} imageId={image.id} />
+                  </div>
+                ) : null}
               </div>
             </PopoverContent>
           </Popover>

@@ -10,6 +10,7 @@ import type { Apartado, Block, ContentLayout, ContentLayoutRowV2, ImageContent }
 import { GENERATED_ID_PREFIX as GENERATED_BLOCK_PREFIX } from "../calculation/generated-block-layout";
 import { resolveContentLayout } from "./content-layout";
 import { printedImageCaptions } from "./image-captions";
+import { CURRENT_PRINT_VERSION, printsWith } from "./print-version";
 
 /** The section of the subject's photographs. */
 const PHOTO_SECTION_KEY = "FOTOS_SUJETO";
@@ -110,20 +111,35 @@ export function pairedPhotoRows(layout: ContentLayout, images: ReadonlyMap<strin
 
 /** Video 8.14: the photos a row and the size of each, as the appraiser chose them for a block of fichas; two a row at full size by default. */
 export function photoGridOf(block: Pick<Block, "photoGrid">) {
-  return { perRow: block.photoGrid?.perRow ?? 2, size: block.photoGrid?.size ?? 100 };
+  return { perRow: block.photoGrid?.perRow ?? 2, size: block.photoGrid?.size ?? 100, fit: block.photoGrid?.fit ?? "cover" };
 }
 
-function photoGrid<T extends Block | Apartado>(container: T, perRow: number, size: number): T {
+type GridOptions = { perRow: number; size: number; fit: "cover" | "contain"; fichas: boolean };
+
+function photoGrid<T extends Block | Apartado>(container: T, { perRow, size, fit, fichas }: GridOptions): T {
   if (!container.images.length) return container;
-  // The chosen size, for the photos the appraiser did not size one by one.
-  const images = container.images.map(withCaption).map((image) =>
-    size < 100 && image.layoutWidthPercent === undefined && !image.layoutWidth ? { ...image, layoutWidthPercent: size } : image);
+  const sized = (image: ImageContent) => image.layoutWidthPercent !== undefined || Boolean(image.layoutWidth);
+  // The chosen size, for the photos the appraiser did not size one by one. A ficha takes «Completa» too: an
+  // image without a size prints at 70 % of its cell, and the fichas looked small (video 9.6, 17:06).
+  const images = container.images.map(withCaption).map((image) => {
+    const widened = !sized(image) && (size < 100 || fichas) ? { ...image, layoutWidthPercent: size } : image;
+    // «Imagen completa»: the photo whole in its frame, for the fichas that did not get a framing of their own.
+    return fichas && fit === "contain" && widened.framing?.size?.fit === "cover" && widened.framing.size.scale === 100
+      ? { ...widened, framing: { ...widened.framing, size: { ...widened.framing.size, fit: "contain" as const } } }
+      : widened;
+  });
   const layout = resolveContentLayout(container);
   return { ...container, images, contentLayout: { version: 2, rows: pairedPhotoRows(layout, new Map(images.map((image) => [image.id, image])), perRow) } };
 }
 
-/** The block as its photographs print: two per row (or as chosen), with their captions, in the block and in its apartados. */
-export function photoGridBlock(block: Block): Block {
-  const { perRow, size } = photoGridOf(block);
-  return { ...photoGrid(block, perRow, size), apartados: block.apartados.map((apartado) => photoGrid(apartado, perRow, size)) };
+/**
+ * The block as its photographs print: two per row (or as chosen), with their
+ * captions, in the block and in its apartados. With print rule 5 (video
+ * 9.6) the fichas of comparables print at the size chosen, «Completa» the
+ * whole cell, and whole in their frames when chosen.
+ */
+export function photoGridBlock(block: Block, printVersion = CURRENT_PRINT_VERSION): Block {
+  const { perRow, size, fit } = photoGridOf(block);
+  const options: GridOptions = { perRow, size, fit, fichas: isComparableFichasBlock(block) && printsWith(printVersion, 5) };
+  return { ...photoGrid(block, options), apartados: block.apartados.map((apartado) => photoGrid(apartado, options)) };
 }

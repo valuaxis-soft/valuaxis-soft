@@ -9,6 +9,7 @@ import type { ConceptPresentation } from "@/features/valuations/services/concept
 import { isBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import { readFormulaDisplay, type FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { readDocumentTypography, type DocumentTypography } from "@/features/valuations/services/document-typography";
+import { readPageNumbering, type PageNumbering } from "@/features/valuations/services/page-numbering";
 import { readDocumentPalette, type DocumentPalette } from "@/features/valuations/services/document-palette";
 import { normalizeHeaderExtraFields } from "@/features/valuations/services/caratula-company-header";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "@/features/valuations/services/cover-image-focus";
@@ -102,6 +103,8 @@ export type SectionMetadata = {
   palette?: DocumentPalette;
   /** The document's letter and its size, carried by its carátula section. */
   typography?: DocumentTypography;
+  /** The numbers on the foot of the pages, carried by its carátula section. */
+  pageNumbers?: PageNumbering;
   /** The carátula prints its blocks in the editor's order. */
   freeBlockOrder?: boolean;
   /** The document prints the advertisers' name and phone (matrix 1.5 bis), carried by its carátula section. */
@@ -336,6 +339,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     ...(readDocumentTitle(content.documentTitle) ? { documentTitle: readDocumentTitle(content.documentTitle) } : {}),
     ...(palette ? { palette } : {}),
     ...(typography ? { typography } : {}),
+    ...(readPageNumbering(content.pageNumbers) ? { pageNumbers: readPageNumbering(content.pageNumbers) } : {}),
     ...(content.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(content.advertiserData ? { advertiserData: true } : {}),
     ...(content.aiToolsLegend ? { aiToolsLegend: true } : {}),
@@ -370,6 +374,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     documentTitle: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTitle(value.documentTitle) : undefined)),
     palette: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentPalette(value.palette) : undefined)),
     typography: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTypography(value.typography) : undefined)),
+    pageNumbers: readConfigMetadata(config, (value) => (isRecord(value) ? readPageNumbering(value.pageNumbers) : undefined)),
     freeBlockOrder: sectionBooleanMetadata(config, "freeBlockOrder"),
     advertiserData: sectionBooleanMetadata(config, "advertiserData"),
     aiToolsLegend: sectionBooleanMetadata(config, "aiToolsLegend"),

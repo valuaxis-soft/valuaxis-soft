@@ -747,6 +747,7 @@ export function renderLayoutItem({
     return (
       <ImageEditorItem
         image={image}
+        moveSource={conceptCallbacks.moveSource}
         onRemove={imageCallbacks.onRemove}
         onUpdate={imageCallbacks.onUpdate}
         readOnly={readOnly}
