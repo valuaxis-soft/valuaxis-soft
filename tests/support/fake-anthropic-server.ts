@@ -13,7 +13,7 @@ export type FakeTurn =
     /** Web searches of the turn: each one is a `server_tool_use` and its result block. */
     searches?: Array<{ query: string; results?: Array<{ url: string; title: string; pageAge?: string | null }>; errorCode?: string; direct?: boolean }>;
     /** Pages the provider opens after its searches: each one is a `server_tool_use` of web_fetch and its result, with the page's text or an error. */
-    fetches?: Array<{ url: string; text?: string; errorCode?: string }>;
+    fetches?: Array<{ url: string; text?: string; errorCode?: string; /** The address the page answered from, when not the one asked for. */ answeredFrom?: string }>;
     /** Text the model writes outside any tool. */
     text?: string;
     /** The input of the `report_results` call that ends the turn. */
@@ -91,7 +91,7 @@ export async function startFakeAnthropicServer(turns: FakeTurn[] | ((request: Re
           content: fetched.errorCode
             ? { type: "web_fetch_tool_result_error", error_code: fetched.errorCode }
             : {
-              type: "web_fetch_result", url: fetched.url, retrieved_at: null,
+              type: "web_fetch_result", url: fetched.answeredFrom ?? fetched.url, retrieved_at: null,
               content: { type: "document", title: null, citations: null, source: { type: "text", media_type: "text/plain", data: fetched.text ?? "" } },
             },
         });
