@@ -17,6 +17,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, SessionExpiredError, type ComparableFormValues } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -1545,6 +1546,8 @@ function MarketTypePanel(props: {
               key={`${comparable.id}:${comparable.factorJustification ?? ""}`}
               comparable={comparable}
               readOnly={readOnly}
+              label={liveSettings.justificationLabels?.[comparable.id] ?? ""}
+              onLabel={(label) => patchSettings((settings) => ({ justificationLabels: withJustificationLabel(settings.justificationLabels, comparable.id, label) }))}
               onCommit={(factorJustification) => changeComparable(comparable, (current) => ({ ...current, factorJustification }))}
             />
           ))}
@@ -1694,15 +1697,41 @@ function useKeptEditorScroll(root: RefObject<HTMLElement | null>, key: string) {
 }
 
 /** "Comparable 1" and its text; sent when the appraiser leaves the field. */
-function ComparableJustification(props: { comparable: ComparableDto; readOnly: boolean; onCommit: (text: string | null) => void }) {
+/** The names of the justifications with this one written; emptied, it prints «Comparable N» again. */
+function withJustificationLabel(labels: Record<string, string> | undefined, comparableId: string, label: string): Record<string, string> {
+  const { [comparableId]: _previous, ...others } = labels ?? {};
+  return label.trim() ? { ...others, [comparableId]: label.trim() } : others;
+}
+
+/**
+ * One comparable's justification, with the name it prints with: «Comparable N»
+ * or the appraiser's, so he may write it by factor (video 9.5, 04:20:
+ * «yo lo trabajo y es más fácil por factor… que fuera editable»).
+ */
+function ComparableJustification(props: { comparable: ComparableDto; readOnly: boolean; label: string; onLabel: (label: string) => void; onCommit: (text: string | null) => void }) {
   const { comparable } = props;
   const [value, setValue] = useState(comparable.factorJustification ?? "");
+  const [label, setLabel] = useState(props.label);
   const id = `market-justification-${comparable.id}`;
   return (
     <Field>
-      <FieldLabel htmlFor={id} className="font-semibold text-primary">Comparable {comparable.reference}</FieldLabel>
+      <Input
+        aria-label={`Nombre de la justificación del comparable ${comparable.reference}`}
+        title="Nombre con el que se imprime: «Comparable N» o el que escribas (un factor, por ejemplo «Negociación»)."
+        className="h-7 w-64 max-w-full bg-background text-sm font-semibold text-primary"
+        autoComplete="off"
+        disabled={props.readOnly}
+        placeholder={`Comparable ${comparable.reference}`}
+        value={label}
+        onChange={(event) => setLabel(event.target.value)}
+        onBlur={() => {
+          if (label.trim() !== props.label.trim()) props.onLabel(label);
+        }}
+        data-justification-label={comparable.id}
+      />
       <Textarea
         id={id}
+        aria-label={`Justificación: ${label.trim() || `Comparable ${comparable.reference}`}`}
         rows={2}
         className="bg-background"
         disabled={props.readOnly}

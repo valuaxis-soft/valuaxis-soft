@@ -172,6 +172,28 @@ export function setCellsValueFormat(table: TableV2, cells: Array<{ rowId: string
   return setCellsFormat(table, cells, (current, column) => changedValueFormat(current ?? column, change));
 }
 
+/**
+ * "Copiar formato a toda la columna/fila" (video 9.9, 21:00: «copiar o pegar
+ * formato a toda la fila… toda la columna… igual para todos»): the bold,
+ * italic, underline, alignment and decimals of a cell, and its own "Unidades
+ * de valor", on the other cells of its column or row. What is written stays.
+ */
+export function copyCellFormat(table: TableV2, from: { rowId: string; columnId: string }, along: "row" | "column"): TableV2 {
+  const source = table.rows.find((row) => row.id === from.rowId);
+  if (!source || !table.columns.some((column) => column.id === from.columnId)) return table;
+  const targets =
+    along === "column"
+      ? table.rows.filter((row) => row.id !== from.rowId).map((row) => ({ rowId: row.id, columnId: from.columnId }))
+      : table.columns.filter((column) => column.id !== from.columnId).map((column) => ({ rowId: from.rowId, columnId: column.id }));
+  const style = tableCellStyle(table, cellStyleKey(from.rowId, from.columnId));
+  // The whole style is the source's: what the source does not have goes off the others too.
+  const patch = Object.fromEntries(STYLE_FIELDS.map((field) => [field, style[field] ?? null])) as CellStylePatch;
+  const styled = withStyles(table, patchCellStyles(table.schema?.cellStyles, targets.map(({ rowId, columnId }) => ({ key: cellStyleKey(rowId, columnId), patch }))));
+  const own = source.cells[from.columnId]?.format;
+  // A cell of a row takes the source's own format; one of the column takes it too, or else goes back to the column's.
+  return setCellsFormat(styled, targets, () => own ?? null);
+}
+
 /** Decimals of the figures of selected cells of a table the calculation writes; the values stay as written. */
 export function setGeneratedCellDecimals(styles: Record<string, TableCellStyle> | undefined, keys: string[], decimals: number | undefined) {
   return patchCellStyles(styles, keys.map((key) => ({ key, patch: { decimals: decimals ?? null } })));

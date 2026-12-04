@@ -15,6 +15,8 @@ import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize }
 import {
   isBindingMargin,
   isTitleBandStyle,
+  isDocumentTableFrame,
+  type DocumentTableFrame,
   readDocumentTitle,
   isTitleBarStyle,
   type BindingMargin,
@@ -96,6 +98,8 @@ export type SectionMetadata = {
   titleBars?: TitleBarStyle;
   /** The document's style of title band, carried by its carátula section. */
   titleBand?: TitleBandStyle;
+  /** The frame of the document's tables, carried by its carátula section. */
+  tableFrame?: DocumentTableFrame;
   /** The name of the document, in the band of every page, carried by its carátula section. */
   documentTitle?: string;
   /** The document's colours, carried by its carátula section. */
@@ -186,7 +190,7 @@ export type ApartadoMetadata = {
   valueChartWidth?: number;
 };
 
-const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal"];
+const VALUE_CHART_STYLES: readonly ValueChartStyle[] = ["bars", "bars-3d", "horizontal", "pie"];
 const readValueChartStyle = (value: unknown): ValueChartStyle | undefined =>
   (isRecord(value) && VALUE_CHART_STYLES.includes(value.valueChartStyle as ValueChartStyle) ? value.valueChartStyle as ValueChartStyle : undefined);
 
@@ -333,6 +337,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     bindingMargin: content.bindingMargin,
     titleBars: content.titleBars,
     titleBand: content.titleBand,
+    ...(isDocumentTableFrame(content.tableFrame) ? { tableFrame: content.tableFrame } : {}),
     ...(readDocumentTitle(content.documentTitle) ? { documentTitle: readDocumentTitle(content.documentTitle) } : {}),
     ...(palette ? { palette } : {}),
     ...(typography ? { typography } : {}),
@@ -367,6 +372,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
     bindingMargin: readConfigMetadata(config, (value) => (isRecord(value) && isBindingMargin(value.bindingMargin) ? value.bindingMargin : undefined)),
     titleBars: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBarStyle(value.titleBars) ? value.titleBars : undefined)),
     titleBand: readConfigMetadata(config, (value) => (isRecord(value) && isTitleBandStyle(value.titleBand) ? value.titleBand : undefined)),
+    tableFrame: readConfigMetadata(config, (value) => (isRecord(value) && isDocumentTableFrame(value.tableFrame) ? value.tableFrame : undefined)),
     documentTitle: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTitle(value.documentTitle) : undefined)),
     palette: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentPalette(value.palette) : undefined)),
     typography: readConfigMetadata(config, (value) => (isRecord(value) ? readDocumentTypography(value.typography) : undefined)),

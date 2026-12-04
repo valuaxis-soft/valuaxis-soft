@@ -140,7 +140,7 @@ export type ReviewSnapshot = ComparableReviewDto & { reviewedById: number | null
 /** What JConfiguracion keeps of the settings; the rest has its own columns. */
 type StoredConfiguration = Partial<Pick<MarketSettingsDto,
   | "factorSlots" | "adoptedUnitValue" | "rounding" | "offerLevel" | "offerLabels" | "offerMark" | "offerIntro" | "homologationBasis"
-  | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification"
+  | "typicalFrontage" | "typicalDepth" | "characteristicFields" | "subjectCharacteristics" | "showFactorJustification" | "justificationLabels"
   | "regression" | "showHomologationTable" | "showHomologationNote" | "homologationNote" | "homologate" | "additionalAmountInCalculation"
   | "showAdditionalAmount" | "printedStatistics" | "fieldLabels" | "linkedColumns" | "figures">> & {
   /**
@@ -390,6 +390,7 @@ async function loadCalculation(tx: Tx, versionId: number, type: ComparableType, 
         characteristicFields: configuration.characteristicFields ?? null,
         subjectCharacteristics: configuration.subjectCharacteristics ?? {},
         showFactorJustification: configuration.showFactorJustification ?? true,
+        ...(configuration.justificationLabels ? { justificationLabels: configuration.justificationLabels } : {}),
         regression: configuration.regression ?? null,
         showHomologationTable: configuration.showHomologationTable ?? true,
         showHomologationNote: configuration.showHomologationNote ?? true,
@@ -579,6 +580,7 @@ function storedConfiguration(settings: StoredConfiguration) {
     characteristicFields: settings.characteristicFields ?? null,
     subjectCharacteristics: settings.subjectCharacteristics ?? {},
     ...(settings.showFactorJustification === undefined ? {} : { showFactorJustification: settings.showFactorJustification }),
+    ...(settings.justificationLabels && Object.keys(settings.justificationLabels).length ? { justificationLabels: settings.justificationLabels } : {}),
     regression: settings.regression ?? null,
     ...(settings.showHomologationTable === undefined ? {} : { showHomologationTable: settings.showHomologationTable }),
     ...(settings.showHomologationNote === undefined ? {} : { showHomologationNote: settings.showHomologationNote }),
@@ -701,6 +703,7 @@ export async function saveMarketSettings(publicId: string, user: AuthUser, paylo
         characteristicFields: unlessOmitted(payload.characteristicFields, stored.characteristicFields),
         subjectCharacteristics: payload.subjectCharacteristics ?? stored.subjectCharacteristics,
         showFactorJustification: payload.showFactorJustification ?? stored.showFactorJustification,
+        justificationLabels: payload.justificationLabels ?? stored.justificationLabels,
         regression: unlessOmitted(payload.regression, stored.regression),
         showHomologationTable: payload.showHomologationTable ?? stored.showHomologationTable,
         showHomologationNote: payload.showHomologationNote ?? stored.showHomologationNote,

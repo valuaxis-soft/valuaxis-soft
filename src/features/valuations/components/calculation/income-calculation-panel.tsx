@@ -896,7 +896,12 @@ export function IncomeCalculationPanel(props: {
                       marked && "border-solid border-primary bg-primary/10 text-primary",
                     )}
                     data-rating-mark={marked ? "" : undefined}
-                    onClick={() => commit({ ratingColumns: draft.ratingColumns.map((chosen, i) => (i === criterion ? (marked ? null : column) : chosen)) })}
+                    data-grid-selectable=""
+                    onClick={(event) => {
+                      // Shift or Ctrl/⌘ selects the cell, as in any table: it does not rate.
+                      if (event.shiftKey || event.ctrlKey || event.metaKey) return;
+                      commit({ ratingColumns: draft.ratingColumns.map((chosen, i) => (i === criterion ? (marked ? null : column) : chosen)) });
+                    }}
                   >
                     {marked ? "1" : ""}
                   </button>

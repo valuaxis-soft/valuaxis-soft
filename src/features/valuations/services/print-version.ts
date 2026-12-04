@@ -47,8 +47,18 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
+ * 5. Videos 9.6–9.12 (3 Dec 2026), calculations:
+ *    - The boxes are only framed: no line between their rows nor beside the
+ *      column of the «x» (video 9.11, 19:37); a box alone in its line takes
+ *      the width its rows need, so «Cifra en letras» reads on one line
+ *      (video 9.11, 03:01).
+ *    - The boxes print the frame chosen (none too), their width fitted to
+ *      what they hold and a relief when asked (video 9.11, 03:15 and 19:43).
+ *    - A table that leaves its frame on «Automático» takes the document's
+ *      («Marco de las tablas», Formato del documento), with no frame unless
+ *      the appraiser chooses one (videos 9.9, 16:19, and 9.10, 00:27).
  */
-export const CURRENT_PRINT_VERSION = 4;
+export const CURRENT_PRINT_VERSION = 5;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

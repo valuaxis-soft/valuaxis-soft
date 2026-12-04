@@ -21,6 +21,7 @@ import {
   constructionCostOf,
   conservationCriterionOf,
   conservationCriterionOfColumns,
+  followConservationCriterion,
   conservationText,
   readConservationText,
   readInstallationShare,
@@ -83,7 +84,7 @@ import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
 import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
-import { numbersOf, textsOf, type Texts } from "./draft-texts";
+import { numbersOf, textsOf, withUnfinishedFormulaUndone, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
 import { FormulaInput } from "./formula-input";
 import { FormulaFigure } from "./formula-figure";
@@ -993,6 +994,8 @@ export function CostCalculationPanel(props: {
   };
 
   const draftRef = useRef<Draft | null>(null);
+  // The cell entered and what it held then: a lone «=» left in it gives that back.
+  const entered = useRef<{ cell: string; text: string } | null>(null);
   useEffect(() => {
     draftRef.current = draft;
     typesRef.current = calculation?.types ?? [];
@@ -1344,7 +1347,16 @@ export function CostCalculationPanel(props: {
   // The criterion of a table: typed changes wait for the field to be left; picking a criterion or adding a state saves at once.
   const changeCriterion = (list: "constructions" | "installations", criterion: ConservationCriterionDto, commit: boolean) => {
     record(commit ? null : `criterio.${list}`);
-    const next = { ...draft, columns: { ...draft.columns, [list]: { ...draft.columns[list], conservation: criterion } } };
+    // The rows that took a state's factor from the table follow it when it changes (video 9.6, 07:21).
+    const before = conservationCriterionOfColumns(draft.columns[list]);
+    const next = {
+      ...draft,
+      columns: { ...draft.columns, [list]: { ...draft.columns[list], conservation: criterion } },
+      [list]: draft[list].map((row) => {
+        const conservation = followConservationCriterion(row.conservation, before, criterion);
+        return conservation === row.conservation ? row : { ...row, conservation };
+      }),
+    };
     setDraft(next);
     if (commit) save(next);
   };
@@ -1670,7 +1682,24 @@ export function CostCalculationPanel(props: {
     <section
       className="grid gap-2 empty:hidden"
       aria-label="Cálculo del enfoque de costos"
-      onBlur={() => save()}
+      onFocus={(event) => {
+        const field = event.target;
+        if (field instanceof HTMLInputElement && field.dataset.costCell) entered.current = { cell: field.dataset.costCell, text: field.value };
+      }}
+      onBlur={(event) => {
+        // A text cell left with only the «=» of a formula begun keeps what it had (video 9.6, 05:27).
+        const field = event.target;
+        const at = entered.current;
+        if (field instanceof HTMLInputElement && at && field.dataset.costCell === at.cell) {
+          const next = withUnfinishedFormulaUndone(draft, at.cell, field.value, at.text);
+          if (next !== draft) {
+            setDraft(next);
+            save(next);
+            return;
+          }
+        }
+        save();
+      }}
       onKeyDown={(event) => history.onKeyDown(event, draft)}
       data-calculation-strip="costos"
     >

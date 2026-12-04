@@ -22,6 +22,7 @@ import {
   type BoxShade,
   type GeneratedBoxRows,
   type GeneratedTableLayout,
+  type TableBoxStyle,
   type TableBoxes,
   type TableCellV2,
   type TableSummaryBox,
@@ -73,12 +74,30 @@ export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">):
   return table.columns.length === 2 && !table.schema?.hiddenColumns?.length && !table.schema?.headerGroups?.length;
 }
 
-/** How thick the frame of a table's boxes is when the appraiser chose it; otherwise the 1.5 px they always had. */
-export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { thin: 1, medium: 2, thick: 3 };
+/** How thick the frame of a table's boxes is when the appraiser chose it (none too, video 9.10); otherwise the 1.5 px they always had. */
+export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { none: 0, thin: 1, medium: 2, thick: 3 };
 
 export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
   const frame = boxLayoutOf(table).boxFrame;
-  return frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+  return frame === "none" || frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
+}
+
+/** Width and relief of the boxes of a table (video 9.11), read safely. */
+export function boxStyleOf(table: TableV2): TableBoxStyle {
+  const style = boxLayoutOf(table).boxStyle;
+  return {
+    ...(style?.fit === true ? { fit: true } : {}),
+    ...(style?.relief === "shadow" || style?.relief === "tone" ? { relief: style.relief } : {}),
+  };
+}
+
+/** The boxes with their width and relief changed; what is left empty is taken off. */
+export function withBoxStyle<L extends TableBoxes>(layout: L, patch: { fit?: boolean | null; relief?: TableBoxStyle["relief"] | null }): L {
+  const { boxStyle: current, ...rest } = layout;
+  const fit = patch.fit === undefined ? current?.fit : patch.fit ?? undefined;
+  const relief = patch.relief === undefined ? current?.relief : patch.relief ?? undefined;
+  const style: TableBoxStyle = { ...(fit ? { fit: true } : {}), ...(relief ? { relief } : {}) };
+  return (Object.keys(style).length ? { ...rest, boxStyle: style } : rest) as L;
 }
 
 /** The boxes with the thickness of their frame chosen; null gives back the one of always. */
@@ -178,6 +197,13 @@ export type BoxRowView = {
   /** What prints unless something was chosen. */
   defaultStyle: ResolvedBoxStyle;
 };
+
+/** The calculation's own name of a row the appraiser renamed; null when it keeps it, or is his own. */
+export function renamedFrom(row: Pick<BoxRowView, "own" | "label" | "writtenLabel">): string | null {
+  if (row.own) return null;
+  const plain = (text: string) => text.trim().replace(/:$/, "").trim().toLowerCase();
+  return plain(row.label) && plain(row.label) !== plain(row.writtenLabel) ? row.writtenLabel.trim().replace(/:$/, "") : null;
+}
 
 export type BoxView = {
   id: string;
@@ -710,4 +736,55 @@ export function withOwnTableBoxes(table: TableV2, change: (layout: GeneratedTabl
   const ownBoxes: TableBoxes = { ...(boxLabels ? { boxLabels } : {}), ...(boxRows ? { boxRows } : {}), ...(boxes ? { boxes } : {}) };
   const { ownBoxes: _previous, ...rest } = schema;
   return { ...table, schema: Object.keys(ownBoxes).length ? { ...rest, ownBoxes } : rest };
+}
+
+/** What of a layout is the boxes': their names, rows, places, frame and look. */
+const BOX_PARTS = ["boxLabels", "boxRows", "boxes", "boxFrame", "boxStyle"] as const;
+
+/** The boxes of a layout, alone: what «Deshacer» of the boxes keeps and gives back. */
+export function boxesPart(layout: TableBoxes): TableBoxes {
+  const part: Record<string, unknown> = {};
+  for (const key of BOX_PARTS) if (layout[key] !== undefined) part[key] = layout[key];
+  return part as TableBoxes;
+}
+
+/** The layout with its boxes as `part` has them; the rest of the table stays as it is. */
+export function withBoxesPart<L extends TableBoxes>(layout: L, part: TableBoxes): L {
+  const next: Record<string, unknown> = { ...layout };
+  for (const key of BOX_PARTS) {
+    if (part[key] === undefined) delete next[key];
+    else next[key] = part[key];
+  }
+  return next as L;
+}
+
+/**
+ * The boxes' own «Deshacer» and «Rehacer» (video 9.12, 02:01: «que se debe de
+ * tener su propio Control Z… igual el rehacer»): what they were before each
+ * change, and what an undo took back. Up to `BOX_HISTORY_LIMIT` steps.
+ */
+export type BoxHistory = { past: TableBoxes[]; future: TableBoxes[] };
+
+const BOX_HISTORY_LIMIT = 50;
+const sameBoxes = (a: TableBoxes | undefined, b: TableBoxes) => a !== undefined && JSON.stringify(a) === JSON.stringify(b);
+
+/** A change made: the boxes before it are kept, and what was undone is forgotten. Nothing changed, nothing kept. */
+export function boxHistoryAfterChange(history: BoxHistory, before: TableBoxes, after: TableBoxes): BoxHistory {
+  if (sameBoxes(before, after)) return history;
+  const past = sameBoxes(history.past.at(-1), before) ? history.past : [...history.past, before].slice(-BOX_HISTORY_LIMIT);
+  return { past, future: [] };
+}
+
+/** «Deshacer»: the boxes to put back, and the history with the present kept for «Rehacer»; null when there is nothing. */
+export function undoBoxes(history: BoxHistory, present: TableBoxes): { part: TableBoxes; history: BoxHistory } | null {
+  const part = history.past.at(-1);
+  if (!part) return null;
+  return { part, history: { past: history.past.slice(0, -1), future: [...history.future, present] } };
+}
+
+/** «Rehacer»: the boxes an undo took back; null when there is nothing. */
+export function redoBoxes(history: BoxHistory, present: TableBoxes): { part: TableBoxes; history: BoxHistory } | null {
+  const part = history.future.at(-1);
+  if (!part) return null;
+  return { part, history: { past: [...history.past, present], future: history.future.slice(0, -1) } };
 }

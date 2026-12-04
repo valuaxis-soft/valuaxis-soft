@@ -547,6 +547,9 @@ export function isPendingFormula(text: string | null | undefined): boolean {
   return parseFormula(typed.replace(/^(=\s*)+/, "").replace(LIVE_REFERENCE_TAG, "1")) !== null;
 }
 
+/** Only the «=» that starts a formula, nothing after it: a formula begun and left, never a value to keep (video 9.6, 06:34). */
+export const isUnfinishedFormula = (text: string | null | undefined) => /^\s*=\s*$/.test(text ?? "");
+
 /** The value of a formula without its "=", or null when it is not a valid one. */
 export function evaluateFormula(source: string): number | null {
   const parsed = parseFormula(withLastReadValues(source));

@@ -142,6 +142,7 @@ import { apartadoDisplayLabel, getBlockFlowApartadoOrder } from "@/features/valu
 import { resolveBlockFlowV2, moveBlockFlowV2ApartadoOneStep, canMoveBlockFlowV2ApartadoOneStep } from "@/features/valuations/services/block-flow";
 import { apartadoRows, placeApartado } from "@/features/valuations/services/generated-apartado-flow";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
+import { ApproachHere, isApproachHereKey } from "../calculation/approach-here";
 import {
   isTerrenoSection,
 } from "@/features/valuations/sections/terreno";
@@ -619,6 +620,10 @@ export function ValuationEditorPanel(props: {
         {props.valuationId && (isCaratula || isDatosGenerales) ? <ThirdPartyDataNotice /> : null}
         {/* Where the appraiser is (a market's «Estás en»), in sight over the whole section while it scrolls (video 8.7). */}
         <CaptureSlotTarget address={{ table: SECTION_TOP_SLOT, part: "before" }} className="sticky top-0 z-20 empty:hidden" />
+        {/* The other calculations say where the appraiser is too, in their colour (video 9.5, 06:10). */}
+        {props.calculationPanel && isApproachHereKey(sectionKey) ? (
+          <div className="sticky top-0 z-20"><ApproachHere approach={sectionKey} /></div>
+        ) : null}
         {/* The calculation panels save on their own: Ctrl+Z in their fields is the browser's (or the panel's) own. */}
         {props.calculationPanel ? <div data-native-undo="" data-calculation-panel="">{props.calculationPanel}</div> : null}
         {isCaratula ? (

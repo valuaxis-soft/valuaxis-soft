@@ -23,6 +23,7 @@ import {
   setHeaderGroupRange,
   setTableCaptionShown,
   setTableDecimals,
+  alignTable,
   setTablePrintLayout,
   setTableWidthMode,
   tableDecimals,
@@ -157,7 +158,7 @@ export function TableFormatControl({
               id={`table-align-${table.id}`}
               className="w-full"
               value={print.align ?? "left"}
-              onChange={(event) => onChange((current) => setTablePrintLayout(current, { align: event.target.value as TableAlign }))}
+              onChange={(event) => onChange((current) => alignTable(current, event.target.value as TableAlign))}
             >
               <NativeSelectOption value="left">Izquierda</NativeSelectOption>
               <NativeSelectOption value="center">Centro</NativeSelectOption>
@@ -165,7 +166,7 @@ export function TableFormatControl({
             </NativeSelect>
           </Field>
           <FieldDescription className="col-span-2">
-            En puntos de la página (px). La sangría recorre la tabla desde el margen izquierdo; la alineación se nota cuando la tabla es más angosta que la página («Ajustar al contenido»).
+            En puntos de la página (px). La sangría recorre la tabla desde el margen izquierdo. Al alinear al centro o a la derecha, la tabla se ajusta a su contenido para que la alineación se vea.
           </FieldDescription>
         </div>
 
@@ -270,7 +271,8 @@ export function TableFormatControl({
 function TableLinesFields({ table, generated, onChange }: { table: TableV2; generated: boolean; onChange: (updater: (table: TableV2) => TableV2) => void }) {
   const print = tablePrintLayout(table);
   const scope = useTableFormatScope();
-  const own = generated ? "Automático (del cálculo)" : "Automático";
+  // Short, so the list does not cut it («Automático (d‹», video 9.10, 00:02); what it means goes in its tooltip.
+  const own = generated ? "Automático: como lo imprime el cálculo" : "Automático: como se imprime siempre";
   const frameId = useId();
   const rulesId = useId();
   const frameHeaderId = useId();
@@ -286,8 +288,8 @@ function TableLinesFields({ table, generated, onChange }: { table: TableV2; gene
       <RowHeightField label="Alto de filas" automatic={own} value={print.rowHeight} onChange={(rowHeight) => onChange((current) => setTablePrintLayout(current, { rowHeight }))} />
       <Field className="gap-1">
         <FieldLabel className="text-xs" htmlFor={frameId}>Marco de la tabla</FieldLabel>
-        <NativeSelect id={frameId} className="w-full" value={print.frame ?? "auto"} onChange={(event) => onChange((current) => setTablePrintLayout(current, { frame: event.target.value === "auto" ? null : (event.target.value as TableFrame) }))}>
-          <NativeSelectOption value="auto">Automático</NativeSelectOption>
+        <NativeSelect id={frameId} className="w-full" title="Automático: el «Marco de las tablas» de Formato del documento (Carátula)" value={print.frame ?? "auto"} onChange={(event) => onChange((current) => setTablePrintLayout(current, { frame: event.target.value === "auto" ? null : (event.target.value as TableFrame) }))}>
+          <NativeSelectOption value="auto">Del documento</NativeSelectOption>
           {FRAME_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
         </NativeSelect>
       </Field>
@@ -324,6 +326,7 @@ function TableLinesFields({ table, generated, onChange }: { table: TableV2; gene
 
 /** The height of the titles or of the rows: as the format prints it, one of three or a value in px. */
 function RowHeightField({ label, automatic, value, onChange }: { label: string; automatic: string; value: TableRowHeight | undefined; onChange: (value: TableRowHeight | null) => void }) {
+  // The list says «Automático»; the field says what that is (video 9.10, 00:02: «Automático (d‹», cut).
   const id = useId();
   const custom = typeof value === "number";
   // While a value is typed, what is typed shows; it is applied when it is a height a row can have.
@@ -334,6 +337,7 @@ function RowHeightField({ label, automatic, value, onChange }: { label: string; 
       <NativeSelect
         id={id}
         className="w-full"
+        title={automatic}
         value={value === undefined ? "auto" : custom ? "custom" : value}
         onChange={(event) => {
           const chosen = event.target.value;
@@ -341,7 +345,7 @@ function RowHeightField({ label, automatic, value, onChange }: { label: string; 
           onChange(chosen === "auto" ? null : chosen === "custom" ? DEFAULT_CUSTOM_ROW_HEIGHT : (chosen as TableRowHeight));
         }}
       >
-        <NativeSelectOption value="auto">{automatic}</NativeSelectOption>
+        <NativeSelectOption value="auto">Automático</NativeSelectOption>
         {ROW_HEIGHT_OPTIONS.map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}
         <NativeSelectOption value="custom">Otro valor (px)</NativeSelectOption>
       </NativeSelect>

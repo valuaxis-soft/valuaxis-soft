@@ -8,7 +8,7 @@ import { CellNotice } from "@/features/valuations/components/editor/cell-notice"
 import { editCellAtEnd, enterCellOnClick, useFormulaEditing, useFormulaField } from "@/features/valuations/components/editor/formula-editing";
 import { isFormulaText, MISSING_REFERENCE_TEXT } from "@/features/valuations/services/formula-references";
 import { isWaiting, liveFormulaText, readableFormulaText, systemFormulaText } from "@/features/valuations/services/live-formulas";
-import { numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
+import { isUnfinishedFormula, numericFieldProblem, percentAsNumberText } from "@/features/valuations/calculation/free-formula";
 import { cn } from "@/lib/utils";
 import { CAPTURE_CELL_WRITE_EVENT, focusCaptureCell } from "./calc-table-context-menu";
 import { cellLabel, placeInTable, useLiveFormulaOwner } from "./formula-input";
@@ -96,7 +96,7 @@ export function CommitCell(props: {
    * emptied formula, was lost (17 nov 2026). See `writeCaptureCell`.
    */
   const send = useEffectEvent((text: string) => {
-    if (props.disabled || text === props.value) return;
+    if (props.disabled || text === props.value || isUnfinishedFormula(text)) return;
     if (withFormulas && isFormulaText(text)) {
       const formulaText = captured(text);
       if (formulaText.ok) props.onCommit(formulaText.text);
@@ -128,8 +128,9 @@ export function CommitCell(props: {
     // A numeric cell writes "10%" as the 0.1 it counts as.
     const typed = editing !== null && props.numeric ? percentAsNumberText(editing) : editing;
     const untouched = !props.value && props.editText !== undefined && typed === props.editText;
-    // A live formula read back as written is the one kept.
-    if (!cancelled.current && typed !== null && typed !== props.value && typed !== live.readable && !untouched) props.onCommit(typed);
+    // A live formula read back as written is the one kept. A lone «=» is a formula begun and left: the cell keeps
+    // what it had, as a numeric one does, and never stores the sign, which no clearing could take off (video 9.6, 06:34).
+    if (!cancelled.current && typed !== null && !isUnfinishedFormula(typed) && typed !== props.value && typed !== live.readable && !untouched) props.onCommit(typed);
     cancelled.current = false;
     setEditing(null);
   };

@@ -125,6 +125,7 @@ import {
   bodyCellsOf,
   cellStyleCss,
   cellStyleKey,
+  copyCellFormat,
   clearTableFormat,
   headerStyleKey,
   markIsOn,
@@ -720,7 +721,21 @@ function SortableColumnHeader({
     // A table the calculation writes: its columns are hidden, not deleted, and its rows keep the calculation's order.
     reasons: calculatedColumnReasons(calculated, column.id),
   }), {
-    onAction: (action) => onColumnAction(column.id, action),
+    onAction: (action) => {
+      // The title of the column, as it prints (video 9.6, 03:00); bold by default, so N takes it off.
+      const key = headerStyleKey(column.id);
+      if (action === "bold" || action === "italic" || action === "underline") {
+        onUpdate(tableId, v2Updater((v2) => toggleTableMark(v2, [key], action, action === "bold" ? () => true : undefined)));
+        return;
+      }
+      if (action === "clear-format") {
+        onUpdate(tableId, v2Updater((v2) => clearTableFormat(v2, [key])));
+        return;
+      }
+      onColumnAction(column.id, action);
+    },
+    onAlign: (align) => onUpdate(tableId, v2Updater((v2) => setTableCellStyles(v2, [headerStyleKey(column.id)], { align }))),
+    currentAlign: tableCellStyle(tableV2, headerStyleKey(column.id)).align,
     onFormat: (format) => onColumnAction(column.id, "column-format", format),
     currentFormat: column.format,
   }, selection?.tableFormat);
@@ -1198,6 +1213,12 @@ function EditableTableCell({
     }
     if (styleActions && action === "clear-format") {
       styleActions.clearFormat();
+      return;
+    }
+    if (action === "copy-format-column" || action === "copy-format-row") {
+      const along = action === "copy-format-column" ? "column" : "row";
+      onUpdate(tableId, v2Updater((v2) => copyCellFormat(v2, { rowId: row.id, columnId: column.id }, along)));
+      toast.success(along === "column" ? "Formato copiado a toda la columna." : "Formato copiado a toda la fila.");
       return;
     }
     // Rows and columns are the table's, also on a cell of the capture: as the header's menus and the buttons above the table do.

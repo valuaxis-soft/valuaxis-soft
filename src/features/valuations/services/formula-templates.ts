@@ -36,6 +36,8 @@ export const FORMULA_SIGNS: readonly FormulaButton[] = [
   { label: "=", title: "Igual", insert: " = " },
   { label: "≠", title: "Distinto", insert: " ≠ " },
   { label: "≈", title: "Aproximadamente", insert: " ≈ " },
+  { label: "<", title: "Menor que", insert: " < " },
+  { label: ">", title: "Mayor que", insert: " > " },
   { label: "≤", title: "Menor o igual", insert: " ≤ " },
   { label: "≥", title: "Mayor o igual", insert: " ≥ " },
   { label: "→", title: "Flecha: por lo tanto", insert: " → " },

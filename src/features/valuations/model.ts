@@ -347,7 +347,7 @@ export type Apartado = {
 export const VALUE_CHART_WIDTH = { min: 28, max: 100, beside: 42, besideMax: 50, alone: 56 } as const;
 
 /** How the chart of the values is drawn: vertical bars, bars in relief or horizontal bars. */
-export type ValueChartStyle = "bars" | "bars-3d" | "horizontal";
+export type ValueChartStyle = "bars" | "bars-3d" | "horizontal" | "pie";
 
 /** By block or subbloque of a calculation: the title the appraiser gave it and the one the calculation gives. */
 export type OwnTitles = Record<string, { title: string; original: string }>;
@@ -454,6 +454,8 @@ export type AppSection = {
   titleBars?: "filled" | "outline";
   /** The document's title band under the page header, blue or white with a line. Carátula section only; absent means "filled". */
   titleBand?: "filled" | "outline";
+  /** «Marco de las tablas» of the whole document (video 9.10). Carátula section only; absent means none. */
+  tableFrame?: "none" | "thin" | "medium" | "thick";
   /**
    * The name of the document, in the band under the header of every page.
    * Carátula section only; absent, the one of the kind of property

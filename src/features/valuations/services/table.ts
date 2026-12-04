@@ -261,7 +261,15 @@ export type BoxArrangement = {
 };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
-export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame">;
+export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame" | "boxStyle">;
+
+/**
+ * How the boxes of a table look beyond their frame (video 9.11, 03:15 and
+ * 19:43): as wide as what each holds instead of sharing their line
+ * (`fit`), and a relief so they do not read flat (`relief`): a shadow at
+ * their side or a soft tone inside. Absent, as always.
+ */
+export type TableBoxStyle = { fit?: boolean; relief?: "shadow" | "tone" };
 
 /**
  * A column the appraiser adds to a table the calculation writes: text or
@@ -362,8 +370,10 @@ export type GeneratedTableLayout = {
   boxRows?: Record<string, GeneratedBoxRows>;
   /** Where each box goes, the appraiser's own boxes and how their rows print. */
   boxes?: BoxArrangement;
-  /** How thick the frame of the boxes prints (video 9.2, 20:05); absent, as always (1.5 px). */
-  boxFrame?: Exclude<TableFrame, "none">;
+  /** How thick the frame of the boxes prints (video 9.2, 20:05), or none (video 9.10); absent, as always (1.5 px). */
+  boxFrame?: TableFrame;
+  /** Width and relief of the boxes (video 9.11). */
+  boxStyle?: TableBoxStyle;
   /** "Formato de la tabla": how wide it prints, over what the calculation set. */
   widthMode?: TableWidthMode;
   /** "Formato de la tabla": decimals its figures print with (0–4); the calculation's values are kept whole. */
@@ -2119,6 +2129,16 @@ export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch
     headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...schema
   } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
+}
+
+/**
+ * "Alineación" of the table: a table as wide as the page has no room to sit
+ * at the centre or the right, so choosing either one also fits it to its
+ * content, and the alignment shows (video 9.6, 02:00: «lo alineé, pero acá no se ve»).
+ */
+export function alignTable(table: TableV2, align: TableAlign): TableV2 {
+  const aligned = setTablePrintLayout(table, { align });
+  return align !== "left" && aligned.schema?.widthMode !== "content" ? setTableWidthMode(aligned, "content") : aligned;
 }
 
 /** "Mostrar el título en el dictamen": the title printed above the table, or only naming it in the editor. */

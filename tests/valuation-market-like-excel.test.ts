@@ -73,9 +73,10 @@ test("V8.10: the market is one structure in the order of the Excel, also while i
   assert.deepEqual(tableOf(capture, marketTableId("TERRENO_VENTA", "ofertas")).columns.map((item) => item.id), ["col-1", "col-2", "col-3", "col-contacto", "col-4", "col-5", "col-6", "col-7"]);
   assert.deepEqual(tableOf(capture, marketTableId("TERRENO_VENTA", "caracteristicas")).columns.map((item) => item.id), ["col-1", "col-folio", "col-2", "col-3", "col-4"]);
 
-  // Without comparables, the editor keeps the structure (video 8.7: «que sí se vea la estructura siempre»); the dictamen prints nothing yet.
+  // Without comparables, the editor keeps the structure (video 8.7: «que sí se vea la estructura siempre»), and the dictamen
+  // shows it too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»).
   const empty = market({}, []);
-  assert.equal(pages(empty).length, 0);
+  assert.deepEqual(tables(pages(empty)).map((table) => table.title), ["Comparables", "Datos de la oferta", "Homologación"]);
   const structure = pages(empty, { capture: true });
   assert.deepEqual(tables(structure).map((table) => table.title), ["Nivel de oferta", "Comparables", "Datos de la oferta", "Homologación"]);
   assert.equal(tableOf(structure, marketTableId("TERRENO_VENTA", "homologacion")).rows.length, 0);

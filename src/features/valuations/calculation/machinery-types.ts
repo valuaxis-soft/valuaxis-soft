@@ -239,6 +239,8 @@ export type MachineryMarketDto = {
   additionalAmount?: number;
   /** «Justificación de los factores utilizados», after the homologation; none by default. */
   justification?: string | null;
+  /** Its «Se imprime en el dictamen», as in the real estate markets (video 9.10, 05:30); absent, it prints. */
+  showJustification?: boolean;
 };
 
 export type MachineryInputDto = { cost?: MachineryCostDto; market?: MachineryMarketDto };

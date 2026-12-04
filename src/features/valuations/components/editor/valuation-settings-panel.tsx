@@ -42,12 +42,13 @@ export function ValuationSettingsPanel({
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
   const { thousandsSeparator } = documentNumberPresentation([section]);
-  const { bindingMargin, titleBars, titleBand, typography } = documentPagePresentation([section]);
+  const { bindingMargin, titleBars, titleBand, typography, tableFrame } = documentPagePresentation([section]);
   const summary = [
     thousandsSeparator ? "Con separador de miles" : "Sin separador de miles",
     bindingMargin === "wide" ? "Margen amplio" : "Margen normal",
     titleBars === "outline" ? "Títulos con marco" : "Títulos en barra",
     titleBand === "outline" ? "Banda sin relleno" : "Banda en barra",
+    tableFrame ? "Tablas con marco" : "Tablas sin marco",
     typographySummary(typography),
   ].join(" · ");
   return (

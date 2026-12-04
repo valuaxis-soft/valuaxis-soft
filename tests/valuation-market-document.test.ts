@@ -195,7 +195,11 @@ test("without a result the page keeps the data and shows its values at zero", ()
   // Not hidden (video 8.16, 07:21): the boxes are there, at zero.
   const boxes = printed(block.apartados[1].tables[0]).schema?.summaryBoxes ?? [];
   assert.equal(boxes.find((box) => box.id === "valor")?.rows.at(-1)?.value, "$ 0.00");
-  assert.deepEqual(marketDocumentBlocks({ ...calculation, comparables: [] }, null), [], "no comparables, no page");
+  // No comparables yet: the dictamen still shows the structure, with no rows (video 9.9, 12:38: «no me oculten nada»).
+  const [empty] = marketDocumentBlocks({ ...calculation, comparables: [] }, null);
+  assert.ok(empty, "no comparables, still its page");
+  assert.ok(empty.apartados.some((apartado) => apartado.title.startsWith("DATOS")));
+  assert.ok(empty.apartados.some((apartado) => apartado.title.startsWith("HOMOLOGACIÓN")));
 });
 
 test("a factor the appraiser renamed keeps its name in the homologation", () => {

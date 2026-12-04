@@ -230,7 +230,9 @@ test("offers still being written print their data without the homologation, and 
   const partial = { ...workbookMarket, offerLevel: null, offers: [{ ...emptyOffer(0), description: "Retroexcavadora" }] };
   const [block] = machineryMarketBlocks(partial, workbookCost.item, null);
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), ["DATOS DE COMPARABLES (MAQUINARIA EN VENTA)", "CARACTERÍSTICAS TÉCNICAS"]);
-  assert.deepEqual(machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, workbookCost.item, null), []);
+  // Without offers the dictamen shows the structure too, with no rows (video 9.9, 12:38: «no me oculten nada»).
+  const [bare] = machineryMarketBlocks(DEFAULT_MACHINERY_MARKET, workbookCost.item, null);
+  assert.equal(tableOf(bare, "motor-maquinaria-mercado-tabla-resumen").rows.length, 0);
 
   const many = { ...workbookMarket, offers: Array.from({ length: 30 }, (_, index) => ({ ...workbookMarket.offers[index % 5], ref: `C${index + 1}` })) };
   const [long] = machineryMarketBlocks(many, workbookCost.item, marketResult(many));

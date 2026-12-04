@@ -110,6 +110,7 @@ export type ValuationSectionDto = {
   bindingMargin?: "normal" | "wide";
   titleBars?: "filled" | "outline";
   titleBand?: "filled" | "outline";
+  tableFrame?: "none" | "thin" | "medium" | "thick";
   documentTitle?: string;
   /** The document's colours, on the carátula section. */
   palette?: SectionMetadata["palette"];
@@ -740,6 +741,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.bindingMargin ? { bindingMargin: sectionMetadata.bindingMargin } : {}),
     ...(sectionMetadata.titleBars ? { titleBars: sectionMetadata.titleBars } : {}),
     ...(sectionMetadata.titleBand ? { titleBand: sectionMetadata.titleBand } : {}),
+    ...(sectionMetadata.tableFrame ? { tableFrame: sectionMetadata.tableFrame } : {}),
     ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
     ...(sectionMetadata.typography ? { typography: sectionMetadata.typography } : {}),
