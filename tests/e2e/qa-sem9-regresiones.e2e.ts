@@ -130,15 +130,18 @@ test("an aligned concept prints at the size of the others, a paragraph is aligne
     [concept("qa-a4", "Color", "Gris"), concept("qa-b4", "Placas", "ABC-123-D")],
   ];
   const paragraph = concept("qa-p", "", "Texto inventado del párrafo, alineado al centro.", { type: "paragraph", align: "center" });
+  // 9.12.9: a shaded label pushed to the middle with a lone dot and spaces, as he writes it.
+  const dotted = concept("qa-dot", "", ".          MOTOR Y SISTEMA INVENTADO", { type: "paragraph" });
   const rows = [
     ...pairs.map((pair, index) => ({ id: `qa-r${index}`, columns: pair.map((item) => ({ id: `qa-c-${item.id}`, items: [{ type: "concept" as const, id: item.id }] })) })),
     { id: "qa-rp", columns: [{ id: "qa-c-p", items: [{ type: "concept" as const, id: paragraph.id }] }] },
+    { id: "qa-rd", tagStyle: "shaded" as const, columns: [{ id: "qa-c-dot", items: [{ type: "concept" as const, id: dotted.id }] }] },
   ];
   const detail = await getValuationByPublicId(id, actor.organizationId);
   const sections = initialSectionsFor(detail).map((section) => getCanonicalSectionKey(section.id) !== "DATOS_GENERALES" ? section : {
     ...section,
     blocks: [{ id: "qa-datos", title: "DATOS", sectionLabel: "", enabled: true, required: false, concepts: [], tables: [], images: [],
-      apartados: [{ id: "qa-ident", title: "DATOS DE IDENTIFICACIÓN DEL BIEN", enabled: true, concepts: [...pairs.flat(), paragraph], tables: [], images: [], contentLayout: { version: 2, rows } }] }],
+      apartados: [{ id: "qa-ident", title: "DATOS DE IDENTIFICACIÓN DEL BIEN", enabled: true, concepts: [...pairs.flat(), paragraph, dotted], tables: [], images: [], contentLayout: { version: 2, rows } }] }],
   } as AppSection);
   await saveValuationSections({ publicId: id, organizationId: actor.organizationId, user: { id: actor.userId, organizationId: actor.organizationId, email: actor.email, name: "E2E" } as never, sections: buildSectionsPayload(sections) as never });
 
@@ -161,6 +164,8 @@ test("an aligned concept prints at the size of the others, a paragraph is aligne
   assert.equal(await size("2021"), "11px");
   const paragraphAlign = await sheet.getByText(paragraph.value).first().evaluate((element) => getComputedStyle(element).textAlign);
   assert.equal(paragraphAlign, "center");
+  const label = await sheet.getByText("MOTOR Y SISTEMA INVENTADO").first().innerText();
+  assert.doesNotMatch(label.trim(), /^\./, "the spacer dot prints blank (9.12.9)");
 
   // 9.8.2: the 45 px before «No. de serie» move the right column, not «País de origen» nor «Color» on the left.
   const top = (text: string) => sheet.getByText(text, { exact: true }).first().evaluate((element) => element.getBoundingClientRect().top);
