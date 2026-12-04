@@ -150,6 +150,8 @@ export type MachineryOfferDto = {
   ref: string;
   /** Number of its card in the firm's base (C-00091), when it came from one (the AI search); null for an offer typed here. */
   folio: number | null;
+  /** Id of its card in the firm's base (the same card as real estate, machinery class: machinery-offer-card.ts); empty while it has none. */
+  comparableId?: string;
   // Resumen de comparables.
   description: string;
   brand: string;
@@ -298,7 +300,7 @@ export function emptyAttachment(index: number): MachineryAttachmentDto {
 
 export function emptyOffer(index: number): MachineryOfferDto {
   return {
-    ref: `C${index + 1}`, folio: null, description: "", brand: "", model: "", year: "", hours: "", attachments: "", date: "", price: null,
+    ref: `C${index + 1}`, folio: null, comparableId: "", description: "", brand: "", model: "", year: "", hours: "", attachments: "", date: "", price: null,
     contact: "", company: "", phone: "", email: "", link: "", location: "", notes: "",
     fees: 0, installation: 0, age: null, usefulLife: null, rating: null, conservation: 1, maintenance: 1, technological: 1, economic: 1,
     extraFactors: {},

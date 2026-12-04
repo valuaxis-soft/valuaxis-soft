@@ -89,6 +89,7 @@ const marketSchema = z.object({
   offers: z.array(z.object({
     ref: ref("Cada oferta necesita su referencia."),
     folio: z.number().int().positive().nullable().optional(),
+    comparableId: z.string().max(64).regex(/^[A-Za-z0-9-]*$/, "Ficha inválida.").optional(),
     extraFactors: z.record(z.string().regex(EXTRA_FACTOR_KEY), factor).optional(),
     description: text(300), brand: text(120), model: text(120), year: text(20), hours: text(60), attachments: text(300), date: text(60),
     price: amount,
