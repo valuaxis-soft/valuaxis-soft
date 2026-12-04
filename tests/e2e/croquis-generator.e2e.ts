@@ -74,6 +74,10 @@ async function seed(croquis: Partial<CroquisSettings> = {}) {
       location: { point: SUBJECT, address: "Calle Inventada 100, Zapopan", source: "pin" },
       croquis: {
         ...DEFAULT_CROQUIS_SETTINGS,
+        // The frames these tests measure pins and names in (macro 15, micro 17): the proposal for a new croquis
+        // became 13.25 and 15 with video 9.6, and a croquis framed before keeps its own.
+        macro: { offset: [0, 0], zoom: 15 },
+        micro: { offset: [0, 0], zoom: 17 },
         includeComparables: true,
         streets: { front: "Avenida Tabachines", streets: [{ name: "Avenida Mariano Otero", category: "principal" }], styles: DEFAULT_HIGHLIGHT_STYLES, names: true },
         lines: [{ id: "l1", color: "#7d10a8", weight: 6, points: [at(-150, 250), at(-190, 420), at(-60, 560)], name: LINE }],

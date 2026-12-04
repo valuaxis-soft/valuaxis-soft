@@ -146,3 +146,10 @@ test("9.6: a lone image keeps the room of a photo while it loads instead of a ba
   const before = renderToStaticMarkup(createElement(PrintVersionProvider, { version: 4 }, createElement(DocumentImage, { image })));
   assert.doesNotMatch(before, /min-height/);
 });
+
+test("QA week 9: an image of the template with no file prints nothing, not «No se proporcionó» (print rule 5)", () => {
+  const image = { id: "croquis-comparable-01", title: "CROQUIS O FOTOGRAFÍA DE COMPARABLE", src: "" } as Block["images"][number];
+  const html = (version: number) => renderToStaticMarkup(createElement(PrintVersionProvider, { version }, createElement(DocumentImage, { image })));
+  assert.equal(html(5), "");
+  assert.match(html(4), /No se proporcionó/, "a dictamen concluded before prints as it did");
+});

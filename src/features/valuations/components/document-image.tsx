@@ -120,6 +120,10 @@ export function DocumentImage({
     />
   );
 
+  // Print rule 5 (QA of week 9): an image of the template with no file (its example slot, «CROQUIS O FOTOGRAFÍA DE
+  // COMPARABLE») printed a dotted frame with «No se proporcionó», even in a concluded PDF; the editor still shows its slot.
+  if (rule5 && !ficha && !isRenderableImageSource(image.src)) return null;
+
   return (
     <figure
       className={cn("mx-auto break-inside-avoid-page", ficha && "border border-slate-400 bg-white p-1.5")}
