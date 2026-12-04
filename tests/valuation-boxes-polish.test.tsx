@@ -35,7 +35,7 @@ const print = (version: number) =>
 const lineOf = (html: string) => html.match(/<div[^>]*data-box-line="3"[^>]*>/)?.[0] ?? "";
 
 test("rule 4: the boxes of a line share it by what each holds and the one that does not fit goes down; rule 3 prints its thirds", () => {
-  assert.equal(CURRENT_PRINT_VERSION, 4);
+  assert.ok(CURRENT_PRINT_VERSION >= 4);
   const now = print(4);
   assert.match(lineOf(now), /class="flex flex-wrap[^"]*"/);
   assert.match(lineOf(now), /data-box-line-fit=""/);

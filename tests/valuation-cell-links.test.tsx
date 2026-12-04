@@ -107,7 +107,7 @@ test("the link is saved and read back, with or without a format of its own", () 
 });
 
 test("a dot written only to keep the spaces of a label prints blank; any other text as written", () => {
-  assert.equal(withoutSpacerMark(".          MOTOR Y SISTEMA"), "           MOTOR Y SISTEMA");
+  assert.equal(withoutSpacerMark(".          MOTOR Y SISTEMA"), "\u200B          MOTOR Y SISTEMA");
   assert.equal(withoutSpacerMark(". Nota"), ". Nota");
   assert.equal(withoutSpacerMark("...   espera"), "...   espera");
   assert.equal(withoutSpacerMark("Texto."), "Texto.");

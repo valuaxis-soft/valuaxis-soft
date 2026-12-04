@@ -175,3 +175,18 @@ test("a value with units and decimals of its own, and the table's print format, 
     { spacingBefore: 16, spacingAfter: 24, indent: 40, align: "center" },
   );
 });
+
+test("a cell linked to a datum of the valuation is saved and reloaded linked, with its text (video 9.12)", async () => {
+  const fixture = await createValuationFixture();
+  const original = editedTable();
+  original.rows[1].cells["col-price"] = { kind: "value", value: "Pedro Ejemplo Ruiz", link: "value:sol-value" };
+  original.rows[1].cells["col-area"] = { kind: "value", value: "Ing. Laura Inventada", link: "signer:f1:name", format: { type: "text" } };
+  await save(fixture, [original]);
+
+  const [stored] = await loadTables(fixture);
+  assert.ok(stored.table);
+  assert.deepEqual(stored.table.rows[1].cells["col-price"], { kind: "value", value: "Pedro Ejemplo Ruiz", link: "value:sol-value" });
+  assert.deepEqual(stored.table.rows[1].cells["col-area"], { kind: "value", value: "Ing. Laura Inventada", link: "signer:f1:name", format: { type: "text" } });
+  // A plain cell beside them reads as before.
+  assert.deepEqual(stored.table.rows[0].cells["col-price"], { kind: "value", value: "$8,500.00" });
+});

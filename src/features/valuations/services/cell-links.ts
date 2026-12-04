@@ -32,9 +32,6 @@ const valueKeyOf = (concept: Pick<Concept, "id" | "valueKey">) => concept.valueK
 /** What a cell that follows the value of this concept keeps. */
 export const conceptCellLink = (concept: Pick<Concept, "id" | "valueKey">) => `${VALUE_LINK}${valueKeyOf(concept)}`;
 
-/** Whether a key of «Buscar texto» can be followed by a cell: a concept's value or a signer's datum. */
-export const isCellLink = (link: string) => link.startsWith(VALUE_LINK) || link.startsWith(SIGNER_LINK);
-
 /** The text a concept prints, as «Buscar texto» copies it. */
 export const conceptLinkText = (concept: Concept) => formatConceptValueForDocument(concept) || concept.value;
 
