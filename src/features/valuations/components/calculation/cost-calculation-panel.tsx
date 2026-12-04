@@ -1020,9 +1020,12 @@ export function CostCalculationPanel(props: {
   // The page of the approach as the capture holds it right now: its tables are where it is captured (one table, 20 nov 2026).
   // A text typed in a cell is saved after a pause, while still in it, so the preview and its window follow (QA of video 9.11).
   const typedTextTimer = useRef<number | null>(null);
-  const saveTypedText = useEffectEvent(() => {
-    typedTextTimer.current = null;
-    if (draftRef.current) saveDraft(draftRef.current);
+  const saveTypedText = useRef(() => {});
+  useEffect(() => {
+    saveTypedText.current = () => {
+      typedTextTimer.current = null;
+      if (draftRef.current) saveDraft(draftRef.current);
+    };
   });
   useEffect(() => () => {
     if (typedTextTimer.current !== null) window.clearTimeout(typedTextTimer.current);
@@ -1711,7 +1714,7 @@ export function CostCalculationPanel(props: {
         const field = event.target;
         if (!(field instanceof HTMLInputElement) || !savesTypedText(field.dataset.costCell, field.value)) return;
         if (typedTextTimer.current !== null) window.clearTimeout(typedTextTimer.current);
-        typedTextTimer.current = window.setTimeout(saveTypedText, LIVE_TEXT_DELAY);
+        typedTextTimer.current = window.setTimeout(() => saveTypedText.current(), LIVE_TEXT_DELAY);
       }}
       onFocus={(event) => {
         const field = event.target;
