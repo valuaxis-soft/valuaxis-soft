@@ -410,8 +410,9 @@ export function ValuationWorkspace({
       ...(pagePresentationChoice.documentTitle ? { documentTitle: pagePresentationChoice.documentTitle } : {}),
       ...(paletteStrong && palettePastel ? { palette: { strong: paletteStrong, pastel: palettePastel } } : {}),
       ...(typeface || textScale ? { typography: { ...(typeface ? { typeface } : {}), ...(textScale ? { textScale } : {}) } } : {}),
+      ...(pagePresentationChoice.tableFrame ? { tableFrame: pagePresentationChoice.tableFrame } : {}),
     }),
-    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, paletteStrong, palettePastel, typeface, textScale],
+    [pagePresentationChoice.bindingMargin, pagePresentationChoice.titleBars, pagePresentationChoice.titleBand, pagePresentationChoice.documentTitle, pagePresentationChoice.tableFrame, paletteStrong, palettePastel, typeface, textScale],
   );
   // The capture tables that imitate the dictamen in light take the document's colours; nothing else of the editor reads them.
   const paletteStyle = useMemo(
@@ -957,7 +958,8 @@ export function ValuationWorkspace({
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-[1760px] p-2 sm:p-4 min-h-0 flex-1">
+      {/* Almost no room above: the «Estás en» bar of a calculation sticks right under the Estado bar (video 9.5, 07:24). */}
+      <div className="mx-auto w-full max-w-[1760px] px-2 pt-1 pb-2 sm:px-4 sm:pb-4 min-h-0 flex-1">
         {workspaceComposition.showEditor && !workspaceComposition.showPreview ? (
           <div id="valuation-form" className="h-full min-h-0 min-w-0 overflow-y-auto overscroll-contain pb-4">
             {editorPanel}

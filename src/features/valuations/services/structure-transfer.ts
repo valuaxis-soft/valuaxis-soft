@@ -733,8 +733,8 @@ type BoxResults = Record<string, { ok: boolean; value?: unknown }>;
 
 /** How the boxes of a table are arranged, with the rows of the appraiser's as the copy takes them; null when nothing is. */
 function copiedBoxes(boxes: TableBoxes, context: CopyContext, results: BoxResults): TableBoxes | null {
-  const { boxLabels, boxRows, boxes: arrangement, boxFrame } = boxes;
-  if (!boxLabels && !boxRows && !arrangement && !boxFrame) return null;
+  const { boxLabels, boxRows, boxes: arrangement, boxFrame, boxStyle } = boxes;
+  if (!boxLabels && !boxRows && !arrangement && !boxFrame && !boxStyle) return null;
   const personal = context.options.withoutPersonalData === true;
   const labelOf = (text: string) => (personal ? withoutPersonalText(text, context) : text);
   const kept: TableBoxes = {
@@ -742,6 +742,7 @@ function copiedBoxes(boxes: TableBoxes, context: CopyContext, results: BoxResult
     ...(boxRows ? { boxRows } : {}),
     ...(arrangement ? { boxes: arrangement } : {}),
     ...(boxFrame ? { boxFrame } : {}),
+    ...(boxStyle ? { boxStyle } : {}),
   };
   return withBoxCells(kept, (row, key) => {
     const { cell, ...written } = row;

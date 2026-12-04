@@ -484,6 +484,12 @@ export type MarketSettingsDto = {
   subjectCharacteristics?: Record<string, string>;
   /** Whether the justification of the factors prints in the dictamen; it does unless turned off. */
   showFactorJustification?: boolean;
+  /**
+   * The name each comparable's justification prints with, by comparable id;
+   * missing, «Comparable N». So it can be written by factor, «Negociación»,
+   * «Zona»… (video 9.5, 04:20: «lo de comparable 1, que fuera editable»).
+   */
+  justificationLabels?: Record<string, string>;
   /** "Homologación por el método de regresión lineal": a reference beside the mean and median; missing, not used. */
   regression?: MarketRegressionDto | null;
   /**

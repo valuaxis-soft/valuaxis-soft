@@ -181,6 +181,8 @@ export function documentPaletteVars(palette?: DocumentPalette | null): Record<st
  * without one. The editor draws the box in it too.
  */
 export const BOX_RULE_COLOR = "var(--doc-rule, #A9BCD6)";
+/** The soft tone inside a box with «Con fondo tenue» (video 9.11), the palette's zebra, as the dictamen prints it. */
+export const BOX_TONE_COLOR = "var(--doc-zebra, #F1F5F9)";
 
 /** The colours a palette prints with, for a sample of it beside its choice. */
 export function documentPaletteSample(palette?: DocumentPalette | null) {

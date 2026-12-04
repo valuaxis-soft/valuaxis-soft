@@ -281,7 +281,9 @@ export function machineryStatisticText(key: StatisticKey, choice: PrintedStatist
  * appraiser's justification of the factors, with its title on a line of its
  * own, in the tones of the document's palette.
  */
-const justificationNotes = (market: Pick<MachineryMarketDto, "justification">): TableNote[] => {
+const justificationNotes = (market: Pick<MachineryMarketDto, "justification" | "showJustification">): TableNote[] => {
+  // Left out of the dictamen with «Se imprime en el dictamen» (video 9.10); its summary still goes to the annex.
+  if (market.showJustification === false) return [];
   const text = market.justification?.trim();
   return text
     ? [{ position: "table", justification: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, { position: "table", justification: true, text }]
@@ -293,10 +295,10 @@ const justificationNotes = (market: Pick<MachineryMarketDto, "justification">): 
  * to the offers, in the order of the book's sheet «V. ENF. MERCADO»: the
  * offer level, the summary of the comparables and their contact, the
  * technical characteristics against the subject, and the homologation with
- * its factors as columns, the statistics and the value. None while there
- * are no offers, except in the editor (`capture`), where the structure is
- * always there to capture in (video 8.7: «que sí se vea la estructura
- * siempre»), with every offer, also those still being written.
+ * its factors as columns, the statistics and the value. The structure is
+ * there without offers too, in the editor to capture in (video 8.7: «que sí
+ * se vea la estructura siempre») and in the dictamen with «—» (video 9.9);
+ * the editor (`capture`) has every offer, also those still being written.
  */
 export function machineryMarketBlocks(
   market: MachineryMarketDto,
@@ -314,7 +316,7 @@ export function machineryMarketBlocks(
   // Each offer keeps its place in the capture: the free characteristics carry one value per place.
   const places = market.offers.map((row, place) => ({ row, place })).filter(({ row }) => capture || row.ref.trim());
   const offers = places.map(({ row }) => row);
-  if (!offers.length && !capture) return [];
+  // Without offers yet, the dictamen still shows the structure of the market with «—» (video 9.9, 12:38: «no me oculten nada»).
   const apartados: Apartado[] = [];
 
   // The offer level of the research: the options of the book (or the appraiser's), with an X on the one observed.

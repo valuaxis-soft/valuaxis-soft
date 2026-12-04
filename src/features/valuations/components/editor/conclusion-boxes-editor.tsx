@@ -14,7 +14,7 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
 } from "@dnd-kit/core";
-import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Plus, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
+import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -24,10 +24,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import {
   BOX_FRAME_PX,
   arrangeBoxes,
+  boxHistoryAfterChange,
+  boxLayoutOf,
+  boxesPart,
+  redoBoxes,
+  undoBoxes,
+  withBoxesPart,
   boxFrameOf,
+  boxStyleOf,
   boxRowReferenceId,
   printsOnlyBoxes,
   withBoxFrame,
+  withBoxStyle,
   withBoxHidden,
   withBoxMoved,
   withBoxRemoved,
@@ -43,6 +51,8 @@ import {
   withoutOwnBoxRow,
   type ArrangedBoxes,
   type BoxLineView,
+  renamedFrom,
+  type BoxHistory,
   type BoxRowView,
   type BoxTarget,
   type BoxView,
@@ -50,7 +60,7 @@ import {
 import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowText } from "@/features/valuations/services/box-row-text";
-import { BOX_RULE_COLOR } from "@/features/valuations/services/document-palette";
+import { BOX_RULE_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
@@ -91,6 +101,9 @@ type BoxesEditing = {
   setFresh: (row: { key: string; formula: boolean } | null) => void;
   dragging: "box" | "row" | null;
   over: { id: string; after: boolean } | null;
+  /** The boxes' own «Deshacer» and «Rehacer»; null when there is nothing to undo or redo. */
+  undo: (() => void) | null;
+  redo: (() => void) | null;
 };
 
 const BoxesContext = createContext<BoxesEditing | null>(null);
@@ -98,6 +111,9 @@ const useBoxes = () => useContext(BoxesContext)!;
 
 type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string };
 type DropData = { accepts: "box"; target: BoxTarget } | { accepts: "row"; box: string; row: string | null };
+
+/** A field being written keeps its own Ctrl/⌘+Z. */
+const isTextField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
 
 /** After what was moved with the keyboard is drawn again, its handle takes the focus back. */
 const focusAgain = (selector: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
@@ -133,8 +149,21 @@ export function ConclusionBoxesScope(props: {
   removeTableRow?: BoxesEditing["removeTableRow"];
   children: ReactNode;
 }) {
-  const { table, onLayout } = props;
+  const { table } = props;
   const arranged = useMemo(() => arrangeBoxes(table), [table]);
+  // The general «Deshacer» does not reach a calculation's boxes: they keep their own (video 9.12, 02:01).
+  const [history, setHistory] = useState<BoxHistory>({ past: [], future: [] });
+  const onLayout: BoxesEditing["change"] = (change) => {
+    const current = boxLayoutOf(table) as GeneratedTableLayout;
+    setHistory((now) => boxHistoryAfterChange(now, boxesPart(current), boxesPart(change(current))));
+    props.onLayout(change);
+  };
+  const restore = (step: ReturnType<typeof undoBoxes>) => {
+    if (!step) return;
+    setHistory(step.history);
+    props.onLayout((layout) => withBoxesPart(layout, step.part));
+  };
+  const present = () => boxesPart(boxLayoutOf(table));
   const [fresh, setFresh] = useState<BoxesEditing["fresh"]>(null);
   const [dragging, setDragging] = useState<DragData | null>(null);
   const [over, setOver] = useState<BoxesEditing["over"]>(null);
@@ -159,6 +188,8 @@ export function ConclusionBoxesScope(props: {
   const editing: BoxesEditing = {
     table, arranged, readOnly: props.readOnly, captured: Boolean(props.captured), change: onLayout,
     writeCell: props.writeCell, removeTableRow: props.removeTableRow, fresh, setFresh, dragging: dragging?.kind ?? null, over,
+    undo: history.past.length && !props.readOnly ? () => restore(undoBoxes(history, present())) : null,
+    redo: history.future.length && !props.readOnly ? () => restore(redoBoxes(history, present())) : null,
   };
   return (
     <BoxesContext.Provider value={editing}>
@@ -218,6 +249,16 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
       aria-label={bottom ? CONCLUSION_BOXES_TITLE : `${CONCLUSION_BOXES_TITLE}, arriba de la tabla`}
       data-conclusion-boxes={position}
       data-generated-table-boxes={bottom ? "" : undefined}
+      onKeyDown={(event) => {
+        // Ctrl/⌘+Z and Ctrl/⌘+Y (or Shift+Ctrl/⌘+Z) on the boxes, out of a field being written: their own history.
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || isTextField(event.target)) return;
+        const key = event.key.toLowerCase();
+        const step = key === "z" && !event.shiftKey ? editing.undo : (key === "y" || (key === "z" && event.shiftKey)) ? editing.redo : undefined;
+        if (step === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        step?.();
+      }}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h5 className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80" title="Se imprimen como se ven aquí. Arrastra un recuadro o un renglón a otro lugar; clic derecho para negritas, sombreado y más.">
@@ -225,6 +266,16 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </h5>
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {actions}
+          {!readOnly ? (
+            <>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Deshacer en los recuadros" title="Deshacer el último cambio de los recuadros (Ctrl/⌘+Z)" disabled={!editing.undo} onClick={() => editing.undo?.()} data-boxes-undo="">
+                <Undo2 />
+              </Button>
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="Rehacer en los recuadros" title="Rehacer en los recuadros (Ctrl/⌘+Y)" disabled={!editing.redo} onClick={() => editing.redo?.()} data-boxes-redo="">
+                <Redo2 />
+              </Button>
+            </>
+          ) : null}
           {bottom ? <BoxFrameSelect /> : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
@@ -261,32 +312,77 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   );
 }
 
+/** The same names as «Marco de la tabla» of «Formato de la tabla» (video 9.10: one control, one wording). */
 const BOX_FRAME_OPTIONS = [
-  { value: "", label: "Marco normal" },
+  { value: "", label: "Marco automático" },
+  { value: "none", label: "Sin marco" },
   { value: "thin", label: "Marco delgado" },
   { value: "medium", label: "Marco medio" },
   { value: "thick", label: "Marco grueso" },
 ] as const;
+const BOX_WIDTH_OPTIONS = [
+  { value: "", label: "Repartir el renglón" },
+  { value: "fit", label: "Ajustar al contenido" },
+] as const;
+const BOX_RELIEF_OPTIONS = [
+  { value: "", label: "Plano" },
+  { value: "shadow", label: "Con sombra" },
+  { value: "tone", label: "Con fondo tenue" },
+] as const;
+const BOX_SELECT = "h-6 rounded-md border border-input bg-background px-1.5 text-xs";
 
-/** How thick the frame of the boxes of the table prints (video 9.2, 20:05: «esa línea muy delgadita»): all of them, above and below. */
+/**
+ * How the boxes of the table print, all of them, above and below: the
+ * thickness of their frame or none (video 9.2, 20:05; video 9.10), as wide as
+ * what each holds (video 9.11, 19:43: «ajustarlo a su ancho») and a relief
+ * so they do not read flat (video 9.11, 03:15: «darle algún tipo de textura»).
+ */
 function BoxFrameSelect() {
   const { table, readOnly, change } = useBoxes();
   const chosen = boxFrameOf(table) ?? "";
+  const style = boxStyleOf(table);
   return (
-    <select
-      aria-label="Grosor del marco de los recuadros"
-      title="Grosor del marco de los recuadros de esta tabla, como se imprime"
-      className="h-6 rounded-md border border-input bg-background px-1.5 text-xs"
-      disabled={readOnly}
-      value={chosen}
-      data-box-frame-select=""
-      onChange={(event) => {
-        const value = event.target.value;
-        change((layout) => withBoxFrame(layout, value === "thin" || value === "medium" || value === "thick" ? value : null));
-      }}
-    >
-      {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    <>
+      <select
+        aria-label="Marco de los recuadros"
+        title="Marco de los recuadros de esta tabla, como se imprime"
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={chosen}
+        data-box-frame-select=""
+        onChange={(event) => {
+          const value = event.target.value;
+          change((layout) => withBoxFrame(layout, value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : null));
+        }}
+      >
+        {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <select
+        aria-label="Ancho de los recuadros"
+        title="Repartir el renglón entre sus recuadros, o que cada uno mida lo que lleva"
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={style.fit ? "fit" : ""}
+        data-box-width-select=""
+        onChange={(event) => change((layout) => withBoxStyle(layout, { fit: event.target.value === "fit" }))}
+      >
+        {BOX_WIDTH_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <select
+        aria-label="Relieve de los recuadros"
+        title="Una sombra o un fondo tenue para que el recuadro no se vea plano; se imprime así"
+        className={BOX_SELECT}
+        disabled={readOnly}
+        value={style.relief ?? ""}
+        data-box-relief-select=""
+        onChange={(event) => {
+          const value = event.target.value;
+          change((layout) => withBoxStyle(layout, { relief: value === "shadow" || value === "tone" ? value : null }));
+        }}
+      >
+        {BOX_RELIEF_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </>
   );
 }
 
@@ -327,6 +423,7 @@ function Zone({ id, target, label }: { id: string; target: BoxTarget; label: str
  */
 function LineRow({ line }: { line: BoxLineView }) {
   const alone = line.boxes.length === 1;
+  const fit = boxStyleOf(useBoxes().table).fit === true;
   return (
     <div
       className={cn("min-w-0 items-start gap-1.5", alone ? "grid" : "flex flex-wrap")}
@@ -339,7 +436,7 @@ function LineRow({ line }: { line: BoxLineView }) {
           box={box}
           line={line}
           index={index}
-          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : "max-w-full flex-[1_1_auto]"}
+          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : fit ? "max-w-full flex-[0_1_auto]" : "max-w-full flex-[1_1_auto]"}
         />
       ))}
     </div>
@@ -376,6 +473,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   const label = box.title || box.rows[0]?.label || "Recuadro";
   const chosenFrame = boxFrameOf(editing.table);
   const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
+  const relief = boxStyleOf(editing.table).relief;
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: `recuadro|${box.id}`, disabled: readOnly, data: { kind: "box", box: box.id, label } satisfies DragData });
   const { setNodeRef: setBodyRef, isOver: overBody } = useDroppable({ id: `cuerpo|${box.id}`, data: { accepts: "row", box: box.id, row: null } satisfies DropData });
   const move = (target: BoxTarget) => change((layout) => withBoxMoved(layout, arranged, box.id, target));
@@ -421,7 +519,14 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
       ref={setDragRef}
       className={cn("group/box relative min-w-0 rounded-sm border-2 bg-background", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
       // The frame in the colour it prints in, the document's palette's (QA of videos 9.2 and 9.3: navy here, light blue printed), and the thickness chosen.
-      style={{ borderColor: BOX_RULE_COLOR, ...(frameWidth ? { borderWidth: frameWidth } : {}) }}
+      // Without a frame it prints none; here a dashed line still shows where it is.
+      style={{
+        borderColor: BOX_RULE_COLOR,
+        ...(frameWidth === 0 ? { borderWidth: 1, borderStyle: "dashed" } : frameWidth ? { borderWidth: frameWidth } : {}),
+        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_RULE_COLOR}` } : {}),
+        ...(relief === "tone" ? { backgroundColor: BOX_TONE_COLOR } : {}),
+      }}
+      data-box-relief={relief}
       data-box-editor={box.id}
       data-box-hidden={box.hidden ? "" : undefined}
     >
@@ -669,6 +774,12 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           className="text-right"
           onCommit={rename}
         />
+        {renamedFrom(row) ? (
+          // A figure of the calculation under another name: what it really is stays in sight (video 9.12, 00:00: «parece moda y no es la moda»).
+          <span className="shrink-0 text-muted-foreground" title={`Cifra del cálculo: ${renamedFrom(row)}`} aria-label={`Cifra del cálculo: ${renamedFrom(row)}`} data-box-row-renamed={row.key}>
+            <Info className="size-3" aria-hidden />
+          </span>
+        ) : null}
       </span>
       <RowValue row={row} name={name} shaded={shaded} />
       {!readOnly ? (

@@ -352,7 +352,7 @@ export function withComparableRowIds(blocks: Block[], comparables: ReadonlyArray
 /** The id of a subbloque of a market's page. */
 export const marketApartadoId = (type: ComparableType, name: "oferta" | "datos" | "homologacion") => `${prefixFor(type)}-enfoque-${name}`;
 
-/** The block of the market section. None while there is nothing to show. */
+/** The block of the market section: its structure also before there are comparables. */
 export function marketDocumentBlocks(
   calculation: MarketCalculationDto,
   result: MarketApproachResult | null,
@@ -365,8 +365,8 @@ export function marketDocumentBlocks(
   const { settings } = calculation;
   // The editor sees the advertiser's name and phone it captured (video 8.9, 00:01); the dictamen prints them only when the carátula says so.
   const comparables = calculation.comparables.map((comparable) => printableAdvertiser(comparable, options.capture === true || options.advertiserData === true));
-  // The structure of the calculation shows while it is empty (video 8.7: «que sí se vea la estructura siempre, para que no se pierdan»).
-  if (!comparables.length && !options.capture) return [];
+  // The structure of the calculation shows while it is empty, in the editor (video 8.7: «que sí se vea la estructura siempre, para que
+  // no se pierdan») and in the dictamen too (video 9.9, 12:38: «en los cálculos, por favor, no me oculten nada»): its tables with «—».
   const prefix = `${prefixFor(settings.comparableType)}-enfoque`;
   const page = PAGE[settings.comparableType];
   const words = MARKET_LABELS[settings.comparableType];
@@ -628,6 +628,11 @@ function withoutJustificationTitle(text: string) {
  * and each comparable's with its number, in the tones of the document's
  * palette (video 8.14, 36:29). The appraiser may leave it out of the dictamen.
  */
+/** The name a comparable's justification prints with: the appraiser's (a factor, «Negociación»), or «Comparable N». */
+export function justificationLabelOf(settings: Pick<MarketSettingsDto, "justificationLabels">, comparable: { id: string; reference: number | string }) {
+  return settings.justificationLabels?.[comparable.id]?.trim().replace(/:$/, "") || `Comparable ${comparable.reference}`;
+}
+
 function justificationNotes({ settings, comparables }: MarketCalculationDto): TableNote[] {
   if (settings.showFactorJustification === false) return [];
   const general = withoutJustificationTitle(settings.justification?.trim() ?? "");
@@ -635,7 +640,7 @@ function justificationNotes({ settings, comparables }: MarketCalculationDto): Ta
     ...(general ? [{ position: "table" as const, justification: true, text: general }] : []),
     ...comparables.flatMap((comparable) => {
       const text = comparable.factorJustification?.trim();
-      return text ? [{ position: "table" as const, justification: true, label: `Comparable ${comparable.reference}:`, text }] : [];
+      return text ? [{ position: "table" as const, justification: true, label: `${justificationLabelOf(settings, comparable)}:`, text }] : [];
     }),
   ];
   return notes.length ? [{ position: "table", justification: true, heading: true, text: FACTOR_JUSTIFICATION_TITLE }, ...notes] : [];

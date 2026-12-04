@@ -24,6 +24,16 @@ export type TitleBarStyle = "filled" | "outline";
  */
 export type TitleBandStyle = "filled" | "outline";
 
+/**
+ * The frame of the tables that leave theirs on «Automático» (videos 9.9,
+ * 16:19: «volvamos a como estábamos con respecto al marco», and 9.10, 00:27:
+ * «como configuración general, para todas las tablas»): none unless the
+ * appraiser chooses one; a table may still choose its own.
+ */
+export type DocumentTableFrame = "none" | "thin" | "medium" | "thick";
+export const isDocumentTableFrame = (value: unknown): value is DocumentTableFrame =>
+  value === "none" || value === "thin" || value === "medium" || value === "thick";
+
 export type PagePresentation = {
   bindingMargin: BindingMargin;
   titleBars: TitleBarStyle;
@@ -34,6 +44,8 @@ export type PagePresentation = {
   palette?: DocumentPalette;
   /** The letter the document chose and its size; absent while it prints with the format's. */
   typography?: DocumentTypography;
+  /** «Marco de las tablas»; absent, none. */
+  tableFrame?: DocumentTableFrame;
 };
 
 /** What a document prints until the appraiser chooses: as documents always printed. */
@@ -56,7 +68,7 @@ export function readDocumentTitle(value: unknown): string | undefined {
 }
 
 /** The page presentation a document chose, read from its carátula section; the default for what it did not choose. */
-export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "documentTitle" | "palette" | "typography">>): PagePresentation {
+export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection, "id" | "bindingMargin" | "titleBars" | "titleBand" | "documentTitle" | "palette" | "typography" | "tableFrame">>): PagePresentation {
   const cover = sections.find((section) => section.id === DOCUMENT_SETTINGS_SECTION_ID) ?? sections[0];
   const palette = readDocumentPalette(cover?.palette);
   const typography = readDocumentTypography(cover?.typography);
@@ -68,5 +80,6 @@ export function documentPagePresentation(sections: ReadonlyArray<Pick<AppSection
     ...(documentTitle ? { documentTitle } : {}),
     ...(palette && !sameDocumentPalette(palette, DEFAULT_DOCUMENT_PALETTE) ? { palette } : {}),
     ...(typography ? { typography } : {}),
+    ...(isDocumentTableFrame(cover?.tableFrame) && cover.tableFrame !== "none" ? { tableFrame: cover.tableFrame } : {}),
   };
 }

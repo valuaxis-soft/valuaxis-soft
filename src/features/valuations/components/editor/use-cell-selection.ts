@@ -56,6 +56,12 @@ export const modeOf = (event: { shiftKey: boolean; ctrlKey: boolean; metaKey: bo
 /** What a mousedown in the grid leaves to its own handler: the drag handles and buttons. */
 const IGNORED = "button, [data-column-grip], [data-row-grip], [data-grid-ignore]";
 
+/** Where a field of the calculation's capture sits in a cell (capture-host.tsx). */
+const CAPTURE_SLOT = "[data-capture-slot]";
+
+/** A button that stands for its cell: Shift or Ctrl/⌘ on it selects the cell instead of pressing it. */
+const SELECTABLE_BUTTON = "[data-grid-selectable]";
+
 /** Where a click outside the grid keeps its selection: the menus, dialogs and notices that act on it. */
 const KEEPS_SELECTION = "[role='menu'], [role='menuitem'], [role='dialog'], [role='alertdialog'], [role='listbox'], [data-sonner-toaster], [data-cell-selection]";
 
@@ -104,11 +110,13 @@ export function useCellSelection({ containerRef, shape, paused = false, withTitl
 
   const onMouseDown = (event: MouseEvent) => {
     if (paused || event.defaultPrevented) return;
-    // The handles that drag a column or a row, and the buttons of a header, are not cells.
-    if ((event.target as Element).closest(IGNORED)) return;
+    const mode = modeOf(event);
+    // The handles that drag a column or a row, and the buttons of a header, are not cells; a button
+    // that is a cell's whole content (a rating's mark) is its cell for Shift or Ctrl/⌘ (video 9.6, 04:00).
+    const ignored = (event.target as Element).closest(IGNORED);
+    if (ignored && !(mode !== "replace" && ignored.closest(SELECTABLE_BUTTON))) return;
     const target = locate(event.target as Element);
     if (!target) return;
-    const mode = modeOf(event);
     if (target === "title") {
       if (!withTitle) return;
       if (mode !== "replace") {
@@ -193,9 +201,11 @@ export function useCellSelection({ containerRef, shape, paused = false, withTitl
     const focused = document.activeElement;
     const command = event.ctrlKey || event.metaKey;
     const several = count > 1;
-    if (event.key === "Escape" && (several || selection.title || focused === containerRef.current)) {
+    // Escape lets the selection go, also the one cell marked while its field is written (video 9.6, 03:33: «doy escape, no funciona»);
+    // the field gives up its edit on its own.
+    if (event.key === "Escape" && hasSelection(selection)) {
       clear();
-      return;
+      if (several || selection.title || focused === containerRef.current) return;
     }
     if (command && event.key.toLowerCase() === "a" && !event.shiftKey && !event.altKey) {
       // Inside a field, the first Ctrl/⌘+A takes its text; once it is all taken (or the field is empty), the table.
@@ -253,6 +263,23 @@ export function useCellSelection({ containerRef, shape, paused = false, withTitl
     document.addEventListener("mousedown", listener);
     return () => document.removeEventListener("mousedown", listener);
   }, []);
+
+  // A capture's field is its panel's (a portal): React hands its clicks to the panel, not to the grid.
+  // Shift or Ctrl/⌘ on it selects its cell, as on any other cell (video 9.6, 04:00: «voy haciendo control, pero no me selecciona»).
+  const handleCaptureDown = useEffectEvent((event: globalThis.MouseEvent) => {
+    if (modeOf(event) === "replace" || !(event.target instanceof Element)) return;
+    // The slot itself is the grid's own element: React already gave it to the grid.
+    const slot = event.target.closest(CAPTURE_SLOT);
+    if (!slot || slot === event.target) return;
+    onMouseDown(event as unknown as MouseEvent);
+  });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const listener = (event: globalThis.MouseEvent) => handleCaptureDown(event);
+    container.addEventListener("mousedown", listener);
+    return () => container.removeEventListener("mousedown", listener);
+  }, [containerRef]);
 
   useEffect(() => {
     const listener = (event: ClipboardEvent) => handleClipboard(event);

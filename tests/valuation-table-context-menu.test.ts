@@ -251,7 +251,7 @@ test("the cell menu of an editable table offers every item of the model, and cop
     ["Insertar fila arriba", "Insertar fila abajo", "Insertar columna a la izquierda", "Insertar columna a la derecha", "Eliminar fila", "Eliminar columna"],
     ["Insertar fórmula…", "Copiar valor a toda la columna", "Copiar valor a toda la fila", "Copiar valor solo a las vacías de la columna", "Copiar valor solo a las vacías de la fila", "Operaciones"],
     ["Unidades de valor", "Decimales", "Limpiar contenido"],
-    ["Negrita", "Cursiva", "Subrayado", "Alineación", "Limpiar formato"],
+    ["Negrita", "Cursiva", "Subrayado", "Alineación", "Limpiar formato", "Copiar formato a toda la columna", "Copiar formato a toda la fila"],
   ]);
   assert.equal(item(without, "align").submenu, "align");
   assert.equal(item(without, "fill-column").disabled, true);
@@ -303,6 +303,7 @@ test("the column, row and block menus follow the model and the state of what was
   const column = tableContextMenu("editable", { kind: "column", canInsertBeside: true, canRename: true, canMoveLeft: false, canMoveRight: true, canDelete: true, hidden: true, canHide: true });
   assert.deepEqual(column.map((group) => group.map((entry) => entry.label)), [
     ["Insertar columna a la izquierda", "Insertar columna a la derecha", "Renombrar", "Mover a la izquierda", "Mover a la derecha", "Ancho de columna…", "Unidades de valor de la columna", "Decimales de la columna", "Ordenar A→Z", "Ordenar Z→A", "Mostrar en el dictamen"],
+    ["Negrita", "Cursiva", "Subrayado", "Alineación", "Limpiar formato"],
     ["Eliminar columna"],
   ]);
   assert.equal(item(column, "move-left").disabled, true);

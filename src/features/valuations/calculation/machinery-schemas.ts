@@ -79,6 +79,7 @@ const marketSchema = z.object({
   printedStatistics: printedStatisticsSchema.nullable().optional(),
   additionalAmount: z.number().finite().min(0).max(1e12).optional(),
   justification: text(2000).nullable().optional(),
+  showJustification: z.boolean().optional(),
   usefulLife: years,
   offers: z.array(z.object({
     ref: ref("Cada oferta necesita su referencia."),

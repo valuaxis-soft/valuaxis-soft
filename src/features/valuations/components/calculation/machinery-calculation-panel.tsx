@@ -633,6 +633,7 @@ type MarketDraft = {
   printedStatistics: PrintedStatistics | null;
   additionalAmount: string;
   justification: string;
+  showJustification: boolean;
 };
 
 const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTexts({
@@ -651,6 +652,7 @@ const marketDraftOf = (market: MachineryMarketDto): MarketDraft => withFormulaTe
   printedStatistics: market.printedStatistics ?? null,
   additionalAmount: market.additionalAmount ? String(market.additionalAmount) : "",
   justification: market.justification ?? "",
+  showJustification: market.showJustification !== false,
 }, market.formulas);
 function marketOf(draft: MarketDraft): MachineryMarketDto {
   const numbers = numbersOf({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount }, { usefulLife: null as number | null, additionalAmount: 0 });
@@ -669,6 +671,7 @@ function marketOf(draft: MarketDraft): MachineryMarketDto {
     printedStatistics: draft.printedStatistics,
     additionalAmount: numbers.additionalAmount,
     justification: draft.justification.trim() || null,
+    ...(draft.showJustification ? {} : { showJustification: false }),
   };
   return { ...market, formulas: collectFormulas({ usefulLife: draft.usefulLife, additionalAmount: draft.additionalAmount, offers: draft.offers }, market) };
 }
@@ -1269,7 +1272,14 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
 
       {/* Right under the homologation table and its notes, before its values: where the dictamen prints it (video 8.13, 02:02). */}
       <CaptureSlot at={{ table: homologationTable, part: "notes" }} fallback>
-        <FactorJustificationCapture memoryKey={`${valuationId}:MAQUINARIA`} readOnly={readOnly} filled={Boolean(draft.justification.trim())}>
+        <FactorJustificationCapture
+          memoryKey={`${valuationId}:MAQUINARIA`}
+          readOnly={readOnly}
+          filled={Boolean(draft.justification.trim())}
+          shown={draft.showJustification}
+          // The same box as in the real estate markets (video 9.10, 05:30): one control, everywhere.
+          onShownChange={(showJustification) => change((current) => ({ ...current, showJustification }))}
+        >
           <fieldset disabled={readOnly} className="grid gap-1">
             <FieldLabel htmlFor="machinery-market-justification" className="sr-only">Justificación de los factores utilizados</FieldLabel>
             <JustificationField
