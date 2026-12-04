@@ -169,8 +169,9 @@ test("north arrow: three styles, four corners, top right by default; the croquis
   assert.deepEqual(DEFAULT_NORTH_ARROW, { style: "flecha", corner: "top-right" });
   assert.ok(NORTH_ARROW_STYLES.some((s) => s.key === DEFAULT_NORTH_ARROW.style));
 
-  assert.equal(MACRO_FRAME.zoom, 15);
-  assert.equal(MICRO_FRAME.zoom, 17);
+  // Video 9.6, 14:28: macro at 13.25 and micro at 15 (it was 15 and 17).
+  assert.equal(MACRO_FRAME.zoom, 13.25);
+  assert.equal(MICRO_FRAME.zoom, 15);
   const frame = frameFromView({ center: [20.6354, -103.4034], zoom: 16.6 }, SUBJECT_START);
   // Video 8.14: quarters of a zoom since 27 nov 2026 (it was the whole 17).
   assert.equal(frame.zoom, 16.5);

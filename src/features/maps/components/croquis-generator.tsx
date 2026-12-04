@@ -78,7 +78,7 @@ export function CroquisGeneratorProvider({
   const [target, setTarget] = useState<CroquisTarget | null>(null);
   /** Each opening mounts the generator afresh, with the frames and names of what it opened. */
   const [opening, setOpening] = useState(0);
-  /** Where the last croquis of this opening went: «Generar otro croquis» adds the next one beside it. */
+  /** Where the last croquis of this opening went: «Agregar como croquis nuevo» from a section adds the next one beside it. */
   const lastPlace = useRef<CroquisLocation | null>(null);
 
   const api = useMemo<CroquisGeneratorApi | null>(() => {
@@ -111,11 +111,18 @@ export function CroquisGeneratorProvider({
     if (!target) return drawn.map((item) => item.kind);
     const generated = drawn.map((item) => ({ ...item, id: newId() }));
     // «Agregar como croquis nuevo»: the croquis opened from an image goes beside it, and the image stays (video 8.5, 8:28).
-    const found = options.asNew && target.mode === "image" ? findCroquisById(sections, target.imageId) : null;
+    // From the section's access, beside its croquis (or the last one this opening placed): video 9.6, 12:00, one button for it instead of «Generar otro croquis».
+    const sectionImage = options.asNew && target.mode === "section"
+      ? Object.values(resolveTarget(sections, target)?.imageIds ?? {}).map((id) => findCroquisById(sections, id ?? "")).find(Boolean) ?? null
+      : null;
+    const found = options.asNew && target.mode === "image" ? findCroquisById(sections, target.imageId) : sectionImage;
+    const besideLast = options.asNew && target.mode === "section" && !found && lastPlace.current ? lastPlace.current : null;
     const effective: CroquisTarget = options.asNew && target.mode === "inserted"
       ? { mode: "insert", at: target.at, captures: generated.map((item) => item.kind) }
       : found
       ? { mode: "insert", at: { sectionId: found.sectionId, blockId: found.blockId, ...(found.apartadoId ? { apartadoId: found.apartadoId } : {}) }, captures: generated.map((item) => item.kind) }
+      : besideLast
+      ? { mode: "insert", at: besideLast, captures: generated.map((item) => item.kind) }
       : target;
     const placed = placeGeneratedCroquis(sections, effective, generated, replacements);
     if (placed.sections) {
@@ -129,12 +136,6 @@ export function CroquisGeneratorProvider({
       }
     }
     return placed.missing;
-  };
-
-  /** Video 8.5, 8:34: the generator stays open after generating; this makes the next croquis a new one beside the last, with the same streets, lines and frames. */
-  const generateAnother = (captures: readonly CroquisKind[]) => {
-    const at = lastPlace.current;
-    if (at) setTarget({ mode: "insert", at, captures });
   };
 
   return (
@@ -167,8 +168,7 @@ export function CroquisGeneratorProvider({
               address={address}
               captures={resolved.captures}
               onCapturesChange={target.mode === "insert" ? (captures) => setTarget({ ...target, captures }) : undefined}
-              canAddAsNew={target.mode === "image" || target.mode === "inserted"}
-              onGenerateAnother={generateAnother}
+              canAddAsNew={target.mode === "image" || target.mode === "inserted" || (target.mode === "section" && Object.keys(resolved.imageIds).length > 0)}
               markers={resolved.markers}
               imageIds={resolved.imageIds}
               destination={resolved.destination}

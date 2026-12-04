@@ -42,6 +42,7 @@ import {
   pinsByMarketText,
   pinsOutsideFrame,
   printedLabels,
+  proposedFrames,
   withComparablesChoice,
   withDraft,
   type CroquisDraft,
@@ -77,7 +78,8 @@ import {
   highlightedWays,
   paintFromStreets,
   paintStreet,
-  seedPaint,
+  reseededHighlights,
+  streetClickHint,
   streetsFromPaint,
   withPlacedLabel,
   type CategoryKey,
@@ -210,8 +212,6 @@ export interface CroquisGeneratorBodyProps {
   onGenerated: (generated: readonly GeneratedCroquis[], replacements: Partial<Record<CroquisKind, ImageContent>>, options?: { asNew?: boolean }) => CroquisKind[];
   /** Opened from one croquis: «Agregar como croquis nuevo» keeps it and puts the new one beside it. */
   canAddAsNew?: boolean;
-  /** «Generar otro croquis» (video 8.5, 8:34): the next croquis goes beside the last one, with the same streets, lines and frames. */
-  onGenerateAnother?: (captures: readonly CroquisKind[]) => void;
   /** MAP-11, the section's own access: the images uploaded by hand that each croquis would replace the first time. */
   replacementsFor?: (kinds: readonly CroquisKind[]) => Partial<Record<CroquisKind, ImageContent>>;
   /** The editor's «Deshacer». */
@@ -250,7 +250,6 @@ export function CroquisGeneratorBody({
   onGenerated,
   replacementsFor,
   canAddAsNew = false,
-  onGenerateAnother,
   onUndo,
   onDone,
   registerCloseGuard,
@@ -276,8 +275,13 @@ export function CroquisGeneratorBody({
   /** FAL-35: the croquis about to be generated would replace one generated before; the appraiser confirms. */
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [category, setCategory] = useState<CategoryKey>("principal");
-  /** True after the pin moves: the next streets that arrive seed the front street and the suggestion again. */
-  const reseed = useRef(false);
+  /**
+   * After the pin moves, the next streets that arrive detect its front street
+   * again: «all» (a search, another place) also suggests the streets around
+   * it; «front» (the pin dragged) keeps the ones the appraiser painted or took
+   * away (video 9.6, 9:55).
+   */
+  const reseed = useRef<"all" | "front" | null>(null);
   /** The frame and the names of each croquis of this opening, as the appraiser leaves them; they go with its image. */
   const [frames, setFrames] = useState<Partial<Record<CroquisKind, CroquisFrame>>>(() =>
     Object.fromEntries(Object.entries(markers).flatMap(([kind, marker]) => (marker?.frame ? [[kind, marker.frame]] : []))),
@@ -435,8 +439,21 @@ export function CroquisGeneratorBody({
       // The pin moved under the box: the box stays where it is on the map, so the frame keeps what the screen shows.
       changeFrame(active, frameFromView(liveView.current, point));
     }
-    reseed.current = true;
+    reseed.current = recenter ? "all" : "front";
     void save({ location: { point: [point[0], point[1]], address: foundAddress, source } });
+  };
+
+  /** The pin dragged on the map; a drag he did not mean is undone from its notice (video 9.6, 10:00 and 11:41). */
+  const moveSubjectPin = (point: LatLon) => {
+    const before = data?.location ?? null;
+    placeSubject(point, "pin", null, false);
+    if (!before) return;
+    toast("Pin del inmueble movido", {
+      id: "croquis-pin-moved",
+      description: "Las calles que resaltaste se quedan como estaban.",
+      duration: 10_000,
+      action: { label: "Deshacer", onClick: () => placeSubject(before.point, before.source, before.address ?? null, false) },
+    });
   };
 
   /** The settings with these frames: each kind's, where the next croquis of it starts, and the drafts of the croquis already in the document. */
@@ -572,9 +589,10 @@ export function CroquisGeneratorBody({
   useEffect(() => {
     if (!subject || !streets.length || !canEdit || loaded.key !== subjectKey) return;
     if (!reseed.current && highlights.front !== null) return;
-    reseed.current = false;
-    const detection = detectStreets(subject, streets);
-    updateHighlights({ front: detection.front, streets: streetsFromPaint(seedPaint(detection, streets)) });
+    const how = reseed.current ?? "front";
+    reseed.current = null;
+    const next = reseededHighlights({ front: highlights.front, paint: paintFromStreets(highlights.streets) }, detectStreets(subject, streets), streets, how);
+    updateHighlights({ front: next.front, streets: streetsFromPaint(next.paint) });
     // Runs when the streets arrive or the pin moves within the streets already loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streets, subject]);
@@ -646,11 +664,17 @@ export function CroquisGeneratorBody({
       toast(`${name} es la calle de frente: siempre se resalta`);
       return;
     }
-    const next = paintStreet(paintFromStreets(highlights.streets), name, category, highlights.front);
+    const before = highlights.streets;
+    const next = paintStreet(paintFromStreets(before), name, category, highlights.front);
     updateHighlights({ streets: streetsFromPaint(next) });
     const painted = next.get(name);
-    toast(painted ? `${name}: ${HIGHLIGHT_TITLES[painted].toLowerCase()}` : `${name}: ya no se resalta`);
+    // One toast at a time, with the way back: a click he did not mean is undone in one more (video 9.6, 10:00).
+    toast(painted ? `${name}: ${HIGHLIGHT_TITLES[painted].toLowerCase()}` : `${name}: ya no se resalta`, {
+      id: "croquis-street-paint",
+      action: { label: "Deshacer", onClick: () => updateSettings({ streets: { ...settingsRef.current.streets, streets: before } }) },
+    });
   };
+  const streetHint = (name: string) => (canEdit ? streetClickHint(name, { front: highlights.front, paint: paintFromStreets(highlights.streets) }, category) : null);
 
   /* «Trazo libre»: the line being drawn lives here until it is finished; the finished lines save with the settings. */
   const [draft, setDraftState] = useState<LatLon[] | null>(null);
@@ -867,6 +891,27 @@ export function CroquisGeneratorBody({
     moveMapTo(frame, subject);
   };
 
+  /** Video 9.6, 14:28: macro at 13.25 and micro at 15 on the subject, from where he adjusts; «Deshacer» returns the frames he had. */
+  const proposeFrames = () => {
+    if (!subject || !canEdit) return;
+    const proposal = proposedFrames(captures);
+    const kinds = Object.keys(proposal) as CroquisKind[];
+    if (!kinds.length) return;
+    const before = Object.fromEntries(kinds.map((kind) => [kind, frameOf(kind)])) as Partial<Record<CroquisKind, CroquisFrame>>;
+    const apply = (frames: Partial<Record<CroquisKind, CroquisFrame>>) => {
+      setFrames((current) => ({ ...current, ...frames }));
+      updateSettings(withFrames(settingsRef.current, frames));
+      const shown = frames[active] ?? frames[kinds[0]];
+      if (!frames[active]) setActiveKind(kinds[0]);
+      if (shown) moveMapTo(shown, subject);
+    };
+    apply(proposal);
+    toast(`Encuadres propuestos: ${kinds.map((kind) => `${croquisKind(kind).title.toLowerCase()} zoom ${formatZoom(proposal[kind]!.zoom)}`).join(", ")}`, {
+      description: "Ajusta el zoom de cada uno con − y + o moviendo el mapa.",
+      action: { label: "Deshacer", onClick: () => apply(before) },
+    });
+  };
+
   /** FAL-10: the frame that shows the subject and every comparable, for this croquis; the map moves to it. */
   const fitComparables = (kind: CroquisKind) => {
     const pins = pinsOf(kind);
@@ -1042,14 +1087,9 @@ export function CroquisGeneratorBody({
     });
     return () => registerCloseGuard(null);
   });
-  const requestClose = () => {
-    if (changedNow.length) setAskClose(true);
-    else onDone();
-  };
-
-  const generatePending = async (thenClose: boolean) => {
-    const generated = await generateCroquis({}, { kinds: pendingKinds });
-    if (generated && thenClose) onDone();
+  /** «Generar ahora» of the question on closing: the croquis with changes, then the window closes. */
+  const generatePendingAndClose = async () => {
+    if (await generateCroquis({}, { kinds: pendingKinds })) onDone();
   };
 
   /**
@@ -1086,14 +1126,14 @@ export function CroquisGeneratorBody({
     });
   };
 
-  const another = onGenerateAnother
-    ? () => {
-        setDone(null);
-        keepChoicesForNext();
-        onGenerateAnother(captures);
-        toast("El siguiente croquis se agrega junto al anterior", { description: "Cambia el encuadre, la vista o las calles y pulsa «Generar croquis de localización»." });
-      }
-    : undefined;
+  /**
+   * Video 9.6, 12:00 to 13:50 («¿cuál es la diferencia entre cada uno?… no
+   * hay que ser redundantes»): two ways out, both under the map's controls.
+   * «Generar croquis de localización» puts the croquis in its place (asking
+   * before replacing one); «Agregar como croquis nuevo», once there is one,
+   * puts another beside it and keeps it. The notices only say what happened.
+   */
+  const addAsNew = canAddAsNew || done !== null;
   const generatesComparables = captures.length === 1 && captures[0] === "comparables";
 
   if (!googleMaps.apiKey) {
@@ -1118,7 +1158,7 @@ export function CroquisGeneratorBody({
         {mode === "google" ? (
           <SubjectMap
             subject={subject}
-            onSubjectMove={canEdit ? (point) => placeSubject(point, "pin", null, false) : undefined}
+            onSubjectMove={canEdit ? moveSubjectPin : undefined}
             clean={settings.clean}
             mapType={settings.mapType}
             pins={shownPins}
@@ -1141,6 +1181,7 @@ export function CroquisGeneratorBody({
                 : null
             }
             onStreetClick={onStreetClick}
+            streetHint={streetHint}
             onMapClick={onMapClick}
             freeLines={freeLines}
             draft={draft}
@@ -1200,7 +1241,7 @@ export function CroquisGeneratorBody({
               </div>
             ) : null}
             {/* Above the box: inside it covered the names that print there. */}
-            <span className="absolute -top-7 -left-0.5 rounded-sm bg-background/90 px-1.5 py-0.5 text-[11px] font-medium text-foreground tabular-nums">
+            <span className="absolute -top-8 -left-0.5 rounded-sm bg-background/90 px-2 py-0.5 text-[13px] font-semibold text-foreground tabular-nums">
               {croquisKind(active).title} · zoom {formatZoom(frameOf(active).zoom)}
             </span>
           </div>
@@ -1359,6 +1400,7 @@ export function CroquisGeneratorBody({
             onFrameOnMap={frameOnMap}
             onFitComparables={fitComparables}
             onNudgeZoom={nudgeZoom}
+            onPropose={proposeFrames}
           />
 
           {withStreets ? (
@@ -1433,15 +1475,9 @@ export function CroquisGeneratorBody({
         <div className="shrink-0 border-t bg-background px-4 pt-3">
           <CroquisStatusStrip>
             {pending.length ? (
-              <PendingCroquisNotice
-                pending={pending}
-                disabled={!canEdit || applying}
-                onGenerate={() => void generatePending(false)}
-                onAnother={done ? another : undefined}
-                onDiscard={canDiscard ? () => discardChanges(false) : undefined}
-              />
+              <PendingCroquisNotice pending={pending} disabled={!canEdit || applying} onDiscard={canDiscard ? () => discardChanges(false) : undefined} />
             ) : done ? (
-              <CroquisDoneNotice message={done} onClose={requestClose} onAnother={another} />
+              <CroquisDoneNotice message={done} />
             ) : (
               <p className="text-xs text-muted-foreground">
                 {subject
@@ -1451,9 +1487,19 @@ export function CroquisGeneratorBody({
             )}
           </CroquisStatusStrip>
         </div>
-        <div className="sticky bottom-0 grid shrink-0 bg-background px-4 pt-2 pb-3 lg:static">
+        <div className="sticky bottom-0 grid shrink-0 gap-2 bg-background px-4 pt-2 pb-3 lg:static" data-croquis-actions="">
           <Button type="button" disabled={!canEdit || !subject || applying} onClick={applyToCroquis}>
             {applying ? "Generando…" : generatesComparables ? "Generar mapa de comparables" : "Generar croquis de localización"}
+          </Button>
+          {/* Always in its place, so nothing under the mouse moves; until there is a croquis to keep it says so. */}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!addAsNew || !canEdit || !subject || applying}
+            title={addAsNew ? "Genera otro croquis con lo que ves y lo pone junto al anterior, sin reemplazarlo" : "Disponible cuando ya hay un croquis generado aquí"}
+            onClick={() => void generateCroquis({}, { asNew: true })}
+          >
+            Agregar como croquis nuevo
           </Button>
         </div>
       </div>
@@ -1492,7 +1538,7 @@ export function CroquisGeneratorBody({
             <AlertDialogAction
               onClick={() => {
                 setAskClose(false);
-                void generatePending(true);
+                void generatePendingAndClose();
               }}
             >
               Generar ahora

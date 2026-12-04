@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Crosshair, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { CheckCircle2, Crosshair, MapPinned, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -62,6 +62,7 @@ export function CroquisFramesSection({
   onFrameOnMap,
   onFitComparables,
   onNudgeZoom,
+  onPropose,
 }: {
   rows: readonly FrameRow[];
   active: CroquisKind;
@@ -78,10 +79,30 @@ export function CroquisFramesSection({
   onFitComparables: (kind: CroquisKind) => void;
   /** Video 8.14: a quarter of a zoom closer (+) or farther (−). */
   onNudgeZoom?: (kind: CroquisKind, delta: number) => void;
+  /** Video 9.6, 14:28: macro at 13.25 and micro at 15, both on the subject, in one click. */
+  onPropose?: () => void;
 }) {
+  const proposes = onPropose && rows.some((row) => row.kind === "macro" || row.kind === "micro");
   return (
     <div className="grid gap-2" data-croquis-frames="">
-      <span className="text-xs font-semibold text-muted-foreground">Encuadres</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-foreground">Encuadres</span>
+        {proposes ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-[13px]"
+            disabled={!placed || !canEdit}
+            title="Centra los croquis en el inmueble: macrolocalización con zoom 13.25 y microlocalización con zoom 15. Después ajusta el zoom de cada uno."
+            onClick={onPropose}
+            data-croquis-propose=""
+          >
+            <MapPinned data-icon="inline-start" />
+            Proponer macro y micro
+          </Button>
+        ) : null}
+      </div>
       <p className="text-xs text-muted-foreground">
         {placed
           ? `El recuadro punteado del mapa es la imagen de ${croquisKind(active).title.toLowerCase()}: lo que queda dentro es exactamente lo que sale en el croquis. Acerca, aleja o mueve el mapa y el encuadre lo sigue; con − y + el zoom cambia de a un cuarto.`
@@ -89,16 +110,16 @@ export function CroquisFramesSection({
       </p>
       {rows.map(({ kind, zoom, outside, included }) => (
         <div key={kind} className="grid gap-1.5" data-croquis-frame={kind}>
-          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-36 font-medium">{croquisKind(kind).title}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">zoom {formatZoom(zoom)}</span>
+            <span className="text-[13px] font-medium text-muted-foreground tabular-nums">zoom {formatZoom(zoom)}</span>
             {onNudgeZoom ? (
               <span className="inline-flex items-center gap-0.5">
                 <Button
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="size-7"
+                  className="size-8"
                   disabled={!placed || !canEdit}
                   aria-label={`Alejar un cuarto de zoom (${croquisKind(kind).title})`}
                   title="Alejar un cuarto de zoom"
@@ -110,7 +131,7 @@ export function CroquisFramesSection({
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="size-7"
+                  className="size-8"
                   disabled={!placed || !canEdit}
                   aria-label={`Acercar un cuarto de zoom (${croquisKind(kind).title})`}
                   title="Acercar un cuarto de zoom"
@@ -121,8 +142,8 @@ export function CroquisFramesSection({
               </span>
             ) : null}
             {kind === active ? (
-              <span className="inline-flex h-7 min-w-28 flex-1 items-center gap-1 text-xs leading-tight font-medium text-primary" role="status" data-croquis-frame-active="">
-                <Crosshair className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="inline-flex h-8 min-w-28 flex-1 items-center gap-1.5 text-[13px] leading-tight font-medium text-primary" role="status" data-croquis-frame-active="">
+                <Crosshair className="size-4 shrink-0" aria-hidden="true" />
                 En el mapa: muévelo para encuadrarlo
               </span>
             ) : (
@@ -130,7 +151,7 @@ export function CroquisFramesSection({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8 text-[13px]"
                 disabled={!placed || !mapReady}
                 title="Lleva el mapa a este croquis; desde ahí, mover o acercar el mapa cambia su encuadre"
                 onClick={() => onFrameOnMap(kind)}
@@ -147,7 +168,7 @@ export function CroquisFramesSection({
                   ? `Ningún comparable cabe en este encuadre (zoom ${formatZoom(zoom)}); la imagen saldría sin ellos.`
                   : `${outside.length} de ${included} comparables quedan fuera de este encuadre: ${pinsByMarketText(outside)}.`}
               </span>
-              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={!canEdit} onClick={() => onFitComparables(kind)}>
+              <Button type="button" size="sm" variant="outline" className="h-8 text-[13px]" disabled={!canEdit} onClick={() => onFitComparables(kind)}>
                 Encuadrar los comparables
               </Button>
             </div>
@@ -399,15 +420,10 @@ export function CroquisStatusStrip({ children }: { children: ReactNode }) {
 export function PendingCroquisNotice({
   pending,
   disabled,
-  onGenerate,
-  onAnother,
   onDiscard,
 }: {
   pending: readonly PendingCroquis[];
   disabled: boolean;
-  onGenerate: () => void;
-  /** After a «Generar», while the changes are for the next one: «Generar otro croquis», which the notice of the first one had. */
-  onAnother?: () => void;
   /** Absent: nothing to return to (the changes are the whole valuation's, from another time). */
   onDiscard?: () => void;
 }) {
@@ -423,22 +439,15 @@ export function PendingCroquisNotice({
             </li>
           ))}
         </ul>
+        <p className="text-xs text-muted-foreground">Ya están guardados; el botón de abajo los pone en la imagen.</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled} onClick={onGenerate}>
-          Generar ahora
-        </Button>
-        {onAnother ? (
-          <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled} onClick={onAnother} data-croquis-another="">
-            Generar otro croquis
-          </Button>
-        ) : null}
-        {onDiscard ? (
+      {onDiscard ? (
+        <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={disabled} onClick={onDiscard}>
             Descartar cambios
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -460,29 +469,22 @@ export function ScreenOnlyMapNotice({ mapType }: { mapType: MapType }) {
 
 /**
  * After «Generar» (video 8.5, 7:35: the generator closed and he could not
- * make another view from the same setup): what went where, and the
- * generator stays open with «Generar otro croquis» and «Cerrar el generador».
+ * make another view from the same setup): what went where, said plainly
+ * (video 9.6, 13:25: «Generar otro croquis» seemed to do nothing). The
+ * generator stays open; its buttons below make another, and the ✕ closes it.
  */
-export function CroquisDoneNotice({ message, onAnother, onClose }: { message: string; onAnother?: () => void; onClose: () => void }) {
+export function CroquisDoneNotice({ message }: { message: string }) {
   return (
-    <div className="flex h-full flex-col gap-2 rounded-md border border-success/40 bg-success/10 px-3 py-2 text-xs" role="status" data-croquis-done="">
+    <div className="flex h-full flex-col gap-1 rounded-md border border-success/40 bg-success/10 px-3 py-2 text-[13px]" role="status" data-croquis-done="">
       <p className="flex min-h-0 flex-1 items-start gap-1.5 overflow-y-auto">
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
         <span>
-          {message} El generador sigue abierto con tus calles, trazos y encuadres: cambia lo que quieras y genera otro, o ciérralo. Guarda el avalúo para
-          conservarlo.
+          <span className="font-medium">Listo.</span> {message}
         </span>
       </p>
-      <div className="flex flex-wrap gap-2">
-        {onAnother ? (
-          <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={onAnother} data-croquis-another="">
-            Generar otro croquis
-          </Button>
-        ) : null}
-        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={onClose}>
-          Cerrar el generador
-        </Button>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Guarda el avalúo para conservarlo. Puedes seguir ajustando y reemplazarlo, agregar otro junto a él, o cerrar con la ✕.
+      </p>
     </div>
   );
 }

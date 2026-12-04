@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { cn } from "@/lib/utils";
+
 import { COMPARABLE_PIN_COLORS, STREET_LABEL_FONT_FAMILY, SUBJECT_PIN_COLOR, type ComparablePin, type PrintedLabel } from "../croquis";
 import { FREE_LINE_OPACITY, type FreeLine, type FreeLineStyle } from "../free-lines";
 import { detachFromMap } from "../google-maps-loader";
@@ -134,6 +136,8 @@ export interface SubjectMapProps {
   /** «Ver como se imprime»: the image of the base map the croquis is stored with, over this box of the map; null shows Google's alone. */
   base?: { url: string; bounds: ViewBounds } | null;
   onStreetClick?: (name: string) => void;
+  /** Video 9.6, 10:38: what a click on this street will do («Clic: quitar»), said under its name in the note beside the mouse. */
+  streetHint?: (name: string) => string | null;
   /** A click on the map that hit no street (nor a pin): the panel says why, when the streets did not load. */
   onMapClick?: () => void;
   /** «Trazo libre»: the lines drawn by hand, in the order they were drawn. */
@@ -162,8 +166,23 @@ export interface SubjectMapProps {
 interface Parts {
   map: google.maps.Map;
   subject: google.maps.Marker;
-  hover: google.maps.InfoWindow;
+  hover: HoverNote;
 }
+
+/**
+ * The note that names the street or the comparable under the mouse (video
+ * 9.6, 9:19 to 11:22: Google's bubble with its ✕ covered the street and the
+ * pins under it and took their clicks, «el letrero debería ser únicamente
+ * informativo, por un costado… que no estorbe»). Small, beside the mouse
+ * and transparent to it: every click goes to what is under it.
+ */
+interface HoverNote {
+  show: (name: string, detail?: string | null) => void;
+  close: () => void;
+}
+
+/** How far from the mouse the note sits, in pixels: beside it, never under it. */
+const NOTE_GAP = 14;
 
 /**
  * Whose the mouse is (1 Dec 2026): the streets are hit by pixel, also under
@@ -177,6 +196,10 @@ interface PointerGuard {
   at: Offset | null;
   /** The last press began on a name, its handle or a pin: its click is not for the streets nor the map. */
   pressOnMarker: boolean;
+  /** Where the last press began; a press released farther than STILL from it moved the map and is not a click on a street (video 9.6, 10:00). */
+  pressedAt: Offset | null;
+  /** The pointer went farther than STILL from where the last press began. */
+  dragged: boolean;
   /** Where that press was released: until the pointer really moves from there, no bubble opens. */
   quietFrom: Offset | null;
 }
@@ -210,7 +233,15 @@ export function SubjectMap(props: SubjectMapProps) {
 
   const { subject, onSubjectMove, clean, mapType, pins, streets, highlights, labels, selectedLabel = null, base = null, view, freeLines = NO_LINES, draft = null, draftStyle, selectedLineId = null } = props;
   const labelMarkers = useRef(new Map<string, LabelMarkers>());
-  const guard = useRef<PointerGuard>({ at: null, pressOnMarker: false, quietFrom: null });
+  const guard = useRef<PointerGuard>({ at: null, pressOnMarker: false, quietFrom: null, pressedAt: null, dragged: false });
+  const noteRef = useRef<HTMLDivElement>(null);
+  /** The street the note names: after a click it says at once what the next click does. */
+  const noteStreet = useRef<string | null>(null);
+  const { streetHint } = props;
+  useEffect(() => {
+    const name = noteStreet.current;
+    if (name) partsRef.current?.hover.show(name, streetHint?.(name));
+  }, [streetHint]);
   /** Takes away the tint and the bubble of the street under the mouse. */
   const leaveStreet = useRef<(() => void) | null>(null);
   const draggable = Boolean(onSubjectMove);
@@ -257,12 +288,14 @@ export function SubjectMap(props: SubjectMapProps) {
     const onPointerDown = (event: PointerEvent) => {
       const at = pointerAt(event);
       const onLabel = overLabel(at);
-      guard.current = { at, pressOnMarker: onLabel, quietFrom: onLabel ? at : null };
+      guard.current = { at, pressOnMarker: onLabel, quietFrom: onLabel ? at : null, pressedAt: at, dragged: false };
       if (onLabel) leaveStreet.current?.();
     };
     const onPointerMove = (event: PointerEvent) => {
       const state = guard.current;
       state.at = pointerAt(event);
+      if (event.buttons && state.pressedAt && Math.hypot(state.at.x - state.pressedAt.x, state.at.y - state.pressedAt.y) > STILL) state.dragged = true;
+      placeNote(container, state.at);
       // While it drags the marker nothing opens; once released, only when the pointer leaves that place.
       if (state.pressOnMarker && event.buttons) state.quietFrom = state.at;
       else if (state.quietFrom && Math.hypot(state.at.x - state.quietFrom.x, state.at.y - state.quietFrom.y) > STILL) state.quietFrom = null;
@@ -326,7 +359,30 @@ export function SubjectMap(props: SubjectMapProps) {
         : undefined;
       if (center && zoom !== undefined) latest.current.onViewChange({ center: [center.lat(), center.lng()], zoom, bounds });
     });
-    partsRef.current = { map, subject: marker, hover: new google.maps.InfoWindow({ disableAutoPan: true }) };
+    const hover: HoverNote = {
+      show: (name, detail) => {
+        const note = noteRef.current;
+        if (!note) return;
+        const title = document.createElement("strong");
+        title.dataset.croquisTipName = "";
+        title.className = "block font-semibold";
+        title.textContent = name;
+        const parts: Node[] = [title];
+        if (detail) {
+          const line = document.createElement("span");
+          line.className = "block text-muted-foreground";
+          line.textContent = detail;
+          parts.push(line);
+        }
+        note.replaceChildren(...parts);
+        note.hidden = false;
+        if (guard.current.at) placeNote(container, guard.current.at);
+      },
+      close: () => {
+        if (noteRef.current) noteRef.current.hidden = true;
+      },
+    };
+    partsRef.current = { map, subject: marker, hover };
     return () => {
       container.removeEventListener("pointerdown", onPointerDown, { capture: true });
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
@@ -376,8 +432,7 @@ export function SubjectMap(props: SubjectMapProps) {
       });
       holdPress(marker);
       marker.addListener("mouseover", () => {
-        parts.hover.setContent(`<strong>${pin.label}</strong><br>${escapeHtml(pin.location)}`);
-        parts.hover.open({ map: parts.map, anchor: marker, shouldFocus: false });
+        parts.hover.show(pin.label, pin.location);
       });
       marker.addListener("mouseout", () => parts.hover.close());
       return marker;
@@ -406,26 +461,28 @@ export function SubjectMap(props: SubjectMapProps) {
           if (!entered) return;
           entered = false;
           leaveStreet.current = null;
+          noteStreet.current = null;
           line.setOptions({ strokeOpacity: 0 });
           parts.hover.close();
         };
-        const enter = (event: google.maps.PolyMouseEvent) => {
+        const enter = () => {
           if (guard.current.quietFrom || overLabel(guard.current.at)) return leave();
           if (entered) return;
           leaveStreet.current?.();
           entered = true;
           leaveStreet.current = leave;
+          noteStreet.current = way.n;
           line.setOptions({ strokeOpacity: 0.25 });
-          parts.hover.setContent(`<strong>${escapeHtml(way.n)}</strong>`);
-          if (event.latLng) parts.hover.setPosition(event.latLng);
-          parts.hover.open({ map: parts.map, shouldFocus: false });
+          parts.hover.show(way.n, latest.current.streetHint?.(way.n));
         };
         line.addListener("mouseover", enter);
         // Out of a name and over the same street, there is no second «mouseover».
         line.addListener("mousemove", enter);
         line.addListener("mouseout", leave);
         line.addListener("click", () => {
-          if (!guard.current.pressOnMarker) latest.current.onStreetClick?.(way.n);
+          // A press that moved the map is not a click on the street it ended on (video 9.6, 10:00: a street removed came back).
+          if (guard.current.pressOnMarker || guard.current.dragged) return;
+          latest.current.onStreetClick?.(way.n);
         });
         return { way, line };
       });
@@ -734,7 +791,31 @@ export function SubjectMap(props: SubjectMapProps) {
     map.setZoom(view.zoom);
   }, [view]);
 
-  return <div ref={containerRef} role="application" aria-label="Mapa de ubicación del inmueble" className={props.className ?? "h-[380px] w-full sm:h-[460px]"} />;
+  return (
+    <div className={cn("relative", props.className ?? "h-[380px] w-full sm:h-[460px]")}>
+      <div ref={containerRef} role="application" aria-label="Mapa de ubicación del inmueble" className="h-full w-full" />
+      <div
+        ref={noteRef}
+        hidden
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 z-[3] max-w-60 rounded-sm border border-border/60 bg-background/80 px-1.5 py-0.5 text-[11px] leading-snug text-foreground shadow-xs"
+        data-croquis-tip=""
+      />
+    </div>
+  );
+}
+
+/** The note beside the pointer (`at`, from the center of the map), turned to the other side near the right or bottom edge. */
+function placeNote(container: HTMLElement, at: Offset) {
+  const note = container.parentElement?.querySelector<HTMLElement>("[data-croquis-tip]");
+  if (!note || note.hidden) return;
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  const x = at.x + width / 2;
+  const y = at.y + height / 2;
+  const left = x + NOTE_GAP + note.offsetWidth > width ? x - NOTE_GAP - note.offsetWidth : x + NOTE_GAP;
+  const top = y + NOTE_GAP + note.offsetHeight > height ? y - NOTE_GAP - note.offsetHeight : y + NOTE_GAP;
+  note.style.transform = `translate(${Math.max(0, left)}px, ${Math.max(0, top)}px)`;
 }
 
 function escapeHtml(text: string) {
