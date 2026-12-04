@@ -25,7 +25,8 @@ export function readStoredExternalPreview(): boolean {
 
 /**
  * "2 pantallas" preview: opens the popup window and keeps it in sync with the
- * editor over a BroadcastChannel while the split layout is external.
+ * editor over a BroadcastChannel, also after the editor shows another layout
+ * while the window is still open.
  */
 export function useExternalPreviewSync({
   onNavigate,
@@ -117,24 +118,27 @@ export function useExternalPreviewSync({
     postExternalPreviewState();
   }, [externalPreviewPayload, postExternalPreviewState]);
 
+  // Leaving «2 pantallas» on purpose (not a reload) clears the stored choice.
   useEffect(() => {
-    if (workspaceMode !== "split" || splitLayout !== "external") {
-      externalPreviewChannelRef.current?.close();
-      externalPreviewChannelRef.current = null;
-      // Clear external preview flag if user explicitly left external mode; the
-      // first render after a reload is not external yet and must keep it.
-      if (wasExternalRef.current) {
-        try { localStorage.removeItem("valuoExternalPreview"); } catch {}
-      }
-      wasExternalRef.current = false;
+    if (workspaceMode === "split" && splitLayout === "external") {
+      wasExternalRef.current = true;
+      if (typeof BroadcastChannel === "undefined") toast.error("Tu navegador no permite sincronizar la vista en 2 pantallas.");
       return;
     }
-    wasExternalRef.current = true;
+    if (wasExternalRef.current) {
+      try { localStorage.removeItem("valuoExternalPreview"); } catch {}
+    }
+    wasExternalRef.current = false;
+  }, [splitLayout, workspaceMode]);
 
-    if (typeof BroadcastChannel === "undefined") {
-      toast.error("Tu navegador no permite sincronizar la vista en 2 pantallas.");
-      return;
-    }
+  /*
+   * The channel stays open whatever the layout shown: a preview window left
+   * open after going back to the editor alone kept the last state and did not
+   * turn its pages (videos 9.7, 16:39, and 9.11, 00:55: «no está
+   * actualizada»). With no window listening, a message reaches nobody.
+   */
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
 
     const channel = new BroadcastChannel(externalPreviewChannelName);
     externalPreviewChannelRef.current = channel;
@@ -156,7 +160,7 @@ export function useExternalPreviewSync({
         externalPreviewChannelRef.current = null;
       }
     };
-  }, [externalPreviewChannelName, postExternalPreviewState, splitLayout, workspaceMode]);
+  }, [externalPreviewChannelName, postExternalPreviewState]);
 
   useEffect(() => {
     if (workspaceMode === "split" && splitLayout === "external") {

@@ -95,8 +95,13 @@ export interface CroquisFrame {
   zoom: number;
 }
 
-export const MACRO_FRAME: CroquisFrame = { offset: [0, 0], zoom: 15 };
-export const MICRO_FRAME: CroquisFrame = { offset: [0, 0], zoom: 17 };
+/**
+ * Video 9.6, 14:09 (3 Dec 2026): the proposal of a new croquis is a macro at
+ * zoom 13.25 and a micro at 15, both on the subject («el micro está muy
+ * micro»); until then 15 and 17. The appraiser adjusts the zoom from there.
+ */
+export const MACRO_FRAME: CroquisFrame = { offset: [0, 0], zoom: 13.25 };
+export const MICRO_FRAME: CroquisFrame = { offset: [0, 0], zoom: 15 };
 
 /**
  * The steps a croquis is framed in: a quarter of a zoom (video 8.14, 27 nov

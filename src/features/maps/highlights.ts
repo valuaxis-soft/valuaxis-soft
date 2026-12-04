@@ -78,6 +78,39 @@ export function paintStreet(paint: StreetPaint, name: string, category: Category
   return next;
 }
 
+/**
+ * What a click on a street of the generator's map will do, said in the note
+ * beside the mouse (video 9.6, 9:39: «le debo de dar doble clic, primero me
+ * las marca como…»: with another category chosen, the first click repaints
+ * a street and only the second takes it away).
+ */
+export function streetClickHint(name: string, highlights: { front: string | null; paint: StreetPaint }, category: CategoryKey): string {
+  if (name === highlights.front) return "Calle de frente: siempre se resalta";
+  const painted = highlights.paint.get(name);
+  if (painted === category) return `${HIGHLIGHT_TITLES[painted]} · clic: quitar`;
+  if (painted) return `${HIGHLIGHT_TITLES[painted]} · clic: cambiar a ${HIGHLIGHT_TITLES[category].toLowerCase()}`;
+  return `Clic: resaltar como ${HIGHLIGHT_TITLES[category].toLowerCase()}`;
+}
+
+/**
+ * The streets a pin moved by hand keeps (video 9.6, 9:55: «ya las tenía
+ * eliminadas… sin querer moví aquí esto y me volvió a aparecer»): only its
+ * front street is detected again; the ones the appraiser painted or took
+ * away stay as he left them. A pin placed by a search, somewhere else, or
+ * a valuation with nothing painted yet takes the whole suggestion.
+ */
+export function reseededHighlights(
+  current: { front: string | null; paint: StreetPaint },
+  detection: StreetDetection,
+  ways: readonly StreetWay[],
+  how: "all" | "front",
+): { front: string | null; paint: StreetPaint } {
+  if (how === "all" || (current.front === null && current.paint.size === 0)) return { front: detection.front, paint: seedPaint(detection, ways) };
+  const paint = new Map(current.paint);
+  if (detection.front !== null) paint.delete(detection.front);
+  return { front: detection.front, paint };
+}
+
 /** OpenStreetMap rank → category: 1–2 avenues, 3 secondary, 4 tertiary. "Cuarta" is only painted by hand. */
 export function categoryForRank(rank: number): CategoryKey {
   return rank <= 2 ? "principal" : rank === 3 ? "secundaria" : "terciaria";

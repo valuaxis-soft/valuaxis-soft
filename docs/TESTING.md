@@ -42,6 +42,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `formula-cells.e2e.ts` maneja en un navegador las celdas de la tabla de instalaciones especiales de Costos como en Excel (videos 9.2 y 9.3): una fórmula que lee una columna borrada da `#REF!` y ningún valor, y Ctrl+Z lo regresa; «Insertar columna» del clic derecho de una celda; un clic y escribir reemplaza la cifra, doble clic va al final; un valor escrito sobre la fórmula del sistema la ofrece en la barra (mismas condiciones).
 
+`preview-window-sync.e2e.ts` abre la vista previa en su ventana aparte con el editor solo (sin «2 pantallas») y comprueba que lo que se escribe en un concepto llega a la ventana (videos 9.7 y 9.11; mismas condiciones).
+
 `first-visit-navigation.e2e.ts` crea un avalúo desde «Nuevo avalúo» con la plantilla por defecto (video 9.2): el menú de secciones no salta ningún número romano y muestra los mismos que imprime el dictamen; la primera visita a Costos, Mercado venta, Mercado rentas, Métodos, Conclusión e Ingresos no marca «Cambios pendientes» ni guarda; «Vista previa» guarda lo que el editor muestra y, al volver a abrirlo, el menú es el mismo (mismas condiciones).
 
 `conclusion-boxes-polish.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas): en Rentas, las etiquetas largas de los recuadros se leen en un renglón en el editor y en la vista previa y el marco grueso tiene el mismo color en los dos; la barra de fórmulas de una cifra de «Determinación del valor» de Ingresos lleva el nombre de su renglón; y en Costos un clic seguido de lo que se escribe, sin pausa, deja exactamente lo escrito.

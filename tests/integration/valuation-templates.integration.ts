@@ -26,7 +26,7 @@ import { moveBlockToSection, pasteBlock } from "../../src/features/valuations/se
 import { templateTexts, textsToReview } from "../../src/features/valuations/services/template-texts";
 import type { ValuationTemplateSummary } from "../../src/features/valuations/services/valuation-template.service";
 import { getValuationCreationCatalogs } from "../../src/features/valuations/services/valuation-catalogs.service";
-import { saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
 import { createValuationFixture, prisma, TestCookieJar, withCookies } from "./support";
 
@@ -148,6 +148,25 @@ test("a template is saved from the firm's valuation, listed, renamed and removed
   assert.equal(removed.status, 204);
   assert.equal((await call(jar, getTemplate, "GET", `/api/plantillas/${summary.id}`, undefined, summary.id)).status, 404);
   assert.deepEqual((await call(jar, listTemplates as Handler, "GET", "/api/plantillas")).body!.data, []);
+});
+
+test("video 9.11: a concluded valuation is saved as a template and stays concluded, as it was", async () => {
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture);
+  const customId = await captureDocument(fixture);
+  await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
+  const before = await getValuationByPublicId(fixture.publicId, fixture.organizationId);
+
+  const created = await call(jar, postTemplate, "POST", "/api/plantillas", { name: "Casa concluida", valuationId: fixture.publicId });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const summary = created.body!.data as ValuationTemplateSummary;
+  const read = await call(jar, getTemplate, "GET", `/api/plantillas/${summary.id}`, undefined, summary.id);
+  const content = (read.body!.data as { content: DocumentTemplateContent }).content;
+  assert.equal(content.sections.find((section) => section.id === customId)?.title, "PLANOS");
+
+  const after = await getValuationByPublicId(fixture.publicId, fixture.organizationId);
+  assert.equal(after?.locked, true, "it is still concluded");
+  assert.deepEqual(after, before, "nothing of the concluded valuation changed");
 });
 
 test("saving under a taken name is refused unless replaced: a new version, read by new valuations and by the import", async () => {

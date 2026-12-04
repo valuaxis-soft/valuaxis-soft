@@ -30,6 +30,7 @@ import {
   contentDestinations,
   contentItemDestinations,
   contentItemLockReason,
+  imageDestinations,
   structureLockReason,
   transferPositions,
   type ContainerAddress,
@@ -532,13 +533,19 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
   const [moving, setMoving] = useState(false);
   const { pick, positionPicker } = useMoveWithPosition({
     moving: { item },
-    onMove: (destination, position) => { if (source) transfer?.moveItem(source, item, destination.address, position); },
+    // An image moves by the rules of «Mover a…» of an image (video 9.6, 16:43): the calculation's fichas stay, Datos keeps its own.
+    onMove: (destination, position) => {
+      if (!source) return;
+      if (item.type === "image") transfer?.moveImage(source, item.id, destination.address, position);
+      else transfer?.moveItem(source, item, destination.address, position);
+    },
   });
   if (!transfer || !source) return null;
   const lock = transfer.readOnly ? READ_ONLY_LOCK : contentItemLockReason(transfer.sections, source, item);
   const copyLock = lock ?? contentItemLockReason(transfer.sections, source, item, true);
   const name = ITEM_NAMES[item.type];
-  const options = moving ? containerOptions(contentItemDestinations(transfer.sections, source), pick) : [];
+  const destinations = item.type === "image" ? imageDestinations(transfer.sections, source, item.id) : contentItemDestinations(transfer.sections, source);
+  const options = moving ? containerOptions(destinations, pick) : [];
   return (
     <>
       <DropdownMenu>

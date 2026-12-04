@@ -318,7 +318,7 @@ test("images that share a row print as a compact framed pair with their captions
   // An image alone in its row keeps its own proportions and room, framed with the same line.
   const alone = renderItems(block({ apartados: [{ ...sketches, contentLayout: rowsOf([{ type: "image", id: "macro" }], [{ type: "image", id: "micro" }]) }] }));
   assert.doesNotMatch(alone, /aspect-video/);
-  assert.equal(alone.match(/data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white">/g)?.length, 2);
+  assert.equal(alone.match(/data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white"(?: style="min-height:96px")?>/g)?.length, 2);
   // From print version 5 the room around it is half (video 9.6, 26:26).
   assert.equal(alone.match(/class="my-2"/g)?.length, 2);
 });

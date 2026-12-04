@@ -97,15 +97,17 @@ export function mergeDatosImages(
   sections: AppSection[],
   storedImages: DatosImageResponse[],
 ) {
+  // Placed anywhere in the document: one moved out of Datos with its subbloque (to the photo annex) is not added back to
+  // the block it was uploaded to (video 9.12, 04:37: «estas las moví a otra sección… siguen apareciendo aquí»).
+  const placedIds = new Set(
+    sections.flatMap((section) => section.blocks.flatMap((block) => [
+      ...block.images.map((image) => image.id),
+      ...block.apartados.flatMap((subBlock) => subBlock.images.map((image) => image.id)),
+    ])),
+  );
   return sections.map((section) => {
     if (section.id !== "datos" && section.id !== "datosGenerales") return section;
 
-    const placedIds = new Set(
-      section.blocks.flatMap((block) => [
-        ...block.images.map((image) => image.id),
-        ...block.apartados.flatMap((subBlock) => subBlock.images.map((image) => image.id)),
-      ]),
-    );
     const storedById = new Map(storedImages.map((image) => [image.id, image]));
     const unplaced = storedImages.filter((image) => !placedIds.has(image.id));
 
@@ -224,6 +226,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.documentTitle ? { documentTitle: section.documentTitle } : {}),
     ...(section.palette ? { palette: section.palette } : {}),
     ...(section.typography ? { typography: section.typography } : {}),
+    ...(section.pageNumbers ? { pageNumbers: section.pageNumbers } : {}),
     ...(section.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(section.advertiserData ? { advertiserData: true } : {}),
     ...(section.aiToolsLegend ? { aiToolsLegend: true } : {}),

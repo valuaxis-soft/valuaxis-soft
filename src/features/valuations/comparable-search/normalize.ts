@@ -169,6 +169,17 @@ export function provenanceNote(sourceLabel: string, origin: string | null) {
 }
 
 /**
+ * The observations of a comparable as the dictamen prints them: without the
+ * line that says where it was found (video 9.5, 03:44: «esto no debe de
+ * aparecer… es un dato únicamente de referencia»). The comparable's ficha
+ * keeps it. Null when nothing else is left.
+ */
+export function printedNotes(notes: string | null | undefined): string | null {
+  const own = (notes ?? "").split("\n").filter((line) => !line.trim().startsWith(PROVENANCE_PREFIX)).join("\n").trim();
+  return own || null;
+}
+
+/**
  * The comparable with the note of where it was found at the end of its notes.
  * A note left by an earlier search is replaced, not stacked.
  */

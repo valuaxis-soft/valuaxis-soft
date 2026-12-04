@@ -31,7 +31,7 @@ import {
 } from "../src/features/maps/croquis";
 import { croquisStreets } from "../src/features/maps/croquis-streets";
 import { DEFAULT_HIGHLIGHT_STYLES, withPlacedLabel, type StreetHighlights } from "../src/features/maps/highlights";
-import { MICRO_FRAME, frameCenter } from "../src/features/maps/map-styles";
+import { frameCenter } from "../src/features/maps/map-styles";
 import { composeCroquisImage } from "../src/features/maps/server/croquis-image.service";
 import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../src/features/maps/static-map";
 import { addressStreet, preferredStreetName, sameStreet, withPreferredStreetNames } from "../src/features/maps/street-names";
@@ -74,7 +74,7 @@ test("FAL-10: the default frame of the map of comparables left most of them out 
   assert.deepEqual(comparablesFitFrame(SUBJECT, []), COMPARABLES_FRAME);
   assert.equal(comparablesFitFrame(SUBJECT, pins.slice(13, 14)).zoom, 17);
   // A micro croquis with the comparables at zoom 17 takes none of the far ones: the generator says how many.
-  assert.equal(pinsOutsideFrame(SUBJECT, MICRO_FRAME.zoom, pins).length, 13, "only the two next door fit");
+  assert.equal(pinsOutsideFrame(SUBJECT, 17, pins).length, 13, "only the two next door fit");
 });
 
 test("FAL-10: the legend names each market with the numbers its tables print, only for the pins the image shows", () => {

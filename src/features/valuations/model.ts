@@ -442,8 +442,13 @@ export type Block = {
   awaitingCalculation?: boolean;
 };
 
-/** The photos a row (2 or 3) and the size of each (in % of its cell, 50–100) of a block of photographs. */
-export type PhotoGridSettings = { perRow: 2 | 3; size: number };
+/**
+ * The photos a row (1, 2 or 3) and the size of each (in % of its cell,
+ * 50–100) of a block of photographs; for the fichas of comparables, how
+ * their photos sit in their frames too (`fit`: fill it, the default, or show
+ * the whole photo), as any image offers (video 9.6, 19:01).
+ */
+export type PhotoGridSettings = { perRow: 1 | 2 | 3; size: number; fit?: "cover" | "contain" };
 
 export const PHOTO_GRID_SIZES = { min: 50, max: 100 } as const;
 
@@ -451,9 +456,10 @@ export const PHOTO_GRID_SIZES = { min: 50, max: 100 } as const;
 export function readPhotoGrid(value: unknown): PhotoGridSettings | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { perRow, size } = value as Record<string, unknown>;
-  if (perRow !== 2 && perRow !== 3) return undefined;
+  if (perRow !== 1 && perRow !== 2 && perRow !== 3) return undefined;
   const width = typeof size === "number" && Number.isFinite(size) ? Math.min(PHOTO_GRID_SIZES.max, Math.max(PHOTO_GRID_SIZES.min, Math.round(size))) : 100;
-  return { perRow, size: width };
+  const { fit } = value as Record<string, unknown>;
+  return { perRow, size: width, ...(fit === "cover" || fit === "contain" ? { fit } : {}) };
 }
 
 export type AppSection = {
@@ -479,6 +485,8 @@ export type AppSection = {
   titleBand?: "filled" | "outline";
   /** «Marco de las tablas» of the whole document (video 9.10). Carátula section only; absent means none. */
   tableFrame?: "none" | "thin" | "medium" | "thick";
+  /** The numbers on the foot of the pages (page-numbering.ts). Carátula section only; absent, the default of its print rules. */
+  pageNumbers?: import("./services/page-numbering").PageNumbering;
   /**
    * The name of the document, in the band under the header of every page.
    * Carátula section only; absent, the one of the kind of property

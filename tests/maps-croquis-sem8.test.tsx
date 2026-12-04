@@ -305,12 +305,11 @@ test("video 8.5, 8:34: after generating, «Generar otro croquis» adds the next 
   const viaSection = placeGeneratedCroquis(start, { mode: "section", captures: ["macro"] }, generated("c", "macro"));
   assert.ok(viaSection.sections && viaSection.at);
   assert.equal(findCroquisById(viaSection.sections, documentCroquis(viaSection.sections)[0].image.id)?.blockId, viaSection.at.blockId);
-  // The generator stays open after «Generar» and says what went where, with «Generar otro croquis» and «Cerrar el generador».
-  const done = renderToStaticMarkup(<CroquisDoneNotice message="Macrolocalización: colocado en Terreno." onAnother={NO_OP} onClose={NO_OP} />);
-  assert.match(done, /Macrolocalización: colocado en Terreno\. El generador sigue abierto con tus calles, trazos y encuadres/);
-  assert.match(done, /Generar otro croquis/);
-  assert.match(done, /Cerrar el generador/);
-  assert.doesNotMatch(renderToStaticMarkup(<CroquisDoneNotice message="Listo." onClose={NO_OP} />), /Generar otro croquis/);
+  // The generator stays open after «Generar» and says what went where; since video 9.6 (12:00) the notice has no buttons of its own:
+  // «Agregar como croquis nuevo» and «Generar» are the two under the controls, and the ✕ closes the window.
+  const done = renderToStaticMarkup(<CroquisDoneNotice message="Macrolocalización: colocado en Terreno." />);
+  assert.match(done, /Listo\.<\/span> Macrolocalización: colocado en Terreno\./);
+  assert.doesNotMatch(done, /<button/);
 });
 
 test("video 8.5, 12:05: a click on an image of the editor opens it enlarged, without going to the preview", () => {

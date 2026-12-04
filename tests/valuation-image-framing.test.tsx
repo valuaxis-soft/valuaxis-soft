@@ -66,7 +66,7 @@ test("annex photos sit in a frame with a firm line; a vertical photo can fill it
 
 test("a lone image (a plan) prints framed and centered, never taller than the page leaves room for", () => {
   const plan = renderToStaticMarkup(createElement(DocumentImage, { image: image({ captionEnabled: true, captionText: "PLANTA BAJA" }) }));
-  assert.match(plan, /<figure class="mx-auto[^"]*"[^>]*data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white"><img[^>]*style="max-height:600px[^"]*"/);
+  assert.match(plan, /<figure class="mx-auto[^"]*"[^>]*data-image-frame="lone"><div class="mx-auto relative overflow-hidden border-2 border-slate-500 bg-white"(?: style="min-height:96px")?><img[^>]*style="max-height:600px[^"]*"/);
   assert.match(plan, /<\/div><figcaption class="mt-1 [^"]*text-center">PLANTA BAJA<\/figcaption><\/figure>$/);
 });
 

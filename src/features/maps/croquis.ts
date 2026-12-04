@@ -144,6 +144,19 @@ export const croquisSettingsSchema = z.object({
 
 export type CroquisSettings = z.infer<typeof croquisSettingsSchema>;
 
+/**
+ * Video 9.6, 14:28: «generar propuestas de uno macro y uno micro… macro
+ * 13.25 y el micro tipo 15 sobre el sujeto… y ya ellos ajustan el zoom»:
+ * the frames of the croquis asked for, both centered on the subject.
+ */
+export function proposedFrames(kinds: readonly CroquisKind[]): Partial<Record<CroquisKind, CroquisFrame>> {
+  const proposal: Partial<Record<CroquisKind, CroquisFrame>> = { macro: MACRO_FRAME, micro: MICRO_FRAME };
+  return Object.fromEntries(kinds.flatMap((kind) => {
+    const frame = proposal[kind];
+    return frame ? [[kind, { offset: [0, 0] as LatLon, zoom: frame.zoom }]] : [];
+  }));
+}
+
 export const DEFAULT_CROQUIS_SETTINGS: CroquisSettings = {
   macro: MACRO_FRAME,
   micro: MICRO_FRAME,

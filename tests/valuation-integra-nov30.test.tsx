@@ -305,6 +305,7 @@ test("the round has one print version: a dictamen concluded before it keeps ever
   // 3 is the round of the videos 9.2 and 9.3; 4, its QA of 2 Dec 2026 (boxes as wide as what they hold);
   // 5, the week 9 round: boxes only framed, frame of the tables from the document, and the concepts
   // of the videos 9.6–9.9 (MXN, framed cells, sangría of paragraphs, half the gap), the carátula
-  // (spacer dot, signature lines, title as written, marked captions).
+  // (spacer dot, signature lines, title as written, marked captions) and the dictamen
+  // (page numbers, tight conclusion, comparable fichas framed, a lone image that does not load).
   assert.equal(CURRENT_PRINT_VERSION, 5);
 });

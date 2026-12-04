@@ -1,6 +1,7 @@
 import type { AppSection, Block, Concept } from "@/features/valuations/model";
 import { resolveEffectiveConcept } from "@/features/valuations/concept-links";
 import { COMPANY_HEADER_BLOCK_ID } from "@/features/valuations/services/caratula-company-header";
+import { extractStorageKey } from "@/features/valuations/services/image-source";
 import { normalizeBlockFlowV2, isBlockFlowV2, resolveBlockFlowV2 } from "@/features/valuations/services/block-flow";
 import type { Apartado, ContentLayoutItemRef } from "@/features/valuations/model";
 import {
@@ -98,7 +99,12 @@ export function getDocumentHeaderImage(sections: AppSection[]) {
 }
 
 /** Stored images taken out of the document and not yet deleted from the server. */
-export type PendingStoredImageDeletes = { headerImage: boolean; datosImageIds: string[] };
+export type PendingStoredImageDeletes = {
+  headerImage: boolean;
+  datosImageIds: string[];
+  /** The storage key of each one, when known: a copy of it elsewhere in the document keeps the file. */
+  datosImageKeys?: Record<string, string>;
+};
 
 /**
  * Which of the stored images taken out of the document the server deletes
@@ -108,17 +114,27 @@ export type PendingStoredImageDeletes = { headerImage: boolean; datosImageIds: s
  */
 export function storedImagesToDelete(savedSections: AppSection[], pending: PendingStoredImageDeletes): PendingStoredImageDeletes {
   const header = savedSections.find((section) => section.id === "caratula")?.blocks.find((block) => block.id === COMPANY_HEADER_BLOCK_ID);
+  // Anywhere in the document: a Datos image moved to another section keeps its file (video 9.12, 04:37).
   const placed = new Set(
-    savedSections
-      .filter((section) => section.id === "datos" || section.id === "datosGenerales")
-      .flatMap((section) => section.blocks.flatMap((block) => [
-        ...block.images.map((image) => image.id),
-        ...block.apartados.flatMap((subBlock) => subBlock.images.map((image) => image.id)),
-      ])),
+    savedSections.flatMap((section) => section.blocks.flatMap((block) => [
+      ...block.images.map((image) => image.id),
+      ...block.apartados.flatMap((subBlock) => subBlock.images.map((image) => image.id)),
+    ])),
   );
+  // A copy of the image (a subbloque duplicated) shows the same file under another id (video 9.12, 05:30).
+  const placedKeys = new Set(
+    savedSections.flatMap((section) => section.blocks.flatMap((block) => [
+      ...block.images.map((image) => extractStorageKey(image.src)),
+      ...block.apartados.flatMap((subBlock) => subBlock.images.map((image) => extractStorageKey(image.src))),
+    ])).filter(Boolean),
+  );
+  const copied = (id: string) => {
+    const key = pending.datosImageKeys?.[id];
+    return Boolean(key && placedKeys.has(key));
+  };
   return {
     headerImage: pending.headerImage && !header?.images.length,
-    datosImageIds: pending.datosImageIds.filter((id) => !placed.has(id)),
+    datosImageIds: pending.datosImageIds.filter((id) => !placed.has(id) && !copied(id)),
   };
 }
 

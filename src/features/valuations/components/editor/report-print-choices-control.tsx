@@ -23,7 +23,7 @@ export function ReportPrintChoicesControl({
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
   return (
-    <div className="grid gap-2 border-t pt-3" data-report-print-choices="">
+    <div className="grid gap-2 rounded-md border bg-background px-3 py-2" data-report-print-choices="">
       <h4 className="text-sm font-medium">Qué más imprime el reporte</h4>
       <div className="flex items-center gap-1.5 text-sm">
         <label className="flex items-center gap-2">

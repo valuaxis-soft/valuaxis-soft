@@ -286,13 +286,15 @@ test("video 8.14: each comparable prints as a ficha, its main photo with its num
   assert.equal(block.images.length, withData.comparables.length, "one ficha per comparable, not one image per photo");
   const first = block.images[0];
   assert.equal(first.src, "/api/archivos/imagen?key=p0", "the first photo of its gallery");
-  const top = first.captions?.find((caption) => caption.position === "top")?.text ?? "";
-  const bottom = first.captions?.find((caption) => caption.position === "bottom")?.text ?? "";
-  assert.match(top, new RegExp(`^C-${withData.comparables[0].reference} · `));
+  // Video 9.6, 15:58: every line under the photo, the number and location first.
+  assert.ok(first.captions?.every((caption) => caption.position === "bottom"));
+  const lines = first.captions?.map((caption) => caption.text) ?? [];
+  assert.match(lines[0], new RegExp(`^C-${withData.comparables[0].reference} · `));
+  const bottom = lines.join("\n");
   assert.match(bottom, /Precio: \$/);
   assert.match(bottom, /Superficie: .*m²/);
   assert.match(bottom, /Observaciones: Esquina, frente a parque/);
-  assert.doesNotMatch(block.images[1].captions?.find((caption) => caption.position === "bottom")?.text ?? "", /Observaciones/, "only when captured");
+  assert.doesNotMatch(block.images[1].captions?.map((caption) => caption.text).join("\n") ?? "", /Observaciones/, "only when captured");
   // Without photos, no ficha.
   assert.deepEqual(marketPhotoBlocks({ ...calculation, comparables: calculation.comparables.map((item) => ({ ...item, photos: [] })) }), []);
 });

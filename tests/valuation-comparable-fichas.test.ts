@@ -36,13 +36,13 @@ test("the fichas print 3 a row when chosen, the last row short but with the widt
   const byId = new Map(block.images.map((image) => [image.id, image]));
   assert.deepEqual(pairedPhotoRows(resolveContentLayout(block), byId).map((row) => row.columns.length), [2, 2, 1], "two a row by default");
   assert.deepEqual(pairedPhotoRows(resolveContentLayout(block), byId, 3).map((row) => row.columns.length), [3, 2]);
-  const printed = photoGridBlock({ ...block, photoGrid: { perRow: 3, size: 70 } });
+  const printed = photoGridBlock({ ...block, photoGrid: { perRow: 3, size: 70 } }, 4);
   assert.deepEqual(printed.contentLayout?.rows.map((row) => row.columns.length), [3, 2]);
   assert.ok(printed.images.every((image) => image.layoutWidthPercent === 70));
-  assert.ok(photoGridBlock(block).images.every((image) => image.layoutWidthPercent === undefined), "full size by default");
+  assert.ok(photoGridBlock(block, 4).images.every((image) => image.layoutWidthPercent === undefined), "before print rule 5, the size of any image");
   // The renderer gives the short last row the columns of the full ones.
   assert.match(readFileSync("src/features/valuations/components/document-block-renderer.tsx", "utf8"), /const shownColumns = shortPhotoRow \? photoGrid : columnCount;/);
-  assert.match(readFileSync("src/features/valuations/components/report-preview.tsx", "utf8"), /inPhotoGrid\(print\(photoGridBlock\(block\)\), photoGridOf\(block\)\.perRow\)/);
+  assert.match(readFileSync("src/features/valuations/components/report-preview.tsx", "utf8"), /inPhotoGrid\(print\(photoGridBlock\(block, printVersion\)\), photoGridOf\(block\)\.perRow\)/);
 });
 
 test("the order the appraiser gives the fichas is the order they print, and it survives the calculation writing them again", () => {
@@ -82,6 +82,8 @@ test("a ficha's photo fills its frame, centered, unless the comparable's photo h
 test("the grid is saved with the block and read back; anything else is not taken", () => {
   assert.deepEqual(readPhotoGrid({ perRow: 3, size: 70 }), { perRow: 3, size: 70 });
   assert.deepEqual(readPhotoGrid({ perRow: 2, size: 20 }), { perRow: 2, size: 50 }, "clamped");
+  assert.deepEqual(readPhotoGrid({ perRow: 1, size: 100, fit: "contain" }), { perRow: 1, size: 100, fit: "contain" }, "one a row, whole photos (video 9.6)");
+  assert.deepEqual(readPhotoGrid({ perRow: 2, fit: "stretch" }), { perRow: 2, size: 100 }, "an unknown fit is not taken");
   assert.equal(readPhotoGrid({ perRow: 4 }), undefined);
   const metadata = blockMetadataFromContent({ enabled: true, photoGrid: { perRow: 3, size: 85 } });
   assert.deepEqual(metadata.photoGrid, { perRow: 3, size: 85 });
@@ -89,15 +91,12 @@ test("the grid is saved with the block and read back; anything else is not taken
   assert.equal(hydrateBlockMetadata({ photoGrid: { perRow: 9 } }).photoGrid, undefined);
 });
 
-test("the panel orders by dragging and with ↑ ↓, chooses 2 or 3 a row and the size, each change undoable; the card chooses the main photo", () => {
-  const panel = readFileSync("src/features/valuations/components/workspace/comparable-fichas-panel.tsx", "utf8");
-  assert.match(panel, /draggable=\{!readOnly\}/);
-  assert.match(panel, /onDrop=/);
-  assert.match(panel, /aria-label=\{`Subir la ficha/);
-  assert.match(panel, /3 fichas/);
-  assert.match(panel, /label: "Deshacer", onClick: onUndo/);
-  const workspace = readFileSync("src/features/valuations/components/workspace/valuation-workspace.tsx", "utf8");
-  assert.match(workspace, /<ComparableFichasPanel/);
+test("each block of fichas orders by dragging and with ↑ ↓, chooses 1, 2 or 3 a row, the size and the fit; the card chooses the main photo", () => {
+  const fichas = readFileSync("src/features/valuations/components/workspace/comparable-fichas-panel.tsx", "utf8");
+  assert.match(fichas, /draggable=\{!readOnly\}/);
+  assert.match(fichas, /onDrop=/);
+  assert.match(fichas, /aria-label=\{`Subir la ficha/);
+  assert.match(fichas, /label: "Deshacer", onClick: undo/);
   const dialog = readFileSync("src/features/valuations/components/calculation/comparable-dialog.tsx", "utf8");
   assert.match(dialog, /Foto principal anterior/);
   assert.match(dialog, /Foto principal siguiente/);

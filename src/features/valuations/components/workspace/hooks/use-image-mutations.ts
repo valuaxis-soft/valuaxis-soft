@@ -10,6 +10,7 @@ import {
 } from "@/features/valuations/services/caratula-company-header";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
 import { replacedImage } from "@/features/valuations/services/document-image-layout";
+import { extractStorageKey } from "@/features/valuations/services/image-source";
 import { newId } from "../model/content-factories";
 import { imageContentFromDocumentHeaderImage } from "../model/initial-hydration";
 import { textEditGroupKey } from "../model/editor-history";
@@ -292,6 +293,14 @@ export function useImageMutations({
     if (sectionId === "datos" || sectionId === "datosGenerales") {
       const pending = pendingDeletes.current;
       if (!pending.datosImageIds.includes(imageId)) pendingDeletes.current = { ...pending, datosImageIds: [...pending.datosImageIds, imageId] };
+      // Its file, so a copy of it elsewhere keeps it (storedImagesToDelete).
+      const block = sections.find((section) => section.id === sectionId)?.blocks.find((item) => item.id === blockId);
+      const container = apartadoId ? block?.apartados.find((item) => item.id === apartadoId) : block;
+      const key = extractStorageKey(container?.images.find((image) => image.id === imageId)?.src ?? "");
+      if (key) {
+        const current = pendingDeletes.current;
+        pendingDeletes.current = { ...current, datosImageKeys: { ...current.datosImageKeys, [imageId]: key } };
+      }
     }
     updateSectionBlocks(sectionId, (blocks) =>
       blocks.map((block) => {

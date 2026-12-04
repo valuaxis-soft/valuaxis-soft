@@ -25,6 +25,7 @@ import { BINDING_MARGIN_EXTRA_PX } from "../services/page-presentation";
 import { typographyProps } from "../services/document-typography";
 import { canMeasure, PAGINATION_STATE_ATTRIBUTE } from "../services/pagination-state";
 import { printsWith } from "../services/print-version";
+import { pageNumberLabels, resolvePageNumbering, type PageNumbering, type PageNumberKind, type PageNumberPosition } from "../services/page-numbering";
 import { useDocumentTheme } from "./document-theme";
 import { usePagePresentation } from "./page-presentation-context";
 import { usePrintVersion } from "./print-version-context";
@@ -212,10 +213,12 @@ const pageHeightPx = (landscape: boolean) => (landscape ? LETTER_PAGE_WIDTH_PX :
 
 /**
  * Whether the pages print a footer with their number ("Página n de m"): the
- * whole dictamen does; the preview of one section in the editor does not,
- * as its numbers would not be the document's. The numbers themselves are
- * written by the document once every section is paginated
- * (`numberDocumentPages`), so one count runs across its sections.
+ * whole dictamen does, and the preview of a section too (video 9.6, 25:34:
+ * «que aparezcan ya, cómo se va a ver cuando se imprime»; video 9.12: with
+ * the footer only in the dictamen, its pages had less room and broke in
+ * other places than the preview). The numbers themselves are written by the
+ * document once every section is paginated (`numberDocumentPages`), so one
+ * count runs across its sections.
  */
 const DocumentPageFooterContext = createContext(false);
 
@@ -225,14 +228,51 @@ export function DocumentPageFooterProvider({ children, enabled }: { children: Re
 
 export const DOCUMENT_PAGE_FOOTER_SELECTOR = "[data-document-page-footer]";
 
-/** Writes "Página n de m" on the footer of every page of the container, in order. The pages of the measurement copy are outside it. */
-export function numberDocumentPages(container: ParentNode) {
+/** On the element around a section's pages: what they are for their numbers (`PageNumberKind`). */
+export const PAGE_NUMBER_KIND_ATTRIBUTE = "data-page-number-kind";
+
+/** An empty line where a page prints no number: the foot keeps its height, so the pages break the same. */
+const NO_PAGE_NUMBER = "\u00a0";
+
+/**
+ * Writes the number of every page of the container on its footer, in order
+ * («Página n de m» unless the document chose another). Each page is the
+ * carátula, the body or an annex by the element around it that says so
+ * (`PAGE_NUMBER_KIND_ATTRIBUTE`). The pages of the measurement copy are
+ * outside the container.
+ */
+export function numberDocumentPages(container: ParentNode, numbering: PageNumbering) {
   const footers = Array.from(container.querySelectorAll<HTMLElement>(`article[data-document-page] ${DOCUMENT_PAGE_FOOTER_SELECTOR}`));
+  const kinds = footers.map((footer) => {
+    const kind = footer.closest(`[${PAGE_NUMBER_KIND_ATTRIBUTE}]`)?.getAttribute(PAGE_NUMBER_KIND_ATTRIBUTE);
+    return (kind === "cover" || kind === "annex" ? kind : "body") satisfies PageNumberKind;
+  });
+  const labels = pageNumberLabels(kinds, numbering);
   footers.forEach((footer, index) => {
-    const text = `Página ${index + 1} de ${footers.length}`;
+    const text = labels[index] ?? NO_PAGE_NUMBER;
     if (footer.textContent !== text) footer.textContent = text;
   });
 }
+
+/**
+ * Keeps the numbers of the container's pages written as they paginate (each
+ * section lays out its pages on its own) and as the numbering changes.
+ */
+export function useDocumentPageNumbers(containerRef: { current: HTMLElement | null }, numbering: PageNumbering, mountKey = "") {
+  const key = JSON.stringify(numbering);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const current = JSON.parse(key) as PageNumbering;
+    numberDocumentPages(container, current);
+    const observer = new MutationObserver(() => numberDocumentPages(container, current));
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+    // `mountKey`: what mounts another container under the same ref.
+  }, [containerRef, key, mountKey]);
+}
+
+const PAGE_NUMBER_ALIGN: Record<PageNumberPosition, string> = { left: "text-left", center: "text-center", right: "text-right" };
 
 export function DocumentPreviewPage({
   children,
@@ -249,7 +289,9 @@ export function DocumentPreviewPage({
   pageNumber?: number;
 }) {
   // The binding margin: every page, in the preview and the PDF, leaves it on its left.
-  const { bindingMargin, typography } = usePagePresentation();
+  const { bindingMargin, typography, pageNumbers } = usePagePresentation();
+  const printVersion = usePrintVersion();
+  const numberAlign = PAGE_NUMBER_ALIGN[resolvePageNumbering(pageNumbers, printVersion).position];
   const bindingExtraPx = BINDING_MARGIN_EXTRA_PX[bindingMargin];
   // The letter of the document and its size, on the page: what it prints inherits them.
   const { style: letterStyle, ...letter } = typographyProps(typography);
@@ -271,10 +313,10 @@ export function DocumentPreviewPage({
       {footer ? (
         <footer
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 px-8 pb-3 text-right text-[8px] leading-none text-slate-500"
+          className={`absolute inset-x-0 bottom-0 px-8 pb-3 ${numberAlign} text-[8px] leading-none text-slate-500`}
           data-document-page-footer=""
         >
-          Página
+          {NO_PAGE_NUMBER}
         </footer>
       ) : null}
     </article>

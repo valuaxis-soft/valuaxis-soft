@@ -116,6 +116,8 @@ export type ValuationSectionDto = {
   palette?: SectionMetadata["palette"];
   /** The document's letter and size, on the carátula section. */
   typography?: SectionMetadata["typography"];
+  /** The numbers on the foot of the pages, on the carátula section. */
+  pageNumbers?: SectionMetadata["pageNumbers"];
   freeBlockOrder?: boolean;
   /** The carátula's choices of what prints: the advertisers' data and the legend of AI tools. */
   advertiserData?: boolean;
@@ -748,6 +750,7 @@ function mapSection(section: DbSection, definition: ValuationSectionDefinition, 
     ...(sectionMetadata.documentTitle ? { documentTitle: sectionMetadata.documentTitle } : {}),
     ...(sectionMetadata.palette ? { palette: sectionMetadata.palette } : {}),
     ...(sectionMetadata.typography ? { typography: sectionMetadata.typography } : {}),
+    ...(sectionMetadata.pageNumbers ? { pageNumbers: sectionMetadata.pageNumbers } : {}),
     ...(sectionMetadata.freeBlockOrder ? { freeBlockOrder: true } : {}),
     ...(sectionMetadata.advertiserData ? { advertiserData: true } : {}),
     ...(sectionMetadata.aiToolsLegend ? { aiToolsLegend: true } : {}),
