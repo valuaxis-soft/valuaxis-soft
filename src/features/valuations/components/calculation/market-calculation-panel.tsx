@@ -741,6 +741,8 @@ function MarketTypePanel(props: {
       description: "El dictamen los numera en este orden; lo que escribiste en sus renglones se mueve con cada comparable.",
       duration,
       closeButton: true,
+      // At the top: in its corner below it covered «Ver ficha» and «Eliminar» of the last rows while he kept moving them (QA of video 9.5).
+      position: "top-center",
       action: {
         label: "Deshacer",
         onClick: () => {
