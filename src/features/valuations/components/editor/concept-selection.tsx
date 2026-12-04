@@ -14,6 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { ValueFormatSelect } from "./value-format-select";
 import { IndentOffsetControl } from "./indent-offset-control";
 import { useConfirmDelete, useDeleteConcepts } from "./delete-confirm";
+import { SelectionLinkRelation } from "./link-relation-choices";
 
 const TAG_STYLE_OPTIONS: Array<{ value: ContentRowTagStyle | ""; label: string }> = [
   { value: "", label: "Columnas" },
@@ -453,6 +454,7 @@ export function ConceptSelectionScope({
           {CLEAN_TEXT_LABEL}
         </Button>
       ) : null}
+      <SelectionLinkRelation chosenIds={chosenIds} />
       {separator}
       {onDuplicate ? (
         <Button

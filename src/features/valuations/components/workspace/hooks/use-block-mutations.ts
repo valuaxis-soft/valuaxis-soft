@@ -1,3 +1,4 @@
+import { applyRelationToConcepts, type RelationMode } from "@/features/valuations/services/link-relations";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 
@@ -162,6 +163,11 @@ export function useBlockMutations({
 
   const changeConceptRelation = (conceptId: string, mode: ExistingConceptRelationMode, sourceConceptId?: string) => {
     applyLinkedConcepts((concepts) => changeExistingConceptRelation(concepts, conceptId, mode, sourceConceptId));
+  };
+
+  /** «Relación» on many concepts at once, whatever each is linked to (video 9.7, 09:21), in one step of «Deshacer». */
+  const changeConceptsRelation = (conceptIds: string[], mode: RelationMode, isCalculated: (concept: Concept) => boolean) => {
+    applyLinkedConcepts((concepts) => applyRelationToConcepts(concepts, conceptIds, mode, isCalculated));
   };
 
   /** A formula belongs to the value: it is set on every concept linked to this one's value. */
@@ -479,6 +485,7 @@ export function useBlockMutations({
     addConceptFromExisting,
     addSubConcept,
     changeConceptRelation,
+    changeConceptsRelation,
     duplicateConcepts,
     editConceptOnlyHere,
     moveBlock,

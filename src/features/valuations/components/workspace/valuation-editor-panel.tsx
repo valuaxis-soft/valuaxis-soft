@@ -1,5 +1,7 @@
 "use client";
 
+import { matchesSearch, type RelationMode } from "@/features/valuations/services/link-relations";
+import { LinkRelationsProvider } from "../editor/link-relation-choices";
 import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
@@ -250,9 +252,8 @@ function collectConceptReferences(sections: AppSection[], currentBlockId: string
 
 /** The concepts of the valuation to reuse in a block, those matching the search. */
 function searchedConceptReferences(sections: AppSection[], currentBlockId: string, search: string): ConceptReference[] {
-  const needle = search.trim().toLowerCase();
   return collectConceptReferences(sections, currentBlockId).filter((reference) =>
-    !needle || `${reference.concept.label} ${reference.concept.value} ${reference.source}`.toLowerCase().includes(needle));
+    matchesSearch(`${reference.concept.label} ${reference.concept.value} ${reference.source}`, search));
 }
 
 /** Every concept of the valuation, for links and drafts. */
@@ -275,6 +276,8 @@ export function ValuationEditorPanel(props: {
   readOnly: boolean;
   /** "Desvincular" / "Volver a vincular" of a concept the conclusion fills. */
   onSetConceptCalculationLink: (sectionId: string, conceptId: string, linked: boolean) => void;
+  /** «Relación» of many concepts at once, whatever each is linked to. */
+  onChangeConceptsRelation?: (conceptIds: string[], mode: RelationMode, isCalculated: (concept: Concept) => boolean) => void;
   onAddBlock: (sectionId: string, ready?: Block) => void;
   onAddConcept: (sectionId: string, blockId: string, type?: ConceptCreationKind) => void;
   onAddConceptFromExisting: (sectionId: string, blockId: string, source: Concept, mode: "copy" | "full" | "value", apartadoId?: string) => void;
@@ -356,6 +359,12 @@ export function ValuationEditorPanel(props: {
     isCalculated: (concept: Concept) => isConclusionCalculatedConcept(sectionKey, concept),
     onSetLinked: (conceptId: string, linked: boolean) => props.onSetConceptCalculationLink(section.id, conceptId, linked),
   };
+  // «Relación» of every link, one concept or many (video 9.7, 09:21–11:01).
+  const linkRelations = props.onChangeConceptsRelation && !props.readOnly ? {
+    isCalculated: calculationLink.isCalculated,
+    documentConcepts: () => workspaceConcepts(props.allSections),
+    apply: (conceptIds: string[], mode: RelationMode) => props.onChangeConceptsRelation?.(conceptIds, mode, calculationLink.isCalculated),
+  } : null;
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
@@ -592,6 +601,7 @@ export function ValuationEditorPanel(props: {
         <CaptureStoreProvider value={captureStore}>
         <ConceptValueFormatEverywhere enabled={!isCaratula}>
         <ConceptCalculationLinkScope value={calculationLink}>
+        <LinkRelationsProvider value={linkRelations}>
         {isCaratula ? (
           <ValuationSettingsPanel
             section={section}
@@ -708,6 +718,7 @@ export function ValuationEditorPanel(props: {
             </SortableContext>
           </ContentDndScope>
         )}
+        </LinkRelationsProvider>
         </ConceptCalculationLinkScope>
         </ConceptValueFormatEverywhere>
         </CaptureStoreProvider>

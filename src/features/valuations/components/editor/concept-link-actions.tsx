@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { linkableConcepts, suggestLink } from "@/features/valuations/services/concept-link-suggestions";
+import { matchesSearch } from "@/features/valuations/services/link-relations";
 import { conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
 import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
@@ -40,14 +41,14 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
   const sections = open && transfer ? transfer.latestSections() : [];
   const all = linkableConcepts(sections);
   const target = all.find((item) => item.concept.id === conceptId)?.concept;
-  const needle = search.trim().toLowerCase();
+  const needle = search.trim();
   const candidates = all
     .filter((item) => item.concept.id !== conceptId && (item.concept.label.trim() || item.concept.value.trim()))
     .filter((item) => !(target?.valueKey && item.concept.valueKey === target.valueKey))
-    .filter((item) => !needle || `${item.concept.label} ${conceptPreview(item.concept.value)} ${item.location}`.toLowerCase().includes(needle));
+    .filter((item) => matchesSearch(`${item.concept.label} ${conceptPreview(item.concept.value)} ${item.location}`, needle));
   // Who signs the carátula: their name, cédula, especialidad and cargo (video 8.16, 15:54).
   const signers = useDocumentSigners();
-  const signerData = open ? signerEntries(signers.signatures).filter((entry) => !needle || `${entry.label} ${entry.value} ${entry.signer} ${SIGNER_SEARCH_WORDS}`.toLowerCase().includes(needle)) : [];
+  const signerData = open ? signerEntries(signers.signatures).filter((entry) => matchesSearch(`${entry.label} ${entry.value} ${entry.signer} ${SIGNER_SEARCH_WORDS}`, needle)) : [];
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) setSearch("");

@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesSearch } from "@/features/valuations/services/link-relations";
 import { useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, CopyPlus, Ellipsis, Eye, EyeOff, FolderInput, MoveRight, SeparatorHorizontal, Type } from "lucide-react";
 
@@ -57,8 +58,7 @@ export function DestinationPicker({
   options: PickerOption[];
 }) {
   const [filter, setFilter] = useState("");
-  const needle = filter.trim().toLowerCase();
-  const shown = needle ? options.filter((option) => `${option.group} ${option.label} ${option.detail ?? ""}`.toLowerCase().includes(needle)) : options;
+  const shown = options.filter((option) => matchesSearch(`${option.group} ${option.label} ${option.detail ?? ""}`, filter));
   const groups = [...new Set(shown.map((option) => option.group))];
   return (
     <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setFilter(""); }}>

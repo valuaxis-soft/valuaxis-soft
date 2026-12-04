@@ -800,6 +800,7 @@ export function ValuationWorkspace({
             onUpdateConceptEverywhere={blocks.updateConceptEverywhere}
             onEditConceptOnlyHere={blocks.editConceptOnlyHere}
             onChangeConceptRelation={blocks.changeConceptRelation}
+            onChangeConceptsRelation={blocks.changeConceptsRelation}
             onUnlinkConcept={blocks.unlinkConceptEverywhere}
             onSetConceptCalculationLink={blocks.setConceptCalculationLink}
             onUpdateImage={images.updateImage}

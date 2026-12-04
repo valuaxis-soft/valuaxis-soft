@@ -196,14 +196,15 @@ test("a date of the body named like the header's is compared with it, without re
   assert.equal(headerDateMismatch(concept("d", "Fecha del avalúo", "2026-10-01"), dates), null, "a text, not a date");
 });
 
-test("the notice says the date differs and offers «Vincular»; a linked date says it follows the header", () => {
+test("the notice says the date differs and offers «Vincular»; a linked date shows the link icon instead (video 9.7, 10:15)", () => {
   const render = (value: Partial<Concept>) => renderToStaticMarkup(createElement(HeaderDatesProvider, { dates },
     createElement(HeaderDateNotice, { concept: { label: "Fecha del avalúo", value: "2026-10-01", type: "date", ...value }, readOnly: false, onPatch: noop })));
   const differs = render({});
   assert.match(differs, /data-header-date-mismatch="valuation"/);
   assert.match(differs, /Es distinta de la fecha del avalúo del encabezado \(20\/11\/2026\)/);
   assert.match(differs, /Vincular/);
-  assert.match(render({ headerDate: "valuation" }), /data-header-date-linked="valuation"[\s\S]*Desvincular/);
+  // Linked, the notice says nothing: the chain icon by the value does (HeaderDateLinkIcon).
+  assert.equal(render({ headerDate: "valuation" }), "");
   assert.equal(render({ value: "2026-11-20" }), "");
   assert.equal(renderToStaticMarkup(createElement(HeaderDateNotice, { concept: { label: "Fecha", value: "2026-10-01", type: "date" }, readOnly: false, onPatch: noop })), "");
 });
