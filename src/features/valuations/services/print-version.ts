@@ -47,9 +47,15 @@
  *    that does not fit beside the others goes to the next line, so a long
  *    label («Superficie rentable del sujeto (m²):») reads on one line
  *    (document-table.tsx, ConclusionBoxes).
- * 5. Video 9.12 (3 Dec 2026): a free text that starts with a lone «.» or «,»
- *    followed by spaces (written only to keep them) prints that mark blank,
- *    so the shaded labels show no stray dot (paragraph-spacer.ts).
+ * 5. Videos 9.6, 9.7 and 9.12 (3 Dec 2026), one rule for the whole round:
+ *    - A free text that starts with a lone «.» or «,» followed by spaces
+ *      (written only to keep them) prints that mark blank, so the shaded
+ *      labels show no stray dot (paragraph-spacer.ts).
+ *    - The lines under a signature: the cédula with its colon and the name
+ *      the appraiser gave it («Cédula federal: 123»), his own data, his
+ *      order and his bold lines; each signature as wide as its longest line,
+ *      up to the page, so the specialty reads on one line
+ *      (caratula-preview-modules.tsx, SignatureLines).
  */
 export const CURRENT_PRINT_VERSION = 5;
 

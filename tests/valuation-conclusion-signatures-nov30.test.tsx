@@ -291,7 +291,7 @@ const print = (target: AppSection, data = caratula()) => renderToStaticMarkup(cr
 test("a signature prints the carátula's format where it is; in the carátula nobody signs twice", () => {
   const html = print(section("conclusiones", [block("b", "FIRMAS", { concepts: [signatureConcept("s", "f2", FIRMAS)] })]));
   assert.match(html, /data-document-signature="signature:f2"/);
-  assert.match(html, /Cédula profesional 33334444/);
+  assert.match(html, /Cédula profesional: 33334444/);
   assert.match(html, /Maestría en Valuación/);
   assert.ok(!html.includes(FIRMAS[0].name));
   const cover = print(section("caratula", [block("propio", "DATOS", { concepts: [signatureConcept("s", "f2", FIRMAS)] })]));

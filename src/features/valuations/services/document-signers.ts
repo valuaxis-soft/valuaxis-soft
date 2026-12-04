@@ -13,7 +13,7 @@
  */
 import type { Apartado, AppSection, Block, Concept } from "../model";
 import { resolveContentLayout } from "./content-layout";
-import { withSignatureIds, type ValuationSignature } from "./valuation-signatures";
+import { cedulaLabelOf, withSignatureIds, type ValuationSignature } from "./valuation-signatures";
 
 const SIGNATURE_PREFIX = "signature:";
 const DATUM_PREFIX = "signer:";
@@ -38,6 +38,10 @@ export const SIGNER_DATUM_LABELS: Record<SignerDatum, string> = {
   specialty: "Especialidad",
   role: "Cargo",
 };
+
+/** A datum's name for this signer: his cédula goes by the name he gave it («Cédula federal», video 9.7, 05:03). */
+export const signerDatumLabel = (signature: ValuationSignature, datum: SignerDatum) =>
+  datum === "cedula" ? cedulaLabelOf(signature) : SIGNER_DATUM_LABELS[datum];
 
 /** What a search finds them by besides their label and their place. */
 export const SIGNER_SEARCH_WORDS = "valuador perito firma firmante";
@@ -104,7 +108,7 @@ export function followedSignerLabel(concept: Keyed, signatures: readonly Valuati
   const signature = withSignatureIds(signatures).find((item) => item.id === signer);
   if (!signature) return `${SIGNERS_PLACE}: un valuador que ya no está en la lista`;
   const datum = signerDatumOf(concept)?.datum;
-  return `${SIGNERS_PLACE}: ${datum ? `${SIGNER_DATUM_LABELS[datum].toLowerCase()} de ` : ""}${signerName(signature)}`;
+  return `${SIGNERS_PLACE}: ${datum ? `${signerDatumLabel(signature, datum).toLowerCase()} de ` : ""}${signerName(signature)}`;
 }
 
 function mapConcepts<T extends Block | Apartado>(container: T, change: (concept: Concept) => Concept): T {
@@ -157,7 +161,7 @@ export function signerEntries(signatures: readonly ValuationSignature[]): Signer
     const value = (signature[datum] ?? "").trim();
     return value ? [{
       key: datumKey(signature.id, datum),
-      label: list.length > 1 ? `${SIGNER_DATUM_LABELS[datum]} (firma ${index + 1})` : SIGNER_DATUM_LABELS[datum],
+      label: list.length > 1 ? `${signerDatumLabel(signature, datum)} (firma ${index + 1})` : signerDatumLabel(signature, datum),
       value,
       signer: signerName(signature),
     }] : [];

@@ -50,6 +50,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `link-relations.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): «Vincular con…» encuentra «Cédula profesional» escrito «cedula» (video 9.7); la fecha vinculada al encabezado lleva el ícono de vínculo y el dato de una firma ofrece la misma «Relación»; y «Vínculo» de «Seleccionar conceptos» vincula por completo dos conceptos a la vez.
 
+`signature-lines.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): en «Firmas» de la carátula nombra la cédula («Cédula federal»), agrega un dato propio, sube la especialidad y la pone en negritas con el clic derecho (videos 9.6 y 9.7); la vista previa los imprime en ese orden, con los dos puntos después de la cédula y la especialidad en un renglón.
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

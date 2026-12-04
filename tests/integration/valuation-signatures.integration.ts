@@ -74,6 +74,20 @@ test("one signature or three are stored; a save without the list leaves it as it
   assert.equal(caratula.fechaVigencia, "", "months without a valuation date reach no date yet");
 });
 
+test("the name of the cédula, his own data, the order and the bold lines are saved and read back (videos 9.6 and 9.7)", async () => {
+  const fixture = await createValuationFixture();
+  const own = {
+    ...ana,
+    cedulaLabel: "Cédula federal",
+    extras: [{ id: "d1", label: "Registro", value: "R-0099" }],
+    lines: ["specialty", "cedula", "extra:d1", "role"],
+    bold: ["name", "extra:d1"],
+  };
+  await save(fixture, { mesesVigencia: 6, firmas: [own, beto] });
+  assert.deepEqual((await read(fixture)).firmas, [own, beto]);
+  await rejects400(save(fixture, { mesesVigencia: 6, firmas: [{ ...ana, cedulaLabel: "x".repeat(61) }] }), /Máximo 60 caracteres/);
+});
+
 /* ------------------------------------------------------------------ */
 /*  Validation                                                         */
 /* ------------------------------------------------------------------ */

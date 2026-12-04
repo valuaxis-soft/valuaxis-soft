@@ -15,7 +15,7 @@ import { conceptSpacingStyle } from "./document-paragraph";
 import { formatConceptTitleWithColon } from "@/features/valuations/services/concept-title";
 import { printedCoverLines, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { isConclusionNarrativeConcept } from "@/features/valuations/services/caratula-blocks";
-import type { ValuationSignature } from "@/features/valuations/services/valuation-signatures";
+import { printedSignatureLines, type PrintedSignatureLine, type ValuationSignature } from "@/features/valuations/services/valuation-signatures";
 import { UNAVAILABLE_IMAGE_TEXT } from "@/features/valuations/services/missing-images";
 import { formatNumericValue } from "@/features/valuations/services/concept-value-format";
 import { coverImageLayout, normalizeCoverImageSize } from "@/features/valuations/services/cover-image-focus";
@@ -261,10 +261,20 @@ export function SignatureLines({ signatures: given, trailingRoom = true, own = f
   trailingRoom?: boolean;
 }) {
   const signatures: readonly ValuationSignature[] = given.length ? given : [{ name: "", cedula: "", role: "", specialty: "" }];
+  const current = printsWith(usePrintVersion(), 5);
 
   return (
     <section className={cn("flex flex-wrap justify-center gap-x-6", trailingRoom && "mb-2")} data-caratula-signatures>
-      {signatures.map((signature, index) => (
+      {signatures.map((signature, index) => current ? (
+        // As wide as its longest line, up to the page (video 9.7, 03:36: the
+        // specialty «de lado a lado»); those that do not fit go to the next row.
+        <div className={cn("mt-2 w-max max-w-full break-inside-avoid text-center", own ? "min-w-[min(100%,240px)]" : "min-w-[max(30%,150px)]")} key={index} data-signature-block>
+          <div style={{ height: HAND_SIGNATURE_ROOM_PX }} />
+          <div className="border-t border-slate-500 pt-1.5">
+            {printedSignatureLines(signature).map((line) => <SignatureLine line={line} key={line.key} />)}
+          </div>
+        </div>
+      ) : (
         <div className={cn("mt-2 break-inside-avoid text-center", own ? "w-full max-w-[240px]" : "w-[30%] min-w-[150px]")} key={index}>
           {/* Room to sign by hand over the line. An image saved with the signature is not printed:
               a pasted signature has no legal validity. */}
@@ -288,5 +298,31 @@ export function SignatureLines({ signatures: given, trailingRoom = true, own = f
         </div>
       ))}
     </section>
+  );
+}
+
+/**
+ * A line under the signature (print rule 5): the name in one line, centred on
+ * the line even when wider than it; the rest in his order, each in bold when
+ * he chose it (video 9.6, 23:19), the role in small capitals as always.
+ */
+function SignatureLine({ line }: { line: PrintedSignatureLine }) {
+  if (line.kind === "name") {
+    return (
+      <div className="flex justify-center">
+        <p className={cn("whitespace-nowrap text-xs text-slate-700", line.bold ? "font-bold" : "font-normal")} data-signature-name data-signature-line="name">{line.text}</p>
+      </div>
+    );
+  }
+  const role = line.kind === "role";
+  return (
+    <p
+      className={cn("mt-0.5 break-words", role ? "text-[9px] uppercase tracking-wide text-slate-500" : "text-[10px] leading-tight text-slate-600", line.bold ? "font-bold" : role ? "font-semibold" : "font-normal")}
+      data-signature-line={line.key}
+      data-signature-bold={line.bold ? "" : undefined}
+      data-signature-specialty={line.kind === "specialty" ? true : undefined}
+    >
+      {line.text}
+    </p>
   );
 }

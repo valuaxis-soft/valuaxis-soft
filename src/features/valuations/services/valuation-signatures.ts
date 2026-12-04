@@ -17,6 +17,21 @@ const NAME_MAX = 180;
 const CEDULA_MAX = 60;
 const ROLE_MAX = 120;
 const SPECIALTY_MAX = 300;
+const CEDULA_LABEL_MAX = 60;
+const EXTRA_LABEL_MAX = 80;
+const EXTRA_VALUE_MAX = 200;
+
+/** The data a signer adds under his line besides the usual ones (video 9.6, 22:19): a registry, a membership. */
+export const MAX_SIGNATURE_EXTRAS = 4;
+
+/** What the cédula prints as when the appraiser named it nothing else. */
+export const DEFAULT_CEDULA_LABEL = "Cédula profesional";
+
+/** A datum of his own a signer prints under the line: «Registro ante el INDAABIN: 123». */
+export type SignatureExtra = { id: string; label: string; value: string };
+
+/** A line printed under the line where he signs: the name, a datum, or one of his own (`extra:<id>`). */
+export type SignatureLineKey = "name" | "cedula" | "specialty" | "role" | `extra:${string}`;
 
 export type ValuationSignature = {
   name: string;
@@ -36,13 +51,36 @@ export type ValuationSignature = {
    * reordered. Absent until then: his place (`withSignatureIds`).
    */
   id?: string;
+  /**
+   * What the cédula is called under the line (video 9.7, 05:03): «Cédula
+   * federal», «Cédula estatal», «Registro catastral»; absent, «Cédula profesional».
+   */
+  cedulaLabel?: string;
+  /** Data of his own printed under the line, each with its name (video 9.6, 22:19). */
+  extras?: SignatureExtra[];
+  /**
+   * The order the lines after the name print in (video 9.6, 22:19: «primero
+   * el valuador y luego la especialidad, su cédula…»); absent, cédula,
+   * specialty, role and his own data. The name always goes first.
+   */
+  lines?: SignatureLineKey[];
+  /** The lines printed in bold (video 9.6, 23:19); absent, only the name. */
+  bold?: SignatureLineKey[];
 };
 
-export type SignatureErrors = Partial<Record<keyof ValuationSignature, string>>;
+export type SignatureErrors = Partial<Record<Exclude<keyof ValuationSignature, "extras" | "lines" | "bold">, string>> & { extras?: string };
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const emptySignature = (): ValuationSignature => ({ name: "", cedula: "", role: "" });
+
+/** A new datum of his own, with an id unique in the signature. */
+export function newSignatureExtra(signature: Pick<ValuationSignature, "extras">): SignatureExtra {
+  const used = new Set((signature.extras ?? []).map((extra) => extra.id));
+  let place = 1;
+  while (used.has(`d${place}`)) place += 1;
+  return { id: `d${place}`, label: "", value: "" };
+}
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
@@ -64,6 +102,11 @@ export function signatureErrors(signature: ValuationSignature, rules: SignatureR
   } else if (cedula.length > CEDULA_MAX) errors.cedula = `Máximo ${CEDULA_MAX} caracteres.`;
   if (signature.role.trim().length > ROLE_MAX) errors.role = `Máximo ${ROLE_MAX} caracteres.`;
   if ((signature.specialty ?? "").trim().length > SPECIALTY_MAX) errors.specialty = `Máximo ${SPECIALTY_MAX} caracteres.`;
+  if ((signature.cedulaLabel ?? "").trim().length > CEDULA_LABEL_MAX) errors.cedulaLabel = `Máximo ${CEDULA_LABEL_MAX} caracteres.`;
+  const extras = signature.extras ?? [];
+  if (extras.length > MAX_SIGNATURE_EXTRAS) errors.extras = `Máximo ${MAX_SIGNATURE_EXTRAS} datos adicionales por firma.`;
+  else if (extras.some((extra) => extra.label.trim().length > EXTRA_LABEL_MAX)) errors.extras = `El nombre de un dato adicional admite máximo ${EXTRA_LABEL_MAX} caracteres.`;
+  else if (extras.some((extra) => extra.value.trim().length > EXTRA_VALUE_MAX)) errors.extras = `Un dato adicional admite máximo ${EXTRA_VALUE_MAX} caracteres.`;
   return errors;
 }
 
@@ -87,16 +130,87 @@ export function signatureListError(signatures: ValuationSignature[], rules: Sign
 const signatureOf = (row: Record<string, unknown>): ValuationSignature => {
   const specialty = text(row.specialty);
   const id = text(row.id);
+  const cedulaLabel = text(row.cedulaLabel);
+  const extras = extrasOf(row.extras);
+  const lines = lineKeysOf(row.lines, extras);
+  const bold = lineKeysOf(row.bold, extras, true);
   return {
     name: text(row.name),
     cedula: text(row.cedula),
     role: text(row.role),
     ...(specialty ? { specialty } : {}),
     ...(SIGNATURE_ID.test(id) ? { id } : {}),
+    ...(cedulaLabel ? { cedulaLabel } : {}),
+    ...(extras.length ? { extras } : {}),
+    ...(lines ? { lines } : {}),
+    ...(bold ? { bold } : {}),
   };
 };
 
 const SIGNATURE_ID = /^[a-z0-9-]{1,40}$/i;
+
+/** His own data as sent: each with an id, its name and its value. */
+function extrasOf(value: unknown): SignatureExtra[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    const id = text(row.id);
+    if (!SIGNATURE_ID.test(id)) return [];
+    return [{ id, label: text(row.label), value: text(row.value) }];
+  });
+}
+
+const FIXED_LINES: readonly SignatureLineKey[] = ["name", "cedula", "specialty", "role"];
+
+const extraLine = (extra: Pick<SignatureExtra, "id">): SignatureLineKey => `extra:${extra.id}`;
+
+/** The lines named, each once and only those that exist; undefined when none was sent (`bold` keeps an empty list: nothing in bold). */
+function lineKeysOf(value: unknown, extras: readonly SignatureExtra[], keepEmpty = false): SignatureLineKey[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const known = new Set<string>([...FIXED_LINES, ...extras.map(extraLine)]);
+  const keys = [...new Set(value.filter((key): key is SignatureLineKey => typeof key === "string" && known.has(key)))];
+  return keys.length || keepEmpty ? keys : undefined;
+}
+
+/** What the cédula prints as: the name he gave it, or «Cédula profesional». */
+export const cedulaLabelOf = (signature: Pick<ValuationSignature, "cedulaLabel">) => signature.cedulaLabel?.trim() || DEFAULT_CEDULA_LABEL;
+
+/** The lines after the name in the order they print: his order, then any line it leaves out in the usual one. */
+export function signatureLineOrder(signature: Pick<ValuationSignature, "lines" | "extras">): SignatureLineKey[] {
+  const usual: SignatureLineKey[] = ["cedula", "specialty", "role", ...(signature.extras ?? []).map(extraLine)];
+  const chosen = (signature.lines ?? []).filter((key) => usual.includes(key));
+  return [...chosen, ...usual.filter((key) => !chosen.includes(key))];
+}
+
+/** Whether a line prints in bold: as he chose, or only the name. */
+export const isBoldLine = (signature: Pick<ValuationSignature, "bold">, key: SignatureLineKey) =>
+  signature.bold ? signature.bold.includes(key) : key === "name";
+
+/** A line of a signature as it prints. */
+export type PrintedSignatureLine = { key: SignatureLineKey; kind: "name" | "cedula" | "specialty" | "role" | "extra"; text: string; bold: boolean };
+
+/**
+ * What prints under the line where he signs, in order: the name, then his
+ * order of the cédula («Cédula federal: 123», with its colon: video 9.7,
+ * 03:30), the specialty, the role and his own data. A datum left empty prints
+ * nothing; the name and the cédula print as pending.
+ */
+export function printedSignatureLines(signature: ValuationSignature): PrintedSignatureLine[] {
+  const line = (key: SignatureLineKey, kind: PrintedSignatureLine["kind"], value: string): PrintedSignatureLine[] =>
+    value ? [{ key, kind, text: value, bold: isBoldLine(signature, key) }] : [];
+  const cedula = signature.cedula.trim();
+  const label = cedulaLabelOf(signature);
+  const rest = signatureLineOrder(signature).flatMap((key): PrintedSignatureLine[] => {
+    if (key === "cedula") return line(key, "cedula", cedula ? `${label}: ${cedula}` : `${label} pendiente`);
+    if (key === "specialty") return line(key, "specialty", signature.specialty?.trim() ?? "");
+    if (key === "role") return line(key, "role", signature.role.trim());
+    const extra = signature.extras?.find((item) => extraLine(item) === key);
+    const value = extra?.value.trim() ?? "";
+    const name = extra?.label.trim() ?? "";
+    return line(key, "extra", value && name ? `${name}: ${value}` : value);
+  });
+  return [...line("name", "name", signature.name.trim() || "Firma pendiente"), ...rest];
+}
 
 /**
  * The signatures with an id each: their own, or the first free place («f1»,
