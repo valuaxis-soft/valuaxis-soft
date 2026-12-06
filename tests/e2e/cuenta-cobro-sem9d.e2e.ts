@@ -5,7 +5,8 @@
  *   gifts Avalúos Disponibles and gives a discount from a user's page; the
  *   user sees the gift in «Movimientos» and the discounted price before paying.
  * - A1: concluding needs the verified phone: the conclude dialog says so, with
- *   «Verificar mi teléfono», and lets conclude once the phone is verified.
+ *   «Verificar mi teléfono», and lets conclude once the phone is verified. The
+ *   card «Verifica tu teléfono» shows on the list, not over the editor (N3).
  * - A6: a constancia another account already uploaded is refused.
  *
  * Needs a Chromium (E2E_BROWSER or CHROMIUM_PATH) and a server started with
@@ -142,7 +143,13 @@ test("A1: concluir pide el teléfono verificado de quien concluye; verificado, y
   const valuationId = await createValuation(world.a.admin, "Avalúo para concluir E2E");
   const { context, page } = await signedIn(appraiser.token);
 
+  // N3 (QA of 6 dic 2026): «Verifica tu teléfono» stays on the other private pages, never over the editor's controls.
+  await page.goto(`${ORIGIN}/avaluos`);
+  await page.locator("[data-phone-reminder]").waitFor();
   await page.goto(`${ORIGIN}/workspace?id=${valuationId}`);
+  await page.locator('[data-edit-lock="dentro"]').waitFor({ state: "attached", timeout: 120_000 });
+  await page.waitForTimeout(1_000);
+  assert.equal(await page.locator("[data-phone-reminder]").count(), 0, "the editor shows no phone card; the conclude dialog asks for it");
   await page.getByRole("button", { name: "Concluir", exact: true }).first().click();
   const block = page.locator("[data-phone-conclusion-block]");
   await block.waitFor();
