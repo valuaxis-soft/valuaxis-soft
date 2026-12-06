@@ -11,12 +11,15 @@ import {
   MACHINERY_CONSERVATION,
   MACHINERY_ROUNDING,
   ageFormulaUsesRating,
+  conservationFactor,
   customAgeFactor,
+  machineryAgeFactor,
   type MachineryAgeFormula,
   type MachineryCostInput,
   type MachineryFactors,
   type MachineryMarketInput,
 } from "../engine/machinery";
+import { effectiveUsefulLife } from "../engine/factors";
 import type { CapturedFormulas } from "./captured-formulas";
 import { MARKET_STATISTICS, printedStatisticsOf, type OfferLevel, type PrintedStatistics } from "./market-types";
 
@@ -418,6 +421,62 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
       ...(cost.ageFormula && cost.ageFormula.method !== "rossHeidecke" ? { ageFormula: cost.ageFormula } : {}),
     },
   };
+}
+
+/**
+ * The figures of the item that its data already give, while the whole cost
+ * cannot be computed yet (video 9.16, 21:40: with the quotation and the
+ * exchange rate captured, «Valor de cotización en MXN» and «V.R.N.
+ * unitario» stayed red because the age was not captured, three tables
+ * below): the quotation in pesos, the V.R.N., the expenses and the installed
+ * V.R.N. follow from the quotation alone; the FEd, the FRe and the V.N.R.
+ * from the age and the useful life. Each is absent until its data are there.
+ */
+export type MachineryCostFigures = Partial<{
+  indexation: { factor: number; adjustedPrice: number };
+  quotedMxn: number;
+  newReplacementValue: number;
+  expensesRate: number;
+  installedValue: number;
+  ageFactor: number;
+  resultantFactor: number;
+  value: number;
+}>;
+
+export function machineryCostFigures(cost: MachineryCostDto): MachineryCostFigures {
+  const { item } = cost;
+  const figures: MachineryCostFigures = {};
+  const rate = appliedExchangeRate(item);
+  const indexation = cost.indexation?.enabled ? cost.indexation : null;
+  if (indexation) {
+    const price = indexation.price ?? item.quotedPrice;
+    if (positive(price) && positive(indexation.originIndex) && indexation.currentIndex !== null && Number.isFinite(indexation.currentIndex)) {
+      const factor = indexation.currentIndex / indexation.originIndex;
+      figures.indexation = { factor, adjustedPrice: price * factor };
+      if (positive(rate)) figures.quotedMxn = price * factor * rate;
+    }
+  } else if (item.quotedPrice !== null && Number.isFinite(item.quotedPrice) && positive(rate)) {
+    figures.quotedMxn = item.quotedPrice * rate;
+  }
+  figures.expensesRate = MACHINERY_EXPENSES.reduce((total, expense) => total + item[expense.key], 0);
+  if (figures.quotedMxn !== undefined) {
+    figures.newReplacementValue = figures.quotedMxn * item.otherFactor;
+    figures.installedValue = figures.newReplacementValue * (1 + figures.expensesRate);
+  }
+  const usesRating = ageFormulaUsesRating(cost.ageFormula);
+  if (item.age !== null && item.age >= 0 && positive(item.usefulLife) && (!usesRating || isRating(item.rating)) && ageFormulaReadable(cost.ageFormula)) {
+    const life = effectiveUsefulLife(item.age, item.usefulLife, true);
+    const ratingFactor = isRating(item.rating) ? conservationFactor(item.rating) : 1;
+    try {
+      figures.ageFactor = machineryAgeFactor(cost.ageFormula && cost.ageFormula.method !== "rossHeidecke" ? cost.ageFormula : undefined, item.age, life, ratingFactor);
+      const conservation = cost.conservationTwice ? item.conservation : 1;
+      figures.resultantFactor = figures.ageFactor * conservation * item.maintenance * item.technological * item.economic;
+      if (figures.installedValue !== undefined) figures.value = figures.resultantFactor * figures.installedValue;
+    } catch {
+      // An own formula that cannot be computed: the FEd waits for it.
+    }
+  }
+  return figures;
 }
 
 export const AGE_FORMULA_UNREADABLE = "Revisa la fórmula propia del factor de edad: usa E (edad), VUT, VUR y Fcal, por ejemplo =1-(E/(E+VUT)).";
