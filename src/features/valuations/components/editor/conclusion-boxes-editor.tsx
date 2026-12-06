@@ -621,7 +621,12 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   return (
     <div
       ref={setDragRef}
-      className={cn("group/box relative min-w-0 rounded-sm border-2 bg-background data-[box-transfer-over]:ring-2 data-[box-transfer-over]:ring-primary data-[box-transfer-over]:ring-offset-1", isDragging && "opacity-40", box.hidden && "opacity-50", className)}
+      className={cn(
+        "group/box relative min-w-0 rounded-sm border-2 bg-background data-[box-transfer-over]:ring-2 data-[box-transfer-over]:ring-primary data-[box-transfer-over]:ring-offset-1",
+        // «Con fondo tenue»: its fields let the tone through, so the box reads tinted as it prints (video 9.16, 03:06).
+        relief === "tone" && "[&_input:not(:focus)]:bg-transparent [&_textarea:not(:focus)]:bg-transparent",
+        isDragging && "opacity-40", box.hidden && "opacity-50", className,
+      )}
       // The frame in the colour it prints in, the document's palette's (QA of videos 9.2 and 9.3: navy here, light blue printed), and the thickness chosen.
       // Without a frame it prints none; here a dashed line still shows where it is.
       style={{

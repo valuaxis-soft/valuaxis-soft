@@ -100,12 +100,19 @@ export function concludedChoice(calculation: Pick<ConclusionCalculationDto, "con
   return calculation.marketSource === "TERRENO_VENTA" ? "mercado-terrenos" : "mercado-inmuebles";
 }
 
-/** The rows the resumen prints now: the ones chosen, or the three approaches as always. */
-function shownRows(calculation: ConclusionCalculationDto): ConclusionSummaryRow[] {
+/**
+ * The rows marked «Mostrar»: the ones chosen or, before any, the three
+ * approaches as always but the ones without a figure (QA of 6 Dec 2026: «Valor
+ * por enfoque de ingresos» came marked though it said «Sin calcular»); the
+ * first value marked starts from these.
+ */
+export function shownSummaryRows(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "marketSource" | "available" | "methods">): ConclusionSummaryRow[] {
   const rows = calculation.summaryRows ?? [];
   if (rows.length) return rows;
   const market: SummarySource = calculation.marketSource === "TERRENO_VENTA" ? "mercado-terrenos" : "mercado-inmuebles";
-  return (["costos", market, "ingresos"] as const).map((source) => ({ source, label: SUMMARY_SOURCE_LABELS[source] }));
+  return (["costos", market, "ingresos"] as const)
+    .filter((source) => summarySourceValue(calculation, source) !== null)
+    .map((source) => ({ source, label: SUMMARY_SOURCE_LABELS[source] }));
 }
 
 /**
@@ -135,7 +142,7 @@ function ConclusionSummaryEditor({
 }) {
   const methods = calculation.methods ?? [];
   const sources: SummarySource[] = [...sourcesOf(machinery), ...methods.map((method) => methodSource(method.id))];
-  const shown = shownRows(calculation);
+  const shown = shownSummaryRows(calculation);
   const shownBySource = new Map(shown.map((row) => [row.source, row]));
   const choice = concludedChoice(calculation);
   const [draft, setDraft] = useState<Record<string, string>>({});
