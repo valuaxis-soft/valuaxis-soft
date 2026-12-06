@@ -5,9 +5,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { withCaptureFormulaResults, type CaptureDisplayBlock } from "../src/features/valuations/calculation/capture-display";
+import { MACHINERY_EXPENSE_AMOUNTS_LABEL, MACHINERY_INDEXED_UNIT_NOTE, machineryCostBlocks, machineryCostTableId } from "../src/features/valuations/calculation/machinery-document";
+import { EMPTY_MACHINERY_INDEXATION, EMPTY_MACHINERY_ITEM, toMachineryCostEngineInput, type MachineryCostDto } from "../src/features/valuations/calculation/machinery-types";
+import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
+import { tableContextMenu } from "../src/features/valuations/services/table-context-menu";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { buildFormulaIndex, columnLetter, compileFormula } from "../src/features/valuations/services/formula-references";
-import { NUMERIC_CELL_MESSAGE, isInferredNumericColumn, numericCellProblem, setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
+import { NUMERIC_CELL_MESSAGE, ensureTableV2, isInferredNumericColumn, numericCellProblem, setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
 import { evaluateTableFormulas, getCellDisplayValue } from "../src/features/valuations/services/table-formula-engine";
 
 function tableOf(id: string, title: string, columns: string[], rows: string[][]): TableV2 {
@@ -84,4 +88,60 @@ test("9.17.19: a range of figures in a numeric column («0.70 – 0.82» of «Ed
   // A typo still is.
   const typo = { kind: "value" as const, value: "0.7a" };
   assert.equal(numericCellProblem(factors, column, typo), NUMERIC_CELL_MESSAGE);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Machinery cost: the indexation and the expenses                    */
+/* ------------------------------------------------------------------ */
+
+const machineItem: MachineryCostDto["item"] = {
+  ...EMPTY_MACHINERY_ITEM, supplier: "Proveedor Inventado", quotedPrice: 525_000, exchangeRate: 1, otherFactor: 1, age: 4, usefulLife: 30, rating: 8,
+  customs: 0.05, freight: 0.05, conservation: 0.975, maintenance: 0.95, technological: 1, economic: 1,
+};
+const machineCost = (patch: Partial<MachineryCostDto> = {}): MachineryCostDto => ({ item: machineItem, attachments: [], rounding: null, conservationTwice: true, ...patch });
+const machineResult = (dto: MachineryCostDto) => {
+  const input = toMachineryCostEngineInput(dto);
+  assert.ok(input.ok, input.ok ? "" : input.reason);
+  return computeMachineryCost(input.input);
+};
+const costTable = (blocks: Block[], name: Parameters<typeof machineryCostTableId>[0]) => {
+  const table = blocks.flatMap((item) => [...item.tables, ...item.apartados.flatMap((apartado) => apartado.tables)]).find((item) => item.id === machineryCostTableId(name));
+  assert.ok(table, name);
+  return ensureTableV2(table as TableContent);
+};
+const texts = (table: TableV2, rowIndex = 0) => table.columns.map((column) => {
+  const cell = table.rows[rowIndex].cells[column.id];
+  return cell?.kind === "value" ? cell.value : "";
+});
+
+test("with the indexation on, «Valor de cotización en MXN» is the quotation times the exchange rate and the V.R.N. says it is the indexation's", () => {
+  // The case of the QA: $525,000 × 1, indexed to $24,643.25.
+  const indexation = { ...EMPTY_MACHINERY_INDEXATION, price: 2_500, originYear: "1966", originIndex: 31.4, currentYear: "2025", currentIndex: 309.52 };
+  const dto = machineCost({ item: { ...machineItem, exchangeRate: 1 }, indexation });
+  const result = machineResult(dto);
+  for (const capture of [false, true]) {
+    const unit = costTable(machineryCostBlocks(dto, result, { capture }), "vrn-unitario");
+    const row = texts(unit);
+    assert.equal(row[6], "$ 525,000.00", "D×E, not the indexed V.R.N.");
+    assert.equal(row[8], "$ 24,643.31", "the V.R.N. is the indexation's");
+    assert.ok((unit.schema?.notes ?? []).some((note) => note.text === MACHINERY_INDEXED_UNIT_NOTE));
+    if (capture) {
+      const cell = unit.rows[0].cells[unit.columns[6].id];
+      assert.equal(cell?.kind === "value" ? cell.calc?.value : null, 525_000);
+    }
+  }
+  // Without the indexation it is the one figure, as before, and no note.
+  const plain = costTable(machineryCostBlocks(machineCost(), machineResult(machineCost())), "vrn-unitario");
+  assert.deepEqual([texts(plain)[6], texts(plain)[8]], ["$ 525,000.00", "$ 525,000.00"]);
+  assert.equal((plain.schema?.notes ?? []).length, 0);
+});
+
+test("9.16.16: the second row of «V.R.N. instalado del bien» says what it is, and can be hidden from the dictamen", () => {
+  const dto = machineCost();
+  const installed = costTable(machineryCostBlocks(dto, machineResult(dto), { capture: true }), "vrn-instalado");
+  assert.equal(texts(installed, 1).at(-1), MACHINERY_EXPENSE_AMOUNTS_LABEL);
+  assert.equal(numericCellProblem(installed, installed.columns.at(-1)!.id, installed.rows[1].cells[installed.columns.at(-1)!.id]), null, "not marked as a typo");
+  // A row of the calculation: hidden, not deleted (generated-visibility.ts, the layout's hiddenRows).
+  const items = tableContextMenu("editable", { kind: "row", canInsert: true, canMoveUp: true, canMoveDown: false, hidden: false, canHide: true, canDelete: true }).flat();
+  assert.ok(items.some((item) => item.action === "hide-row" && !item.disabled));
 });

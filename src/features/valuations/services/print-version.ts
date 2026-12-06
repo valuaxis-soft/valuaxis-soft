@@ -139,9 +139,6 @@
  *      concluded before keeps the steps, their numbers and the FEd
  *      «(vidaUtil − edad) / vidaUtil» it was issued with (engine/machinery.ts,
  *      `issuedAttachmentSteps`; QA of 6 Dec 2026). The figures are the same.
- *    - «Valor de cotización en MXN» of the item with the indexation on prints
- *      the quotation times the exchange rate, not the indexed V.R.N.
- *      (machinery-document.ts; QA of 6 Dec 2026).
  *    Not gated, because a dictamen concluded before cannot hold what they
  *    read: a formula saved with only its legend prints the legend (video
  *    9.16, 07:41; «Guardar fórmula» needed a formula before), and a figure of
@@ -149,7 +146,12 @@
  *    The machinery pages (cost figures the capture already gives, the FEd of
  *    the factor annex, the value concluded with any of the resumen's values)
  *    are written into the document by the calculation sync, which never
- *    touches a concluded valuation, so they need no gate either (video 9.17).
+ *    touches a concluded valuation, so they need no gate either (video 9.17);
+ *    so too «Valor de cotización en MXN» with the indexation on, which prints
+ *    the quotation times the exchange rate and no longer the indexed V.R.N.,
+ *    with a note that the V.R.N. unitario comes from the indexation, and the
+ *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
+ *    2026; machinery-document.ts).
  */
 export const CURRENT_PRINT_VERSION = 6;
 

@@ -150,7 +150,7 @@ test("the cost page follows the book's sheet: identification, V.R.N., expenses, 
   ]]);
   assert.deepEqual(tableOf(block, "motor-maquinaria-costos-tabla-vrn-instalado").rows, [
     ["1%", "2%", "1%", "3%", "2%", "0%", "9%", "$ 1,250,502.50"],
-    ["$ 11,472.50", "$ 22,945.00", "$ 11,472.50", "$ 34,417.50", "$ 22,945.00", "$ 0.00", "$ 103,252.50", ""],
+    ["$ 11,472.50", "$ 22,945.00", "$ 11,472.50", "$ 34,417.50", "$ 22,945.00", "$ 0.00", "$ 103,252.50", "Importe de los gastos (MXN)"],
   ]);
 
   const depreciation = tableOf(block, "motor-maquinaria-costos-tabla-vnr");

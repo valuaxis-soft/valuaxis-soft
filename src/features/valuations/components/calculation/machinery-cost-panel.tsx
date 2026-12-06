@@ -159,6 +159,8 @@ function FigureCell<F extends string>(props: {
   formulaKey: string;
   /** The figure written over, given back with what was typed. */
   figure: F;
+  /** Where the figure comes from, when it is not what its column says. */
+  hint?: string;
   onCommit: (figure: F, text: string) => void;
 }) {
   const typed = props.typed ?? "";
@@ -176,7 +178,7 @@ function FigureCell<F extends string>(props: {
           disabled={props.readOnly}
           value={typed}
           display={props.given}
-          title={typed.trim() ? FIGURE_TYPED_HINT : FIGURE_SYSTEM_HINT}
+          title={[props.hint, typed.trim() ? FIGURE_TYPED_HINT : FIGURE_SYSTEM_HINT].filter(Boolean).join(" ")}
           onCommit={commit}
         />
         <TypedMark typed={typed} />
@@ -186,6 +188,9 @@ function FigureCell<F extends string>(props: {
 }
 
 type CostTableName = Parameters<typeof machineryCostTableId>[0];
+
+/** «V.R.N. unitario» with the indexation on: it is not the quotation in pesos of its row. */
+const INDEXED_UNIT_HINT = "Viene de la indexación: V.R.N. ajustado en pesos por «Otro».";
 
 /** The figures of an attachment the calculation gives, in their columns of «V.N.R. de piezas especiales y aditamentos». */
 const ATTACHMENT_FIGURES: Array<{ name: MachineryAttachmentFigure; place: number; label: string; shown: (value: number) => string }> = [
@@ -351,7 +356,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
 
   const addAttachment = () => change((current) => ({ ...current, attachments: [...current.attachments, { ...textsOf(emptyAttachment(current.attachments.length)), figures: {} }] }));
   /** A figure of the item the calculation gives, in its cell, open to be written over. */
-  const itemFigure = (table: CostTableName, place: number, name: MachineryCostFigure, label: string, given: string) => (
+  const itemFigure = (table: CostTableName, place: number, name: MachineryCostFigure, label: string, given: string, hint?: string) => (
     <FigureCell
       key={`${table}:${row0(table)}:${column(place)}`}
       at={{ table: machineryCostTableId(table), row: row0(table), column: column(place) }}
@@ -362,6 +367,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
       formulaKey={`maquinaria-costos:${table}:figures.${name}`}
       onCommit={setItemFigure}
       figure={name}
+      hint={hint}
     />
   );
   const removeAttachment = (index: number) => {
@@ -484,9 +490,15 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
       {/* What the calculation gives in its tables is written over in its own cell (video 9.17, 00:00). */}
       {result ? (
         <Fragment key="cifras-vrn">
+          {/* With the indexation on, the quotation in pesos is D×E, the table's (QA of 6 Dec 2026), and the V.R.N. the indexation's. */}
+          {result.item.indexation
+            ? itemFigure("vrn-unitario", 8, "newReplacementValue", "V.R.N. unitario (de la indexación)", money(result.item.newReplacementValue), INDEXED_UNIT_HINT)
+            : null}
           {([
-            ["vrn-unitario", 6, "quotedMxn", "Valor de cotización en MXN", money(result.item.quotedMxn)],
-            ["vrn-unitario", 8, "newReplacementValue", "V.R.N. unitario", money(result.item.newReplacementValue)],
+            ...(result.item.indexation ? [] : [
+              ["vrn-unitario", 6, "quotedMxn", "Valor de cotización en MXN", money(result.item.quotedMxn)],
+              ["vrn-unitario", 8, "newReplacementValue", "V.R.N. unitario", money(result.item.newReplacementValue)],
+            ] as const),
             ["vrn-instalado", 6, "expensesRate", "Suma de gastos", shownRate(result.item.expensesRate)],
             ["vrn-instalado", 7, "installedValue", "V.R.N. instalado", money(result.item.installedValue)],
             ["vnr", 4 + itemFactors.length, "resultantFactor", "FRe del bien", shownFactor(result.item.resultantFactor)],

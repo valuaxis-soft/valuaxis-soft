@@ -39,6 +39,7 @@ import {
   MACHINERY_EXPENSES,
   MACHINERY_FACTORS,
   QUOTATION_KINDS,
+  appliedExchangeRate,
   isAttachmentComplete,
   isOfferComplete,
   machineryAgeFormulaText,
@@ -120,6 +121,12 @@ export function machineryUseLabels(options: MachineryDocumentOptions = {}) {
 /** The tables of the cost page, by name: where the editor captures each datum (one table, 20 nov 2026; video 9.9: «todo es editable, son tablas»). */
 export type MachineryCostTable = "identificacion" | "estado" | "cotizacion" | "vrn-unitario" | "indexacion" | "vrn-instalado" | "vnr" | "aditamentos" | "aditamentos-vnr";
 export const machineryCostTableId = (name: MachineryCostTable) => `${COST_PREFIX}-tabla-${name}`;
+/** The label of the second row of «V.R.N. instalado del bien»: the amount of each expense, in pesos. */
+export const MACHINERY_EXPENSE_AMOUNTS_LABEL = "Importe de los gastos (MXN)";
+
+/** What «V.R.N. Unitario» says with the indexation on: it is not the quotation in pesos. */
+export const MACHINERY_INDEXED_UNIT_NOTE = "V.R.N. unitario: el V.R.N. ajustado por indexación (pesos mexicanos) por «Otro».";
+
 /** The subbloque of the V.R.N. by indexation, which the appraiser adds or takes out. */
 export const MACHINERY_INDEXATION_APARTADO_ID = `${COST_PREFIX}-indexacion`;
 
@@ -164,6 +171,12 @@ export function machineryCostBlocks(
   // Without the whole result, the figures the captured data already give (video 9.16, 21:40).
   const figures = result ? result.item : machineryCostFigures(cost);
   const indexed = figures.indexation;
+  // «Valor de Cotización en MXN» is the quotation times the exchange rate (D×E), also with the indexation on:
+  // then the V.R.N. comes from the indexation, not from it (QA of 6 Dec 2026: it printed the indexed V.R.N.).
+  const exchangeRate = appliedExchangeRate(item);
+  const quotationInPesos = item.quotedPrice !== null && Number.isFinite(item.quotedPrice) && Number.isFinite(exchangeRate) && exchangeRate > 0
+    ? item.quotedPrice * exchangeRate
+    : undefined;
 
   const apartados: Apartado[] = [
     generatedApartado(`${COST_PREFIX}-identificacion`, "IDENTIFICACIÓN DEL BIEN", {
@@ -188,9 +201,13 @@ export function machineryCostBlocks(
           [[
             cell(item.supplier), cell(item.contact), cell(item.originCountry),
             item.quotedPrice === null && capture ? EMPTY : money(item.quotedPrice ?? 0), exchangeRateText(item), cell(item.quotationDate),
-            fig(amountOr(figures.quotedMxn), figures.quotedMxn, indexed || indexation ? null : "=D#*E#"), figure(item.otherFactor),
-            fig(amountOr(figures.newReplacementValue), figures.newReplacementValue, "=G#*H#"),
-          ]]),
+            indexation
+              ? fig(amountOr(quotationInPesos), quotationInPesos, "=D#*E#")
+              : fig(amountOr(figures.quotedMxn), figures.quotedMxn, indexed ? null : "=D#*E#"),
+            figure(item.otherFactor),
+            fig(amountOr(figures.newReplacementValue), figures.newReplacementValue, indexation ? null : "=G#*H#"),
+          ]],
+          indexation ? { notes: [{ position: "table", small: true, text: MACHINERY_INDEXED_UNIT_NOTE }] } : {}),
       ],
     }),
   ];
@@ -230,7 +247,8 @@ export function machineryCostBlocks(
               ? money(item[expense.key] * (expense.key === "customs" || expense.key === "freight" ? figures.quotedMxn : figures.newReplacementValue))
               : EMPTY)),
             figures.expensesRate !== undefined && figures.newReplacementValue !== undefined ? money(figures.expensesRate * figures.newReplacementValue) : EMPTY,
-            "",
+            // What the row is, in the cell it leaves free (video 9.16, 21:56: «no sé de qué o en base a qué»).
+            MACHINERY_EXPENSE_AMOUNTS_LABEL,
           ],
         ],
         item.expensesNotes.trim() ? { notes: [{ position: "table", label: "Notas:", text: item.expensesNotes.trim() }] } : {})],
