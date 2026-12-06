@@ -55,7 +55,7 @@
 
 En la app instalada (PWA, sin barra del navegador) cada página privada muestra «Recargar» abajo a la izquierda; en el navegador está en el menú de la cuenta como «Recargar página».
 
-Con Twilio configurado y el teléfono sin verificar, cada página privada (menos `/cuenta`) muestra abajo a la derecha «Verifica tu teléfono» con «Verificar ahora» y «Ahora no», que lo oculta 3 días en ese navegador. No bloquea el trabajo.
+Con Twilio configurado y el teléfono sin verificar, cada página privada muestra abajo a la derecha «Verifica tu teléfono» con «Verificar ahora» y «Ahora no», que lo oculta 3 días en ese navegador. No bloquea el trabajo. No sale en `/cuenta` ni en el editor (`/workspace…` y el editor de plantillas), donde tapaba controles y el diálogo de concluir ya pide el teléfono (`phone-reminder-routes.ts`).
 
 En toda el área privada, "Buscar o ir a…" (Ctrl/⌘ K) abre las páginas permitidas, "Nuevo avalúo" y una búsqueda en avalúos o comparables; atajos: `/` busca en la página, `N` nuevo avalúo, `G` y una letra para ir a una sección, `?` los muestra.
 

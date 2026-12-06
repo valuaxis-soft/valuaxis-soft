@@ -438,7 +438,7 @@ Los regalos y descuentos que da el operador (`OPERATOR_CREDITS_GIFTED`, `OPERATO
 
 ## 15. Verificación del teléfono (Twilio Verify)
 
-Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un código por SMS o WhatsApp, para que nadie abra cuentas falsas y vuelva a usar los avalúos gratuitos. Un teléfono verificado pertenece a una sola cuenta (migración 062). Registrarse y explorar sigue libre; mientras el teléfono no esté verificado, las páginas privadas muestran un recordatorio que se puede posponer 3 días. **Sin las tres llaves de Twilio no pasa nada**: no hay recordatorio, «Mi cuenta» dice que la verificación todavía no está habilitada y `PHONE_VERIFICATION_REQUIRED` se ignora (el log lo dice una vez: `[PHONE] PHONE_VERIFICATION_REQUIRED is on but the Twilio keys are missing`).
+Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un código por SMS o WhatsApp, para que nadie abra cuentas falsas y vuelva a usar los avalúos gratuitos. Un teléfono verificado pertenece a una sola cuenta (migración 062). Registrarse y explorar sigue libre; mientras el teléfono no esté verificado, las páginas privadas (menos el editor, donde avisa el diálogo de concluir) muestran un recordatorio que se puede posponer 3 días. **Sin las tres llaves de Twilio no pasa nada**: no hay recordatorio, «Mi cuenta» dice que la verificación todavía no está habilitada y `PHONE_VERIFICATION_REQUIRED` se ignora (el log lo dice una vez: `[PHONE] PHONE_VERIFICATION_REQUIRED is on but the Twilio keys are missing`).
 
 **Crear la cuenta y el servicio (lo hace el cliente, una vez):**
 
