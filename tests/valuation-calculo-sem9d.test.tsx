@@ -17,7 +17,9 @@ import { computeMachineryCost } from "../src/features/valuations/engine/machiner
 import { DocumentParagraph } from "../src/features/valuations/components/document-paragraph";
 import type { Concept, TableContent } from "../src/features/valuations/model";
 import { DEFAULT_FORMULA_DISPLAY } from "../src/features/valuations/services/formula-notation";
+import { labelGuideColumns } from "../src/features/valuations/services/concept-presentation";
 import { conceptPrints } from "../src/features/valuations/services/hidden-content";
+import { CURRENT_PRINT_VERSION, printsWith } from "../src/features/valuations/services/print-version";
 import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
 import { workbookCost } from "./machinery-workbook.fixture";
 
@@ -88,4 +90,12 @@ test("9.16.5: a formula written only for its legend prints the legend and nothin
   assert.doesNotMatch(html, /<math/, "no formula, no stray «.»");
   // Empty without a legend it still prints nothing.
   assert.equal(conceptPrints({ ...concept, formulaDisplay: DEFAULT_FORMULA_DISPLAY }), false);
+});
+
+test("9.16.2: from print rule 6 a concept's label takes at most half of its column; a dictamen concluded before keeps its guide", () => {
+  assert.equal(labelGuideColumns(240), "240px minmax(0, 1fr)");
+  assert.equal(labelGuideColumns(240, { roomForValue: true }), "min(240px, 50%) minmax(0, 1fr)");
+  assert.equal(labelGuideColumns(60, { roomForValue: true }), "minmax(min(60px, 50%), min-content) minmax(0, 1fr)");
+  assert.equal(CURRENT_PRINT_VERSION, 6);
+  assert.equal(printsWith(5, 6), false);
 });

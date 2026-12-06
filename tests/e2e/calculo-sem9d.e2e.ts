@@ -10,9 +10,15 @@ import { after, before, test } from "node:test";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
+import { initialSectionsFor } from "../../src/features/valuations/components/workspace/model/initial-hydration";
+import { buildSectionsPayload } from "../../src/features/valuations/components/workspace/model/save-payload";
+import type { AppSection } from "../../src/features/valuations/model";
+import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
+import { getCanonicalSectionKey } from "../../src/features/valuations/sections/section-registry";
+import { saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import type { MachineryCostDto } from "../../src/features/valuations/calculation/machinery-types";
 import { workbookCost, workbookMarket } from "../machinery-workbook.fixture";
-import { BASE_URL, call, createWorld, prisma, valuationCatalogIds, waitForServer, type Actor, type World } from "./support";
+import { BASE_URL, call, createValuation, createWorld, prisma, valuationCatalogIds, waitForServer, type Actor, type World } from "./support";
 
 const browserPath = process.env.E2E_BROWSER || process.env.CHROMIUM_PATH;
 const SKIP = browserPath ? false : "Sin E2E_BROWSER ni CHROMIUM_PATH";
@@ -216,4 +222,46 @@ test("9.16.5: una fórmula se guarda solo con su leyenda y en su lugar no se imp
   await field.scrollIntoViewIfNeeded();
   await shoot(field, "9.16.5-despues-concepto-solo-leyenda");
   await page.context().close();
+});
+
+test("9.16.2: «Cifra en letras» en la tercera columna de un renglón, con la guía de la etiqueta muy a la derecha, no sale del margen", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await createValuation(actor, "Cifra en letras al margen E2E");
+  const detail = await getValuationByPublicId(id, actor.organizationId);
+  // As in the video: two «.» to push it, and the amount in words in the third column, its label guide moved right.
+  const concepts = [
+    { id: "e2e-d1", label: "", value: ".", enabled: true, type: "paragraph" as const },
+    { id: "e2e-d2", label: "", value: ".", enabled: true, type: "paragraph" as const },
+    { id: "e2e-cifra", label: "Cifra en letras", value: "(SETECIENTOS VEINTE MIL PESOS 00/100 M.N.)", enabled: true, type: "text" as const },
+  ];
+  const rows = [{ id: "e2e-r0", columns: concepts.map((concept) => ({ id: `e2e-c-${concept.id}`, conceptPresentation: { mode: "custom" as const, labelGuideOffsetPx: 120 }, items: [{ type: "concept" as const, id: concept.id }] })) }];
+  const sections = initialSectionsFor(detail).map((section) => getCanonicalSectionKey(section.id) !== "DATOS_GENERALES" ? section : {
+    ...section,
+    blocks: [{ id: "e2e-datos", title: "DATOS", sectionLabel: "", enabled: true, required: false, concepts: [], tables: [], images: [],
+      apartados: [{ id: "e2e-van", title: "CÁLCULO DEL VALOR ACTUAL NETO (VAN)", enabled: true, concepts, tables: [], images: [], contentLayout: { version: 2, rows } }] }],
+  } as AppSection);
+  await saveValuationSections({ publicId: id, organizationId: actor.organizationId, user: { id: actor.userId, organizationId: actor.organizationId, email: actor.email, name: "E2E" } as never, sections: buildSectionsPayload(sections) as never });
+
+  const context = await browser!.newContext({ viewport: { width: 1512, height: 950 } });
+  await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: origin }]);
+  const editor = await context.newPage();
+  await editor.addInitScript("globalThis.__name = (target) => target");
+  await editor.goto(`${origin}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
+  await editor.getByRole("tab", { name: /DATOS/ }).first().click({ timeout: 180_000 });
+  await editor.waitForTimeout(4_000);
+  const preview = await context.newPage();
+  await preview.addInitScript("globalThis.__name = (target) => target");
+  await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  const label = preview.getByText("Cifra en letras").first();
+  await label.waitFor({ timeout: 90_000 });
+  await preview.waitForTimeout(1_500);
+  const overflow = await preview.evaluate(() => {
+    const page = document.querySelector("article[data-document-page]")!.getBoundingClientRect();
+    const value = [...document.querySelectorAll("article[data-document-page] span")].find((element) => element.children.length === 0 && element.textContent?.includes("SETECIENTOS"))!.getBoundingClientRect();
+    return { right: value.right - page.right, width: value.width };
+  });
+  await shoot(preview, "9.16.2-despues-cifra-en-letras-dentro-del-margen");
+  assert.ok(overflow.right <= 0, `the amount in words ends ${overflow.right}px past the page`);
+  assert.ok(overflow.width > 60, "and reads in lines, not one letter per line");
+  await context.close();
 });
