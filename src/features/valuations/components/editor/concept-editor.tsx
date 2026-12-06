@@ -30,7 +30,7 @@ import { AlignHorizontalDistributeCenter,
          ChevronUp, 
          CopyPlus,
          Eraser,
-         EllipsisVertical, 
+         EllipsisVertical, Eye, EyeOff,
          FolderInput, FunctionSquare, Hash, Link, Link2, ListPlus, 
          LockKeyhole, Minus, Plus, Trash2, TriangleAlert, Unlink } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -1087,6 +1087,21 @@ export function ConceptOptionsMenu({
               Mover a…
             </Button>
           ) : null}
+          {lockedReason ? null : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="justify-start"
+              disabled={readOnly}
+              title={concept.enabled === false ? "Vuelve a imprimirse en el dictamen" : "Se queda aquí y no sale en el dictamen"}
+              data-concept-visibility={concept.id}
+              onClick={() => onUpdate(concept.id, { enabled: concept.enabled === false })}
+            >
+              {concept.enabled === false ? <Eye data-icon="inline-start" /> : <EyeOff data-icon="inline-start" />}
+              {concept.enabled === false ? "Mostrar en el dictamen" : "Ocultar en el dictamen"}
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -1419,7 +1434,18 @@ export function ConceptEditorRow({
   } : undefined;
   // The right-click menu of the row: what its ⋮ menu and "Seleccionar conceptos" do, in every section.
   const withContextMenu = (content: ReactNode, options: { showValueFormat: boolean; writeValue: (value: string) => void; order: boolean }) => {
-    const row = <div className="@container w-full min-w-0" onPasteCapture={pasteRows}>{content}</div>;
+    // Hidden, it stays here, dimmed and said so, and the dictamen leaves it out (video 9.16, 10:50).
+    const hidden = concept.enabled === false;
+    const row = (
+      <div
+        className={cn("@container w-full min-w-0", hidden && "opacity-55")}
+        onPasteCapture={pasteRows}
+        data-concept-hidden={hidden ? "" : undefined}
+        title={hidden ? "Oculto: no sale en el dictamen. Clic derecho › «Mostrar en el dictamen» para volver a imprimirlo." : undefined}
+      >
+        {content}
+      </div>
+    );
     return readOnly ? row : (
       <ConceptContextMenu
         concept={effectiveConcept}
@@ -1440,6 +1466,7 @@ export function ConceptEditorRow({
           linked: linkState !== "none",
           calculationLinked,
           canDelete: true,
+          hidden: concept.enabled === false,
         }}
         onPatch={(patch) => onUpdate(concept.id, patch)}
         onTextMark={(mark) => options.writeValue(applyTextMark(effectiveConcept.value, mark).value)}

@@ -38,6 +38,7 @@
     "valuations:fix-status": "tsx --env-file-if-exists=.env scripts/ops/corregir-estado-nuevo.ts",
     "valuations:refresh-layout": "tsx --env-file-if-exists=.env scripts/ops/actualizar-formato.ts",
     "valuations:review-copies": "tsx --env-file-if-exists=.env scripts/ops/revisar-copias.ts",
+    "valuations:annexes-last": "tsx --env-file-if-exists=.env scripts/ops/anexos-al-final.ts",
     "streets:import": "tsx --env-file-if-exists=.env scripts/ops/importar-calles.ts",
     "areas:import": "tsx --env-file-if-exists=.env scripts/ops/importar-areas.ts",
     "maps:regenerate-croquis": "tsx --env-file-if-exists=.env scripts/ops/regenerar-croquis.ts",

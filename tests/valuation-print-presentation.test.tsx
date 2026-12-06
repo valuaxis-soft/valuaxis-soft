@@ -89,7 +89,7 @@ test("a value prints with its unit in every section, with or without the concept
   // With and without the concept layout (the full-width span of old documents), the unit prints.
   for (const applyConceptLayout of [false, true]) {
     const html = render(documentBlockFlowItems(target, { applyConceptLayout }).map((item) => createElement("div", { key: item.id }, item.node)));
-    for (const printed of ["7.50 m<", "169.78 m²<", "$9,000.00 MXN<", "100 %<", "300 lts<", "+52 (348) 559 5955<"]) {
+    for (const printed of ["7.50 m<", "169.78 m²<", "$9,000.00 M.N.<", "100 %<", "300 lts<", "+52 (348) 559 5955<"]) {
       assert.ok(html.includes(printed), `${printed} with applyConceptLayout=${applyConceptLayout}`);
     }
   }

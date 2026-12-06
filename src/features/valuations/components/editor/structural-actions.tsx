@@ -541,7 +541,8 @@ export function StructuralActions({
           onResetAll={onResetConceptPresentations}
         />
       ) : null}
-      {onPresentationModeChange ? (
+      {/* Only on a subbloque that prints as a technical list, to go back; it is chosen in the ⋯ (video 9.17, 10:37). */}
+      {onPresentationModeChange && presentationMode === "technical-list" ? (
         <ApartadoPresentationModeControl
           presentationMode={presentationMode}
           disabled={disabled}

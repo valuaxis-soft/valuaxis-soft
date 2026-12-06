@@ -130,6 +130,7 @@ export type ValuationSectionDto = {
   pageBreak?: SectionMetadata["pageBreak"];
   excludedFromReport?: SectionMetadata["excludedFromReport"];
   captureHeaders?: SectionMetadata["captureHeaders"];
+  workingNotes?: SectionMetadata["workingNotes"];
   pendingBlocks?: SectionMetadata["pendingBlocks"];
   /** A section the appraiser added. */
   custom?: boolean;
@@ -258,7 +259,7 @@ export type ComparableDto = {
 };
 
 /** Everything the editor and the preview need from one version of a valuation. */
-const versionContentInclude = Prisma.validator<Prisma.VersionAvaluoInclude>()({
+export const versionContentInclude = Prisma.validator<Prisma.VersionAvaluoInclude>()({
   caratula: true,
   seccionesDocumentos: {
     include: {
@@ -536,6 +537,8 @@ async function mapValuationDetail(
 async function resolveSectionImageUrls(sections: ValuationSectionDto[]): Promise<void> {
   const imageUrls: string[] = [];
   for (const section of sections) {
+    // The «Apuntes» are saved by their storage key, like the images of the blocks.
+    for (const note of section.workingNotes ?? []) imageUrls.push(note.src);
     for (const block of section.blocks) {
       for (const img of block.images) {
         if (img.url) imageUrls.push(img.url);
@@ -557,6 +560,7 @@ async function resolveSectionImageUrls(sections: ValuationSectionDto[]): Promise
 
   // Apply resolved URLs back
   for (const section of sections) {
+    if (section.workingNotes) section.workingNotes = section.workingNotes.map((note) => ({ ...note, src: urlMap.get(note.src) ?? note.src }));
     for (const block of section.blocks) {
       for (const img of block.images) {
         if (img.url) {
@@ -648,6 +652,7 @@ function sectionStructureDto(metadata: SectionMetadata) {
     ...(metadata.pageBreak ? { pageBreak: metadata.pageBreak } : {}),
     ...(metadata.excludedFromReport?.length ? { excludedFromReport: metadata.excludedFromReport } : {}),
     ...(metadata.captureHeaders ? { captureHeaders: metadata.captureHeaders } : {}),
+    ...(metadata.workingNotes ? { workingNotes: metadata.workingNotes } : {}),
     ...(metadata.pendingBlocks ? { pendingBlocks: metadata.pendingBlocks } : {}),
   };
 }

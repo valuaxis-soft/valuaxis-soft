@@ -307,6 +307,6 @@ test("the round has one print version: a dictamen concluded before it keeps ever
   // of the videos 9.6–9.9 (MXN, framed cells, sangría of paragraphs, half the gap), the carátula
   // (spacer dot, signature lines, title as written, marked captions) and the dictamen
   // (page numbers, tight conclusion, comparable fichas framed, a lone image that does not load);
-  // 6, the round of the videos 9.16 and 9.17.
+  // 6, the round of the videos 9.16 and 9.17 (6 Dec 2026).
   assert.equal(CURRENT_PRINT_VERSION, 6);
 });

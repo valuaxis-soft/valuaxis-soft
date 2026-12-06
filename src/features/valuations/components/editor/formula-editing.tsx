@@ -47,6 +47,7 @@ import { getDisplayColumns } from "@/features/valuations/services/table";
 import { evaluateTableFormulas, getCellDisplayValue } from "@/features/valuations/services/table-formula-engine";
 import { conceptHasNumericValue } from "@/features/valuations/services/valuation-formulas";
 import { cn } from "@/lib/utils";
+import { BarHandle, useDraggableBar } from "./draggable-bar";
 
 /* ================================================================== */
 /*  Context — the formula being written and what it can point at       */
@@ -222,6 +223,8 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
   };
   // The bar covers the bottom of the window: the cell it is about is brought above it.
   const barRef = useRef<HTMLDivElement | null>(null);
+  // And it moves out of the way by its handle (video 9.16, 13:18).
+  const barDrag = useDraggableBar("formula", barRef);
   const sessionKey = session?.fieldKey ?? null;
   useEffect(() => {
     if (!sessionKey) return;
@@ -244,6 +247,7 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
       {session ? (
         <div
           ref={barRef}
+          style={barDrag.style}
           // Over a dialog (the comparable's form) too; under "Buscar valor" while it is open.
           className={cn("fixed inset-x-0 bottom-3 mx-auto grid pointer-events-auto w-[min(64rem,calc(100vw-2rem))] gap-1.5 rounded-xl border-2 border-blue-300 bg-blue-50 px-3 py-2 text-sm text-blue-900 shadow-xl dark:border-blue-500/60 dark:bg-blue-950 dark:text-blue-100", pickerOpen ? "z-40" : "z-[60]")}
           data-formula-bar={session.readOnly ? "read-only" : session.viewing ? "view" : "edit"}
@@ -258,6 +262,7 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
           }}
         >
           <div className="flex flex-wrap items-center gap-2">
+            <BarHandle handle={barDrag.handle} label="la barra de fórmula" className="-ml-1.5 h-6" />
             <FunctionSquare className="size-5 shrink-0" aria-hidden />
             <strong className="max-w-64 truncate" title={session.label}>{session.label ?? "Fórmula"}</strong>
             {session.readOnly ? (

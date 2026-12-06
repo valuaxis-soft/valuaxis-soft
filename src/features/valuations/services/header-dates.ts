@@ -97,3 +97,15 @@ export function withHeaderDates(sections: AppSection[], dates: HeaderDates): App
   });
   return changed ? next : sections;
 }
+
+/**
+ * The header's valuation date when it is earlier than `today` (both
+ * YYYY-MM-DD, today in Mexico): a valuation is not concluded with a date
+ * before the day it is concluded (video 5.2), and the dialog offers to move
+ * it to today (audio of 4 Dec 2026, 21:07). Null when it is today, later or
+ * not set.
+ */
+export function valuationDateBeforeToday(caratula: Pick<CaratulaFormData, "fechaAvaluo">, today: string): string | null {
+  const date = isoDate(caratula.fechaAvaluo);
+  return date && date < today ? date : null;
+}

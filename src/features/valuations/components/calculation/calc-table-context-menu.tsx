@@ -339,7 +339,7 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
         "outline-none",
         selection.dragging && "select-none",
         // Several cells selected are shaded, the active one framed, as in the editor's tables.
-        "[&_[data-cell-selected]]:bg-primary/10 dark:[&_[data-cell-selected]]:bg-primary/20 [&_[data-cell-active]]:outline-2 [&_[data-cell-active]]:-outline-offset-2 [&_[data-cell-active]]:outline-primary",
+        "[&_[data-cell-selected]]:relative [&_[data-cell-selected]]:after:pointer-events-none [&_[data-cell-selected]]:after:absolute [&_[data-cell-selected]]:after:inset-0 [&_[data-cell-selected]]:after:z-[1] [&_[data-cell-selected]]:after:bg-primary/20 [&_[data-cell-selected]]:after:ring-1 [&_[data-cell-selected]]:after:ring-inset [&_[data-cell-selected]]:after:ring-primary/70 [&_[data-cell-selected]]:after:content-[''] [&_[data-cell-active]]:outline-2 [&_[data-cell-active]]:-outline-offset-2 [&_[data-cell-active]]:outline-primary",
       )}
       onContextMenu={onContextMenu}
       onMouseDownCapture={onMouseDownCapture}

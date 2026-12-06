@@ -8,11 +8,13 @@
  * "Decimales" and "Limpiar formato", and copies or clears them. What a table
  * cannot do stays in the bar, disabled, with the reason.
  */
+import { useRef } from "react";
 import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ClipboardCopy, Eraser, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { BarHandle, useDraggableBar } from "./draggable-bar";
 import type { StyleMark } from "../../services/table-cell-style";
 import type { TableAlign, TableCellFormat, TableValueUnit } from "../../services/table";
 import { DROPDOWN_PARTS, ValueFormatItems } from "./table-value-format-items";
@@ -66,8 +68,18 @@ export function CellSelectionBar(props: CellSelectionBarProps) {
   if (readOnly) return null;
   if (!count) return null;
   const styleDisabled = Boolean(props.formatLocked);
+  return <SelectionBar {...props} styleDisabled={styleDisabled} />;
+}
+
+function SelectionBar(props: CellSelectionBarProps & { styleDisabled: boolean }) {
+  const { styleDisabled } = props;
+  // It covers the rows over the table: it moves out of the way by its handle (video 9.16, 13:18).
+  const barRef = useRef<HTMLDivElement>(null);
+  const drag = useDraggableBar("cell-selection", barRef);
   return (
     <div
+      ref={barRef}
+      style={drag.style}
       className="mb-2 flex min-h-8 items-center gap-1 overflow-x-auto rounded-lg border border-primary/40 bg-card px-2 py-0.5 text-xs whitespace-nowrap shadow-soft"
       role="toolbar"
       aria-label="Celdas seleccionadas"
@@ -77,7 +89,8 @@ export function CellSelectionBar(props: CellSelectionBarProps) {
         if ((event.target as Element).closest("button")) event.preventDefault();
       }}
     >
-      <span className="tabular-nums font-medium" data-cell-selection-count={count}>{props.label}</span>
+      <BarHandle handle={drag.handle} label="la barra de las celdas seleccionadas" className="-ml-1 h-6" />
+      <span className="tabular-nums font-medium" data-cell-selection-count={props.count}>{props.label}</span>
       {separator}
       <span className="flex items-center gap-0.5" role="group" aria-label="Formato del texto de las celdas seleccionadas">
         {MARKS.map((item) => (

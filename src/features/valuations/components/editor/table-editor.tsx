@@ -476,9 +476,17 @@ function withTableItems(groups: TableMenuGroup[], handlers: MenuHandlers, tableF
 /** Why units and decimals wait for a cell with data: headers and the title take only the style. */
 const ONLY_BODY_FORMAT_HINT = "Las unidades y los decimales son de las celdas con datos, no de los encabezados ni del título.";
 
-/** How a selected cell shows: shaded, and the active one framed. */
+/**
+ * How a selected cell shows: tinted and edged in a layer over what it holds,
+ * so the cells chosen read apart even over a field or a cell with a colour of
+ * its own (video 9.17, 03:41: «que se resalten un poquito más»); the active
+ * one framed.
+ */
+const SELECTED_CELL_CLASS =
+  "relative after:pointer-events-none after:absolute after:inset-0 after:z-[1] after:bg-primary/20 after:ring-1 after:ring-inset after:ring-primary/70 after:content-['']";
+
 const selectedCellClass = (selected: boolean, active: boolean) => cn(
-  selected && "bg-primary/10 dark:bg-primary/20",
+  selected && SELECTED_CELL_CLASS,
   active && "outline-2 outline-primary -outline-offset-2",
 );
 

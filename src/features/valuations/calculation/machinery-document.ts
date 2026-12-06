@@ -211,7 +211,7 @@ export function machineryCostBlocks(
           exchangeRateText(item),
           fig(amountOr(indexed ? figures.quotedMxn : undefined), indexed ? figures.quotedMxn : undefined, "=G#*H#"),
         ]],
-        { notes: [{ position: "bottom", small: true, text: "El V.R.N. ajustado por indexación sustituye al de la cotización; la depreciación sigue de él." }] })],
+        { notes: [{ position: "table", small: true, text: "El V.R.N. ajustado por indexación sustituye al de la cotización; la depreciación sigue de él." }] })],
     }));
   }
   apartados.push(
@@ -233,7 +233,7 @@ export function machineryCostBlocks(
             "",
           ],
         ],
-        item.expensesNotes.trim() ? { notes: [{ position: "bottom", label: "Notas:", text: item.expensesNotes.trim() }] } : {})],
+        item.expensesNotes.trim() ? { notes: [{ position: "table", label: "Notas:", text: item.expensesNotes.trim() }] } : {})],
     }),
     generatedApartado(`${COST_PREFIX}-vnr`, "V.N.R. UNITARIO INSTALADO DEL BIEN", {
       tables: [generatedTable(machineryCostTableId("vnr"), "V.N.R. unitario instalado del bien",
@@ -395,7 +395,7 @@ function ageMethodNotes(market: Pick<MachineryMarketDto, "ageFormula">): TableNo
   const text = machineryAgeFormulaText(market.ageFormula);
   if (!text) return [];
   const legend = ageFormulaUsesRating(market.ageFormula) ? "E = edad, VUT = vida útil total, Fcal = factor de la calificación de conservación" : "E = edad, VUT = vida útil total";
-  return [{ position: "bottom", small: true, label: "Factor de edad (FEd):", text: `${text.name}. ${text.formula}, donde ${legend}.` }];
+  return [{ position: "table", small: true, label: "Factor de edad (FEd):", text: `${text.name}. ${text.formula}, donde ${legend}.` }];
 }
 
 /**

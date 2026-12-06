@@ -5,8 +5,9 @@ import { DEFAULT_NUMBER_PRESENTATION, type NumberPresentation } from "@/features
 
 export const NUMERIC_VALUE_FORMAT_OPTIONS: Array<{ value: ConceptValueFormat; label: string; symbol?: string }> = [
   { value: "plain", label: "Sin formato" },
+  // R2 (6 Dec 2026): «1,000.00 M.N.», what is used legally, first; «MXN» stays for the amounts that have it.
+  { value: "mxn-mn", label: "M.N.", symbol: "M.N." },
   { value: "mxn", label: "MXN", symbol: "MXN" },
-  { value: "mxn-mn", label: "MXN M.N.", symbol: "M.N." },
   { value: "m", label: "m", symbol: "m" },
   { value: "m2", label: "m²", symbol: "m²" },
   { value: "m3", label: "m³", symbol: "m³" },
@@ -28,12 +29,12 @@ export const NUMERIC_VALUE_FORMAT_OPTIONS: Array<{ value: ConceptValueFormat; la
 
 /**
  * The formats a concept's «Formato del valor» offers (video 9.8, 02:49:
- * «déjenme solo las oficiales»): «MXN», which prints its unit; «MXN M.N.»,
- * the one the calculation writes on the concluded value, only stays in the
- * list of the concept that already has it.
+ * «déjenme solo las oficiales»): the money of Mexico is «M.N.», as it is
+ * written legally (R2 of 6 Dec 2026: «1,000.00 M.N.»); «MXN» only stays in
+ * the list of the concept that already has it.
  */
 export function conceptValueFormatOptions(current?: string) {
-  return NUMERIC_VALUE_FORMAT_OPTIONS.filter((option) => option.value !== "mxn-mn" || current === "mxn-mn");
+  return NUMERIC_VALUE_FORMAT_OPTIONS.filter((option) => option.value !== "mxn" || current === "mxn");
 }
 
 export function isBoundaryDistanceValueFormat(value: unknown): value is ConceptValueFormat {
@@ -249,12 +250,19 @@ export function formatConceptValueForDocument(
 
 /**
  * An amount in pesos («MXN») as a concept prints it in the dictamen: with
- * its unit, «$4,660,990.00 MXN» (video 9.8, 04:18). «MXN M.N.» already
- * carries «M.N.»; a figure that is not an amount prints as it is.
+ * its unit, «$4,660,990.00 MXN» (video 9.8, 04:18). «M.N.» already carries
+ * it; a figure that is not an amount prints as it is. With `legalTender`
+ * (print rule 6, R2 of 6 Dec 2026) an amount that never chose its unit (a
+ * «Moneda» concept) prints «M.N.», the legal mark, instead of «MXN».
  */
-export function withPrintedCurrency(concept: Pick<Concept, "type" | "value" | "valueFormat" | "customUnit" | "sourceUnit">, formatted: string): string {
+export function withPrintedCurrency(
+  concept: Pick<Concept, "type" | "value" | "valueFormat" | "customUnit" | "sourceUnit">,
+  formatted: string,
+  { legalTender = false }: { legalTender?: boolean } = {},
+): string {
   if (!formatted || !isNumericConcept(concept) || resolveConceptValueFormat(concept) !== "mxn") return formatted;
-  return formatted.startsWith("$") || formatted.startsWith("-$") ? `${formatted} MXN` : formatted;
+  if (!formatted.startsWith("$") && !formatted.startsWith("-$")) return formatted;
+  return `${formatted} ${legalTender && concept.valueFormat === undefined ? "M.N." : "MXN"}`;
 }
 
 export function formatNumericConceptValue(

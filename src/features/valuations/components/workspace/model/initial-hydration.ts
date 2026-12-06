@@ -237,6 +237,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.pageBreak ? { pageBreak: section.pageBreak } : {}),
     ...(section.excludedFromReport?.length ? { excludedFromReport: section.excludedFromReport } : {}),
     ...(section.captureHeaders ? { captureHeaders: section.captureHeaders } : {}),
+    ...(section.workingNotes ? { workingNotes: section.workingNotes } : {}),
     ...(section.pendingBlocks ? { pendingBlocks: section.pendingBlocks } : {}),
     ...(section.custom ? { custom: true } : {}),
     ...(section.titleEdited ? { titleEdited: true } : {}),

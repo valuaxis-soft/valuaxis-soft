@@ -10,6 +10,7 @@ import { OWN_NAME_MAX } from "@/features/firm/valuation-identity";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
 import { BLOCK_TITLE_STYLES } from "@/features/valuations/services/block-title";
 import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
+import { WORKING_NOTE_TITLE_MAX, WORKING_NOTES_MAX } from "@/features/valuations/services/working-notes";
 import { APPRAISAL_CLASSES, MAX_ESSENCE_LENGTH } from "@/features/valuations/services/appraisal-subject";
 
 const id = z.string().trim().min(1).max(200);
@@ -118,6 +119,12 @@ const sectionSchema = z.looseObject({
     cover: z.boolean(),
     annexes: z.enum(["continue", "none", "roman"]),
   }).optional(),
+  // «Apuntes»: images of the section, never printed in the dictamen.
+  workingNotes: z.array(z.object({
+    id,
+    src: z.string().min(1).max(4_000),
+    title: z.string().max(WORKING_NOTE_TITLE_MAX).optional(),
+  })).max(WORKING_NOTES_MAX).optional(),
 });
 
 export const saveFullValuationSchema = z.object({

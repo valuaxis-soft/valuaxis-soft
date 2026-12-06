@@ -17,8 +17,12 @@ import { ValuationWorkflowError } from "./errors";
 const todayInMexico = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** The valuation date is never earlier than the day it is concluded (video 5.2, 3 Nov 2026). */
-export const VALUATION_DATE_IN_PAST = "La fecha del avalúo no puede ser anterior a hoy";
+/**
+ * The valuation date is never earlier than the day it is concluded (video
+ * 5.2, 3 Nov 2026); the message says where it is changed (audio of 4 Dec
+ * 2026, 21:07: «luego se pierde… ¿dónde debo modificar ese dato?»).
+ */
+export const VALUATION_DATE_IN_PAST = "La fecha del avalúo no puede ser anterior a hoy. Cámbiala al día de hoy en Configuración del avalúo › Encabezado del documento › Fecha del avalúo.";
 
 export function valuationDateInPast(valuationDate: Date | null | undefined, now = new Date()) {
   if (!valuationDate) return false;

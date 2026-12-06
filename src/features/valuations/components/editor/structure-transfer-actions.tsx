@@ -436,13 +436,36 @@ export function BlockTransferMenu({ section, block, label, lock, visibility, pag
   );
 }
 
+/**
+ * «Imprimir como ficha técnica» of a subbloque: its concepts print one under
+ * another in one column, its names lined up. It was a button of its own on
+ * every subbloque that nobody used (video 9.17, 10:37: «nunca lo he
+ * utilizado… plantear si realmente es necesario»); now it waits in the ⋯.
+ */
+export type TechnicalListChoice = { on: boolean; onChange: (on: boolean) => void; lock?: string };
+
+function TechnicalListItem({ choice, disabled }: { choice: TechnicalListChoice; disabled: boolean }) {
+  return (
+    <DropdownMenuCheckboxItem
+      checked={choice.on}
+      disabled={disabled || Boolean(choice.lock)}
+      title={choice.lock ?? "El dictamen imprime sus conceptos uno debajo de otro, con los nombres alineados (ficha técnica de una máquina o un vehículo). Aquí se ven igual."}
+      data-technical-list-item=""
+      onClick={() => choice.onChange(!choice.on)}
+    >
+      Imprimir como ficha técnica (una columna)
+    </DropdownMenuCheckboxItem>
+  );
+}
+
 /** Copiar, Duplicar and "Mover a…" of an Apartado. */
-export function ApartadoTransferMenu({ section, block, apartado, label, printTitle, lock }: {
+export function ApartadoTransferMenu({ section, block, apartado, label, printTitle, technicalList, lock }: {
   section: AppSection;
   block: Block;
   apartado: Apartado;
   label: string;
   printTitle?: PrintTitleChoice;
+  technicalList?: TechnicalListChoice;
   /** Why this subbloque is not copied nor moved (the calculation writes it). */
   lock?: string;
 }) {
@@ -465,12 +488,9 @@ export function ApartadoTransferMenu({ section, block, apartado, label, printTit
         onMove={() => setMoving(true)}
         moveLabel="Mover a…"
       >
-        {printTitle ? (
-          <>
-            <DropdownMenuSeparator />
-            <PrintTitleItem choice={printTitle} disabled={transfer.readOnly} />
-          </>
-        ) : null}
+        {printTitle || technicalList ? <DropdownMenuSeparator /> : null}
+        {printTitle ? <PrintTitleItem choice={printTitle} disabled={transfer.readOnly} /> : null}
+        {technicalList ? <TechnicalListItem choice={technicalList} disabled={transfer.readOnly} /> : null}
       </TransferMenu>
       <DestinationPicker
         open={moving}

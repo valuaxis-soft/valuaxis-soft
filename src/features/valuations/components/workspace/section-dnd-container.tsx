@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { FileText } from "lucide-react";
+import { FileText, Settings2 } from "lucide-react";
 import type { AppSection } from "../../model";
 import { moveSection } from "../../services/section-order-operations";
 import { canRemoveSection } from "../../services/section-edit-operations";
@@ -28,7 +28,8 @@ import {
 } from "@dnd-kit/sortable";
 import { SortableSectionTab } from "../workspace/sortable-section-tab";
 import { sectionDisplayName } from "./model/section-numbering";
-import { TabsList } from "@/components/ui/tabs";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
 /*  Component props                                                   */
@@ -81,6 +82,13 @@ export const SECTION_DRAG_ACTIVATION = {
  * A carátula saved somewhere else still moves, so it can be put back first.
  */
 const PINNED_SECTION_ID = "caratula";
+
+/**
+ * The tab of the valuation's settings, first in the strip and apart from the
+ * sections (video 9.16, 0:40: «una pestaña aparte para la configuración»). It
+ * is not a section: it is not moved, renamed nor printed.
+ */
+export const SETTINGS_TAB_ID = "configuracion";
 
 export const isPinnedSection = (sectionId: string, index: number) => sectionId === PINNED_SECTION_ID && index === 0;
 
@@ -232,6 +240,19 @@ export function SectionDndContainer({
             if (activeId || renamingId) event.preventBaseUIHandler();
           }}
         >
+          <TabsTrigger
+            value={SETTINGS_TAB_ID}
+            data-section-tab={SETTINGS_TAB_ID}
+            title="Datos del avalúo, encabezado, formato y numeración de páginas"
+            className={cn(
+              "touch-manipulation select-none pointer-coarse:min-h-10 pointer-coarse:px-3",
+              "text-foreground/75 hover:bg-background/60 motion-reduce:transition-none",
+              activeSectionId === SETTINGS_TAB_ID && "data-active:bg-card data-active:text-primary data-active:shadow-soft data-active:ring-1 data-active:ring-brand/25",
+            )}
+          >
+            <Settings2 />
+            Configuración
+          </TabsTrigger>
           {sections.map((section, index) => {
             const Icon = iconMap[section.id] ?? FileText;
             return (

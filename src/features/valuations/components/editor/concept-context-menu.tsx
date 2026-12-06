@@ -165,6 +165,7 @@ export function ConceptContextMenu({
       case "select": container?.startSelection(concept.id); return;
       case "link-to": setLinking(true); return;
       case "unlink": onUnlink?.(); return;
+      case "toggle-hidden": onPatch({ enabled: concept.enabled === false }); return;
       case "delete":
         // As the trash can of the ⋮ menu: one concept goes at once and comes back with "Deshacer".
         if (onRemove) deleteConcepts({ count: 1, name, onDelete: onRemove });

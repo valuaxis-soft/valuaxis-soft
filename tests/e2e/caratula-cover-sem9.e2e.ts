@@ -5,7 +5,7 @@
  * is; the title prints as written; «Encabezado del documento» shows the
  * firm's data; a caption takes bold with Ctrl+B and prints it; «Datos del
  * despacho» says what is not saved and the valuation reads what is; and
- * «Diseño del subbloque» says when the list serves. `E2E_SHOTS=<carpeta>`
+ * «Diseño del subbloque», chosen in the ⋯, says when the list serves. `E2E_SHOTS=<carpeta>`
  * keeps the screenshots. Invented data.
  */
 import assert from "node:assert/strict";
@@ -113,7 +113,8 @@ test("the title prints as written, the header shows the firm's data, and a capti
   // The title of the property, in capitals and small letters.
   const title = page.locator('[data-cover-field="Título del bien"] input');
   await title.fill(TITLE);
-  // The firm's data where the valuation has none.
+  // The firm's data where the valuation has none: in the tab «Configuración» (video 9.16, 0:40).
+  await page.getByRole("tab", { name: "Configuración" }).click();
   await page.getByText("Encabezado del documento").first().click();
   const address = page.getByRole("textbox", { name: "Dirección del encabezado" });
   await address.waitFor();
@@ -122,7 +123,8 @@ test("the title prints as written, the header shows the firm's data, and a capti
   await address.scrollIntoViewIfNeeded();
   await shoot(page, "97-19-despues-encabezado-con-datos-del-despacho");
 
-  // A caption in bold, with the keys.
+  // A caption in bold, with the keys, back in the carátula.
+  await page.getByRole("tab", { name: /CARATULA|Carátula/i }).first().click();
   const row = page.locator("[data-cover-image]");
   await row.scrollIntoViewIfNeeded();
   await row.getByRole("button", { name: "Agregar leyenda" }).click();
@@ -187,6 +189,14 @@ test("«Diseño del subbloque» says when the list of one column serves", { skip
   const add = page.locator("[data-structural-action='subblock']:not([disabled])").first();
   await add.scrollIntoViewIfNeeded();
   await add.click();
+  // Video 9.17, 10:37: the technical list is chosen in the subbloque's ⋯; the design button shows only on one that prints so.
+  assert.equal(await page.getByRole("button", { name: "Diseño del subbloque" }).count(), 0);
+  const menu = page.getByRole("button", { name: /^Copiar o mover el subbloque/ }).last();
+  await menu.scrollIntoViewIfNeeded();
+  await menu.click();
+  await page.locator("[data-technical-list-item]").click();
+  // A choice of the menu keeps it open: it closes as any menu.
+  await page.keyboard.press("Escape");
   const design = page.getByRole("button", { name: "Diseño del subbloque" }).first();
   await design.scrollIntoViewIfNeeded();
   await design.click();
