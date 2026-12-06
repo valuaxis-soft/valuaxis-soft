@@ -15,9 +15,28 @@ export type ConclusionMethod = ConclusionInput["method"];
  * sale. The appraiser picks which ones the conclusion lists and names each.
  */
 export const SUMMARY_SOURCES = ["costos", "mercado-inmuebles", "mercado-terrenos", "mercado-rentas", "ingresos", "regresion", "metas"] as const;
-export type SummarySource = (typeof SUMMARY_SOURCES)[number];
+export type CalculatedSummarySource = (typeof SUMMARY_SOURCES)[number];
+/**
+ * A block of «Métodos alternativos» is a method and a value of the resumen
+ * (video 9.17, 12:50: «en métodos alternativos cada bloque es un método. Si
+ * ellos agregan otro bloque, sería otro método»): `metodo:<id del bloque>`.
+ */
+export const METHOD_SOURCE_PREFIX = "metodo:";
+export type MethodSummarySource = `metodo:${string}`;
+export type SummarySource = CalculatedSummarySource | MethodSummarySource;
+export const isMethodSource = (source: string): source is MethodSummarySource => source.startsWith(METHOD_SOURCE_PREFIX) && source.length > METHOD_SOURCE_PREFIX.length;
+export const methodSource = (blockId: string): MethodSummarySource => `${METHOD_SOURCE_PREFIX}${blockId}`;
+/** Most methods the conclusion keeps, and so most rows of the resumen. */
+export const MAX_SUMMARY_METHODS = 30;
 
-export const SUMMARY_SOURCE_LABELS: Record<SummarySource, string> = {
+/**
+ * The value of each block of «Métodos alternativos», as the editor reads it
+ * in the document (the figure of its value box): the server has no
+ * evaluation of the appraiser's own tables, so the panel sends it.
+ */
+export type AlternativeMethodValue = { id: string; label: string; value: number | null };
+
+export const SUMMARY_SOURCE_LABELS: Record<CalculatedSummarySource, string> = {
   costos: "Valor por enfoque de costos",
   "mercado-inmuebles": "Valor por enfoque de mercado",
   "mercado-terrenos": "Valor de terreno por enfoque de mercado",
@@ -26,6 +45,13 @@ export const SUMMARY_SOURCE_LABELS: Record<SummarySource, string> = {
   regresion: "Valor estimado por regresión",
   metas: "Valor estimado por programación por metas",
 };
+
+/** The name a value is offered under: its calculation's, or the title of the method's block. */
+export function summarySourceLabel(source: SummarySource, methods: readonly AlternativeMethodValue[] = []): string {
+  if (!isMethodSource(source)) return SUMMARY_SOURCE_LABELS[source];
+  const id = source.slice(METHOD_SOURCE_PREFIX.length);
+  return methods.find((method) => method.id === id)?.label.trim() || "Método alternativo";
+}
 
 /** One line of the resumen de valores: which value, under the name the appraiser wrote. */
 export type ConclusionSummaryRow = { source: SummarySource; label: string };
@@ -50,6 +76,14 @@ export type ConclusionSettingsDto = {
   rounding?: number | null;
   /** Formulas typed in the weights ("method.weights.costos"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
+  /**
+   * The value the valuation concludes with, chosen among all of them (video
+   * 9.17, 14:08: «¿cuáles quieres mostrar y con cuál quieres concluir?»);
+   * absent, the method (one approach or the weighting) decides as always.
+   */
+  concludeWith?: SummarySource;
+  /** The blocks of «Métodos alternativos» with their values, as the editor last read them. */
+  methods?: AlternativeMethodValue[];
 };
 
 /** The weights are typed as percentages. */
@@ -75,6 +109,13 @@ export type ConclusionCalculationDto = ConclusionSettingsDto & {
   locked: boolean;
 };
 
+/** The figure of a value: its calculation's, or the one the editor read in the method's block; null when it has none. */
+export function summarySourceValue(calculation: Pick<ConclusionCalculationDto, "available" | "methods">, source: SummarySource): number | null {
+  if (!isMethodSource(source)) return calculation.available?.[source] ?? null;
+  const id = source.slice(METHOD_SOURCE_PREFIX.length);
+  return calculation.methods?.find((method) => method.id === id)?.value ?? null;
+}
+
 /** The approach slot of the engine a summary value concludes through. */
 export function summarySourceApproach(source: SummarySource): Approach {
   if (source === "costos" || source === "ingresos") return source;
@@ -82,11 +123,11 @@ export function summarySourceApproach(source: SummarySource): Approach {
 }
 
 /** The lines of the resumen de valores with their values: the rows chosen, or none when the conclusion lists the approaches as always. */
-export function summaryRowValues(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available">): Array<ConclusionSummaryRow & { value: number | null }> {
+export function summaryRowValues(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "methods">): Array<ConclusionSummaryRow & { value: number | null }> {
   return (calculation.summaryRows ?? []).map((row) => ({
     ...row,
-    label: row.label.trim() || SUMMARY_SOURCE_LABELS[row.source],
-    value: calculation.available?.[row.source] ?? null,
+    label: row.label.trim() || summarySourceLabel(row.source, calculation.methods),
+    value: summarySourceValue(calculation, row.source),
   }));
 }
 
@@ -99,7 +140,7 @@ export function summaryRowValues(calculation: Pick<ConclusionCalculationDto, "su
  * from the value alone.
  */
 export function summaryRowsWith(
-  calculation: Pick<ConclusionCalculationDto, "summaryRows" | "marketSource">,
+  calculation: Pick<ConclusionCalculationDto, "summaryRows" | "marketSource" | "methods">,
   source: SummarySource,
 ): ConclusionSummaryRow[] {
   const current = calculation.summaryRows ?? [];
@@ -110,7 +151,7 @@ export function summaryRowsWith(
         { source: calculation.marketSource === "TERRENO_VENTA" ? "mercado-terrenos" : "mercado-inmuebles", label: SUMMARY_SOURCE_LABELS["mercado-inmuebles"] },
         { source: "ingresos", label: SUMMARY_SOURCE_LABELS.ingresos },
       ];
-  return starting.some((row) => row.source === source) ? starting : [...starting, { source, label: SUMMARY_SOURCE_LABELS[source] }];
+  return starting.some((row) => row.source === source) ? starting : [...starting, { source, label: summarySourceLabel(source, calculation.methods) }];
 }
 
 /**
@@ -118,7 +159,13 @@ export function summaryRowsWith(
  * always, except when the resumen lists one value only: then that value is
  * the concluded one, through the approach slot it belongs to.
  */
-export function conclusionInput(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available">): ConclusionInput {
+export function conclusionInput(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available" | "methods" | "concludeWith">): ConclusionInput {
+  // The value chosen to conclude with, wherever it is (video 9.17, 14:08).
+  if (calculation.concludeWith) {
+    const value = summarySourceValue(calculation, calculation.concludeWith);
+    const approach = summarySourceApproach(calculation.concludeWith);
+    return { values: { costos: null, mercado: null, ingresos: null, [approach]: value }, method: { kind: "single", approach } };
+  }
   const rows = summaryRowValues(calculation);
   if (rows.length !== 1 || rows[0].value === null) return { values: calculation.values, method: calculation.method };
   const approach = summarySourceApproach(rows[0].source);
@@ -131,7 +178,7 @@ export function defaultMethod(values: Record<Approach, number | null>): Conclusi
   return { kind: "single", approach };
 }
 
-export function canConclude(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available">) {
+export function canConclude(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available" | "methods" | "concludeWith">) {
   const { values, method } = conclusionInput(calculation);
   if (method.kind === "single") return values[method.approach] !== null;
   const weights = method.weights;
