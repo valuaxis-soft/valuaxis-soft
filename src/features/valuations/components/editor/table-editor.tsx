@@ -2332,7 +2332,18 @@ export function TableEditorItem({
         </div>
       </div>
 
-      {hidden ? <p className="mb-2 text-xs font-medium text-highlight-strong" data-table-hidden="">Oculta: no sale en el dictamen.</p> : null}
+      {/* A hidden table must be seen as hidden at a glance (video 9.17, 02:26: «yo la tenía como mostrar… no sé por qué»). */}
+      {hidden ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-highlight bg-highlight/15 px-3 py-2 text-sm text-highlight-foreground" role="status" data-table-hidden="">
+          <EyeOff className="size-4 shrink-0 text-highlight-strong" aria-hidden="true" />
+          <span className="font-medium">Tabla oculta: no sale en el dictamen.</span>
+          {readOnly ? null : (
+            <Button type="button" size="sm" variant="outline" className="ml-auto h-7 gap-1" onClick={toggleHidden} data-show-table={table.id}>
+              <Eye className="size-3.5" aria-hidden="true" /> Mostrar en el dictamen
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {/* Too wide for the page even at the smallest letter: it suggests the page on its side. */}
       <TablePageFitNotice table={tableV2} formulaResults={formulaResults} readOnly={readOnly} />
