@@ -202,15 +202,16 @@ test("the dictamen prints what the editor shows: renamed and grouped headers, wi
   assert.doesNotMatch(html, />Cons\.</, "the hidden column does not print");
 });
 
-test("the editor shows the table with the grid of the configurable tables, its figures locked with the reason", () => {
+test("the editor shows the table with the grid of the configurable tables, its figures the system's and open to be typed over (video 9.17)", () => {
   const { table } = edited();
   const html = renderToStaticMarkup(createElement(GeneratedTableEditor, { table, readOnly: false, onUpdate: () => {} }));
   assert.match(html, /data-table-editor="motor-costos-tabla-construcciones-valores"/, "the same table editor");
   assert.match(html, /aria-label="Formato de la tabla"/);
   assert.doesNotMatch(html, /Columnas de/, "no folded «Columnas de…» lists");
-  const locked = html.match(/<input[^>]*data-calculated=""[^>]*>/g) ?? [];
-  assert.equal(locked.length, 2 * 5, "every cell of the calculation (2 rows × 5 columns) is locked");
-  assert.ok(locked.every((input) => /readOnly=""/i.test(input) && /Esta cifra la calcula el sistema/.test(input)));
+  const calculated = html.match(/<input[^>]*data-calculated=""[^>]*>/g) ?? [];
+  assert.equal(calculated.length, 2 * 5, "every cell of the calculation (2 rows × 5 columns) is marked as the system's");
+  // Video 9.17, 01:10: «todo debe ser editable»: written over, the figure is his, and emptied it is the system's again.
+  assert.ok(calculated.every((input) => !/readOnly=""/i.test(input) && /Esta cifra la calcula el sistema/.test(input) && /vacía la celda para volver/.test(input)));
   // The header of a column of the calculation is a field to rename it.
   assert.match(html, /<textarea[^>]*data-column-header="col-4"[^>]*>F\. Resultante<\/textarea>/);
 });

@@ -1,0 +1,164 @@
+/**
+ * Videos 9.16 and 9.17 (6 Dec 2026) in a browser (E2E_BROWSER or
+ * CHROMIUM_PATH; without one it is skipped). E2E_SHOTS: a folder for the
+ * screenshots. Invented data (the firm's example machine of its book).
+ */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+
+import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
+import type { MachineryCostDto } from "../../src/features/valuations/calculation/machinery-types";
+import { workbookCost, workbookMarket } from "../machinery-workbook.fixture";
+import { BASE_URL, call, createWorld, prisma, valuationCatalogIds, waitForServer, type Actor, type World } from "./support";
+
+const browserPath = process.env.E2E_BROWSER || process.env.CHROMIUM_PATH;
+const SKIP = browserPath ? false : "Sin E2E_BROWSER ni CHROMIUM_PATH";
+const SHOTS = process.env.E2E_SHOTS;
+const origin = BASE_URL.replace("127.0.0.1", "localhost");
+
+let world: World;
+let browser: Browser | null = null;
+
+before(async () => {
+  if (SKIP) return;
+  await waitForServer();
+  world = await createWorld();
+  browser = await chromium.launch({ executablePath: browserPath, headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await prisma.$disconnect();
+});
+
+const shoot = async (target: Page | Locator, name: string) => {
+  if (!SHOTS) return;
+  await mkdir(SHOTS, { recursive: true });
+  await target.screenshot({ path: join(SHOTS, `${name}.png`) });
+};
+
+/** A machine with the firm's example cost and market, saved as the editor saves them. */
+async function machineValuation(actor: Actor, title: string): Promise<string> {
+  const ids = await valuationCatalogIds();
+  const type = await prisma.tipoInmueble.findFirstOrThrow({ where: { SClave: "MAQUINARIA_EQUIPO" } });
+  const created = await call(actor, "POST", "/api/avaluos", {
+    json: { title, clientName: "Cliente Inventado", ...ids, propertyTypeId: type.IdTipoInmueble, appraisalClass: "MAQUINARIA", essence: "Retroexcavadora" },
+  });
+  assert.equal(created.status, 201);
+  const id = String((created.data as { publicId: string }).publicId);
+  assert.equal((await call(actor, "PUT", `/api/avaluos/${id}/maquinaria`, { json: { cost: workbookCost, market: workbookMarket } })).status, 200);
+  return id;
+}
+
+async function openSection(actor: Actor, id: string, tab: RegExp): Promise<Page> {
+  const context = await browser!.newContext({ viewport: { width: 1512, height: 950 } });
+  await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: origin }]);
+  const page = await context.newPage();
+  await page.addInitScript("globalThis.__name = (target) => target");
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto(`${origin}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
+  await page.getByRole("tab", { name: tab }).first().click({ timeout: 180_000 });
+  await page.waitForTimeout(5_000);
+  return page;
+}
+
+/** «Guardar cambios» of the top bar, and its confirmation. */
+async function saveNow(page: Page) {
+  const button = page.locator("button[data-save-state]:visible").first();
+  await button.click();
+  await page.waitForFunction(() => [...document.querySelectorAll("button[data-save-state]")].some((element) => element.getAttribute("data-save-state") === "saved"), null, { timeout: 30_000 });
+}
+
+async function savedCost(actor: Actor, id: string, done: (cost: MachineryCostDto) => boolean): Promise<MachineryCostDto> {
+  let cost: MachineryCostDto | null = null;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    cost = ((await call(actor, "GET", `/api/avaluos/${id}/maquinaria`)).data as { cost: MachineryCostDto }).cost;
+    if (done(cost)) return cost;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  return cost!;
+}
+
+test("9.17.1: las cifras del enfoque de costos de maquinaria se escriben encima, el cálculo sigue con ellas y vuelven a su fórmula", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Costos escribibles E2E");
+  const page = await openSection(actor, id, /ENF\. COSTOS/);
+
+  const unit = page.getByRole("textbox", { name: "V.R.N. unitario", exact: true });
+  await unit.scrollIntoViewIfNeeded();
+  // The calculation's figure, open to be typed over: 65,000 × 17.65.
+  assert.match(await unit.inputValue(), /1,147,250\.00/);
+  assert.equal(await unit.isEditable(), true);
+  await shoot(page, "9.17.1-antes-costos-vrn-unitario-escribible");
+  await unit.click();
+  await page.keyboard.type("1000000");
+  await page.keyboard.press("Enter");
+
+  // What follows is calculated with it: the installed V.R.N. is 1,000,000 × 1.09.
+  const installed = page.getByRole("textbox", { name: "V.R.N. instalado", exact: true });
+  await installed.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some((input) => input.getAttribute("aria-label") === "V.R.N. instalado" && input.value.includes("1,090,000.00")), null, { timeout: 20_000 });
+  await shoot(page, "9.17.1-despues-costos-vrn-unitario-escrito");
+  let cost = await savedCost(actor, id, (saved) => saved.item.figures?.newReplacementValue === 1_000_000);
+  assert.equal(cost.item.figures?.newReplacementValue, 1_000_000);
+
+  // The FEd, the FRe and the box of the V.N.R. too: nothing of the calculation is locked.
+  const box = page.getByRole("textbox", { name: "Valor neto de reposición del bien (V.N.R.)", exact: true });
+  await box.scrollIntoViewIfNeeded();
+  assert.equal(await box.isEditable(), true);
+  const physical = page.getByRole("textbox", { name: "Valor físico del bien V.N.R.", exact: true });
+  await physical.scrollIntoViewIfNeeded();
+  await physical.click();
+  await page.keyboard.type("950000");
+  await page.keyboard.press("Enter");
+  cost = await savedCost(actor, id, (saved) => saved.figures?.physicalValue === 950_000);
+  assert.equal(cost.figures?.physicalValue, 950_000);
+  // The amount in words follows the figure written, with its mark.
+  await page.waitForFunction(() => (document.body.textContent ?? "").includes("NOVECIENTOS CINCUENTA MIL PESOS"), null, { timeout: 20_000 });
+  assert.equal(await page.locator("[data-physical-value] [data-figure-typed]").count(), 1);
+  await shoot(page, "9.17.1-despues-valor-fisico-escrito");
+
+  // Emptied, the system's formula is back.
+  await unit.scrollIntoViewIfNeeded();
+  await unit.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  cost = await savedCost(actor, id, (saved) => saved.item.figures?.newReplacementValue === undefined);
+  assert.equal(cost.item.figures?.newReplacementValue, undefined);
+  await page.context().close();
+});
+
+test("9.17.1: una cifra gris de una tabla del cálculo se escribe encima, queda marcada, se guarda y vacía regresa la del sistema", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Celdas del sistema E2E");
+  const page = await openSection(actor, id, /ENF\. COSTOS/);
+  // The amounts of the expenses (second row of «V.R.N. instalado del bien») are the calculation's, in gray.
+  const amount = () => page.locator('[data-table-cell$="tabla-vrn-instalado"][data-row="1"][data-col="0"]');
+  await amount().scrollIntoViewIfNeeded();
+  assert.equal(await amount().getAttribute("data-calculated"), "");
+  assert.equal(await amount().getAttribute("readonly"), null);
+  await amount().click();
+  await page.keyboard.type("12345");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('[data-table-cell$="tabla-vrn-instalado"][data-row="1"][data-col="0"][data-typed-over]', { timeout: 20_000 });
+  await shoot(page, "9.17.1-despues-cifra-gris-escrita-encima");
+  // Kept with the table: the page opened again shows it, marked.
+  await saveNow(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: /ENF\. COSTOS/ }).first().click({ timeout: 180_000 });
+  await page.waitForTimeout(5_000);
+  await amount().scrollIntoViewIfNeeded();
+  await page.waitForSelector('[data-table-cell$="tabla-vrn-instalado"][data-row="1"][data-col="0"][data-typed-over]', { timeout: 30_000 });
+  assert.match(await amount().inputValue(), /12,?345/);
+  // Emptied, it is the calculation's again.
+  await amount().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('[data-table-cell$="tabla-vrn-instalado"][data-row="1"][data-col="0"][data-calculated]', { timeout: 20_000 });
+  assert.match(await amount().inputValue(), /\$\s?11,472\.50/);
+  await page.context().close();
+});

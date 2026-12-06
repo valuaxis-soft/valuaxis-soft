@@ -60,11 +60,15 @@ export type TableCellV2 =
        * datum changes (cell-links.ts). Typing in the cell takes it off.
        */
       link?: string;
+      /** A figure of a table the calculation writes, typed over by the appraiser (see `GeneratedTableLayout.cellValues`). */
+      typedOver?: true;
     }
   | {
       kind: "formula";
       formula: TableFormula;
       format?: TableCellFormat;
+      /** A formula written over a figure of the calculation (see `GeneratedTableLayout.cellValues`). */
+      typedOver?: true;
     };
 
 export type TableColumn = {
@@ -362,6 +366,14 @@ export type GeneratedTableLayout = {
   removedRows?: string[];
   /** Texts of the calculation the appraiser rewrote or cleared, by "rowId:columnId", in the columns of `editableText`. */
   cellTexts?: Record<string, string>;
+  /**
+   * Figures of the calculation the appraiser typed over, a value or a formula,
+   * by "rowId:columnId" (video 9.17, 00:00: «no dejárselos bloqueados en nada
+   * de los cálculos… que mejor se muestre la fórmula y lo puedan recalcular»):
+   * the table shows and prints his, marked, and the calculation keeps its own
+   * in the table's source, to go back to.
+   */
+  cellValues?: Record<string, TableCellV2>;
   /** Headers renamed, by column id or header group id. */
   labels?: Record<string, string>;
   /** The title the table goes by in the editor (and prints with, when its title prints). */

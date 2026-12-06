@@ -1,0 +1,77 @@
+/**
+ * Videos 9.16 and 9.17 (6 Dec 2026), the calculation: every figure the
+ * calculation writes is open to be typed over (9.17.1, «todo editable»), the
+ * figure written replaces the system's formula with a mark, what follows is
+ * calculated with it, and emptied it is the system's again. The calculation
+ * warns, never locks.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { figureColumn, generatedTable, moneyColumn, resultantColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
+import { editGeneratedTable, layoutOf, sourceOf, applyTableLayout } from "../src/features/valuations/calculation/generated-table-layout";
+import { toMachineryCostEngineInput } from "../src/features/valuations/calculation/machinery-types";
+import { machineryInputSchema } from "../src/features/valuations/calculation/machinery-schemas";
+import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
+import type { TableContent } from "../src/features/valuations/model";
+import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
+import { workbookCost } from "./machinery-workbook.fixture";
+
+const close = (actual: number, expected: number, label: string) => assert.ok(Math.abs(actual - expected) < 1e-6, `${label}: ${actual} ≠ ${expected}`);
+
+const costOf = (cost: typeof workbookCost) => {
+  const input = toMachineryCostEngineInput(cost);
+  assert.ok(input.ok);
+  return computeMachineryCost(input.input);
+};
+
+test("9.17.1: a figure of the machinery cost typed over is what the calculation follows with", () => {
+  const plain = costOf(workbookCost);
+  // The book: 65,000 × 17.65 = 1,147,250; installed × 1.09.
+  close(plain.item.newReplacementValue, 1_147_250, "V.R.N. unitario");
+  const typed = costOf({ ...workbookCost, item: { ...workbookCost.item, figures: { newReplacementValue: 1_000_000 } } });
+  close(typed.item.newReplacementValue, 1_000_000, "V.R.N. unitario escrito");
+  close(typed.item.installedValue, 1_090_000, "V.R.N. instalado sigue con la cifra escrita");
+  assert.ok(typed.physicalValue < plain.physicalValue);
+  // The physical value written over is the one concluded.
+  const physical = costOf({ ...workbookCost, figures: { physicalValue: 950_000 } });
+  close(physical.physicalValue, 950_000, "valor físico escrito");
+  // An attachment's FEd typed over.
+  const attachment = workbookCost.attachments[0];
+  const fed = costOf({ ...workbookCost, attachments: [{ ...attachment, figures: { ageFactor: 0.9 } }, ...workbookCost.attachments.slice(1)] });
+  close(fed.attachments[0].ageFactor, 0.9, "FEd del aditamento escrito");
+});
+
+test("9.17.1: the figures written are saved with the cost and nothing else is accepted", () => {
+  const ok = machineryInputSchema.safeParse({ cost: { ...workbookCost, item: { ...workbookCost.item, figures: { newReplacementValue: 1_000_000 } }, figures: { physicalValue: 950_000 } } });
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues));
+  const bad = machineryInputSchema.safeParse({ cost: { ...workbookCost, item: { ...workbookCost.item, figures: { anything: 1 } } } });
+  assert.equal(bad.success, false);
+});
+
+const TABLE_ID = "motor-costos-tabla-construcciones-valores";
+const written = () =>
+  generatedTable(TABLE_ID, "Valores de las construcciones",
+    [figureColumn("Ref."), textColumn("Tipo"), figureColumn("Cons.", { group: "Factores" }), resultantColumn("FRe", "Factores"), moneyColumn("Valor parcial")],
+    [["T-1", "Casa", "1.00", "0.72", "$ 1,200,000.00"]],
+    { rowKeys: ["T-1"] });
+const edit = (table: TableContent, change: (table: TableV2) => TableV2) =>
+  editGeneratedTable(table, (current) => ({ ...change(ensureTableV2(current)), version: 2 }) as unknown as TableContent);
+
+test("9.17.1: a gray figure of a calculation's table typed over stays marked, survives recalculating and its emptied cell is the system's again", () => {
+  const table = written();
+  const fre = ensureTableV2(table).columns.find((column) => column.name === "FRe")!.id;
+  const row = ensureTableV2(table).rows[0].id;
+  const typed = edit(table, (v2) => ({ ...v2, rows: v2.rows.map((each) => ({ ...each, cells: { ...each.cells, [fre]: { kind: "value", value: "0.65", typedOver: true } } })) }));
+  const cell = ensureTableV2(typed).rows[0].cells[fre] as { value: string; typedOver?: true };
+  assert.equal(cell.value, "0.65");
+  assert.equal(cell.typedOver, true);
+  assert.deepEqual(Object.keys(layoutOf(typed).cellValues ?? {}), [`${row}:${fre}`]);
+  // The calculation writes the table again: the figure written stays.
+  const again = applyTableLayout(sourceOf(typed), layoutOf(typed));
+  assert.equal((ensureTableV2(again).rows[0].cells[fre] as { value: string }).value, "0.65");
+  // Without the mark (the editor's «Fórmula del sistema»), it is the calculation's.
+  const back = edit(typed, (v2) => ({ ...v2, rows: v2.rows.map((each) => ({ ...each, cells: { ...each.cells, [fre]: sourceOf(typed).rows[0].cells[fre] } })) }));
+  assert.equal((ensureTableV2(back).rows[0].cells[fre] as { value: string }).value, "0.72");
+  assert.equal(layoutOf(back).cellValues, undefined);
+});

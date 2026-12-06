@@ -188,6 +188,18 @@ function withCellText(cell: TableCellV2 | undefined, text: string | undefined): 
 }
 
 /** The appraiser's rows the calculation does not have: one it took as its own (by its key) is not printed twice. */
+/** A figure of the calculation typed over: the appraiser's value or formula, marked, with the format of the cell. */
+function typedOverCell(written: TableCellV2 | undefined, typed: TableCellV2 | undefined): TableCellV2 | undefined {
+  if (!typed) return undefined;
+  const { format: _format, typedOver: _typed, ...rest } = typed;
+  return { ...rest, typedOver: true, ...(written?.format ? { format: written.format } : {}) } as TableCellV2;
+}
+
+/** The figure of the calculation a cell typed over gives back: the source's cell, as written. */
+export function systemCellOf(table: TableV2, rowId: string, columnId: string): TableCellV2 | undefined {
+  return sourceOf(table).rows.find((row) => row.id === rowId)?.cells[columnId];
+}
+
 export function ownRowsOf(source: TableV2, layout: GeneratedTableLayout): GeneratedExtraRow[] {
   const written = new Set(source.rows.map((row) => row.id));
   return (layout.extraRows ?? []).filter((row) => !written.has(generatedRowIds(source.id, 1, [adoptedRowKey(row.id)])[0]));
@@ -290,7 +302,8 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
       isExtra(column)
         ? column.cells?.[row.id] ?? { kind: "value", value: column.values[row.id] ?? "" }
         : withCellFormat(
-            withCellText(row.cells[column.id], editable.has(column.id) ? layout.cellTexts?.[cellKey(row.id, column.id)] : undefined),
+            typedOverCell(row.cells[column.id], layout.cellValues?.[cellKey(row.id, column.id)])
+              ?? withCellText(row.cells[column.id], editable.has(column.id) ? layout.cellTexts?.[cellKey(row.id, column.id)] : undefined),
             layout.cellFormats?.[cellKey(row.id, column.id)],
           ),
     ])),
@@ -538,6 +551,18 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
   }
   if (Object.keys(cellFormats).length) layout.cellFormats = cellFormats;
   if (Object.keys(cellTexts).length) layout.cellTexts = cellTexts;
+  // The figures of the calculation typed over: only what the editor marked as his, never a figure read back.
+  const cellValues: Record<string, TableCellV2> = {};
+  for (const row of shown.rows) {
+    if (!sourceRows.has(row.id)) continue;
+    for (const column of shownColumns) {
+      const cell = row.cells[column.id];
+      if (!sourceById.has(column.id) || !cell?.typedOver) continue;
+      const { format: _format, ...typed } = cell;
+      cellValues[cellKey(row.id, column.id)] = typed as TableCellV2;
+    }
+  }
+  if (Object.keys(cellValues).length) layout.cellValues = cellValues;
   // Bold, italic, underline, alignment and decimals chosen on a selection of cells (video 5.7).
   if (shown.schema?.cellStyles && Object.keys(shown.schema.cellStyles).length) layout.cellStyles = shown.schema.cellStyles;
 
@@ -672,6 +697,7 @@ export function carriedLayout(layout: GeneratedTableLayout, before: Pick<TableV2
   set("widths", keys(layout.widths));
   set("cellFormats", keys(layout.cellFormats, cellKeyTo));
   set("cellTexts", keys(layout.cellTexts, cellKeyTo));
+  set("cellValues", layout.cellValues ? cells(keys(layout.cellValues, cellKeyTo) ?? {}) : undefined);
   set("cellStyles", keys(layout.cellStyles, cellKeyTo));
   set("groups", layout.groups?.map((group) => ({ ...group, columnIds: group.columnIds.map(to) })));
   set("extraColumns", layout.extraColumns?.map((column) => ({

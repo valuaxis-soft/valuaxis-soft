@@ -274,10 +274,13 @@ export function machineryCostBlocks(
             const age = row.age;
             const life = row.usefulLife;
             return [
+              // With a figure typed over (video 9.17, 00:00), the calculation's own: what it prints is what it calculates with.
               cell(row.ref), rate(row.fees), rate(row.engineering), rate(row.installation),
-              fig(rate(row.fees + row.engineering + row.installation), row.fees + row.engineering + row.installation, "=SUM(B#:D#)"),
+              fig(rate(values?.expensesRate ?? row.fees + row.engineering + row.installation), values?.expensesRate ?? row.fees + row.engineering + row.installation, "=SUM(B#:D#)"),
               fig(amountOr(values?.installedValue), values?.installedValue), figure(age, 0), figure(life, 0),
-              fig(age === null || life === null ? EMPTY : figure(Math.max(life - age, 0), 0), age === null || life === null ? undefined : Math.max(life - age, 0), "=H#-G#"),
+              values && row.figures?.remainingLife !== undefined
+                ? fig(figure(values.remainingLife, 0), values.remainingLife, "=H#-G#")
+                : fig(age === null || life === null ? EMPTY : figure(Math.max(life - age, 0), 0), age === null || life === null ? undefined : Math.max(life - age, 0), "=H#-G#"),
               fig(figure(values?.ageFactor), values?.ageFactor, "=(H#-G#)/H#"), figure(row.conservation), figure(row.maintenance), figure(row.technological), figure(row.economic),
               fig(figure(values?.resultantFactor), values?.resultantFactor, "=J#*K#*L#*M#*N#"),
               fig(amountOr(values?.value), values?.value, "=F#*O#"),

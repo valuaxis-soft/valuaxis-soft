@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MACHINERY_AGE_METHODS, MACHINERY_CONSERVATION } from "../engine/machinery";
-import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_FIGURES, type MachineryFigure } from "./machinery-types";
+import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_ATTACHMENT_FIGURES, MACHINERY_COST_FIGURES, MACHINERY_FIGURES, MACHINERY_TOTAL_FIGURES, type MachineryFigure } from "./machinery-types";
 import { MACHINERY_OFFER_FIELD_KEYS } from "./machinery-market-columns";
 import { OFFER_LEVELS } from "./market-types";
 import { capturedFormulasSchema } from "./captured-formulas";
@@ -25,6 +25,10 @@ const rating = z.number().refine((value) => MACHINERY_CONSERVATION.some((row) =>
 const depreciationFactors = { conservation: factor, maintenance: factor, technological: factor, economic: factor };
 
 /** How the FEd is worked out; an own formula is the appraiser's text, checked when it is computed. */
+/** Figures of the calculation typed over, by name: any number, as a cell takes it (the calculation warns, never blocks). */
+const typedFigures = (names: Record<string, string>) =>
+  z.partialRecord(z.enum(Object.keys(names) as [string, ...string[]]), z.number().finite().min(-1e12).max(1e12)).optional();
+
 const ageFormula = z.object({ method: z.enum(MACHINERY_AGE_METHODS), expression: text(300).nullable().optional() }).nullable().optional();
 
 const uniqueRefs = (rows: { ref: string }[]) => new Set(rows.map((row) => row.ref.toLowerCase())).size === rows.length;
@@ -47,6 +51,7 @@ const costSchema = z.object({
     usefulLife: years,
     rating,
     ...depreciationFactors,
+    figures: typedFigures(MACHINERY_COST_FIGURES),
   }),
   attachments: z.array(z.object({
     ref: ref("Cada aditamento necesita su referencia."),
@@ -56,6 +61,7 @@ const costSchema = z.object({
     age: years,
     usefulLife: years,
     ...depreciationFactors,
+    figures: typedFigures(MACHINERY_ATTACHMENT_FIGURES),
   })).max(40).refine(uniqueRefs, "Las referencias de los aditamentos no se pueden repetir."),
   rounding: roundingSchema,
   indexation: z.object({
@@ -70,6 +76,7 @@ const costSchema = z.object({
   conservationTwice: z.boolean().optional(),
   formulas: capturedFormulasSchema.optional(),
   ageFormula,
+  figures: typedFigures(MACHINERY_TOTAL_FIGURES),
 });
 
 const fieldKey = z.string().refine((key) => MACHINERY_OFFER_FIELD_KEYS.includes(key), "Dato inválido.");
