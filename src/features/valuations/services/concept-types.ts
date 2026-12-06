@@ -57,6 +57,8 @@ export function conceptCreationPreset(kind?: ConceptCreationKind): Pick<Concept,
   if (kind === "formula") return { type: "paragraph", formulaDisplay: DEFAULT_FORMULA_DISPLAY };
   if (kind === "percent") return { type: "number", valueFormat: "percent" };
   if (kind === "list") return { type: "list", options: [] };
+  // «Moneda» is pesos as written legally, «$1,000.00 M.N.» (R2 of 6 Dec 2026).
+  if (kind === "currency") return { type: "currency", valueFormat: "mxn-mn" };
   return { type: kind };
 }
 
@@ -84,7 +86,10 @@ export function conceptDataTypePatch(concept: Pick<Concept, "type" | "valueForma
   const keepsUnit = (preset.type === "number" || preset.type === "currency") && concept.valueFormat !== "percent";
   return {
     type: preset.type,
-    valueFormat: preset.valueFormat ?? (keepsUnit ? concept.valueFormat : undefined),
+    // An amount keeps its money mark (M.N. or MXN); anything else turned «Moneda» takes M.N.
+    valueFormat: preset.type === "currency" && (concept.valueFormat === "mxn" || concept.valueFormat === "mxn-mn")
+      ? concept.valueFormat
+      : preset.valueFormat ?? (keepsUnit ? concept.valueFormat : undefined),
     options: preset.type === "list" ? concept.options ?? [] : undefined,
   };
 }

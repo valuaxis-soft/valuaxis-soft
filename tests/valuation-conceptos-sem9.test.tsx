@@ -165,14 +165,17 @@ test("QA 4 dic (9.8.10): an aligned concept prints its value at the size of the 
 /*  9.6.32: MXN                                                          */
 /* ------------------------------------------------------------------ */
 
-test("an amount prints with MXN from print version 5; «M.N.» is no longer offered unless chosen", () => {
+test("an amount prints with its currency from print version 5: MXN, and «M.N.» from print version 6 (R2 of 6 Dec 2026)", () => {
   const amount = concept("valor", "Valor comercial", "4660990", { type: "currency" });
   assert.equal(withPrintedCurrency(amount, "$4,660,990.00"), "$4,660,990.00 MXN");
   assert.equal(withPrintedCurrency(concept("m", "Frente", "7.5", { type: "number", valueFormat: "m" }), "7.50 m"), "7.50 m");
-  assert.ok(!conceptValueFormatOptions().some((option) => option.value === "mxn-mn"));
-  assert.ok(conceptValueFormatOptions("mxn-mn").some((option) => option.value === "mxn-mn"));
+  // R2 turns 9.8's choice around: «M.N.» is offered, «MXN» only stays where it was chosen.
+  assert.ok(conceptValueFormatOptions().some((option) => option.value === "mxn-mn"));
+  assert.ok(!conceptValueFormatOptions().some((option) => option.value === "mxn"));
+  assert.ok(conceptValueFormatOptions("mxn").some((option) => option.value === "mxn"));
   const target = block({ concepts: [amount] });
-  assert.ok(printed(target).includes("$4,660,990.00 MXN"));
+  assert.ok(printed(target).includes("$4,660,990.00 M.N."));
+  assert.ok(printed(target, 5).includes("$4,660,990.00 MXN"), "a dictamen concluded with print rules 5 keeps MXN");
   assert.ok(!printed(target, 4).includes("MXN"), "a dictamen concluded before prints as it did");
 });
 

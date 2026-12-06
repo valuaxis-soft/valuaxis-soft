@@ -115,8 +115,18 @@
  *    - An image of the template with no file (its example slot) prints
  *      nothing; it printed a dotted frame with «No se proporcionó»
  *      (document-image.tsx).
+ * 6. Videos 9.16 and 9.17 and the audios of 4–5 Dec 2026 (6 Dec 2026), one
+ *    rule for the whole round (each area adds its own lines):
+ *    Editor:
+ *    - A «Moneda» concept that never chose its unit prints «$1,000.00 M.N.»,
+ *      the legal mark, instead of «MXN» (R2; withPrintedCurrency).
+ *    - The annexes without a number still count in the total of «Página n de
+ *      m» (R4 and video 9.16, 10:02; page-numbering.ts, annexesInTotal).
+ *    - The calculation memory ends with the «Apuntes» of each section, the
+ *      images the appraiser keeps of where he took his data (video 9.16,
+ *      16:14; calculation-memory-document.tsx).
  */
-export const CURRENT_PRINT_VERSION = 5;
+export const CURRENT_PRINT_VERSION = 6;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

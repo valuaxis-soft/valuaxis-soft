@@ -45,7 +45,8 @@ export function DocumentConceptValue({
   if (conceptTakesFormula(concept) && isUnreadFormulaText(concept.value)) return PRINTED_FORMULA_ERROR;
   const formatted = formatConceptValueForDocument(concept, presentation);
   // The unit of an amount prints with it (video 9.8, 04:18: «que aparezcan siempre las unidades de valor»).
-  const value = printsWith(printVersion, 5) ? withPrintedCurrency(concept, formatted) : formatted;
+  // A «Moneda» concept with no unit chosen prints «M.N.» from print rule 6 (R2 of 6 Dec 2026).
+  const value = printsWith(printVersion, 5) ? withPrintedCurrency(concept, formatted, { legalTender: printsWith(printVersion, 6) }) : formatted;
   const href = getConceptUrlHref(concept);
 
   if (href && value) {
