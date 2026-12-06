@@ -21,6 +21,12 @@ import type { WebListingCandidate, WebListingDiscards } from "./web-listings";
 
 /** What marks a row of the searches of comparables as one of «Buscar con IA». */
 export const WEB_SEARCH_ORIGIN = "IA_WEB";
+/**
+ * What marks a row as a listing read from its link with AI («Pegar anuncio»,
+ * «Leer la liga», R6 of 6 dic 2026): one listing that counts against the 25 of
+ * the valuation as a listing found does. It keeps the link only, never the page.
+ */
+export const LINK_READING_ORIGIN = "IA_LIGA";
 /** The kind of geographic search the table requires: the request names the town, not a radius or a polygon. */
 const GEOGRAPHIC_KIND = "MUNICIPIO";
 
@@ -99,10 +105,48 @@ const whereSearches = (valuationId: number) => ({
   JFiltros: { path: ["origen"], equals: WEB_SEARCH_ORIGIN },
 }) satisfies Prisma.BusquedaComparableWhereInput;
 
-/** The listings found with AI in the valuation, across its markets and the searches of every version. */
+/**
+ * The listings found with AI in the valuation, across its markets and the
+ * searches of every version, plus the listings read from their link.
+ */
 export async function webListingsFound(client: Tx | typeof prisma, valuationId: number): Promise<number> {
-  const total = await client.busquedaComparable.aggregate({ where: whereSearches(valuationId), _sum: { ITotalResultados: true } });
+  const total = await client.busquedaComparable.aggregate({
+    where: { IdAvaluo: valuationId, OR: [{ JFiltros: { path: ["origen"], equals: WEB_SEARCH_ORIGIN } }, { JFiltros: { path: ["origen"], equals: LINK_READING_ORIGIN } }] },
+    _sum: { ITotalResultados: true },
+  });
   return total._sum.ITotalResultados ?? 0;
+}
+
+/** Keeps that a listing was read from its link with AI: it counts as one listing found. */
+export async function recordLinkReading(input: {
+  valuation: Valuation;
+  organizationId: number;
+  userId: number;
+  type: ComparableType;
+  target: WebSearchTarget;
+  url: string;
+}): Promise<void> {
+  const versionId = input.valuation.IdVersionTrabajo ?? input.valuation.IdVersionFinal;
+  if (!versionId) return;
+  const [kind, type] = await Promise.all([
+    prisma.tipoBusquedaGeografica.findFirst({ where: { SClave: GEOGRAPHIC_KIND }, select: { IdTipoBusquedaGeografica: true } }),
+    prisma.tipoComparable.findUnique({ where: { SClave: input.type }, select: { IdTipoComparable: true } }),
+  ]);
+  const geographic = kind ?? await prisma.tipoBusquedaGeografica.findFirst({ orderBy: { IOrden: "asc" }, select: { IdTipoBusquedaGeografica: true } });
+  if (!geographic) return;
+  await prisma.busquedaComparable.create({
+    data: {
+      IdOrganizacion: input.organizationId,
+      IdAvaluo: input.valuation.IdAvaluo,
+      IdVersionAvaluo: versionId,
+      IdUsuario: input.userId,
+      IdTipoBusquedaGeografica: geographic.IdTipoBusquedaGeografica,
+      IdTipoComparable: type?.IdTipoComparable ?? null,
+      ILimiteResultados: 1,
+      ITotalResultados: 1,
+      JFiltros: { origen: LINK_READING_ORIGIN, type: input.type, target: input.target, url: input.url.slice(0, 1000) },
+    },
+  });
 }
 
 const isType = (value: unknown): value is ComparableType => typeof value === "string" && (COMPARABLE_TYPES as readonly string[]).includes(value);

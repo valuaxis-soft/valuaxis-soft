@@ -45,6 +45,7 @@ export const firmBaseCondition = (organizationId: number) => Prisma.sql`c."BIncl
 export const likePattern = (token: string) => `%${token.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** Location and the texts of the property and its publication, without accents or case. */
+// A machine or a vehicle is found by its kind, brand and model too (video 9.17: «¿cómo encuentro los de mi despacho?»).
 export const HAYSTACK = Prisma.sql`unaccent(lower(concat_ws(' ',
   COALESCE(c."JDireccionSnapshot"->>'location', p."SNombre"),
   c."JDireccionSnapshot"->>'street', c."JDireccionSnapshot"->>'neighborhood', c."JDireccionSnapshot"->>'subdivision',
@@ -52,7 +53,8 @@ export const HAYSTACK = Prisma.sql`unaccent(lower(concat_ws(' ',
   c."JDireccionSnapshot"->>'state', c."JDireccionSnapshot"->>'number', c."JDireccionSnapshot"->>'postalCode',
   c."JPropiedadSnapshot"->>'landUse', c."JPropiedadSnapshot"->>'landUseKey', c."JPropiedadSnapshot"->>'zone',
   c."JPropiedadSnapshot"->>'services', c."JPropiedadSnapshot"->>'notes', c."JPropiedadSnapshot"->>'constructionType',
-  c."JPublicacionSnapshot"->>'sourceName', c."JPublicacionSnapshot"->>'contactName')))`;
+  c."JPublicacionSnapshot"->>'sourceName', c."JPublicacionSnapshot"->>'contactName',
+  c."JPropiedadSnapshot"->'details'->>'kindLabel', c."JPropiedadSnapshot"->'machinery'->>'brand', c."JPropiedadSnapshot"->'machinery'->>'model')))`;
 
 /** The address of the listing, as it is compared (normalize.urlKey). */
 const LISTING_URL = Prisma.sql`regexp_replace(regexp_replace(lower(btrim(COALESCE(c."JPublicacionSnapshot"->>'url', ''))), '^https?://(www\\.)?', ''), '#.*$', '')`;

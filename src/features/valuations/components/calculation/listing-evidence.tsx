@@ -2,7 +2,7 @@
 
 import { Info } from "lucide-react";
 
-import { LISTING_SECTIONS, type ListingReading } from "@/features/ai/listing-prefill";
+import { LISTING_SECTIONS, isColumnField, type ListingReading } from "@/features/ai/listing-prefill";
 import { SheetSection } from "./comparable-sheet";
 
 /**
@@ -14,10 +14,15 @@ import { SheetSection } from "./comparable-sheet";
  */
 export function ListingEvidence({ reading }: { reading: Pick<ListingReading, "rows" | "notices" | "discarded"> }) {
   const found = reading.rows.filter((row) => row.evidence).length;
-  const groups = LISTING_SECTIONS.map((section) => ({
-    title: section.title,
-    rows: section.fields.flatMap((field) => reading.rows.filter((row) => row.field === field && (row.evidence || row.note || row.value.trim()))),
-  })).filter((group) => group.rows.length);
+  const shown = (row: ListingReading["rows"][number]) => Boolean(row.evidence || row.note || row.value.trim());
+  const groups = [
+    ...LISTING_SECTIONS.map((section) => ({
+      title: section.title,
+      rows: section.fields.flatMap((field) => reading.rows.filter((row) => row.field === field && shown(row))),
+    })),
+    // The market's own characteristics the listing filled (A7).
+    { title: "Características agregadas al mercado", rows: reading.rows.filter((row) => isColumnField(row.field) && shown(row)) },
+  ].filter((group) => group.rows.length);
   return (
     <details open className="group rounded-sm border" data-listing-evidence>
       <summary className="cursor-pointer px-2 py-1.5 text-sm font-medium">

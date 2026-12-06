@@ -29,7 +29,21 @@ export type CapturePages = {
   unprintedReason?: string | null;
   /** Subbloques captured here that do not print as they are (the offer level without a mark), by id: why. */
   unprinted?: Record<string, string>;
+  /**
+   * The rows the pages hold (the offers, in their order). When it changes the
+   * editor draws the pages at once instead of when it has time: a deleted
+   * offer does not stay on screen a moment longer (video 9.17, 04:11).
+   */
+  rowsKey?: string;
 };
+
+/**
+ * The pages the editor draws: the deferred ones while typing, the live ones
+ * as soon as a row was added, removed or moved. Pure.
+ */
+export function urgentCapturePages(live: CapturePages | null, deferred: CapturePages | null): CapturePages | null {
+  return (live?.rowsKey ?? null) !== (deferred?.rowsKey ?? null) ? live : deferred;
+}
 
 /** A block of the section as the editor shows it. */
 export type CaptureDisplayBlock = {

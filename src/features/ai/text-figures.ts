@@ -162,6 +162,26 @@ export function parseCount(fragment: string, options: { halves?: boolean } = {})
   return Number.isInteger(value) || (options.halves && Number.isInteger(value * 2)) ? value : null;
 }
 
+/** The model year of a vehicle or machine as written ("Modelo 2021", "año 2018"): four digits, 1900 to 2100. */
+export function parseModelYear(fragment: string): number | null {
+  const match = /(?:^|\D)((?:19|20)\d{2}|2100)(?!\d)/.exec(fragment);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * What the meter of a vehicle or machine reads, and in what: "45,000 km",
+ * "3 200 horas", "1,850 hrs de uso". The unit must be written.
+ */
+export function parseMeterReading(fragment: string): { value: number; unit: "km" | "horas" } | null {
+  const text = plainText(fragment);
+  const number = firstNumber(text);
+  if (!number || number.value < 0) return null;
+  const magnitude = /^ ?mil\b/.test(number.rest) ? 1000 : 1;
+  const rest = number.rest.replace(/^ ?mil\b/, "");
+  const unit = /^ ?(km|kms|kilometros?)\b/.test(rest) ? "km" : /^ ?(h|hr|hrs|horas?)\b/.test(rest) ? "horas" : null;
+  return unit ? { value: round(number.value * magnitude), unit } : null;
+}
+
 /** The five digits of a Mexican postal code ("C.P. 47600"). */
 export function parsePostalCode(fragment: string): string | null {
   const match = /(?:^|\D)(\d{5})(?!\d)/.exec(fragment);

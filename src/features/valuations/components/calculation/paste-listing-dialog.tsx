@@ -9,7 +9,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AI_NOTICE } from "@/features/ai/ai-assist-context";
-import { LISTING_TEXT_MAX, LISTING_TEXT_MIN } from "@/features/ai/listing-extraction";
+import { LISTING_TEXT_MAX, LISTING_TEXT_MIN, type ListingColumn } from "@/features/ai/listing-extraction";
 import { listingPrefill, type ListingReading } from "@/features/ai/listing-prefill";
 import { todayInMexico } from "@/features/valuations/calculation/comparable-card";
 import type { ComparableType } from "@/features/valuations/calculation/market-types";
@@ -30,6 +30,12 @@ export const PASTE_LISTING_SUBMIT = "Extraer datos y crear ficha";
  * Ubicación, Fuente de información, Terreno, Construcción…) and, under each
  * value, the fragment of the listing it was read from. Nothing is saved here:
  * the card is saved with «Guardar comparable».
+ *
+ * With only the link (R6, 6 dic 2026), the AI provider opens the page and its
+ * listing is read the same way; that reading counts as one of the listings
+ * with AI of the valuation. The same for a property, a vehicle or a machine
+ * (`machinery`): each goes to the fields of its card, and what the card has a
+ * column of its own for (`columns`, A7: «jardín», «crédito») goes there too.
  */
 export function PasteListingDialog({
   open,
@@ -37,6 +43,8 @@ export function PasteListingDialog({
   valuationId,
   type,
   priceLabel,
+  machinery = false,
+  columns,
   onUse,
 }: {
   open: boolean;
@@ -44,6 +52,10 @@ export function PasteListingDialog({
   valuationId: string;
   type: ComparableType;
   priceLabel: string;
+  /** The listing is of a vehicle or a machine: its card is the machinery one, in the machinery panel. */
+  machinery?: boolean;
+  /** The appraiser's own columns of the card (characteristics added to the market). */
+  columns?: ListingColumn[];
   /**
    * Opens the comparable's card with what was read (each value with its
    * fragment), the pasted text (kept as evidence) and the screenshot and
@@ -72,24 +84,34 @@ export function PasteListingDialog({
     reset();
   };
 
+  // Only the link: the provider opens it (R6).
+  const linkOnly = !text.trim() && Boolean(url.trim());
   const extract = async (event: FormEvent) => {
     event.preventDefault();
-    if (text.trim().length < LISTING_TEXT_MIN) {
-      setError(`Pega el texto completo del anuncio: al menos ${LISTING_TEXT_MIN} caracteres.`);
+    const link = url.trim();
+    if (link && !/^https?:\/\/\S+\.\S+/i.test(link)) {
+      setError("La liga debe empezar con http:// o https://.");
       return;
     }
-    if (url.trim() && !/^https?:\/\//i.test(url.trim())) {
-      setError("La liga debe empezar con http:// o https://.");
+    if (!link && text.trim().length < LISTING_TEXT_MIN) {
+      setError(`Pega el texto completo del anuncio (al menos ${LISTING_TEXT_MIN} caracteres) o su liga.`);
+      return;
+    }
+    if (!linkOnly && text.trim().length < LISTING_TEXT_MIN) {
+      setError(`El texto es muy corto para ser un anuncio: pega al menos ${LISTING_TEXT_MIN} caracteres, o bórralo y deja solo la liga.`);
       return;
     }
     const current = ++lastRequest.current;
     setError(null);
     setBusy(true);
     try {
-      const proposal = await api.ai.extractListing(valuationId, { text, url: url.trim() || null });
+      const options = { machinery, columns };
+      const reading = linkOnly
+        ? await api.ai.readListingLink(valuationId, { url: link, type, target: machinery ? "machinery" : "market", columns })
+        : { proposal: await api.ai.extractListing(valuationId, { text, url: link || null, columns }), listingText: text.trim() };
       if (current !== lastRequest.current) return;
       // Without a date in the listing, the offer is dated the day it is captured (V8.12, 06:37).
-      onUse(listingPrefill(proposal, type, priceLabel, todayInMexico()), text.trim(), images);
+      onUse(listingPrefill(reading.proposal, type, priceLabel, todayInMexico(), options), reading.listingText, images);
       close();
     } catch (failure) {
       if (current === lastRequest.current) setError(errorMessage(failure));
@@ -104,28 +126,43 @@ export function PasteListingDialog({
         <DialogHeader>
           <DialogTitle>Pegar anuncio</DialogTitle>
           <DialogDescription>
-            Pega el texto de un anuncio y su liga. Se leen los datos que trae escritos y se abre la ficha del comparable con ellos, para que la revises y la guardes.
-            No se estima ni se completa nada que el anuncio no diga.
+            Pega el texto de un anuncio y su liga, o solo su liga. Se leen todos los datos que trae escritos y se abre la ficha {machinery ? "de la oferta" : "del comparable"} con
+            ellos, para que la revises y la guardes. No se estima ni se completa nada que el anuncio no diga.
           </DialogDescription>
         </DialogHeader>
 
         <form id="paste-listing-form" className="grid gap-3" onSubmit={(event) => void extract(event)} noValidate>
           <Field>
-            <FieldLabel htmlFor="paste-listing-text">Texto del anuncio</FieldLabel>
+            <FieldLabel htmlFor="paste-listing-text">Texto del anuncio {url.trim() ? "(opcional con la liga)" : null}</FieldLabel>
             <Textarea
               id="paste-listing-text"
               className="max-h-72 min-h-48"
               autoFocus
               maxLength={LISTING_TEXT_MAX}
-              placeholder="Copia el anuncio completo del portal y pégalo aquí."
+              placeholder="Copia el anuncio completo del portal y pégalo aquí, o deja esto vacío y pega abajo solo su liga."
               disabled={busy}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="paste-listing-url">Liga del anuncio (opcional)</FieldLabel>
-            <Input id="paste-listing-url" type="url" placeholder="https://" maxLength={1000} disabled={busy} value={url} onChange={(event) => setUrl(event.target.value)} />
+            <FieldLabel htmlFor="paste-listing-url">Liga del anuncio {text.trim() ? "(opcional)" : null}</FieldLabel>
+            <Input
+              id="paste-listing-url"
+              type="url"
+              placeholder="https://"
+              maxLength={1000}
+              autoComplete="off"
+              disabled={busy}
+              value={url}
+              aria-describedby="paste-listing-url-hint"
+              onChange={(event) => setUrl(event.target.value)}
+            />
+            <p id="paste-listing-url-hint" className="text-xs text-muted-foreground" data-paste-listing-link-hint>
+              {linkOnly
+                ? "Solo con la liga, la IA abre la página y lee el anuncio; cuenta como uno de los 25 anuncios con IA del avalúo. Si el portal no deja abrirla, pega su texto arriba."
+                : "Con el texto pegado, la liga se guarda en la ficha y la IA no abre la página."}
+            </p>
           </Field>
           <Field>
             <FieldLabel>Captura del anuncio y fotos (opcional)</FieldLabel>
@@ -147,7 +184,7 @@ export function PasteListingDialog({
           <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancelar</Button>
           <Button type="submit" form="paste-listing-form" disabled={busy}>
             {busy ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
-            {busy ? "Leyendo el anuncio…" : PASTE_LISTING_SUBMIT}
+            {busy ? (linkOnly ? "Abriendo la liga y leyendo el anuncio…" : "Leyendo el anuncio…") : PASTE_LISTING_SUBMIT}
           </Button>
         </DialogFooter>
       </DialogContent>

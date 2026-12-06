@@ -170,9 +170,9 @@ test("counts are read in code: a year of construction is not an age, and a bare 
   assert.deepEqual(read.halfBaths, { value: 1, evidence: "medio baño" });
   const { rows } = listingRows(read, "INMUEBLE_VENTA", "Precio de oferta ($)");
   assert.equal(row(rows, "bathrooms")?.value, "0.5");
-  // On a land, the rooms the listing names go to «Observaciones», as written.
+  // On a land, the rooms the listing names go to «Observaciones», as written, each a sentence (6 dic 2026).
   const land = listingRows(read, "TERRENO_VENTA", "Precio de oferta ($)").rows;
-  assert.equal(row(land, "notes")?.value, "dos recámaras. medio baño.");
+  assert.equal(row(land, "notes")?.value, "Dos recámaras. Medio baño.");
 });
 
 test("a draft is written only from the other concepts of the same container that have something captured", () => {

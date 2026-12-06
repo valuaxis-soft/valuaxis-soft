@@ -71,7 +71,8 @@ import type { FactorCatalog } from "@/features/valuations/calculation/factor-cat
 import type { CustomFactor } from "@/features/firm/custom-factors";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
 import type { DraftInput } from "@/features/ai/draft-writing";
-import type { ListingProposal } from "@/features/ai/listing-extraction";
+import type { ListingColumn, ListingProposal } from "@/features/ai/listing-extraction";
+import type { ComparableBasePage } from "@/features/valuations/comparable-base/comparable-base.service";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
 import type { ValuationSearchHit } from "@/features/valuations/repositories/valuation-list.repository";
 import type { AppSection } from "@/features/valuations/model";
@@ -585,8 +586,11 @@ export const api = {
     deleteScreenshot: (comparableId: string) => request<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { method: "DELETE" }),
   },
   ai: {
-    extractListing: (id: ApiId, input: { text: string; url: string | null }) =>
+    extractListing: (id: ApiId, input: { text: string; url: string | null; columns?: ListingColumn[] }) =>
       request<ListingProposal>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** «Leer la liga» (R6): the provider opens the listing's page and it is read as a pasted one; it counts against the 25 with AI. */
+    readListingLink: (id: ApiId, input: { url: string; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
+      request<{ proposal: ListingProposal; listingText: string; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio/liga`, { method: "POST", body: JSON.stringify(input) }),
     writeDraft: (id: ApiId, input: DraftInput) =>
       request<{ text: string }>(`/avaluos/${id}/ia/redaccion`, { method: "POST", body: JSON.stringify(input) }),
     /** «Buscar con IA»: whether it can run, the request its box starts with and the searches already made (V8.8). */
@@ -645,6 +649,11 @@ export const api = {
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
+    /** «En la base del despacho» of the machinery panel: the machinery and vehicle cards of the firm's base. */
+    searchBase: (id: ApiId, query: { q: string; operation: "" | "VENTA" | "RENTA"; page: number }) =>
+      request<ComparableBasePage & { page: number; pageSize: number }>(
+        `/avaluos/${id}/maquinaria/base?${new URLSearchParams({ q: query.q, operacion: query.operation, page: String(query.page) })}`,
+      ),
   },
   /** «Resolver como LINGO» of the goal programming block of «Método» (video 9.15). */
   goalProgram: {

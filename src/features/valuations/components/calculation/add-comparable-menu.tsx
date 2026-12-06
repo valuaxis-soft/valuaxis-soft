@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { ListingColumn } from "@/features/ai/listing-extraction";
 import type { ListingReading } from "@/features/ai/listing-prefill";
 import type { ComparableType } from "@/features/valuations/calculation/market-types";
 import type { PendingImages } from "@/features/valuations/comparable-search/listing-images";
@@ -28,6 +29,8 @@ export function AddComparableMenu(props: {
   priceLabel: string;
   /** «Pegar anuncio» is offered: the installation has the AI assistance. */
   pasteListing: boolean;
+  /** The market's own characteristics, which a pasted listing fills too. */
+  columns?: ListingColumn[];
   onByHand: () => void;
   onListing: (reading: ListingReading, listingText: string, images: PendingImages) => void;
 }) {
@@ -61,7 +64,7 @@ export function AddComparableMenu(props: {
             <ClipboardPaste className="mt-0.5" />
             <span className="grid">
               <span className="font-medium">{ADD_COMPARABLE_OPTIONS.paste}</span>
-              <span className="text-xs text-muted-foreground">Pega el texto y la liga del anuncio; la ficha se abre con sus datos.</span>
+              <span className="text-xs text-muted-foreground">Pega el texto del anuncio o solo su liga; la ficha se abre con sus datos.</span>
             </span>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -72,6 +75,7 @@ export function AddComparableMenu(props: {
         valuationId={props.valuationId}
         type={props.type}
         priceLabel={props.priceLabel}
+        columns={props.columns}
         onUse={props.onListing}
       />
     </>
