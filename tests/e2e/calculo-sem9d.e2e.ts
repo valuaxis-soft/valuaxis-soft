@@ -394,3 +394,40 @@ test("9.17.6: «VALOR COMPARATIVO DE MERCADO» se arrastra a otro grupo de recua
   await shoot(page, "9.17.6-despues-renglon-del-calculo-en-otro-grupo");
   await page.context().close();
 });
+
+test("9.16.14: «Duplicar» de una tabla del cálculo hace una copia propia, y una columna nueva toma la casilla ( X ) / ( )", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Duplicar tabla del cálculo E2E");
+  const page = await openSection(actor, id, /ENF\. COSTOS/);
+  const quotation = page.locator('[data-table-editor$="tabla-cotizacion"]').first();
+  await quotation.scrollIntoViewIfNeeded();
+  // His valuation has the block in the dictamen already: a first edit puts it there (its title written).
+  const title = quotation.locator("input, textarea").first();
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" del bien");
+  await page.keyboard.press("Tab");
+  await quotation.locator("[data-content-item-menu]").first().waitFor({ timeout: 20_000 });
+  const before = await page.locator("[data-table-editor]").count();
+  await quotation.locator("[data-content-item-menu]").first().click();
+  await shoot(page, "9.16.14-despues-menu-duplicar-tabla-del-calculo");
+  await page.locator("[data-content-item-duplicate]:visible").first().click();
+  await page.waitForFunction((count) => document.querySelectorAll("[data-table-editor]").length > count, before, { timeout: 20_000 });
+  const copy = page.locator('[data-table-editor^="tbl-"]').last();
+  await copy.scrollIntoViewIfNeeded();
+  // The copy is his: its cells take typing, with the marks the calculation printed.
+  assert.match((await copy.textContent()) ?? "", /Nuevo igual/i);
+  const values = await copy.locator("input, textarea").evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value));
+  assert.ok(values.some((value) => /\(\s*X\s*\)/.test(value)), values.join(" | "));
+  // A column of his own beside, its cell marked with the right click.
+  const firstCell = copy.locator("td[data-grid-row='0'][data-grid-col='0']").first();
+  await firstCell.click({ button: "right" });
+  await page.getByText("Insertar columna a la derecha", { exact: true }).last().click();
+  await page.waitForTimeout(500);
+  const fresh = copy.locator("td[data-grid-row='0'][data-grid-col='1']").first();
+  await fresh.click({ button: "right" });
+  await page.getByText("Casilla ( X ) / ( )", { exact: true }).last().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-table-editor^="tbl-"] td[data-grid-row="0"][data-grid-col="1"] input, [data-table-editor^="tbl-"] td[data-grid-row="0"][data-grid-col="1"] textarea')].some((field) => (field as HTMLInputElement).value === "( X )"), null, { timeout: 10_000 });
+  await shoot(copy, "9.16.14-despues-copia-propia-con-casilla");
+  await page.context().close();
+});

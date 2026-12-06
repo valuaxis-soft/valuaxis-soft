@@ -29,6 +29,7 @@ import {
   conceptDestinations,
   contentDestinations,
   contentItemDestinations,
+  contentItemDuplicateLockReason,
   contentItemLockReason,
   imageDestinations,
   structureLockReason,
@@ -517,7 +518,9 @@ export function PasteApartadoButton({ section, block }: { section: AppSection; b
 const ContentItemSourceContext = createContext<ContainerAddress | null>(null);
 
 export function ContentItemSource({ address, children }: { address: ContainerAddress | undefined; children: ReactNode }) {
-  return <ContentItemSourceContext.Provider value={address ?? null}>{children}</ContentItemSourceContext.Provider>;
+  // Without one of its own, the one around it: the tables of a calculation's subbloque are in it (video 9.16, 19:46).
+  const around = useContext(ContentItemSourceContext);
+  return <ContentItemSourceContext.Provider value={address ?? around}>{children}</ContentItemSourceContext.Provider>;
 }
 
 const ITEM_NAMES = { table: "la tabla", image: "la imagen" } as const;
@@ -542,6 +545,8 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
   });
   if (!transfer || !source) return null;
   const lock = transfer.readOnly ? READ_ONLY_LOCK : contentItemLockReason(transfer.sections, source, item);
+  // A table of the calculation is duplicated as one of his own (video 9.16, 19:46); it only does not move.
+  const duplicateLock = transfer.readOnly ? READ_ONLY_LOCK : contentItemDuplicateLockReason(transfer.sections, source, item);
   const name = ITEM_NAMES[item.type];
   const destinations = item.type === "image" ? imageDestinations(transfer.sections, source, item.id) : contentItemDestinations(transfer.sections, source);
   const options = moving ? containerOptions(destinations, pick) : [];
@@ -556,7 +561,7 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
           }
         />
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem disabled={Boolean(lock)} title={lock ?? undefined} onClick={() => transfer.duplicateItem(source, item)}>
+          <DropdownMenuItem disabled={Boolean(duplicateLock)} title={duplicateLock ?? undefined} onClick={() => transfer.duplicateItem(source, item)} data-content-item-duplicate={item.id}>
             <CopyPlus />
             Duplicar
           </DropdownMenuItem>

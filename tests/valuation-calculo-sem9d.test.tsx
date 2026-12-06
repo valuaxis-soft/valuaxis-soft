@@ -11,7 +11,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { withBoxRowTransferred } from "../src/features/valuations/calculation/box-transfer";
 import { arrangeBoxes, boxRowReferenceId, withOwnTableBoxes } from "../src/features/valuations/calculation/conclusion-boxes";
-import { machineryMarketBlocks, machineryMarketTableId } from "../src/features/valuations/calculation/machinery-document";
+import { machineryCostBlocks, machineryMarketBlocks, machineryMarketTableId } from "../src/features/valuations/calculation/machinery-document";
+import { captureDisplayBlocks } from "../src/features/valuations/calculation/capture-display";
+import { duplicateContentItem } from "../src/features/valuations/services/structure-transfer";
+import { tableContextMenu } from "../src/features/valuations/services/table-context-menu";
 import { figureColumn, generatedTable, moneyColumn, resultantColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
 import { editGeneratedTable, layoutOf, sourceOf, applyTableLayout } from "../src/features/valuations/calculation/generated-table-layout";
 import { toMachineryCostEngineInput, toMachineryMarketEngineInput } from "../src/features/valuations/calculation/machinery-types";
@@ -145,4 +148,39 @@ test("9.17.6: a row the calculation writes goes to another group as a row that r
   assert.equal(boxRowText(after, read, evaluateTableFormulas(after)).replace(/[^\d.]/g, ""), shown.value.replace(/[^\d.]/g, ""));
   // The calculation's table is not changed here: its boxes' editor hides the row there, as its eye does.
   assert.deepEqual(next[0].blocks[0], section.blocks[0]);
+});
+
+test("9.16.14: «Duplicar» of a table the calculation writes makes one of his own, editable, with what it shows", () => {
+  const blocks = machineryCostBlocks(workbookCost, costOf(workbookCost), { structure: true });
+  const section = { id: "costos", label: "", title: "", sourceFile: "", enabled: true, required: false, blocks } as AppSection;
+  const apartado = blocks[0].apartados.find((item) => item.tables.some((table) => table.id.endsWith("tabla-cotizacion")))!;
+  const source = apartado.tables.find((table) => table.id.endsWith("tabla-cotizacion"))!;
+  const result = duplicateContentItem([section], { sectionId: "costos", blockId: blocks[0].id, apartadoId: apartado.id }, { type: "table", id: source.id });
+  assert.ok(result.changed, "it is duplicated, not refused");
+  const after = result.sections[0].blocks[0].apartados.find((item) => item.id === apartado.id)!;
+  const copy = ensureTableV2(after.tables.find((table) => table.id !== source.id && !apartado.tables.some((item) => item.id === table.id))!);
+  // His: a table id of his own, nothing of the calculation's (not a plain grid, not generated, not captured).
+  assert.ok(!copy.id.startsWith("motor-"), copy.id);
+  assert.equal(copy.schema?.plain, undefined);
+  assert.equal(copy.schema?.generated, undefined);
+  assert.equal(copy.schema?.capture, undefined);
+  // With the marks the calculation printed, right after the table it copies.
+  assert.match(JSON.stringify(copy.rows), /Nuevo Igual \( ?X ?\)/i);
+  const order = after.contentLayout!.rows.flatMap((row) => row.columns.flatMap((column) => column.items.map((item) => item.id)));
+  assert.equal(order.indexOf(copy.id), order.indexOf(source.id) + 1);
+  // And the editor shows it while the calculation is captured: the copy is in the subbloque it was made in.
+  const live = machineryCostBlocks(workbookCost, costOf(workbookCost), { capture: true });
+  const shown = captureDisplayBlocks(result.sections[0].blocks, { blocks: live, placeholderIds: [] })[0].block.apartados.find((item) => item.id === apartado.id)!;
+  assert.ok(shown.tables.some((table) => table.id === copy.id));
+  // The calculation's own table is not changed.
+  assert.deepEqual(blocks[0].apartados.find((item) => item.id === apartado.id)!.tables.find((table) => table.id === source.id), source);
+});
+
+test("9.16.14: «Casilla ( X ) / ( )» is in the cell menu of any table, his own and the calculation's he can write", () => {
+  const items = (kind: "editable" | "capture") => tableContextMenu(kind, { kind: "cell", editable: true, hasFormula: false, canPaste: true, canInsertRow: true, canInsertColumn: true, canDeleteColumn: true, canDeleteRow: true }).flat();
+  assert.equal(items("editable").find((item) => item.action === "check-box")?.label, "Casilla ( X ) / ( )");
+  assert.equal(items("editable").find((item) => item.action === "check-box")?.disabled, undefined);
+  assert.ok(items("capture").some((item) => item.action === "check-box"));
+  const several = tableContextMenu("editable", { kind: "cell", editable: true, hasFormula: false, canPaste: true, canInsertRow: true, canInsertColumn: true, canDeleteColumn: true, canDeleteRow: true, selected: 3 }).flat();
+  assert.equal(several.find((item) => item.action === "check-box")?.label, "Casilla ( X ) / ( ) (3 celdas)");
 });

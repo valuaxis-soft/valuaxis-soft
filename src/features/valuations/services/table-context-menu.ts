@@ -22,7 +22,7 @@ export type TableMenuAction =
   | "cut" | "copy" | "paste" | "paste-values"
   | "insert-row-above" | "insert-row-below" | "insert-column-left" | "insert-column-right" | "delete-row" | "delete-column"
   | "edit-formula" | "fill-column" | "fill-row" | "fill-column-empty" | "fill-row-empty" | "remove-formula"
-  | "format" | "format-decimals" | "clear"
+  | "format" | "format-decimals" | "clear" | "check-box"
   | "bold" | "italic" | "underline" | "align" | "clear-format" | "copy-format-column" | "copy-format-row"
   | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
   | "duplicate-row" | "move-row-up" | "move-row-down" | "hide-row" | "show-row"
@@ -199,6 +199,8 @@ function cellMenu(kind: TableMenuKind, target: CellMenuTarget): TableMenuGroup[]
       disabledWhen({ action: "format-decimals", label: "Decimales", submenu: "decimals" }, kind === "capture", formatHint),
       // On several cells, Supr clears them too.
       typing({ action: "clear", label: onSelection("Limpiar contenido") }),
+      // The marks of the calculation's option tables, in any table (video 9.16, 21:00: «si se agrega otro, ya no se le marcó»).
+      typing({ action: "check-box", label: onSelection("Casilla ( X ) / ( )") }),
     ],
     [
       // Bold, italic, underline and alignment of the cell or of the cells selected with it (video 5.7).

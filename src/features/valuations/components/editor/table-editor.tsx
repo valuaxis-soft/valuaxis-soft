@@ -115,7 +115,6 @@ import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
 import { ContentItemTransferMenu } from "./structure-transfer-actions";
-import { isOwnTable } from "@/features/valuations/calculation/generated-block-layout";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
@@ -448,6 +447,8 @@ type SelectionActions = {
   cut: () => void;
   paste: () => void;
   clearContents: () => void;
+  /** «Casilla ( X ) / ( )»: marks the cells, or unmarks them when all are marked. */
+  checkBox: () => void;
 };
 
 /** The selection of the table, for its cells, headers and row numbers. */
@@ -892,12 +893,17 @@ function capturedFieldHasFormula(address: { table: string; row: string; column: 
   return Boolean(field?.dataset.formula?.trim().startsWith("=") || (field?.dataset.systemFormula && !field.value));
 }
 
-/** Why a figure whose formula is shown is not written in its cell. */
+/** The marks of the option tables the calculation prints («Nuevo igual ( X )»), for any cell. */
+const CHECK_BOX_ON = "( X )";
+const CHECK_BOX_OFF = "( )";
+const isCheckedBox = (cell: TableCellV2 | undefined) => cell?.kind === "value" && /^\(\s*x\s*\)$/i.test(cell.value.trim());
+
 /** What a figure of the calculation says of being written over (video 9.17): the calculation warns, it never blocks. */
 const TYPE_OVER_HINT = "Puedes escribir encima un valor o una fórmula; vacía la celda para volver a la cifra del sistema.";
 const typedOverHint = (formula: string | null) =>
   `Escrita por ti sobre la cifra del sistema${formula ? ` (${formula})` : ""}: se imprime la tuya. Vacía la celda, o «Fórmula del sistema» en la barra, para volver a la del sistema.`;
 
+/** Why a figure whose formula is shown is not written in its cell. */
 const lockedFormulaNote = (lock: CalculatedTableLock | null) => (lock?.capture
   ? "Vinculada con Costos: se calcula sola y se cambia en las celdas que lee."
   : "Vinculada: toma su valor de las celdas que lee; cámbialo en ellas.");
@@ -1302,6 +1308,7 @@ function EditableTableCell({
       if (action === "cut") return selection.actions.cut();
       if (action === "paste" || action === "paste-values") return selection.actions.paste();
       if (action === "clear") return selection.actions.clearContents();
+      if (action === "check-box") return selection.actions.checkBox();
     }
     switch (action) {
       case "copy":
@@ -1351,6 +1358,9 @@ function EditableTableCell({
         else write();
         return;
       }
+      case "check-box":
+        setValue(isCheckedBox(cell) ? CHECK_BOX_OFF : CHECK_BOX_ON);
+        return;
       case "remove-formula":
       case "clear":
         onUpdate(tableId, v2Updater((v2) => setCellFormula(v2, row.id, column.id, null)));
@@ -2236,6 +2246,12 @@ export function TableEditorItem({
         );
       },
       clearContents: () => clearPoints(selection.points),
+      checkBox: () => {
+        const open = selection.points.filter((point) => point.row >= 0 && !lockedPoint(point) && !systemPoint(point));
+        if (!open.length) return;
+        const marked = open.every((point) => isCheckedBox(tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""]));
+        onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, open.map((point) => ({ ...cellAt(point), text: marked ? CHECK_BOX_OFF : CHECK_BOX_ON })))));
+      },
     };
   };
   const selectionActions = actionsFor(selectedKeys);
@@ -2348,7 +2364,7 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
-          {isOwnTable(table) ? <ContentItemTransferMenu item={{ type: "table", id: table.id }} /> : null}
+          <ContentItemTransferMenu item={{ type: "table", id: table.id }} />
           {!readOnly ? (
             <ConfigHint label="Cómo se usa la tabla">
               {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}
