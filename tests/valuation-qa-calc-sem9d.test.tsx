@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { withCaptureFormulaResults, type CaptureDisplayBlock } from "../src/features/valuations/calculation/capture-display";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { buildFormulaIndex, columnLetter, compileFormula } from "../src/features/valuations/services/formula-references";
-import { setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
+import { NUMERIC_CELL_MESSAGE, isInferredNumericColumn, numericCellProblem, setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
 import { evaluateTableFormulas, getCellDisplayValue } from "../src/features/valuations/services/table-formula-engine";
 
 function tableOf(id: string, title: string, columns: string[], rows: string[][]): TableV2 {
@@ -72,4 +72,16 @@ test("9.16.18: the capture reads what is on screen, not what the document saved 
   // Nothing captured, nothing computed again.
   const plain: CaptureDisplayBlock[] = [{ block: block("propio", "Propio", [own]), pending: false, capture: false }];
   assert.equal(withCaptureFormulaResults(plain, "costos", world), plain);
+});
+
+test("9.17.19: a range of figures in a numeric column («0.70 – 0.82» of «Edad FEd») is not marked as text", () => {
+  const factors = tableOf("factores", "Factores de homologación", ["Factor", "Valores aplicados"], [
+    ["Edad FEd", "0.70 – 0.82"], ["Conservación", "0.95"], ["Ubicación", "1.00 - 1.05"], ["Otro", "0.9"],
+  ]);
+  const column = factors.columns[1].id;
+  assert.equal(isInferredNumericColumn(factors, column), true);
+  for (const row of factors.rows) assert.equal(numericCellProblem(factors, column, row.cells[column]), null, String((row.cells[column] as { value: string }).value));
+  // A typo still is.
+  const typo = { kind: "value" as const, value: "0.7a" };
+  assert.equal(numericCellProblem(factors, column, typo), NUMERIC_CELL_MESSAGE);
 });

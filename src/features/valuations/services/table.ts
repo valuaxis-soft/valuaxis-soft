@@ -1440,7 +1440,7 @@ export function isInferredNumericColumn(table: TableV2, columnId: string): boole
     }
     const written = cell.value.trim();
     if (!written || written.startsWith("=")) continue;
-    if (readTypedNumber(written) === null) texts += 1;
+    if (readTypedNumber(written) === null && !isNumberRange(written)) texts += 1;
     else numbers += 1;
   }
   return numbers >= INFERRED_NUMERIC_MIN && numbers > texts * 2;
@@ -1460,7 +1460,17 @@ export function numericCellProblem(table: TableV2, columnId: string, cell: Table
   if (!isNumericCell(table, columnId, cell) && (cell.format || !isInferredNumericColumn(table, columnId))) return null;
   const written = cell.value.trim();
   if (!written || written.startsWith("=")) return null;
-  return readTypedNumber(written) === null ? NUMERIC_CELL_MESSAGE : null;
+  return readTypedNumber(written) === null && !isNumberRange(written) ? NUMERIC_CELL_MESSAGE : null;
+}
+
+/**
+ * A range of two figures, as the factors' annex writes the values a factor
+ * took («0.70 – 0.82»): figures, not a typo, though no calculation reads it
+ * as one number (video 9.17, 11:54).
+ */
+function isNumberRange(written: string): boolean {
+  const parts = /^(.+?)\s*[–—]\s*(.+)$/u.exec(written) ?? /^(.+?)\s+-\s+(.+)$/.exec(written);
+  return parts !== null && readTypedNumber(parts[1].trim()) !== null && readTypedNumber(parts[2].trim()) !== null;
 }
 
 /** Units written right after a figure, without a space: «150m²», «20años». */
