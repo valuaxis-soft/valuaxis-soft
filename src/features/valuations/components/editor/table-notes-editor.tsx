@@ -123,7 +123,7 @@ export function TableNotesEditor(props: {
       ))}
       {!readOnly ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => emit([...notes, { position: "bottom", text: "Nota" }])}>
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => emit([...notes, { position: "table", text: "Nota" }])}>
             <Plus data-icon="inline-start" /> Agregar nota
           </Button>
           {suggestion ? (

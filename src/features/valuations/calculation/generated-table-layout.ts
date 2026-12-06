@@ -946,6 +946,8 @@ export function withRowRestored(layout: GeneratedTableLayout, rowId: string): Ge
 
 /** What names a note of the calculation: where it prints and its text, as the calculation writes it. */
 export const noteKey = (note: Pick<TableNote, "position" | "label" | "text">) => `${note.position}|${note.label ?? ""}|${note.text}`;
+/** What a note's key says but its place. */
+const noteContent = (key: string) => key.slice(key.indexOf("|") + 1);
 
 /**
  * The notes of a table the calculation writes as they print: the
@@ -957,14 +959,17 @@ export function tableNotesOf(source: TableV2, layout: GeneratedTableLayout): Gen
   const written = (source.schema?.notes ?? []).map((note) => ({ ...note, key: noteKey(note) }));
   if (!layout.notes) return written;
   const byKey = new Map(written.map((note) => [note.key, note]));
-  const known = new Set(layout.notes.flatMap((note) => (note.key ? [note.key] : [])));
+  // The same note the calculation now writes in another place (its notes go «Justo debajo» since video 9.17, 07:18).
+  const byContent = new Map(written.map((note) => [noteContent(note.key), note]));
+  const known = new Set<string>();
   const result: GeneratedTableNote[] = [];
   for (const note of layout.notes) {
     if (!note.key) {
       result.push(note);
       continue;
     }
-    const current = byKey.get(note.key);
+    const current = byKey.get(note.key) ?? byContent.get(noteContent(note.key));
+    if (current) known.add(current.key);
     // A note the calculation no longer writes goes with it; one taken out stays out.
     if (!current || note.removed) continue;
     result.push(note.edited ? { ...note, key: note.key } : current);

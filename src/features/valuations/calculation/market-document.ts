@@ -426,13 +426,13 @@ export function marketDocumentBlocks(
   // An offer in dollars prints its dollars, the rate and its source under the offers; the table shows the pesos (24 Nov 2026).
   const exchangeNotes: TableNote[] = comparables.flatMap((comparable) => {
     const note = exchangeNote(comparable);
-    return note ? [{ position: "bottom" as const, small: true, text: `Ref. ${reference(comparable)}: ${note}.` }] : [];
+    return note ? [{ position: "table" as const, small: true, text: `Ref. ${reference(comparable)}: ${note}.` }] : [];
   });
   // The appraiser may leave the homologation table out of the dictamen: the offers then carry the statistics and the value.
   const homologationShown = options.capture ? homologatesOf(settings) : printsHomologationTable(settings);
   // In the editor, the advertiser's data are seen and said not to print, unless the carátula says so (matrix 1.5 bis).
   const advertiserNote: TableNote[] = options.capture && !options.advertiserData && comparables.some((comparable) => comparable.contactName || comparable.contactPhone)
-    ? [{ position: "bottom", small: true, text: ADVERTISER_CAPTURE_NOTE }]
+    ? [{ position: "table", small: true, text: ADVERTISER_CAPTURE_NOTE }]
     : [];
   // As the appraiser's Excel: the comparables (ref., location, land use, characteristics), then their offers and contact (video 8.10, 07:54).
   // The number of the base (C-00091) is no longer a column of its own (video 9.4, 08:05: «ID no, quítenme eso»): it is a datum of
@@ -553,7 +553,7 @@ const columnTitle = (label: string) => label.toLocaleUpperCase("es-MX");
 
 /** Under the offers, in the editor only: the advertiser's data are seen while capturing and print only when chosen. */
 export const ADVERTISER_CAPTURE_NOTE =
-  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en Carátula › Configuración del avalúo › «Qué más imprime el reporte».";
+  "El contacto y el teléfono del anunciante se ven aquí para verificar los comparables; el dictamen los imprime solo si activas «Incluir datos del anunciante en la memoria» en la pestaña Configuración del avalúo › «Qué más imprime el reporte».";
 
 /** What the column of a datum of the card in the offers prints for a comparable. */
 function offerCell(comparable: ComparableDto, field: string): string {
