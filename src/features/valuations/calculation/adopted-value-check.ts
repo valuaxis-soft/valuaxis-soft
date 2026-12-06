@@ -7,8 +7,10 @@
  *
  * Pure: the conclude dialog and the conclude service use the same check.
  */
+import { computeMachineryMarket } from "../engine/machinery";
 import { computeMarketApproach } from "../engine/market";
-import type { ReportApproach } from "../services/report-approaches";
+import { marketLeftOut, type ReportApproach } from "../services/report-approaches";
+import { toMachineryMarketEngineInput, type MachineryMarketDto } from "./machinery-types";
 import { marketsInReport } from "./factor-justification-document";
 import { COMPARABLE_TYPE_LABELS, marketEngineConfig, toMarketEngineInput, type ComparableType, type MarketCalculationDto } from "./market-types";
 
@@ -28,9 +30,29 @@ export function marketsWithAdoptedValueOutside(markets: Market[], excluded: Read
   });
 }
 
+/**
+ * Whether the market of a machinery valuation (its equipment offers) adopts
+ * a value outside the ±30 %: it holds the conclusion back as a real estate
+ * market's does (Álvaro, 4 dic 2026: «está bien bloquear también del 30 % en
+ * maquinaria»). Left out of the dictamen, or without a result, it does not.
+ */
+export function machineryAdoptedValueOutside(market: MachineryMarketDto | null, excluded: ReadonlySet<ReportApproach>): boolean {
+  if (!market || marketLeftOut(excluded)) return false;
+  const input = toMachineryMarketEngineInput(market);
+  if (!input.ok) return false;
+  try {
+    return computeMachineryMarket(input.input).adoptedOutsideLimits;
+  } catch {
+    return false;
+  }
+}
+
+/** The name the error gives the market of a machinery valuation. */
+const MACHINERY_MARKET_NAME = "maquinaria y equipo";
+
 /** Why the valuation cannot conclude, naming the markets; null when none is outside. */
-export function adoptedValueConcludeError(types: ComparableType[]): string | null {
-  if (!types.length) return null;
-  const markets = types.map((type) => COMPARABLE_TYPE_LABELS[type].toLowerCase()).join(", ");
+export function adoptedValueConcludeError(types: ComparableType[], machineryOutside = false): string | null {
+  if (!types.length && !machineryOutside) return null;
+  const markets = [...(machineryOutside ? [MACHINERY_MARKET_NAME] : []), ...types.map((type) => COMPARABLE_TYPE_LABELS[type].toLowerCase())].join(", ");
   return `${ADOPTED_VALUE_OUTSIDE_MESSAGE} Revisa el valor adoptado del mercado de ${markets}.`;
 }
