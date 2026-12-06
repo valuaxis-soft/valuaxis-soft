@@ -83,6 +83,7 @@ import { cn } from "@/lib/utils";
 import { useNumberPresentation } from "../number-presentation-context";
 import { CALCULATED_CELL_HINT } from "./calculated-table-context";
 import { useBoxTransfer } from "./box-transfer-context";
+import { useConfirmDelete } from "./delete-confirm";
 import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, type BoxRowOption, type CaptureAddress } from "./capture-host";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
@@ -273,6 +274,7 @@ export function ConclusionBoxesScope(props: {
 export function ConclusionBoxLines({ position, actions }: { position: Position; actions?: ReactNode }) {
   const editing = useBoxes();
   const { arranged, readOnly, change, dragging } = editing;
+  const confirmDelete = useConfirmDelete();
   const lines = arranged.lines.filter((line) => line.position === position);
   const bottom = position === "bottom";
   const removed = bottom ? arranged.removedRows.length + arranged.removedBoxes.length : 0;
@@ -289,14 +291,33 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
     change((layout) => withOwnBox(layout, position).layout);
     editing.setFresh({ key: `${next.id}.propio-1`, formula: false });
   };
-  if (!lines.length && !removed && !only && dragging !== "box") {
-    // A table without boxes only offers them: no empty frame under every table.
+  if (!lines.length && !only && dragging !== "box") {
+    // A table without boxes only offers them: no empty frame under every table. With every box taken out the frame goes
+    // too, and what was taken out is put back from beside the button (videos 9.16, 14:57, and 9.17, 10:20: «queda ahí esto
+    // inservible… debería de reducirse»).
     return (
-      <Button type="button" size="sm" variant="ghost" className="mt-1 h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
-        <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
-      </Button>
+      <span className="mt-1 flex flex-wrap items-center gap-1" data-boxes-collapsed={removed ? "" : undefined}>
+        <Button type="button" size="sm" variant="ghost" className="h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
+          <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
+        </Button>
+        {removed && !readOnly ? <RemovedMenu /> : null}
+      </span>
     );
   }
+  // Every box of the group taken out at once, as a group apart is (video 9.17, 10:20: «no tiene "quitar el elemento"… pero debería de»).
+  const removeAll = () => confirmDelete({
+    title: "¿Quitar los recuadros de conclusión de esta tabla?",
+    description: "Se quitan del dictamen; el cálculo no cambia. Vuelven desde «Quitados», junto a «Agregar recuadro de conclusión», o con «Deshacer».",
+    confirmLabel: "Quitar los recuadros",
+    onConfirm: () => {
+      const ids = arranged.lines.flatMap((line) => line.boxes.map((box) => box.id));
+      change((layout) => ids.reduce((next, id) => withBoxRemoved(next, id, true), layout));
+      toast.success("Recuadros quitados.", {
+        duration: 10_000,
+        action: { label: "Deshacer", onClick: () => change((layout) => ids.reduce((next, id) => withBoxRemoved(next, id, false), layout)) },
+      });
+    },
+  });
   return (
     <section
       className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", bottom ? "mt-3" : "mb-2")}
@@ -332,6 +353,11 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
             </>
           ) : null}
           {bottom ? <BoxFrameSelect /> : null}
+          {!readOnly && bottom && !only && lines.length ? (
+            <Button type="button" size="icon-xs" variant="ghost" aria-label="Quitar los recuadros de conclusión de esta tabla" title="Quitar todos los recuadros de esta tabla" onClick={removeAll} data-boxes-remove-all="">
+              <Trash2 />
+            </Button>
+          ) : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
               <Plus data-icon="inline-start" /> Agregar recuadro de conclusión
@@ -364,6 +390,28 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** What was taken out of the boxes of a table left without any, to put back from beside «Agregar recuadro de conclusión». */
+function RemovedMenu() {
+  const { arranged, change } = useBoxes();
+  const count = arranged.removedBoxes.length + arranged.removedRows.length;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs text-muted-foreground" title="Volver a poner lo que quitaste de los recuadros" data-boxes-removed-menu=""><Undo2 data-icon="inline-start" /> Quitados ({count})</Button>} />
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Volver a poner</DropdownMenuLabel>
+          {arranged.removedBoxes.map((box) => (
+            <DropdownMenuItem key={box.id} onClick={() => change((layout) => withBoxRemoved(layout, box.id, false))}>{box.label}</DropdownMenuItem>
+          ))}
+          {arranged.removedRows.map((row) => (
+            <DropdownMenuItem key={row.key} onClick={() => change((layout) => withBoxRowRemoved(layout, row.key, false))}>{row.label || "Renglón"}</DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

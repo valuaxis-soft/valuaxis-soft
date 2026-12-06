@@ -162,3 +162,26 @@ test("9.17.1: una cifra gris de una tabla del cálculo se escribe encima, queda 
   assert.match(await amount().inputValue(), /\$\s?11,472\.50/);
   await page.context().close();
 });
+
+test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el grupo vacío se reduce a «Agregar recuadro de conclusión»", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Recuadros quitados E2E");
+  const page = await openSection(actor, id, /ENF\. COSTOS/);
+  const trash = page.locator("[data-boxes-remove-all]").first();
+  await trash.scrollIntoViewIfNeeded();
+  const group = page.locator("section", { has: trash }).first();
+  await shoot(group, "9.17.10-antes-grupo-de-la-tabla-con-bote");
+  const before = await page.locator("[data-boxes-remove-all]").count();
+  await trash.click();
+  await page.getByRole("button", { name: "Quitar los recuadros", exact: true }).click();
+  // The frame goes: only «Agregar recuadro de conclusión» and what was taken out, to put it back.
+  const collapsed = page.locator("[data-boxes-collapsed]").first();
+  await collapsed.waitFor({ timeout: 20_000 });
+  assert.equal(await page.locator("[data-boxes-remove-all]").count(), before - 1);
+  await collapsed.scrollIntoViewIfNeeded();
+  await shoot(collapsed.locator("xpath=.."), "9.16.11-despues-grupo-vacio-reducido");
+  await collapsed.locator("[data-boxes-removed-menu]").click();
+  await page.getByRole("menuitem").first().click();
+  await page.waitForFunction((count) => document.querySelectorAll("[data-boxes-remove-all]").length === count, before, { timeout: 20_000 });
+  await page.context().close();
+});
