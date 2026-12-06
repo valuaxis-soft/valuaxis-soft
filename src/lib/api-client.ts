@@ -756,6 +756,7 @@ export const api = {
   },
   /** The signed-in user's phone, verified with a code (Twilio Verify). */
   phone: {
+    get: () => request<PhoneVerificationView>(`/cuenta/telefono`),
     sendCode: (input: { phone: string; channel: PhoneChannel }) =>
       request<{ phone: string }>(`/cuenta/telefono/codigo`, { method: "POST", body: JSON.stringify(input) }),
     verify: (input: { phone: string; code: string }) =>

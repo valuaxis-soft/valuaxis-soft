@@ -22,6 +22,7 @@ import { MissingImagesList } from "@/features/valuations/components/dictamen/mis
 import { unavailableImages, type DocumentImageRef } from "@/features/valuations/services/document-images";
 import type { MissingImage } from "@/features/valuations/services/missing-images";
 import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
+import { PhoneConclusionNotice, usePhoneConclusionBlock } from "@/features/account/components/phone-conclusion-notice";
 
 /** Text the user accepts when reopening; it is stored with the reopening record. */
 export const REOPEN_ACCEPTANCE_TEXT =
@@ -160,6 +161,7 @@ export function ConcludeValuationDialog({
   const unreviewed = usePendingReviews(valuationId, open);
   const unavailable = useUnavailableImages(images, open);
   const blocked = useAdoptedValueBlock(valuationId, open, excluded);
+  const phoneBlocked = usePhoneConclusionBlock(open);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -185,10 +187,11 @@ export function ConcludeValuationDialog({
               {blocked}
             </p>
           ) : null}
+          <PhoneConclusionNotice blocked={phoneBlocked} />
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction type="button" onClick={onConfirm} disabled={pending || Boolean(blocked)}>
+          <AlertDialogAction type="button" onClick={onConfirm} disabled={pending || Boolean(blocked) || phoneBlocked}>
             {pending ? "Concluyendo..." : "Concluir avalúo"}
           </AlertDialogAction>
         </AlertDialogFooter>
