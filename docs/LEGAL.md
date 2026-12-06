@@ -17,6 +17,18 @@ Los documentos del abogado (We Law, 15 nov 2026) y lo que la plataforma hace con
 - **Fuente:** `docs/legal/<clave>.md`, el texto literal del PDF (sin portada, encabezados, pies ni números de página) en markdown, con un encabezado `---` (documento, título, versión, fecha). Tres tablas del aviso integral se pasaron a tablas de markdown. Una prueba revisa que el texto de cada archivo sea, palabra por palabra, el que siembra la migración 064.
 - **Almacén:** `devpware_documentos_legales` (migración 064). Cada versión es una fila con el texto íntegro y su SHA-256; **nunca se cambia ni se borra** (CCom art. 49; Términos 15.2): una corrección es otra versión. `BPublicable` distingue la versión liberada por el abogado de un borrador. `BRequiereAceptacion` dice si quien aceptó una versión anterior debe aceptar esta (Términos 15.2: solo los cambios que afectan sus derechos u obligaciones).
 - **Borradores:** la migración 064 siembra la versión 1 de cada documento **sin publicar**. Todavía tienen espacios en blanco («______»): domicilio, correos, teléfono y WhatsApp, sitio web, banco, CLABE, titular y plazo de abono. En pantalla se ven marcados.
+- **En pantalla** los párrafos y las listas van **justificados** (Álvaro, 4 dic 2026); los títulos y las celdas de las tablas, alineados a la izquierda (`legal-text.tsx`).
+- **Llenado de los espacios en blanco** (`legal-blanks.ts`, `pnpm legal:fill --datos <archivo.json>`): cada «______» se reconoce por las palabras que lo preceden y se llena con el dato del Proveedor; nada más del texto cambia (hay prueba). Los datos van en un archivo JSON **fuera del repositorio** (lo guarda Brandon), con las llaves de `LEGAL_BLANK_FIELDS`; una llave en `null` o ausente deja su espacio en blanco. El script escribe copias (por omisión en `tmp/legal/`, ignorada por git) que son las que toma `pnpm legal:publish`; nunca toca la base ni `docs/legal/`, y dice por documento qué llenó y qué falta.
+
+  | Llave | Dato | Dónde va | Estado (6 dic 2026) |
+  |---|---|---|---|
+  | `domicilio` | Domicilio | Términos (datos del Proveedor), aviso simplificado, aviso integral (sección 1), información disociada | Listo (lo dio Álvaro el 4 dic) |
+  | `sitio` | Sitio web | Términos, aviso simplificado, aviso integral, información disociada | Listo: `valuaxissoft.com` |
+  | `correoAtencion` | Correo electrónico de atención | Términos, información disociada | **Falta** (lo pide Brandon a Álvaro) |
+  | `correoPrivacidad` | Correo para privacidad y derechos ARCO | Aviso simplificado, aviso integral (de ahí lo lee «Mi cuenta» → «Privacidad») | **Falta** |
+  | `telefono` | Teléfono y WhatsApp de atención | Términos, información disociada | **Falta** |
+  | `banco`, `clabe` (18 dígitos), `titular` | Datos para pagar por transferencia o depósito | Políticas comerciales | **Faltan** |
+  | `plazoAbono` | «… se abonan a su saldo dentro de ______ siguientes…» | Políticas comerciales | **Falta** (por ejemplo, «dos días hábiles») |
 - **Versión vigente:** la publicada más reciente. Mientras un documento nunca se ha publicado (regla 1 de la matriz: nada se publica hasta que el abogado lo libere, salvo los avisos de privacidad, que deben estar disponibles desde que se recaban datos):
   - **Avisos de privacidad** (`privacidad-simplificado`, `privacidad-integral`): su borrador más reciente se muestra **marcado como borrador** (aviso arriba del texto, «borrador» junto a cada enlace, `noindex`). El simplificado aparece completo en el registro.
   - **Todos los demás** (`terminos`, `licencia`, `politicas-comerciales`, `anexo-ia`, `informacion-disociada`): su página dice **«Se publicará próximamente»**, sin nada del texto, tanto en `/legal/<clave>` como en `/legal/<clave>/v/<n>`. Los enlaces del pie y los cuatro de la casilla T abren esa página hasta que se publiquen (`canShowDraftPublicly`, `legal-documents.ts`).
@@ -86,7 +98,7 @@ Las rutas de API no revisan la aceptación (solo las páginas): una cuenta deten
 Ver [OPERACION.md](OPERACION.md) §19. En resumen:
 
 1. Pablo (We Law) libera la versión publicable de cada documento y Álvaro llena los espacios en blanco.
-2. Se copia el texto al archivo de cada documento (el de `docs/legal/` es el modelo) y se revisa en `pnpm legal:publish <clave> <archivo>` (simulación).
+2. `pnpm legal:fill --datos <archivo.json>` deja en `tmp/legal/<clave>.md` el texto de cada documento con los datos del Proveedor (si Pablo manda otra redacción, se copia al archivo con el modelo de `docs/legal/`) y se revisa en `pnpm legal:publish <clave> <archivo>` (simulación).
 3. `pnpm legal:publish <clave> <archivo> --apply`. El script rechaza un texto con «______». Primero los dos avisos de privacidad (se publican desde que se recaban datos), los demás cuando la plataforma ya hace lo que describen (regla 1 de la matriz).
 4. Con los seis documentos de la aceptación publicados, `LEGAL_ACCEPTANCE_REQUIRED=true` y recrear la app: cada cuenta previa los acepta en su siguiente acceso.
 5. Un cambio posterior: nueva versión con `pnpm legal:publish`; con `--sin-nueva-aceptacion` si no toca derechos ni obligaciones. Los avisos por correo de los cambios (Términos 15.2, aviso integral 9.2) todavía no son automáticos: se mandan a mano.

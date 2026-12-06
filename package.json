@@ -42,6 +42,7 @@
     "areas:import": "tsx --env-file-if-exists=.env scripts/ops/importar-areas.ts",
     "maps:regenerate-croquis": "tsx --env-file-if-exists=.env scripts/ops/regenerar-croquis.ts",
     "legal:publish": "tsx --env-file-if-exists=.env scripts/ops/publicar-legal.ts",
+    "legal:fill": "tsx scripts/ops/llenar-legal.ts",
     "accounts:inactivity": "tsx --env-file-if-exists=.env scripts/ops/inactividad-cuentas.ts",
     "valuations:retention": "tsx --env-file-if-exists=.env scripts/ops/guarda-avaluos.ts",
     "blog:drafts": "tsx --env-file-if-exists=.env scripts/ops/borradores-blog.ts"

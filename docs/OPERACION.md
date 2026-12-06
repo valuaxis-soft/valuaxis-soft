@@ -515,7 +515,7 @@ docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
 
 **Publicar una versión** cuando We Law la libere y el dueño de la cuenta haya llenado los datos (domicilio, correos, teléfono y WhatsApp, sitio web; en las Políticas comerciales, banco, CLABE, titular y plazo de abono):
 
-1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`.
+1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`. En tu equipo, `pnpm legal:fill --datos <datos.json> [<documento>…] [--salida <carpeta>]` escribe esas copias en `tmp/legal/` con los espacios en blanco llenos con los datos del Proveedor (un JSON fuera del repositorio con las llaves de `LEGAL_BLANK_FIELDS`, `src/features/legal/legal-blanks.ts`) y dice cuáles faltan; no toca la base ni cambia nada del texto fuera de los espacios. Qué datos faltan: [LEGAL.md](LEGAL.md#documentos).
 2. Simulación (no escribe nada; dice la versión, la fecha, la huella y si le quedan espacios en blanco):
    ```bash
    docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts terminos /tmp/terminos.md --fecha 2026-12-01 --por "Brandon"
