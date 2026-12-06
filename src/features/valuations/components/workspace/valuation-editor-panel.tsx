@@ -6,7 +6,7 @@ import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
-import { captureDisplayBlocks, templateStripSpaceSection, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
+import { captureDisplayBlocks, templateStripSpaceSection, urgentCapturePages, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { useLiveFormulaTables } from "../editor/formula-editing";
@@ -400,7 +400,9 @@ export function ValuationEditorPanel(props: {
   const shownBlocks = editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket));
   // The pages of the section's calculation as its capture holds them: each of their tables shows once and is where it is captured.
   const [captureStore] = useState(() => new CaptureStore());
-  const capturePages = useDeferredValue(useCapturePages(captureStore));
+  const liveCapturePages = useCapturePages(captureStore);
+  const deferredCapturePages = useDeferredValue(liveCapturePages);
+  const capturePages = useMemo(() => urgentCapturePages(liveCapturePages, deferredCapturePages), [liveCapturePages, deferredCapturePages]);
   const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks);
   // The formulas read those tables as they are on screen: the index of the valuation takes them while the section is open.
   const liveBlocks = useMemo(

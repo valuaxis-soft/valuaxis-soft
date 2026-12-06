@@ -20,15 +20,24 @@ export const LISTING_FORM_FIELDS = [
   "frontCount", "frontage", "depth", "shape", "zone", "landUse", "topography", "services", "notes",
   // Fuente.
   "sourceName", "contactName", "contactPhone", "url", "offerDate", "publicationId",
+  // Datos de la máquina o del vehículo (comparable-machinery-fields).
+  "brand", "model", "year", "serial", "capacity", "meterReading", "meterKind", "color", "engine", "doors", "condition",
 ] as const;
 export type ListingFormField = (typeof LISTING_FORM_FIELDS)[number];
 export type ComparablePrefill = Partial<Record<ListingFormField, string>>;
+/** The machine's or vehicle's fields of the card a listing can fill. */
+export const LISTING_MACHINERY_FIELDS = ["brand", "model", "year", "serial", "capacity", "meterReading", "meterKind", "color", "engine", "doors", "condition"] as const satisfies readonly ListingFormField[];
+
+/** A row of one of the appraiser's own columns of the card: «column:» and the column's key. */
+export type ListingColumnField = `column:${string}`;
+const COLUMN_FIELD_PREFIX = "column:";
+export const isColumnField = (field: string): field is ListingColumnField => field.startsWith(COLUMN_FIELD_PREFIX);
 
 /** The longest «Observaciones» the card keeps. */
 const NOTES_MAX = 1000;
 
 export type ListingRow = {
-  field: ListingFormField;
+  field: ListingFormField | ListingColumnField;
   label: string;
   /** Empty when the listing does not say it: the field stays empty. */
   value: string;
@@ -42,10 +51,26 @@ const number = (value: number) => value.toLocaleString("es-MX", { maximumFractio
 type Item = { value: string; evidence: string } | null;
 type Figure = { value: number; evidence: string } | null;
 
+/** What the card of the listing is: a property (by its market type), or a machine or vehicle, with the appraiser's own columns. */
+export type ListingCardOptions = { machinery?: boolean; columns?: ReadonlyArray<{ key: string; label: string }> };
+
+/** The value without the word the field already says («color verde» → «verde»); the fragment stays as written. */
+function withoutWord(item: { value: string; evidence: string } | null, word: RegExp) {
+  if (!item) return null;
+  const value = item.value.replace(word, "").trim();
+  return value ? { ...item, value } : item;
+}
+
+/** The first letter of a fact capitalized: «a dos cuadras de la avenida» opens a sentence of the observations. */
+const sentence = (value: string) => value.charAt(0).toLocaleUpperCase("es-MX") + value.slice(1);
+
 /** The rows of the card, and what the listing says that the appraiser must know. */
-export function listingRows(proposal: ListingProposal, type: ComparableType, priceLabel: string): { rows: ListingRow[]; notices: string[] } {
+export function listingRows(
+  proposal: ListingProposal, type: ComparableType, priceLabel: string, options: ListingCardOptions = {},
+): { rows: ListingRow[]; notices: string[] } {
   const notices: string[] = [];
-  const built = isBuiltComparableType(type);
+  const machinery = options.machinery === true;
+  const built = !machinery && isBuiltComparableType(type);
   const text = (field: ListingFormField, label: string, item: Item): ListingRow =>
     ({ field, label, value: item?.value ?? "", evidence: item?.evidence ?? null });
   const figure = (field: ListingFormField, label: string, item: Figure): ListingRow =>
@@ -70,7 +95,7 @@ export function listingRows(proposal: ListingProposal, type: ComparableType, pri
     text("number", "Número", proposal.streetNumber),
   ];
 
-  const surface = built ? proposal.builtArea : proposal.landArea;
+  const surface = machinery ? null : built ? proposal.builtArea : proposal.landArea;
   const hectares = (item: ListingProposal["landArea"]) =>
     // Never a silent conversion: the form is in m², and the listing said hectares.
     (item?.unit === "ha" ? `El anuncio dice ${number(item.value)} ha; se convirtió a m² (1 ha = 10,000 m²). Revísalo.` : undefined);
@@ -132,17 +157,40 @@ export function listingRows(proposal: ListingProposal, type: ComparableType, pri
       figure("age", "Edad (años)", proposal.age),
       text("conservation", "Conservación", proposal.conservation),
     );
+  } else if (machinery) {
+    // A vehicle or a machine: its own data, in the fields of «Datos de la máquina o equipo».
+    const meter = proposal.meter;
+    building.push(
+      text("brand", "Marca", proposal.brand),
+      // «420F modelo 2018»: the year read has its own field («Kenworth T2000» keeps its number).
+      text("model", "Modelo", proposal.year ? withoutWord(proposal.model, new RegExp(`[\\s,]+(?:(?:modelo|año)\\s+)?${proposal.year.value}$`, "i")) : proposal.model),
+      figure("year", "Año", proposal.year),
+      text("serial", "Número de serie", proposal.serial),
+      text("capacity", "Capacidad / potencia", proposal.capacity),
+      { field: "meterReading", label: meter?.unit === "horas" ? "Horómetro (horas)" : "Odómetro (km)", value: meter ? String(meter.value) : "", evidence: meter?.evidence ?? null },
+      text("color", "Color", withoutWord(proposal.color, /^color\s*:?\s*/i)),
+      text("engine", "Motor", withoutWord(proposal.engine, /^motor\s*:?\s*/i)),
+      figure("doors", "Puertas", proposal.doors),
+      text("condition", "Conservación", proposal.conservation),
+    );
+    if (proposal.propertyType) notices.push(`Tipo de bien según el anuncio: «${proposal.propertyType.evidence}».`);
+    if (proposal.transmission) asNotes.push(/transmisi/i.test(proposal.transmission.value) ? proposal.transmission.value : `Transmisión: ${proposal.transmission.value}`);
   } else {
     if (proposal.propertyType) notices.push(`Tipo de inmueble según el anuncio: «${proposal.propertyType.evidence}».`);
     asNotes.push(...landRooms(proposal, true));
     if (proposal.builtArea) notices.push(`El anuncio también indica superficie construida («${proposal.builtArea.evidence}»): un terreno no tiene campo para ella y va en Observaciones.`);
   }
 
-  if (proposal.amenities.length) asNotes.push(`Amenidades: ${proposal.amenities.map((item) => item.value).join(", ")}`);
+  if (proposal.amenities.length) asNotes.push(`${machinery ? "Equipamiento" : "Amenidades"}: ${proposal.amenities.map((item) => item.value).join(", ")}`);
+  // How it is paid and the email of the contact have no field in the card: they are told in the observations (A7, «acepto crédito»).
+  if (proposal.financing) asNotes.push(`Forma de pago: ${proposal.financing.value}`);
   asNotes.push(...proposal.otherFacts.map((item) => item.value));
-  const notesValue = asNotes.map((item) => item.replace(/[.;\s]+$/, "")).join(". ");
-  const notesEvidence = [...(built ? [] : landRooms(proposal)), ...proposal.amenities, ...proposal.otherFacts]
-    .map((item) => (typeof item === "string" ? item : item.evidence));
+  if (proposal.contactEmail) asNotes.push(`Correo del anunciante: ${proposal.contactEmail.value}`);
+  const notesValue = asNotes.map((item) => sentence(item.replace(/[.;\s]+$/, ""))).join(". ");
+  const notesEvidence = [
+    ...(built || machinery ? [] : landRooms(proposal)), ...(machinery && proposal.transmission ? [proposal.transmission] : []), ...proposal.amenities,
+    ...(proposal.financing ? [proposal.financing] : []), ...proposal.otherFacts, ...(proposal.contactEmail ? [proposal.contactEmail] : []),
+  ].map((item) => (typeof item === "string" ? item : item.evidence));
   const notes: ListingRow = {
     field: "notes", label: "Observaciones",
     value: notesValue ? `${notesValue}.`.slice(0, NOTES_MAX) : "",
@@ -161,19 +209,30 @@ export function listingRows(proposal: ListingProposal, type: ComparableType, pri
     }
   }
 
+  // The appraiser's own columns the listing fills (A7: «jardín», «crédito»… where the card has a column for them).
+  const labelOf = new Map((options.columns ?? []).map((column) => [column.key, column.label]));
+  const columns: ListingRow[] = proposal.columns.flatMap((item) => {
+    const label = labelOf.get(item.key);
+    return label ? [{ field: `${COLUMN_FIELD_PREFIX}${item.key}` as ListingColumnField, label, value: item.value, evidence: item.evidence }] : [];
+  });
+
   return {
     rows: [
       ...address,
-      price, area,
+      price,
+      ...(machinery ? [] : [area]),
       ...building,
-      figure("frontCount", "Número de frentes", proposal.frontCount),
-      figure("frontage", "Frente (m)", proposal.frontage),
-      figure("depth", "Fondo (m)", proposal.depth),
-      text("shape", "Forma", proposal.shape),
-      text("zone", "Zona", proposal.zone),
-      text("landUse", "Uso de suelo (descripción)", proposal.landUse),
-      text("topography", "Topografía", proposal.topography),
-      text("services", "Servicios", proposal.services),
+      ...(machinery ? [] : [
+        figure("frontCount", "Número de frentes", proposal.frontCount),
+        figure("frontage", "Frente (m)", proposal.frontage),
+        figure("depth", "Fondo (m)", proposal.depth),
+        text("shape", "Forma", proposal.shape),
+        text("zone", "Zona", proposal.zone),
+        text("landUse", "Uso de suelo (descripción)", proposal.landUse),
+        text("topography", "Topografía", proposal.topography),
+        text("services", "Servicios", proposal.services),
+      ]),
+      ...columns,
       notes,
       text("sourceName", "Fuente", source),
       text("contactName", "Contacto", proposal.contactName),
@@ -186,21 +245,29 @@ export function listingRows(proposal: ListingProposal, type: ComparableType, pri
   };
 }
 
-/** What «Pegar anuncio» hands the card: its values, each row with its fragment, what to know and what was discarded. */
-export type ListingReading = { values: ComparablePrefill; rows: ListingRow[]; notices: string[]; discarded: number };
+/**
+ * What «Pegar anuncio» hands the card: its values, the values of the
+ * appraiser's own columns by their key, each row with its fragment, what to
+ * know and what was discarded.
+ */
+export type ListingReading = { values: ComparablePrefill; columns: Record<string, string>; rows: ListingRow[]; notices: string[]; discarded: number };
 
 /**
  * The card's values from a verified proposal. The offer is dated `today` when
  * the listing writes no date (V8.12: «si hoy lo estoy agregando, debería
  * quedar al día de hoy»), and its row says so.
  */
-export function listingPrefill(proposal: ListingProposal, type: ComparableType, priceLabel: string, today: string): ListingReading {
-  const { rows, notices } = listingRows(proposal, type, priceLabel);
+export function listingPrefill(proposal: ListingProposal, type: ComparableType, priceLabel: string, today: string, options: ListingCardOptions = {}): ListingReading {
+  const { rows, notices } = listingRows(proposal, type, priceLabel, options);
   const dated = rows.map((row) => (row.field === "offerDate" && !row.value.trim()
     ? { ...row, value: today, note: "El anuncio no dice su fecha: se puso la de hoy, el día en que lo capturas. Cámbiala si la sabes." }
     : row));
-  const values = Object.fromEntries(dated.filter((row) => row.value.trim()).map((row) => [row.field, row.value.trim()])) as ComparablePrefill;
-  return { values, rows: dated, notices, discarded: proposal.discarded.length };
+  const filled = dated.filter((row) => row.value.trim());
+  const values = Object.fromEntries(filled.filter((row) => !isColumnField(row.field)).map((row) => [row.field, row.value.trim()])) as ComparablePrefill;
+  // The meter of a vehicle or a machine says whether it is read in km or in hours.
+  if (options.machinery && proposal.meter) values.meterKind = proposal.meter.unit === "horas" ? "HOROMETRO" : "ODOMETRO";
+  const columns = Object.fromEntries(filled.filter((row) => isColumnField(row.field)).map((row) => [row.field.slice(COLUMN_FIELD_PREFIX.length), row.value.trim()]));
+  return { values, columns, rows: dated, notices, discarded: proposal.discarded.length };
 }
 
 /** The sections of the card each field read from the listing goes to, in the card's order. */
@@ -210,6 +277,7 @@ export const LISTING_SECTIONS: Array<{ title: string; fields: ListingFormField[]
   { title: "Fuente de información", fields: ["sourceName", "contactName", "contactPhone", "url", "publicationId"] },
   { title: "Terreno", fields: ["frontCount", "frontage", "depth", "shape", "zone", "landUse", "topography", "services"] },
   { title: "Construcción", fields: ["landArea", "constructionType", "bedrooms", "bathrooms", "parking", "levels", "age", "conservation"] },
+  { title: "Datos de la máquina o equipo", fields: ["brand", "model", "year", "serial", "capacity", "meterReading", "color", "engine", "doors", "condition"] },
   { title: "Características y observaciones", fields: ["notes"] },
 ];
 

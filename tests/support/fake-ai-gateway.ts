@@ -12,7 +12,8 @@ export const EMPTY_EXTRACTION: ListingExtraction = {
   street: "", streetNumber: "", neighborhood: "", subdivision: "", municipality: "", state: "", postalCode: "", propertyType: "",
   bedrooms: "", bathrooms: "", halfBaths: "", parking: "", levels: "", age: "", conservation: "", frontCount: "", shape: "", zone: "",
   landUse: "", topography: "", services: "", portal: "", publicationId: "", listingDate: "", contactName: "", contactPhone: "",
-  amenities: [], otherFacts: [],
+  contactEmail: "", financing: "", brand: "", model: "", year: "", serial: "", capacity: "", meter: "", color: "", engine: "", transmission: "", doors: "",
+  amenities: [], otherFacts: [], columns: [],
 };
 
 const usage = (model: string): AiUsage => ({ model, inputTokens: 900, outputTokens: 150, cacheReadTokens: 0, cacheWriteTokens: 0 });
@@ -32,16 +33,29 @@ export function createFakeAiGateway(script: {
   };
   /** What each long composition answers (the blog's drafts), one per call in order, or decided from the prompt. */
   compositions?: unknown[] | ((prompt: AiPrompt, index: number) => unknown);
+  /** What opening a link gives: the page's text, or the provider's reason it could not be opened. */
+  pageFetch?: { text: string; url?: string } | { failure: string };
   /** Every call fails this way. */
   failure?: AiErrorKind;
 } = {}) {
   const prompts: Array<{ kind: "extract" | "write" | "search" | "compose"; prompt: AiPrompt }> = [];
+  /** The addresses opened with `fetchPage`. */
+  const fetched: string[] = [];
   let composed = 0;
   /** The options of each web search, to see the limits it was given. */
   const searchOptions: AiWebSearchOptions[] = [];
   const drafts = [...(script.drafts ?? [])];
 
   const gateway: AiGateway = {
+    async fetchPage(url: string) {
+      fetched.push(url);
+      if (script.failure) throw new AiGatewayError(script.failure);
+      const answer = script.pageFetch;
+      if (!answer) throw new Error("The fake AI gateway has no page to open.");
+      const billed = { ...usage("fake-fetch"), inputTokens: 4_000, outputTokens: 40 };
+      if ("failure" in answer) return { page: null, failure: answer.failure, usage: billed };
+      return { page: { url: answer.url ?? url, text: answer.text }, failure: null, usage: billed };
+    },
     async searchWeb<T>(prompt: AiPrompt, schema: z.ZodType<T>, options: AiWebSearchOptions) {
       prompts.push({ kind: "search", prompt });
       searchOptions.push(options);
@@ -84,5 +98,5 @@ export function createFakeAiGateway(script: {
     },
   };
 
-  return { gateway, prompts, searchOptions };
+  return { gateway, prompts, searchOptions, fetched };
 }

@@ -96,7 +96,17 @@ export type AiWebSearchOptions = {
   maxTokens?: number;
 };
 
+/** One page opened by the provider at the appraiser's request: its text, or why it could not be opened. */
+export type AiPageFetch = { page: AiFetchedPage | null; failure: string | null; usage: AiUsage };
+
 export interface AiGateway {
+  /**
+   * Opens one address with the provider's reader (its web fetch; the server
+   * downloads nothing) and returns the page as text: «Leer la liga» of
+   * «Pegar anuncio» (R6, 6 dic 2026). `failure` is the provider's reason
+   * when the page could not be opened (`url_not_accessible`, `url_not_allowed`…).
+   */
+  fetchPage(url: string, options: { timeoutMs: number }): Promise<AiPageFetch>;
   /** A small, fast extraction whose answer must match the schema. */
   extract<T>(prompt: AiPrompt, schema: z.ZodType<T>): Promise<{ data: T; usage: AiUsage }>;
   /** A short text. */

@@ -48,6 +48,8 @@ export type ComparableBaseItem = {
   /** «Edad (años)» and, for machinery, «Año». */
   age: number | null;
   year: number | null;
+  /** A machine's brand and model («Caterpillar 420F»), so a list of machines tells them apart; null for a property. */
+  brandModel: string | null;
   /** «USD» for an offer in dollars (its price is the pesos at its rate); null in pesos. */
   currency: "USD" | null;
   priceInCurrency: number | null;
@@ -322,6 +324,7 @@ export async function listComparableBase(
     const operation = text(property.operationType);
     const details = asRecord((property.details ?? null) as Prisma.JsonValue);
     const listing = asRecord((publication.details ?? null) as Prisma.JsonValue);
+    const machinery = asRecord((property.machinery ?? null) as Prisma.JsonValue);
     const kindDetails = { kind: text(details.kind), kindLabel: text(details.kindLabel), assetClass: isComparableClass(details.assetClass) ? details.assetClass : null };
     const usd = listing.currency === "USD";
     return {
@@ -342,7 +345,8 @@ export async function listComparableBase(
       assetClass: comparableClassOf({ assetClass: kindDetails.assetClass, constructionType: text(property.constructionType) }),
       age: finite(details.age),
       // A machine's «Año» is the one of its data (comparable-machinery); a property's, its own.
-      year: finite(asRecord((property.machinery ?? null) as Prisma.JsonValue).year) ?? finite(details.year),
+      year: finite(machinery.year) ?? finite(details.year),
+      brandModel: [text(machinery.brand), text(machinery.model)].filter(Boolean).join(" ") || null,
       currency: usd ? "USD" : null,
       priceInCurrency: usd ? finite(listing.priceInCurrency) : null,
       exchangeRate: usd ? finite(listing.exchangeRate) : null,

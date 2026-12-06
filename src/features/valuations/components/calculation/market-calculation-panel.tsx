@@ -35,6 +35,7 @@ import {
   MIN_COMPARABLES,
   SALE_COMPARABLE_TYPES,
   characteristicFieldsOf,
+  isBuiltinCharacteristic,
   comparableFormValues,
   factorKey,
   factorSlotName,
@@ -1091,6 +1092,8 @@ function MarketTypePanel(props: {
   const basis = homologationBasisOf(liveSettings);
   const againstBase = basis === "LOTE_TIPO";
   const fields = characteristicFieldsOf(liveSettings);
+  // The characteristics the appraiser added to the market: a pasted listing fills them too (A7).
+  const ownColumns = fields.filter((field) => !isBuiltinCharacteristic(field.key) && !field.hidden).map((field) => ({ key: field.key, label: field.label }));
   // Where each datum sits in the tables of the page (market-document.ts): it is typed there.
   const captureAt = marketCaptureColumns({ settings: liveSettings, comparables });
   // The value's bar under the table of the adopted value: «Valor comparativo» with its rounding as an option of its own.
@@ -1247,6 +1250,7 @@ function MarketTypePanel(props: {
                   type={type}
                   priceLabel={priceLabel}
                   pasteListing={ai.enabled}
+                  columns={ownColumns}
                   onByHand={() => { setPrefill(null); setEditing("nuevo"); }}
                   onListing={(reading, listingText, images) => { setPrefill({ reading, listingText, images }); setEditing("nuevo"); }}
                 />
@@ -1686,6 +1690,7 @@ function MarketTypePanel(props: {
           open
           onOpenChange={(open) => { if (!open) { setEditing(null); setPrefill(null); } }}
           prefill={prefill?.reading.values}
+          prefillColumns={prefill?.reading.columns}
           listingEvidence={prefill?.reading}
           listingText={prefill?.listingText}
           initialImages={prefill?.images}

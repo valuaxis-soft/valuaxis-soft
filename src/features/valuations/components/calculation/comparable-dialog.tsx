@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { api, type ComparableFormValues } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import type { ComparablePrefill, ListingReading } from "@/features/ai/listing-prefill";
+import { LISTING_MACHINERY_FIELDS, type ComparablePrefill, type ListingReading } from "@/features/ai/listing-prefill";
 import type { PendingImages } from "@/features/valuations/comparable-search/listing-images";
 import { PasteImageButton } from "@/features/files/components/paste-image-button";
 import {
@@ -79,7 +79,7 @@ import type { ImageFraming } from "@/features/valuations/services/image-framing"
 import { SheetFieldTable, SheetFormSection, SheetSection, SheetTable, type SheetField } from "./comparable-sheet";
 import { SuggestInput, type SuggestFieldProps } from "./suggest-input";
 import { isMachineryComparable } from "@/features/valuations/calculation/comparable-machinery";
-import { MachineryDetailsFields, machineryDetailsFromDraft, machineryDraftOf } from "./comparable-machinery-fields";
+import { MachineryDetailsFields, machineryDetailsFromDraft, machineryDraftOf, type MachineryDraft } from "./comparable-machinery-fields";
 import {
   SUGGESTED_CHARACTERISTICS,
   emptySuggestions,
@@ -278,6 +278,18 @@ function withSeed(draft: Draft, seed: ComparableSeed): Draft {
   };
 }
 
+/** The machine's data a pasted listing read, over what the card starts with. */
+function withListingMachinery(draft: MachineryDraft, prefill: ComparablePrefill = {}): MachineryDraft {
+  const next = { ...draft };
+  for (const key of LISTING_MACHINERY_FIELDS) {
+    const value = prefill[key]?.trim();
+    if (!value) continue;
+    if (key === "meterKind") next.meterKind = value === "HOROMETRO" || value === "ODOMETRO" ? value : next.meterKind;
+    else next[key] = value;
+  }
+  return next;
+}
+
 function pick(prefill: ComparablePrefill, keys: DraftKey[]): Partial<Draft> {
   return Object.fromEntries(keys.flatMap((key) => (key in prefill ? [[key, prefill[key as keyof ComparablePrefill] ?? ""]] : [])));
 }
@@ -294,9 +306,11 @@ const PREFILLED_LABELS: Record<(typeof PREFILLED_CHARACTERISTICS)[number], strin
  * may fill some. One the market's list does not have goes to «Observaciones»
  * with its name, so nothing the listing said is lost.
  */
-function initialCharacteristics(comparable: ComparableDto | null, fields: CharacteristicField[], prefill: ComparablePrefill = {}) {
+function initialCharacteristics(comparable: ComparableDto | null, fields: CharacteristicField[], prefill: ComparablePrefill = {}, columns: Record<string, string> = {}) {
   const values = Object.fromEntries(fields.map((field) => [field.key, comparable ? characteristicText(comparable, field.key) : ""]));
   if (comparable) return values;
+  // The market's own characteristics the listing said («Jardín», «Crédito»: A7), as written.
+  for (const [key, value] of Object.entries(columns)) if (key in values && value.trim()) values[key] = value.trim();
   const loose: string[] = [];
   for (const key of PREFILLED_CHARACTERISTICS) {
     const value = prefill[key]?.trim();
@@ -405,6 +419,8 @@ export type ComparableDialogProps = {
   card?: ComparableCardDto | null;
   /** Values a new comparable opens with; nothing is saved until the appraiser saves. */
   prefill?: ComparablePrefill;
+  /** The values a pasted listing gave the market's own characteristics, by their key. */
+  prefillColumns?: Record<string, string>;
   /** The pasted listing a new comparable comes from, kept as evidence. */
   listingText?: string;
   /** What «Pegar anuncio» read, each value with its fragment of the listing: shown in the card, in its sections. */
@@ -527,10 +543,11 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
   const [draft, setDraft] = useState<Draft>(() =>
     initialDraft(comparable, props.comparableType, props.prefill, props.listingText, props.defaultValidityMonths, props.seed));
   const [characteristics, setCharacteristics] = useState<Record<string, string>>(() =>
-    initialCharacteristics(comparable, fields, props.prefill));
+    initialCharacteristics(comparable, fields, props.prefill, props.prefillColumns));
   const [freeText, setFreeText] = useState(comparable?.characteristicsText ?? "");
   // A machine's data instead of the land and the construction (24 Nov 2026).
-  const [machineryDraft, setMachineryDraft] = useState(() => machineryDraftOf(comparable ? comparable.machinery : props.seed?.machinery));
+  // A new card from a pasted listing of a vehicle or a machine opens with its brand, model, year… (R6).
+  const [machineryDraft, setMachineryDraft] = useState(() => withListingMachinery(machineryDraftOf(comparable ? comparable.machinery : props.seed?.machinery), comparable ? {} : props.prefill));
   // Characteristics of this comparable only: a name and a value each, to capture and to filter the firm's base.
   const [attributes, setAttributes] = useState(() => comparable?.attributes?.map((item) => ({ ...item })) ?? []);
   // A rent can be typed as the year: the month (what is stored) is a twelfth of it.
