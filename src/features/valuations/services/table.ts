@@ -75,6 +75,8 @@ export type TableColumn = {
   id: string;
   name: string;
   format?: TableCellFormat;
+  /** A column of check boxes «( X ) / ( )»: each cell is marked with a click, and a new row brings its «( )». */
+  checkBox?: true;
 };
 
 export type TableRow = {
@@ -319,6 +321,8 @@ export type GeneratedExtraColumn = {
   cells?: Record<string, TableCellV2>;
   /** "Unidades de valor" and "Decimales" of the column. */
   format?: TableCellFormat;
+  /** A column of check boxes (`TableColumn.checkBox`). */
+  checkBox?: true;
 };
 
 /**
@@ -1125,13 +1129,15 @@ export function insertTableColumnBeside(table: TableV2, columnId: string, side: 
   const shown = getDisplayColumns(table);
   const at = shown.findIndex((column) => column.id === columnId);
   if (at === -1) return table;
-  const column: TableColumn = { id: generateColumnId(), name: normalizeTableName(name, `Columna ${table.columns.length + 1}`) };
+  // Beside a column of check boxes (the calculation's «Cotización»), the new one is one too (video 9.16, 21:00: «ya no se le marcó»).
+  const boxes = isCheckBoxColumn(table, columnId);
+  const column: TableColumn = { id: generateColumnId(), name: normalizeTableName(name, `Columna ${table.columns.length + 1}`), ...(boxes ? { checkBox: true as const } : {}) };
   const order = shown.map((item) => item.id);
   order.splice(side === "left" ? at : at + 1, 0, column.id);
   const withColumn: TableV2 = {
     ...table,
     columns: [...table.columns, column],
-    rows: table.rows.map((row) => ({ ...row, cells: { ...row.cells, [column.id]: { kind: "value", value: "" } } })),
+    rows: table.rows.map((row) => ({ ...row, cells: { ...row.cells, [column.id]: { kind: "value", value: boxes ? CHECK_BOX_OFF : "" } } })),
   };
   if (!table.schema?.zones.length) return withColumnOrder(withColumn, order, new Map());
   const zoneOf = new Map(table.schema.zones.flatMap((zone) => zone.columnIds.map((id): [string, string] => [id, zone.id])));
@@ -1259,7 +1265,8 @@ export function renameTableColumn(table: TableV2, columnId: string, newName: str
 export function insertTableRow(table: TableV2, index: number): TableV2 {
   const newRowId = generateRowId();
   const cells: Record<string, TableCellV2> = {};
-  for (const col of table.columns) { cells[col.id] = { kind: "value", value: "" }; }
+  // A column of check boxes gives the new row its empty box.
+  for (const col of table.columns) { cells[col.id] = { kind: "value", value: col.checkBox ? CHECK_BOX_OFF : "" }; }
   const newRows = [...table.rows];
   newRows.splice(index, 0, { id: newRowId, cells });
   return { ...table, rows: newRows };
@@ -1440,10 +1447,63 @@ export function isInferredNumericColumn(table: TableV2, columnId: string): boole
     }
     const written = cell.value.trim();
     if (!written || written.startsWith("=")) continue;
-    if (readTypedNumber(written) === null) texts += 1;
+    if (readTypedNumber(written) === null && !isNumberRange(written)) texts += 1;
     else numbers += 1;
   }
   return numbers >= INFERRED_NUMERIC_MIN && numbers > texts * 2;
+}
+
+/** The marks of a check box, as the calculation's option tables print them («Nuevo igual ( X )»). */
+export const CHECK_BOX_ON = "( X )";
+export const CHECK_BOX_OFF = "( )";
+
+/** A cell's text read as a check box: what goes before the mark (empty for a mark alone) and whether it is marked; null when it is not one. */
+export function checkBoxOf(text: string): { label: string; checked: boolean } | null {
+  const match = /^([^]*?)\s*\(\s*(x?)\s*\)\s*$/iu.exec(text);
+  return match ? { label: match[1].trim(), checked: match[2] !== "" } : null;
+}
+
+/** The text of a check box marked or unmarked with a click, its label kept. */
+export function toggledCheckBox(text: string): string {
+  const box = checkBoxOf(text);
+  if (!box) return CHECK_BOX_ON;
+  const mark = box.checked ? CHECK_BOX_OFF : CHECK_BOX_ON;
+  return box.label ? `${box.label} ${mark}` : mark;
+}
+
+/** Whether a column is of check boxes: chosen so, or every cell with something written is a box. */
+export function isCheckBoxColumn(table: TableV2, columnId: string): boolean {
+  const column = table.columns.find((item) => item.id === columnId);
+  if (!column) return false;
+  if (column.checkBox) return true;
+  const written = table.rows.map((row) => row.cells[columnId]).filter((cell): cell is TableCellV2 & { kind: "value" } => cell?.kind === "value" && cell.value.trim() !== "");
+  return written.length > 0 && written.every((cell) => checkBoxOf(cell.value) !== null);
+}
+
+/**
+ * The column made of check boxes, or no longer: on, each cell that is not a
+ * box yet gets its «( )» after what it says; off, the cells keep their marks
+ * as text (video 9.16, 21:00).
+ */
+export function setCheckBoxColumn(table: TableV2, columnId: string, on: boolean): TableV2 {
+  if (!table.columns.some((column) => column.id === columnId)) return table;
+  const columns = table.columns.map((column) => {
+    if (column.id !== columnId) return column;
+    const { checkBox: _checkBox, ...rest } = column;
+    return on ? { ...rest, checkBox: true as const } : rest;
+  });
+  if (!on) return { ...table, columns };
+  return {
+    ...table,
+    columns,
+    rows: table.rows.map((row) => {
+      const cell = row.cells[columnId];
+      if (cell && cell.kind !== "value") return row;
+      const text = cell?.value.trim() ?? "";
+      if (text && checkBoxOf(text)) return row;
+      return { ...row, cells: { ...row.cells, [columnId]: { ...(cell ?? {}), kind: "value", value: text ? `${text} ${CHECK_BOX_OFF}` : CHECK_BOX_OFF } } };
+    }),
+  };
 }
 
 /** What a numeric cell says when letters are typed in it. */
@@ -1460,7 +1520,17 @@ export function numericCellProblem(table: TableV2, columnId: string, cell: Table
   if (!isNumericCell(table, columnId, cell) && (cell.format || !isInferredNumericColumn(table, columnId))) return null;
   const written = cell.value.trim();
   if (!written || written.startsWith("=")) return null;
-  return readTypedNumber(written) === null ? NUMERIC_CELL_MESSAGE : null;
+  return readTypedNumber(written) === null && !isNumberRange(written) ? NUMERIC_CELL_MESSAGE : null;
+}
+
+/**
+ * A range of two figures, as the factors' annex writes the values a factor
+ * took («0.70 – 0.82»): figures, not a typo, though no calculation reads it
+ * as one number (video 9.17, 11:54).
+ */
+function isNumberRange(written: string): boolean {
+  const parts = /^(.+?)\s*[–—]\s*(.+)$/u.exec(written) ?? /^(.+?)\s+-\s+(.+)$/.exec(written);
+  return parts !== null && readTypedNumber(parts[1].trim()) !== null && readTypedNumber(parts[2].trim()) !== null;
 }
 
 /** Units written right after a figure, without a space: «150m²», «20años». */

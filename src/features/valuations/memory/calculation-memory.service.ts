@@ -101,6 +101,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   const record = printsWith(valuation.printVersion, 3) ? await memoryRecord(publicId, user.organizationId) : undefined;
   const memory = buildCalculationMemory({
     issued,
+    printVersion: valuation.printVersion,
     record,
     sections,
     calculations: { markets, cost, income, machinery, conclusion, statistical },

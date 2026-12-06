@@ -289,7 +289,7 @@ export function applyTableLayout(table: TableContent | TableV2, layout: Generate
   const ordered = orderedColumns(source, extras, layout.order).filter((column) => !removed.has(column.id));
   const columnIds = ordered.map((column) => column.id);
   const columns: TableColumn[] = ordered.map((column) => {
-    if (isExtra(column)) return { id: column.id, name: column.name.trim() || "Nueva columna", ...(column.format ? { format: column.format } : {}) };
+    if (isExtra(column)) return { id: column.id, name: column.name.trim() || "Nueva columna", ...(column.format ? { format: column.format } : {}), ...(column.checkBox ? { checkBox: true as const } : {}) };
     const format = layout.formats?.[column.id];
     return { ...column, name: label(column.id, column.name), ...(format ? { format } : {}) };
   });
@@ -513,6 +513,7 @@ export function layoutFromTable(source: TableV2, shown: TableV2, previous: Gener
       values,
       ...(Object.keys(cells).length ? { cells } : {}),
       ...(column.format ? { format: column.format } : {}),
+      ...(column.checkBox ? { checkBox: true as const } : {}),
     };
   });
   if (extraColumns.length) layout.extraColumns = extraColumns;

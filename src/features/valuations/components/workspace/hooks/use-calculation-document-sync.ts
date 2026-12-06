@@ -7,6 +7,7 @@ import {
   caratulaConclusionValues,
   conclusionSourceLabels,
   conclusionValues,
+  hasConcludedValueConcept,
   isConclusionCalculatedConcept,
   withSectionSigners,
   withConceptValues,
@@ -397,6 +398,14 @@ export function useCalculationDocumentSync({
   useEffect(() => {
     reapplyConclusion();
   }, [unlinkedKey]);
+  // The concluded value's box put back («Restaurar el recuadro», video 9.17, 17:40) takes its figure at once, not on reload.
+  const concludedBoxKey = sections
+    .filter((section) => getCanonicalSectionKey(section.id) === "CONCLUSIONES")
+    .map((section) => (hasConcludedValueConcept(section) ? "1" : "0"))
+    .join("");
+  useEffect(() => {
+    reapplyConclusion();
+  }, [concludedBoxKey]);
   useEffect(() => {
     applySignatures();
   }, [signatureKey]);

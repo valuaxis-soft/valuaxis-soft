@@ -15,6 +15,7 @@
  */
 import type { Apartado, AppSection, Block, TableContent } from "../model";
 import type { TableCellV2, TableV2 } from "../services/table";
+import { applyValuationFormulas } from "../services/valuation-formulas";
 import { withKeptApartados } from "./generated-block-layout";
 import { isGeneratedOut, pendingBlock, withGeneratedVisibility, withoutPending, type PendingBlocks } from "./generated-visibility";
 import { applyTableLayout, carriedLayout, expressionOnColumns, layoutOf, sourceOf } from "./generated-table-layout";
@@ -193,6 +194,28 @@ export function captureDisplayBlocks(blocks: Block[], capture: CapturePages | nu
   return shown;
 }
 
+
+/**
+ * The blocks shown with the results of the formulas of the capture's tables,
+ * read across the whole valuation as it is on screen: a row of the
+ * appraiser's in «V.R.N. instalado del bien» that reads «[V.R.N. unitario del
+ * bien]!D1» gets its figure, not #REF! (video 9.16, 18:00). A table alone
+ * only knows itself; the capture's tables are not the document's, so the
+ * results the document computes do not reach them. Pure.
+ */
+export function withCaptureFormulaResults(display: CaptureDisplayBlock[], sectionId: string, sections: AppSection[]): CaptureDisplayBlock[] {
+  if (!display.some((item) => item.capture)) return display;
+  const own = sections.find((section) => section.id === sectionId);
+  if (!own) return display;
+  const shown = display.map((item) => item.block);
+  // The blocks not shown (another market's) are read as the document has them.
+  const shownIds = new Set(shown.map((block) => key(block.id)));
+  const blocks = [...shown, ...own.blocks.filter((block) => !shownIds.has(key(block.id)))];
+  const computed = applyValuationFormulas(sections.map((section) => (section === own ? { ...section, blocks } : section)))
+    .find((section) => section.id === sectionId)?.blocks;
+  if (!computed) return display;
+  return display.map((item, index) => (item.capture && computed[index] !== item.block ? { ...item, block: computed[index] } : item));
+}
 
 /**
  * The section with a block the dictamen does not have yet taken into the

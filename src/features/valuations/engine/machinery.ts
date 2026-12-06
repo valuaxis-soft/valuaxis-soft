@@ -180,6 +180,12 @@ export type MachineryCostInput = {
   ageFormula?: MachineryAgeFormula;
   /** Figures the appraiser typed over the calculation's, by the key of their step (video 9.17: «no dejárselos bloqueados»). */
   typed?: TypedFigures;
+  /**
+   * The attachments' steps as a memory issued before print rules 6 read them:
+   * no «Gastos» nor «Vida útil remanente» step, and the FEd from the age
+   * (print-version.ts, rule 6). The figures are the same.
+   */
+  issuedAttachmentSteps?: boolean;
 };
 
 export type MachineryCostResult = {
@@ -269,7 +275,7 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
   const attachments = (input.attachments ?? []).map((attachment) => {
     assertPositive(attachment.usefulLife, `La vida útil del aditamento ${attachment.ref}`);
     const key = `meh.aditamentos.${attachment.ref}`;
-    const rates = trace.record({
+    const rates = input.issuedAttachmentSteps ? sum(attachment.expenseRates) : trace.record({
       key: `${key}.gastos`, label: `Gastos ${attachment.ref}`, formula: "Σ gastos",
       inputs: Object.fromEntries(attachment.expenseRates.map((rate, index) => [`gasto${index + 1}`, rate])), value: sum(attachment.expenseRates),
     });
@@ -278,15 +284,20 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
       key: `${key}.vrnInstalado`, label: `V.R.N. instalado ${attachment.ref}`, formula: "cotizacion + gastos · cotizacion",
       inputs: { cotizacion: attachment.quotedPrice, gastos: rates }, value: attachment.quotedPrice + rates * attachment.quotedPrice,
     });
-    const remaining = trace.record({
+    const remaining = input.issuedAttachmentSteps ? life - attachment.age : trace.record({
       key: `${key}.vur`, label: `Vida útil remanente ${attachment.ref}`, formula: "vidaUtil − edad",
       inputs: { edad: attachment.age, vidaUtil: life }, value: life - attachment.age,
     });
     // Linear, unlike the item's exponent 1.4 (hallazgo 16).
-    const age = trace.record({
-      key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "vur / vidaUtil",
-      inputs: { vur: remaining, vidaUtil: life }, value: remaining / life,
-    });
+    const age = input.issuedAttachmentSteps
+      ? trace.record({
+        key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "(vidaUtil − edad) / vidaUtil",
+        inputs: { edad: attachment.age, vidaUtil: life }, value: (life - attachment.age) / life,
+      })
+      : trace.record({
+        key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "vur / vidaUtil",
+        inputs: { vur: remaining, vidaUtil: life }, value: remaining / life,
+      });
     const { conservation: fco, maintenance, technological, economic } = attachment.factors;
     const resultant = trace.record({
       key: `${key}.fre`, label: `Factor resultante ${attachment.ref}`, formula: "FEd · FCo · FMt · FOt · FOe",
