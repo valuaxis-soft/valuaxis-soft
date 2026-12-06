@@ -27,8 +27,9 @@ const MOVEMENT_LABELS: Record<CreditMovementType, string> = {
  * consumption says when it happened (CREATION since the policies, CONCLUSION
  * before) and whether it used a trial or a paid one. Rows written before
  * these tags have none: a consumption without them is a paid one at conclusion.
+ * A gift of the operator is an AJUSTE tagged OPERATOR_GIFT.
  */
-export const CREDIT_KINDS = { trialGrant: "TRIAL_GRANT", trialExpiry: "TRIAL_EXPIRY" } as const;
+export const CREDIT_KINDS = { trialGrant: "TRIAL_GRANT", trialExpiry: "TRIAL_EXPIRY", operatorGift: "OPERATOR_GIFT" } as const;
 export type ConsumptionMoment = "CREATION" | "CONCLUSION";
 export type CreditSource = "TRIAL" | "PAID";
 
@@ -39,6 +40,7 @@ export function creditMovementLabel(type: string, metadata?: unknown) {
   const tags = tagsOf(metadata);
   if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.trialGrant) return "Prueba gratuita";
   if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.trialExpiry) return "Vencimiento de la prueba";
+  if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.operatorGift) return "Regalo";
   if (type === "CONSUMO") {
     const base = tags.moment === "CREATION" ? "Avalúo creado" : "Avalúo concluido";
     return tags.source === "TRIAL" ? `${base} (prueba)` : base;
@@ -208,4 +210,19 @@ export function preTaxAmountFor(totalWithTax: Amount, taxPercent: Amount): strin
     if (candidate.gte(0) && candidate.mul(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).equals(wanted)) return candidate.toFixed(2);
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Gifts and discounts of the operator (Álvaro, 4 Dec 2026)           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The unit price with a user's discount: the total with IVA less the percent,
+ * rounded to centavos, and its before-tax part and IVA, so that subtotal + IVA
+ * is exactly what Stripe charges. A 30 % discount on $170.00 is $119.00.
+ */
+export function discountedUnitPrice<T extends { subtotal: number; tax: number; total: number; taxPercent: number }>(unit: T, percent: number): T {
+  const total = new Prisma.Decimal(unit.total).mul(new Prisma.Decimal(100).sub(percent)).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const subtotal = total.div(new Prisma.Decimal(unit.taxPercent).div(100).add(1)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return { ...unit, subtotal: subtotal.toNumber(), tax: total.sub(subtotal).toNumber(), total: total.toNumber() };
 }

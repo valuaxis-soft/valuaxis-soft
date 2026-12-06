@@ -23,8 +23,12 @@ export type UserDirectoryEntry = {
   name: string;
   email: string;
   emailVerified: boolean;
-  /** As the person typed it; not verified. */
+  /** As the person typed it or verified it. */
   phone: string | null;
+  /** The phone was verified with a code («Mi cuenta» → «Teléfono»). */
+  phoneVerified: boolean;
+  /** The operator's discount in force on every avalúo the person buys, in percent; null without one. */
+  discountPercent: number | null;
   /** The account is active (not deactivated nor deleted). */
   active: boolean;
   memberships: UserDirectoryMembership[];
@@ -41,7 +45,9 @@ export type UserDirectoryEntry = {
 
 const ACCREDITED: AccreditationStatus = "ACREDITADO";
 
-function whereFor(params: Pick<UserDirectoryParams, "q" | "accredited">): Prisma.UsuarioWhereInput {
+const PHONE_VERIFIED: Prisma.UsuarioWhereInput = { BTelefonoVerificado: true, STelefono: { not: null } };
+
+function whereFor(params: Pick<UserDirectoryParams, "q" | "accredited"> & { phone?: UserDirectoryParams["phone"] }): Prisma.UsuarioWhereInput {
   const and: Prisma.UsuarioWhereInput[] = searchTerms(params.q).map((term) => ({
     OR: [
       { SNombre: { contains: term, mode: "insensitive" } },
@@ -53,6 +59,8 @@ function whereFor(params: Pick<UserDirectoryParams, "q" | "accredited">): Prisma
   }));
   if (params.accredited === "si") and.push({ acreditacion: { is: { SEstado: ACCREDITED } } });
   if (params.accredited === "no") and.push({ OR: [{ acreditacion: { is: null } }, { acreditacion: { is: { SEstado: { not: ACCREDITED } } } }] });
+  if (params.phone === "si") and.push(PHONE_VERIFIED);
+  if (params.phone === "no") and.push({ NOT: PHONE_VERIFIED });
   return and.length ? { AND: and } : {};
 }
 
@@ -72,6 +80,7 @@ const directorySelect = {
   SCorreo: true,
   BCorreoVerificado: true,
   STelefono: true,
+  BTelefonoVerificado: true,
   BActivo: true,
   DFechaEliminacion: true,
   DFechaCreacion: true,
@@ -81,6 +90,7 @@ const directorySelect = {
   identidades: { select: { DFechaUltimoAcceso: true }, orderBy: { DFechaUltimoAcceso: { sort: "desc", nulls: "last" } }, take: 1 },
   sesiones: { select: { DFechaUltimaActividad: true }, orderBy: { DFechaUltimaActividad: { sort: "desc", nulls: "last" } }, take: 1 },
   acreditacion: { select: { SEstado: true, SNivelAcademico: true, SProgramaAcademico: true } },
+  descuentos: { where: { DFechaFin: null }, select: { NPorcentaje: true }, take: 1 },
   miembros: {
     where: { BActivo: true },
     orderBy: { DFechaIngreso: "asc" },
@@ -117,6 +127,8 @@ function toEntry(row: DirectoryRow, concluded: Map<number, number>): UserDirecto
     email: row.SCorreo,
     emailVerified: row.BCorreoVerificado,
     phone: row.STelefono?.trim() || null,
+    phoneVerified: Boolean(row.BTelefonoVerificado && row.STelefono?.trim()),
+    discountPercent: row.descuentos[0]?.NPorcentaje.toNumber() ?? null,
     active: row.BActivo && !row.DFechaEliminacion,
     memberships: row.miembros.map((member) => ({
       organization: member.organizacion.SNombre,
@@ -144,15 +156,17 @@ async function readDirectory(params: Omit<UserDirectoryParams, "page">, skip: nu
 }
 
 /**
- * How many people of the search are «Acreditado» (cédula verified) and how
- * many «No acreditado» (everyone else), whatever the accreditation filter.
+ * How many people of the search are «Acreditado» (cédula verified), how many
+ * «No acreditado» (everyone else) and how many verified their phone, whatever
+ * the filters (Álvaro, 4 Dec 2026: registered, accredited, phone verified).
  */
 export async function countUserDirectoryKinds(params: Pick<UserDirectoryParams, "q">) {
-  const [accredited, unaccredited] = await Promise.all([
+  const [accredited, unaccredited, phoneVerified] = await Promise.all([
     prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "si" }) }),
     prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "no" }) }),
+    prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "todos", phone: "si" }) }),
   ]);
-  return { accredited, unaccredited };
+  return { accredited, unaccredited, phoneVerified };
 }
 
 export function listUserDirectoryPage(params: UserDirectoryParams, pageSize: number) {

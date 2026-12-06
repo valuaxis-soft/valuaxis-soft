@@ -134,6 +134,7 @@ export function BillingPanel({
         <BuyCard
           maxQuantity={credits.maxQuantity}
           unitPrice={credits.unitPrice}
+          discount={credits.discount}
           cardEnabled={overview.enabled}
           canManage={canManage}
           busy={busy}
@@ -287,6 +288,7 @@ const cents = (amount: number) => Math.round(amount * 100);
 function BuyCard({
   maxQuantity,
   unitPrice,
+  discount,
   cardEnabled,
   canManage,
   busy,
@@ -295,6 +297,7 @@ function BuyCard({
 }: {
   maxQuantity: number;
   unitPrice: UnitPriceDto;
+  discount: CreditsOverviewDto["discount"];
   cardEnabled: boolean;
   canManage: boolean;
   busy: string | null;
@@ -317,6 +320,12 @@ function BuyCard({
         <CardDescription>
           Cada avalúo disponible cuesta {money.format(unitPrice.total)} MXN con IVA incluido. Se compran por unidad: no hay paquetes, membresía ni suscripción.
         </CardDescription>
+        {discount ? (
+          <p className="text-sm font-medium text-primary" data-user-discount={discount.percent}>
+            Tienes un descuento de {discount.percent} % en cada avalúo que compres: pagas {money.format(unitPrice.total)} en lugar de{" "}
+            {money.format(discount.listTotal)}.
+          </p>
+        ) : null}
       </CardHeader>
       <CardContent className="grid gap-5">
         <div className="grid gap-2">

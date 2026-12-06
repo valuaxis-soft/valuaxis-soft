@@ -76,7 +76,7 @@ test("the operator's registry: 404 for anyone else, people of every firm, no val
   });
   await prisma.avaluo.update({ where: { UIdentificadorPublico: firmA.publicId }, data: { DFechaConclusion: new Date() } });
   await prisma.usuario.update({ where: { IdUsuario: firmA.user.id }, data: { SNombre: `Ana ${tag}`, SApellidoPaterno: "Inventada" } });
-  await prisma.usuario.update({ where: { IdUsuario: firmB.user.id }, data: { SNombre: `Beto ${tag}`, STelefono: `33${tag.slice(3)}` } });
+  await prisma.usuario.update({ where: { IdUsuario: firmB.user.id }, data: { SNombre: `Beto ${tag}`, STelefono: `33${tag.slice(3)}`, BTelefonoVerificado: true } });
   await prisma.acreditacionUsuario.create({ data: { IdUsuario: firmA.user.id, SEstado: "ACREDITADO", SNivelAcademico: "MAESTRIA", SProgramaAcademico: "Maestría en Valuación", BProgramaValuacion: true } });
   const jarA = await signIn(firmA.user.id, firmA.organizationId, "VALUADOR");
   await signIn(firmB.user.id, firmB.organizationId);
@@ -113,7 +113,10 @@ test("the operator's registry: 404 for anyone else, people of every firm, no val
   assert.equal(beto.memberships[0]?.organization, firmB.user.organizationName);
 
   // The two kinds of user, counted over the search whatever the filter.
-  assert.deepEqual(await countUserDirectoryKinds({ q: tag }), { accredited: 1, unaccredited: 1 });
+  assert.deepEqual(await countUserDirectoryKinds({ q: tag }), { accredited: 1, unaccredited: 1, phoneVerified: 1 });
+  assert.deepEqual([ana.phoneVerified, beto.phoneVerified], [false, true]);
+  assert.deepEqual((await listUserDirectoryPage(parseUserDirectoryParams({ q: tag, telefono: "si" }), 25)).items.map((item) => item.email), [firmB.user.email]);
+  assert.deepEqual((await listUserDirectoryPage(parseUserDirectoryParams({ q: tag, telefono: "no" }), 25)).items.map((item) => item.email), [firmA.user.email]);
 
   // Search by phone and by email; filter by accreditation; sort by sign-up date.
   assert.deepEqual((await listUserDirectoryPage(parseUserDirectoryParams({ q: `33${tag.slice(3)}` }), 25)).items.map((item) => item.email), [firmB.user.email]);

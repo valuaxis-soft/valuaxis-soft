@@ -756,6 +756,7 @@ export const api = {
   },
   /** The signed-in user's phone, verified with a code (Twilio Verify). */
   phone: {
+    get: () => request<PhoneVerificationView>(`/cuenta/telefono`),
     sendCode: (input: { phone: string; channel: PhoneChannel }) =>
       request<{ phone: string }>(`/cuenta/telefono/codigo`, { method: "POST", body: JSON.stringify(input) }),
     verify: (input: { phone: string; code: string }) =>
@@ -768,6 +769,11 @@ export const api = {
   /** The operator's closures and suspensions (/operador/cuentas). */
   operatorAccounts: {
     act: (input: JsonRecord) => request<JsonRecord>(`/operador/cuentas`, { method: "POST", body: JSON.stringify(input) }),
+  },
+  /** Gifts and discounts of the operator for one user (docs/COBRO.md). */
+  operatorBenefits: {
+    act: (userId: string, input: JsonRecord) =>
+      request<JsonRecord>(`/operador/usuarios/${encodeURIComponent(userId)}/beneficios`, { method: "POST", body: JSON.stringify(input) }),
   },
   /** Writing the blog of the site (/publicaciones, docs/BLOG.md). */
   blogAdmin: {

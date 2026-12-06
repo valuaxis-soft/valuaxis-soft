@@ -26,7 +26,9 @@ after(async () => {
 
 /** A made-up CURP, different on every run so the same-CURP check only sees this test's accounts. */
 const fakeCurp = () => `XEXX${String(randomInt(0, 1_000_000)).padStart(6, "0")}HNEXXXA4`;
-const sepUrl = (curp: string, folio = "123456789") =>
+/** A made-up folio, different on every call: a constancia is recognized for one account only. */
+const fakeFolio = () => String(randomInt(100_000_000, 999_999_999));
+const sepUrl = (curp: string, folio = fakeFolio()) =>
   `https://cedulaprofesional.sep.gob.mx/cedula-profesional/validar-folio?curp=${curp}&id=${folio}`;
 const qrOf = async (text: string) => new Uint8Array(await QRCode.toBuffer(text, { type: "png", scale: 6 }));
 
@@ -42,7 +44,7 @@ function simulatedSep(answer: SepCheck) {
 const MASTER: AcademicGrade = { level: "MAESTRIA", valuationProgram: true, program: "Maestría en Valuación Inmobiliaria" };
 const ENGINEER: AcademicGrade = { level: "LICENCIATURA", valuationProgram: false, program: "Ingeniería Civil" };
 const sepConfirms = (name: string, grade: AcademicGrade | null = MASTER) =>
-  simulatedSep({ kind: "read", validCedula: true, cedulaNumber: "7654321", name, grade });
+  simulatedSep({ kind: "read", validCedula: true, cedulaNumber: String(randomInt(1_000_000, 9_999_999)), name, grade });
 
 /** An appraiser named "Juan Pérez López" who issues a valuation of his own. */
 async function appraiserWithValuation() {
@@ -64,13 +66,14 @@ test("without the SEP check, an upload goes to review with the link; an administ
   assert.equal((await getAccreditation(user.id)).status, "NO_ACREDITADO");
   assert.equal(await valuationRequiresUnaccreditedNotice(publicId, organizationId), true);
 
-  const view = await submitAccreditation({ user, bytes: await qrOf(sepUrl(curp)) });
+  const folio = fakeFolio();
+  const view = await submitAccreditation({ user, bytes: await qrOf(sepUrl(curp, folio)) });
   assert.equal(view.status, "EN_REVISION");
   assert.equal(view.automatic, "NO_DISPONIBLE");
-  assert.equal(view.folio, "123456789");
+  assert.equal(view.folio, folio);
 
   const pending = await rowOf(user.id);
-  assert.equal(pending.SUrlVerificacion, sepUrl(curp));
+  assert.equal(pending.SUrlVerificacion, sepUrl(curp, folio));
   assert.match(pending.SCurpHash ?? "", /^(hmac|sha256):[0-9a-f]{64}$/);
   const stored = JSON.stringify({ ...pending, SUrlVerificacion: null });
   assert.ok(!stored.includes(curp), "outside the review link, the CURP is not stored in clear");
@@ -104,11 +107,12 @@ test("when the SEP confirms a valid cédula with the user's name, the upload acc
   const { user, publicId, organizationId } = await appraiserWithValuation();
   const curp = fakeCurp();
   const sep = sepConfirms("LOPEZ PEREZ JUAN");
-  const view = await submitAccreditation({ user, bytes: await qrOf(sepUrl(curp, "987654321")), verifier: sep.verifier });
+  const folio = fakeFolio();
+  const view = await submitAccreditation({ user, bytes: await qrOf(sepUrl(curp, folio)), verifier: sep.verifier });
   assert.equal(view.status, "ACREDITADO");
-  assert.equal(view.cedulaNumber, "7654321");
+  assert.match(view.cedulaNumber ?? "", /^\d{7}$/);
   assert.equal(view.sepName, "LOPEZ PEREZ JUAN");
-  assert.deepEqual(sep.asked, [sepUrl(curp, "987654321")]);
+  assert.deepEqual(sep.asked, [sepUrl(curp, folio)]);
   const row = await rowOf(user.id);
   assert.equal(row.SUrlVerificacion, null);
   assert.equal(row.SResultadoAutomatico, "COINCIDE");
@@ -147,14 +151,29 @@ test("a file without a SEP QR is refused and changes nothing", async () => {
   assert.equal(await prisma.acreditacionUsuario.findUnique({ where: { IdUsuario: fixture.userId } }), null);
 });
 
-test("the same CURP on a second account goes to review even when the SEP confirms it", async () => {
+test("A6: a constancia (same CURP, folio or cédula) is recognized for the first account only", async () => {
   const first = await appraiserWithValuation();
   const second = await appraiserWithValuation();
   const curp = fakeCurp();
-  assert.equal((await submitAccreditation({ user: first.user, bytes: await qrOf(sepUrl(curp)), verifier: sepConfirms("JUAN PEREZ LOPEZ").verifier })).status, "ACREDITADO");
-  const view = await submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(curp)), verifier: sepConfirms("JUAN PEREZ LOPEZ").verifier });
+  const folio = fakeFolio();
+  const firstSep = sepConfirms("JUAN PEREZ LOPEZ");
+  assert.equal((await submitAccreditation({ user: first.user, bytes: await qrOf(sepUrl(curp, folio)), verifier: firstSep.verifier })).status, "ACREDITADO");
+
+  const taken = (error: unknown) => error instanceof AccreditationError && error.status === 409 && /ya está registrada en otra cuenta/.test(error.message);
+  // The same constancia, the same CURP with another folio, and another constancia with the same cédula.
+  await assert.rejects(submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(curp, folio)), verifier: sepConfirms("JUAN PEREZ LOPEZ").verifier }), taken);
+  await assert.rejects(submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(curp, "111222333")), verifier: sepConfirms("JUAN PEREZ LOPEZ").verifier }), taken);
+  await assert.rejects(submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(fakeCurp(), folio)) }), taken);
+  await assert.rejects(submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(fakeCurp())), verifier: firstSep.verifier }), taken);
+  assert.equal(await prisma.acreditacionUsuario.findUnique({ where: { IdUsuario: second.user.id } }), null);
+  const refusals = await prisma.auditoria.count({ where: { IdUsuario: second.user.id, SAccion: "ACREDITACION_SOLICITUD", SResultado: "RECHAZADO" } });
+  assert.equal(refusals, 4);
+  assert.equal((await getAccreditation(first.user.id)).status, "ACREDITADO");
+
+  // Once the first account's request is rejected or revoked, the real holder can upload it.
+  await resolveAccreditation({ email: first.user.email, decision: "revoke", resolvedBy: "prueba", reason: "no es el titular", apply: true });
+  const view = await submitAccreditation({ user: second.user, bytes: await qrOf(sepUrl(curp, folio)) });
   assert.equal(view.status, "EN_REVISION");
-  assert.match(view.reason ?? "", /otra cuenta/);
 });
 
 test("a revoked accreditation prints the notice again and never re-accredits on its own", async () => {

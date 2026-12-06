@@ -23,14 +23,14 @@ test("OPERATOR_EMAILS is a comma-separated list, case-insensitive and trimmed", 
 });
 
 test("the directory's query string is validated: anything invalid falls back to the default", () => {
-  assert.deepEqual(parseUserDirectoryParams({}), { q: "", accredited: "todos", sort: "alta", direction: "desc", page: 1 });
+  assert.deepEqual(parseUserDirectoryParams({}), { q: "", accredited: "todos", phone: "todos", sort: "alta", direction: "desc", page: 1 });
   assert.deepEqual(
-    parseUserDirectoryParams({ q: "  Ana López ", acreditado: "si", orden: "acceso", dir: "asc", page: "3" }),
-    { q: "Ana López", accredited: "si", sort: "acceso", direction: "asc", page: 3 },
+    parseUserDirectoryParams({ q: "  Ana López ", acreditado: "si", telefono: "si", orden: "acceso", dir: "asc", page: "3" }),
+    { q: "Ana López", accredited: "si", phone: "si", sort: "acceso", direction: "asc", page: 3 },
   );
   assert.deepEqual(
-    parseUserDirectoryParams({ q: "x".repeat(500), acreditado: "quizá", orden: "folio", dir: "up", page: "-2" }),
-    { q: "", accredited: "todos", sort: "alta", direction: "desc", page: 1 },
+    parseUserDirectoryParams({ q: "x".repeat(500), acreditado: "quizá", telefono: "tal vez", orden: "folio", dir: "up", page: "-2" }),
+    { q: "", accredited: "todos", phone: "todos", sort: "alta", direction: "desc", page: 1 },
   );
   assert.equal(parseUserDirectoryParams({ page: ["2", "9"] }).page, 2);
   assert.equal(parseUserDirectoryParams({ page: "1e9" }).page, 1);
@@ -39,6 +39,7 @@ test("the directory's query string is validated: anything invalid falls back to 
 test("the query string carries only what differs from the defaults", () => {
   assert.equal(userDirectoryQuery({ q: "", accredited: "todos", sort: "alta", direction: "desc", page: 1 }), "");
   assert.equal(userDirectoryQuery({ q: "ana", accredited: "no", sort: "acceso", direction: "asc", page: 2 }), "q=ana&acreditado=no&orden=acceso&dir=asc&page=2");
+  assert.equal(userDirectoryQuery({ phone: "si" }), "telefono=si");
   assert.deepEqual(searchTerms("  a b  c d e f g h "), ["a", "b", "c", "d", "e", "f"]);
 });
 
@@ -48,6 +49,8 @@ const entry: UserDirectoryEntry = {
   email: "persona@example.test",
   emailVerified: true,
   phone: "33 0000 0000",
+  phoneVerified: true,
+  discountPercent: 30,
   active: true,
   memberships: [
     { organization: "Despacho Ficticio", kind: "TEAM", role: "Valuador" },
@@ -70,20 +73,23 @@ test("the export carries who the person is and two counts, nothing else", async 
   assert.ok(sheet);
   const header = (sheet.getRow(1).values as unknown[]).slice(1);
   assert.deepEqual(header, [
-    "Nombre", "Correo", "Correo verificado", "Teléfono (sin verificar)", "Cuenta", "Despachos y rol",
+    "Nombre", "Correo", "Correo verificado", "Teléfono", "Teléfono verificado", "Cuenta", "Despachos y rol",
     "Tipo de usuario", "Acreditación", "Especialidad (grado)", "Alta", "Último acceso", "Avalúos creados", "Avalúos concluidos",
+    "Descuento vigente (%)",
   ]);
   const row = (sheet.getRow(2).values as unknown[]).slice(1);
   assert.equal(row[0], "Persona Inventada Uno");
   assert.equal(row[2], "Sí");
-  assert.equal(row[5], "Despacho Ficticio (Valuador); Personal de Persona (Administrador)");
-  assert.equal(row[6], "Acreditado");
+  assert.equal(row[4], "Sí");
+  assert.equal(row[6], "Despacho Ficticio (Valuador); Personal de Persona (Administrador)");
   assert.equal(row[7], "Acreditado");
-  assert.equal(row[8], "Maestría · Maestría en Valuación Inmobiliaria");
-  assert.ok(row[9] instanceof Date);
-  assert.equal(row[10], undefined);
-  assert.equal(row[11], 7);
-  assert.equal(row[12], 3);
+  assert.equal(row[8], "Acreditado");
+  assert.equal(row[9], "Maestría · Maestría en Valuación Inmobiliaria");
+  assert.ok(row[10] instanceof Date);
+  assert.equal(row[11], undefined);
+  assert.equal(row[12], 7);
+  assert.equal(row[13], 3);
+  assert.equal(row[14], 30);
   // No address of any kind: the platform keeps no municipality or state.
   assert.ok(!header.some((name) => /direcci|municipio|estado|c[oó]digo postal/i.test(String(name))));
   assert.equal(sheet.rowCount, 2, "no truncation note when everything fits");

@@ -364,9 +364,16 @@ export async function creditPurchase(input: PurchaseCreditInput): Promise<{ cred
 
 /**
  * A manual movement of either sign (a courtesy, a referral, a correction),
- * from a script until the referral rules exist. Recorded in the audit log.
+ * from a script, or a gift of the operator (with its tags in `metadata`).
+ * Recorded in the audit log.
  */
-export async function adjustCredits(input: { organizationId: number; credits: number; reason: string; userId?: number | null }) {
+export async function adjustCredits(input: {
+  organizationId: number;
+  credits: number;
+  reason: string;
+  userId?: number | null;
+  metadata?: Prisma.InputJsonObject;
+}) {
   if (!isValidMovement(CREDIT_MOVEMENT_TYPES.adjustment, input.credits)) throw new Error("An adjustment must be a non-zero whole number of credits.");
   const reason = input.reason.trim();
   if (!reason) throw new Error("An adjustment needs a reason.");
@@ -380,6 +387,7 @@ export async function adjustCredits(input: { organizationId: number; credits: nu
         ICreditos: input.credits,
         IdUsuario: input.userId ?? null,
         SDescripcion: reason.slice(0, 500),
+        ...(input.metadata ? { JMetadatos: input.metadata } : {}),
       },
     });
     return getCreditBalance(input.organizationId, tx);

@@ -89,6 +89,7 @@ Por indicación del abogado del cliente, el operador puede saber **quién** es c
 |---|---|
 | `/operador/usuarios`, `GET /api/operador/usuarios/exportar` | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 | `/operador/cuentas`, `POST /api/operador/cuentas` (bajas y suspensiones, [CUENTAS.md](CUENTAS.md)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
+| `/operador/usuarios/<id>`, `POST /api/operador/usuarios/<id>/beneficios` (regalos y descuentos, [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 
 ## Quien publica el blog
 

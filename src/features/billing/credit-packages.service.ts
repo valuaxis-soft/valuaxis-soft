@@ -24,8 +24,9 @@ import {
   valuaxisMetadata,
   type DesiredPrice,
 } from "./billing-rules";
-import { MAX_PURCHASE_QUANTITY, packagePricing, purchaseTotals, stripePackageLookupKey, stripePackageProductId } from "./credit-rules";
+import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing, purchaseTotals, stripePackageLookupKey, stripePackageProductId } from "./credit-rules";
 import { PAYMENT_METHODS, creditPurchase, paymentMethodLabel, type PaymentMethod, type PurchaseRecord } from "./credits.service";
+import { getActiveDiscount } from "./operator-benefits.service";
 import { findBillingCustomer } from "./subscription-sync.service";
 import { getUnitPrice } from "./unit-price.service";
 import { getEmailService } from "@/infrastructure/email/email.service";
@@ -117,11 +118,18 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
   if (!synced.SIdentificadorExterno) throw new Error(`Package ${pkg.SClave} has no Stripe price after the catalog sync.`);
 
   const credits = pkg.ICreditos * quantity;
-  const unitTotal = packagePricing(synced).total;
+  const listPricing = { ...packagePricing(synced), taxPercent: synced.NImpuestoPorcentaje.toNumber() };
+  // The buyer's discount (operator): this session charges less; the published price stays.
+  const discount = await getActiveDiscount(user.id);
+  const charged = discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing;
+  const unitTotal = charged.total;
   const page = buildPublicAppUrl(BILLING_PAGE_PATH).toString();
   const session = await gateway.createPaymentCheckoutSession({
     customerId,
     priceId: synced.SIdentificadorExterno,
+    discountedUnit: discount
+      ? { productId: stripePackageProductId(synced.UIdentificadorPublico), currency: synced.SMoneda.toLowerCase(), unitAmount: Math.round(unitTotal * 100) }
+      : null,
     quantity,
     clientReferenceId: organization.UIdentificadorPublico,
     description: `Valuaxis Soft: ${credits} ${credits === 1 ? "Avalúo Disponible" : "Avalúos Disponibles"}`,
@@ -134,6 +142,7 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
       creditos: String(credits),
       cantidad: String(quantity),
       precio_unitario: unitTotal.toFixed(2),
+      ...(discount ? { descuento_porcentaje: String(discount.percent), precio_lista: listPricing.total.toFixed(2) } : {}),
     }),
   });
   if (!session.url) throw new Error(`Checkout session ${session.id} has no URL.`);
@@ -145,7 +154,7 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
     entity: "MovimientoCreditos",
     entityId: session.id,
     action: "BILLING_PACKAGE_CHECKOUT_STARTED",
-    metadata: { package: pkg.SClave, credits, quantity, unitPrice: unitTotal },
+    metadata: { package: pkg.SClave, credits, quantity, unitPrice: unitTotal, ...(discount ? { discountPercent: discount.percent, listUnitPrice: listPricing.total } : {}) },
   });
   return { url: session.url };
 }
@@ -203,15 +212,22 @@ export async function applyPackagePurchase(session: GatewayCheckoutSession): Pro
     amount,
     method: PAYMENT_METHODS.card,
   };
+  // A purchase with the buyer's discount says so in its description and keeps the list price.
+  const discountPercent = Number(session.metadata.descuento_porcentaje);
+  const listUnitPrice = Number(session.metadata.precio_lista);
+  const discounted = Number.isFinite(discountPercent) && discountPercent > 0;
   const result = await creditPurchase({
     organizationId: organization.IdOrganizacion,
     packageId: pkg.IdPaqueteCreditos,
     credits,
     provider: BILLING_PROVIDER,
     reference: session.id,
-    description: `Compra de ${credits} ${credits === 1 ? "avalúo disponible" : "avalúos disponibles"} con tarjeta`,
+    description: `Compra de ${credits} ${credits === 1 ? "avalúo disponible" : "avalúos disponibles"} con tarjeta${discounted ? ` (${discountPercent} % de descuento)` : ""}`,
     purchase,
-    metadata: { stripe: { session: session.id, paymentIntent: session.paymentIntentId, amountTotal: session.amountTotal } },
+    metadata: {
+      stripe: { session: session.id, paymentIntent: session.paymentIntentId, amountTotal: session.amountTotal },
+      ...(discounted ? { discount: { percent: discountPercent, listUnitPrice: Number.isFinite(listUnitPrice) ? listUnitPrice : null } } : {}),
+    },
   });
   if (result.credited) {
     await recordAuditEvent({
@@ -307,14 +323,24 @@ async function sendPurchaseConfirmation(input: { organizationId: number; credits
  * at the current unit price, once per (method, reference), and the same
  * confirmation email as a card purchase.
  */
-export async function recordOfflinePayment(input: { organizationId: number; credits: number; method: Exclude<PaymentMethod, "TARJETA">; reference: string; userId?: number | null }) {
+export async function recordOfflinePayment(input: {
+  organizationId: number;
+  credits: number;
+  method: Exclude<PaymentMethod, "TARJETA">;
+  reference: string;
+  userId?: number | null;
+  /** Who paid, when it was a user with the operator's discount: the price is the discounted one, as their page showed it. */
+  buyerUserId?: number | null;
+}) {
   if (!Number.isInteger(input.credits) || input.credits < 1) throw new Error("Los avalúos deben ser un entero positivo.");
   const reference = input.reference.trim();
   if (!reference) throw new Error("Falta la referencia del pago (folio o número de operación).");
   if (input.method !== PAYMENT_METHODS.transfer && input.method !== PAYMENT_METHODS.deposit) throw new Error("La forma de pago es TRANSFERENCIA o DEPOSITO.");
   const unit = await getUnitPrice();
   if (!unit) throw new Error("No hay precio por avalúo publicado (pnpm billing:set-unit-price).");
-  const totals = purchaseTotals(packagePricing(unit), input.credits);
+  const discount = input.buyerUserId ? await getActiveDiscount(input.buyerUserId) : null;
+  const listPricing = { ...packagePricing(unit), taxPercent: unit.NImpuestoPorcentaje.toNumber() };
+  const totals = purchaseTotals(discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing, input.credits);
   const purchase: PurchaseRecord = { quantity: input.credits, unitPrice: totals.unitTotal, amount: totals.total, method: input.method };
   const result = await creditPurchase({
     organizationId: input.organizationId,
@@ -322,9 +348,10 @@ export async function recordOfflinePayment(input: { organizationId: number; cred
     credits: input.credits,
     provider: input.method,
     reference,
-    description: `Compra de ${input.credits} ${input.credits === 1 ? "avalúo disponible" : "avalúos disponibles"} por ${paymentMethodLabel(input.method).toLowerCase()}`,
+    description: `Compra de ${input.credits} ${input.credits === 1 ? "avalúo disponible" : "avalúos disponibles"} por ${paymentMethodLabel(input.method).toLowerCase()}${discount ? ` (${discount.percent} % de descuento)` : ""}`,
     purchase,
-    userId: input.userId ?? null,
+    metadata: discount ? { discount: { percent: discount.percent, listUnitPrice: listPricing.total } } : undefined,
+    userId: input.userId ?? input.buyerUserId ?? null,
   });
   if (result.credited) {
     await recordAuditEvent({
