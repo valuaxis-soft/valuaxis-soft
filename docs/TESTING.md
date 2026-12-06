@@ -62,6 +62,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `machinery-conclusion-v917.e2e.ts` (mismas condiciones): en un avalúo de maquinaria con el ejemplo del libro, el resumen de valores muestra 933,000 por costos y 980,000 por mercado (no «Sin calcular»), la ponderación es una opción más de la misma tabla, «Mostrar» y «Concluir con este» guardan la elección y el valor concluido queda en 980,000; el valor concluido se ve enmarcado en el editor; y en Costos una tabla oculta muestra la franja «Tabla oculta: no sale en el dictamen» con «Mostrar en el dictamen» (video 9.17, obs. 2, 13, 15, 17 y 18).
 
+Los usuarios que crea `tests/e2e/support.ts` (`createActor`) tienen el **teléfono verificado** (un número inventado y único), para que las pruebas pasen también con Twilio configurado, donde concluir lo pide; la que prueba el teléfono (`cuenta-cobro-sem9d.e2e.ts`, A1) se lo quita. Para correrlas con Twilio, el servidor apunta a `tests/support/fake-twilio-verify-server.ts` (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` y `TWILIO_API_BASE_URL`; código 123456). `comparable-search-dialog.e2e.ts` también abre «Buscar comparables» de un avalúo de maquinaria: los filtros de una máquina (tipo de bien, marca, años, operación) en un renglón, el mismo mapa con «Venta» y «Renta», y un pin que entra como oferta.
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:
