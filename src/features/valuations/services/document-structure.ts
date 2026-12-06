@@ -108,6 +108,39 @@ export function insertSectionByRole<T extends { id: string }>(sections: T[], sec
   return [...sections.slice(0, conclusionIndex), section, ...sections.slice(conclusionIndex)];
 }
 
+type OrderedSection = StructuredSection & { removed?: boolean };
+
+/**
+ * Whether an annex comes before a chapter, so the dictamen would print it
+ * between chapters (audio of 4 Dec 2026, 21:11: an annex was left before the
+ * conclusion and the valuation was concluded so). Deleted sections do not
+ * print and do not count.
+ */
+export function annexesAmongChapters(sections: readonly OrderedSection[]): boolean {
+  let annexSeen = false;
+  for (const section of sections) {
+    if (section.removed) continue;
+    const annex = sectionDocumentRole(section, sections) === "annex";
+    if (annex) annexSeen = true;
+    else if (annexSeen) return true;
+  }
+  return false;
+}
+
+/**
+ * The sections with every annex after the chapters, each part in its own
+ * order: «los anexos siempre al final» (audio of 4 Dec 2026, 21:11). Each
+ * keeps its role (an annex that is one because it follows the conclusion
+ * still follows it). The same array when nothing moves.
+ */
+export function withAnnexesLast<T extends OrderedSection>(sections: T[]): T[] {
+  const annex = (section: T) => sectionDocumentRole(section, sections) === "annex";
+  const chapters = sections.filter((section) => !annex(section));
+  const annexes = sections.filter(annex);
+  const next = [...chapters, ...annexes];
+  return next.every((section, index) => section === sections[index]) ? sections : next;
+}
+
 /**
  * The printed sections in groups that share their pages: a section that
  * continues the one before joins its group, so the paginator lays them out

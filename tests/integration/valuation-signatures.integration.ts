@@ -238,7 +238,7 @@ test("a valuation whose date is earlier than today cannot be concluded; dated to
   await save(fixture, { fechaAvaluo: "2020-01-15", mesesVigencia: 6, firmas: [ana] });
   await assert.rejects(
     concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user }),
-    (error: Error & { status?: number }) => error.status === 409 && error.message === "La fecha del avalúo no puede ser anterior a hoy",
+    (error: Error & { status?: number }) => error.status === 409 && error.message.startsWith("La fecha del avalúo no puede ser anterior a hoy"),
   );
   assert.equal((await getValuationByPublicId(fixture.publicId, fixture.organizationId))!.locked, false, "still open");
 

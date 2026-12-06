@@ -26,6 +26,7 @@ import { ReportPrintChoicesControl } from "./report-print-choices-control";
  * touched folds, and the long explanations are behind their «?».
  */
 export function ValuationSettingsPanel({
+  bare = false,
   section,
   readOnly,
   valuationId,
@@ -33,6 +34,8 @@ export function ValuationSettingsPanel({
   header,
   onUpdateSection,
 }: {
+  /** In its own tab, whose title already says what it is: without the panel around it. */
+  bare?: boolean;
   section: AppSection;
   readOnly: boolean;
   valuationId?: string | null;
@@ -52,9 +55,8 @@ export function ValuationSettingsPanel({
     tableFrame ? "Tablas con marco" : "Tablas sin marco",
     typographySummary(typography),
   ].join(" · ");
-  return (
-    <EditorConfigPanel title="Configuración del avalúo" badge="Se aplica a todo el documento">
-      <div className="@container grid gap-2">
+  const content = (
+      <div className="@container grid gap-2" data-valuation-settings="">
         {subject ? <div className="grid gap-3 rounded-md border bg-background px-3 py-2 @md:grid-cols-2 @3xl:grid-cols-4" data-appraisal-subject="">{subject}</div> : null}
         {header}
         <ConfigFold id="formato" title="Formato del documento" summary={summary}>
@@ -70,8 +72,9 @@ export function ValuationSettingsPanel({
         <DocumentPaletteControl section={section} readOnly={readOnly} onUpdateSection={onUpdateSection} />
         {valuationId ? <PrecisionAccess valuationId={valuationId} readOnly={readOnly} /> : null}
       </div>
-    </EditorConfigPanel>
   );
+  if (bare) return content;
+  return <EditorConfigPanel title="Configuración del avalúo" badge="Se aplica a todo el documento">{content}</EditorConfigPanel>;
 }
 
 /** The precision of the calculation, the same control the calculation panels show. */

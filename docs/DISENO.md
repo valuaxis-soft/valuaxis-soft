@@ -63,7 +63,7 @@ El documento del avalúo conserva la paleta con que se aprobó: en `globals.css`
 
 ### Paleta del dictamen
 
-Lo anterior fija los tokens de la interfaz dentro del documento. Aparte, cada avalúo puede elegir los **colores de su dictamen**: un color fuerte y un color pastel («Carátula › Configuración del avalúo»; predeterminada del despacho en «Despacho › Colores del dictamen»). Detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#colores-del-dictamen).
+Lo anterior fija los tokens de la interfaz dentro del documento. Aparte, cada avalúo puede elegir los **colores de su dictamen**: un color fuerte y un color pastel (la pestaña «Configuración» del avalúo; predeterminada del despacho en «Despacho › Colores del dictamen»). Detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#colores-del-dictamen).
 
 - El documento ya no escribe sus azules de marca como hex fijos: los lee de variables CSS con el valor de siempre como respaldo (`var(--caratula-dark-blue,#00285A)`, `var(--doc-pastel,#BDD7EE)`, `var(--doc-apartado,#2F5495)`…). Un color nuevo de marca en el documento se escribe igual, nunca como hex suelto. Los grises, los avisos y los colores semánticos siguen fijos.
 - Sin paleta (o con «Azul clásico») el documento se imprime idéntico: se comprobó comparando imágenes de las 20 páginas del dictamen, la vista previa del editor, la memoria de cálculo y los dos PDF del servidor antes y después del cambio (en la memoria solo cambia la hora de generación).

@@ -537,6 +537,8 @@ export type AppSection = {
   excludedFromReport?: ReportApproach[];
   /** The headers of the capture tables of its calculation panel (Costos, Ingresos) as the appraiser named and grouped them. */
   captureHeaders?: SectionCaptureHeaders;
+  /** «Apuntes»: images the appraiser keeps with the section (video 9.16, 16:14), never printed in the dictamen. */
+  workingNotes?: import("./services/working-notes").WorkingNote[];
   /** What the appraiser set on the blocks its calculation has not written yet (titles, what he hid), by id; taken when it does. */
   pendingBlocks?: import("./calculation/generated-visibility").PendingBlocks;
   /** Added by the appraiser; not in the section registry. */

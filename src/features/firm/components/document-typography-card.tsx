@@ -66,7 +66,7 @@ export function DocumentTypographyCard() {
           <CardTitle className="flex items-center gap-2"><Type className="size-5" /> Letra del dictamen</CardTitle>
           <CardDescription>
             El tipo y el tamaño de letra con que nacen los avalúos nuevos y las plantillas nuevas del despacho. Los avalúos y las plantillas que
-            ya existen no cambian; en cada uno se elige otra en «Carátula › Configuración del avalúo › Formato del documento».
+            ya existen no cambian; en cada uno se elige otra en la pestaña «Configuración › Formato del documento» del avalúo.
           </CardDescription>
         </CardHeader>
         <CardContent className="@container grid gap-4">

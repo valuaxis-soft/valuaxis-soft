@@ -646,3 +646,18 @@ Lo que hace está en [BLOG.md](BLOG.md#borradores-con-ia). Todo queda como **bor
 
 Para apagarlo: quitar las dos líneas de `/etc/cron.d/`. El botón «Generar borradores» se apaga con la IA (`ANTHROPIC_API_KEY` vacía).
 
+
+## 24. Anexos al final de un avalúo ya concluido (`pnpm valuations:annexes-last`, una vez)
+
+Desde el 6 de diciembre de 2026 los anexos siempre van después de los capítulos: al hacer anexo una sección, o al arrastrar uno entre capítulos, el editor lo regresa al final, y «Concluir» avisa si queda alguno entre capítulos con el botón «Enviar los anexos al final». Antes no, y el 4 de diciembre un avalúo de maquinaria se concluyó con un anexo antes de la conclusión (audio de Álvaro, 21:11). Un avalúo concluido no se reabre, así que se corrige con `scripts/ops/anexos-al-final.ts`, que **solo cambia el orden de las secciones** (`IOrden` de `devpware_secciones_documentos`) de **un** avalúo, el que se le dice por folio o por identificador público, en su versión final. No toca textos, tablas, roles, estado, cobro ni otros avalúos. Sin `--apply` es una simulación: imprime el orden actual y el que quedaría.
+
+```bash
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --folio <folio>                  # simulación
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --folio <folio> --org <id>       # si el folio está en más de un despacho
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --id <identificador público> --apply
+```
+
+- Si el folio está en más de un despacho, el script no cambia nada y lista los `--org` e `--id` para elegir.
+- Antes de escribir, vuelve a leer el orden como lo leen el editor y el dictamen; si no da el planeado, no escribe nada.
+- Después, el dictamen y su PDF salen ya con los anexos al final (el PDF se genera en cada descarga). Los PDF que ya se habían descargado no cambian. El `SHashContenido` de la versión, que se guardó al concluir y no se verifica en ningún lado, deja de coincidir con el contenido: es esperado.
+- Se puede repetir: si los anexos ya están al final, dice «Nada que cambiar». Conviene correrlo después del respaldo diario (sección 1). En local: `pnpm valuations:annexes-last --folio <folio>`.

@@ -62,8 +62,8 @@ export function DocumentPaletteCard() {
           <CardTitle className="flex items-center gap-2"><Palette className="size-5" /> Colores del dictamen</CardTitle>
           <CardDescription>
             La paleta con que nacen los avalúos nuevos y las plantillas nuevas del despacho: un color fuerte para títulos y barras y un color
-            pastel para las tablas. Los avalúos y las plantillas que ya existen no cambian; en cada uno se elige otra en «Carátula ›
-            Configuración del avalúo».
+            pastel para las tablas. Los avalúos y las plantillas que ya existen no cambian; en cada uno se elige otra en su pestaña
+            «Configuración».
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">

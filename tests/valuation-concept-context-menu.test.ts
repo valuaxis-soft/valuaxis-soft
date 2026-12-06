@@ -60,10 +60,12 @@ test("a concept's right-click menu offers what its ⋮ menu and the selection do
     ["Formato del valor", "Tipo de dato", "Formato de fecha", "Formato de celda", "Alineación", "Espacio antes", "Espacio después", "Unir líneas", "Quitar espacios y renglones de más"],
     ["Subir concepto", "Bajar concepto", "Duplicar", "Mover a…", "Seleccionar varios…"],
     ["Vincular con…", "Desvincular"],
-    ["Eliminar concepto…"],
+    ["Ocultar en el dictamen", "Eliminar concepto…"],
   ]);
   const enabled = groups.flat().filter((item) => !item.disabled).map((item) => item.action);
-  assert.deepEqual(enabled, ["bold", "italic", "underline", "value-format", "data-type", "row-style", "align", "spacing-before", "spacing-after", "duplicate", "move-to", "select", "link-to", "delete"]);
+  assert.deepEqual(enabled, ["bold", "italic", "underline", "value-format", "data-type", "row-style", "align", "spacing-before", "spacing-after", "duplicate", "move-to", "select", "link-to", "toggle-hidden", "delete"]);
+  // A hidden concept offers to show it again (video 9.16, 10:50).
+  assert.equal(entry(conceptContextMenu({ ...textConcept, hidden: true }), "toggle-hidden").label, "Mostrar en el dictamen");
   assert.equal(entry(groups, "delete").destructive, true);
   // What does not apply stays, disabled, with the reason.
   assert.equal(entry(groups, "move-up").hint, DRAG_TO_ORDER_HINT);
