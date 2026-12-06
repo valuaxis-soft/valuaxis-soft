@@ -120,6 +120,9 @@
  *      half of it, whatever its guide, so its value is not pushed past the
  *      page's edge (video 9.16, 01:34; concept-presentation.ts,
  *      labelGuideColumns).
+ *    - «Con sombra» of the boxes prints a darker shadow, the palette's rule
+ *      mixed with the ink, so a box shaded in the strong colour shows it too
+ *      (video 9.17, 09:03; document-palette.ts, BOX_SHADOW_COLOR).
  */
 export const CURRENT_PRINT_VERSION = 6;
 

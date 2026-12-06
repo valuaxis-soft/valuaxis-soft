@@ -265,3 +265,65 @@ test("9.16.2: «Cifra en letras» en la tercera columna de un renglón, con la g
   assert.ok(overflow.width > 60, "and reads in lines, not one letter per line");
   await context.close();
 });
+
+test("9.17.9: «Con sombra» se ve en todos los recuadros del grupo, también en el de sombreado sólido", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Sombra de recuadros E2E");
+  const page = await openSection(actor, id, /MERCADO/);
+  const relief = page.locator("[data-box-relief-select]").first();
+  await relief.scrollIntoViewIfNeeded();
+  await relief.selectOption("shadow");
+  const group = page.locator("section", { has: relief }).first();
+  // The boxes of the group: give the last a solid shade, as the green «VALOR COMPARATIVO DE MERCADO».
+  const shaded = group.locator("[data-box-shade=solid]");
+  if (!(await shaded.count())) {
+    const lastRow = group.locator("[data-box-row]").last();
+    await lastRow.click({ button: "right" });
+    await page.locator("[data-box-shade-option=solid]:visible").first().click();
+  }
+  await shoot(group, "9.17.9-editor-grupo-con-sombra");
+  await saveNow(page);
+  const preview = await page.context().newPage();
+  await preview.addInitScript("globalThis.__name = (target) => target");
+  await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  const box = preview.locator("article[data-document-page] [data-conclusion-box][data-box-relief=shadow]").last();
+  await box.waitFor({ timeout: 90_000 });
+  await box.scrollIntoViewIfNeeded();
+  await preview.waitForTimeout(1_500);
+  const shadows = await preview.locator("article[data-document-page] [data-conclusion-box][data-box-relief=shadow]").evaluateAll((boxes) => boxes.map((element) => getComputedStyle(element).boxShadow));
+  assert.ok(shadows.length >= 2, `boxes with shadow: ${shadows.length}`);
+  assert.ok(shadows.every((shadow) => shadow !== "none" && /2px 2px 0px/.test(shadow)), shadows.join(" | "));
+  await preview.getByRole("button", { name: "Última página" }).click();
+  await preview.waitForTimeout(1_500);
+  await shoot(preview, "9.17.9-despues-vista-previa-sombra-en-todos");
+  await page.context().close();
+});
+
+test("9.16.4: con «Con fondo tenue» el menú del renglón dice que el fondo es del recuadro, y la vista previa lo imprime igual", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Fondo tenue E2E");
+  const page = await openSection(actor, id, /MERCADO/);
+  const relief = page.locator("[data-box-relief-select]").first();
+  await relief.scrollIntoViewIfNeeded();
+  await relief.selectOption("tone");
+  const group = page.locator("section", { has: relief }).first();
+  const row = group.locator("[data-box-row]").last();
+  await row.click({ button: "right" });
+  const none = page.locator("[data-box-shade-option=none]:visible").first();
+  await none.waitFor({ timeout: 10_000 });
+  assert.match((await none.textContent()) ?? "", /fondo tenue del recuadro/);
+  await shoot(page, "9.16.4-despues-menu-sin-sombreado-propio-fondo-tenue");
+  await page.keyboard.press("Escape");
+  await saveNow(page);
+  const preview = await page.context().newPage();
+  await preview.addInitScript("globalThis.__name = (target) => target");
+  await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  const toned = preview.locator("article[data-document-page] [data-conclusion-box][data-box-relief=tone]");
+  await toned.first().waitFor({ timeout: 90_000 });
+  const backgrounds = await toned.evaluateAll((boxes) => boxes.map((element) => getComputedStyle(element).backgroundColor));
+  assert.ok(backgrounds.every((color) => color !== "rgba(0, 0, 0, 0)" && color !== "transparent"), backgrounds.join(" | "));
+  await preview.getByRole("button", { name: "Última página" }).click();
+  await preview.waitForTimeout(1_500);
+  await shoot(preview, "9.16.4-despues-vista-previa-fondo-tenue");
+  await page.context().close();
+});

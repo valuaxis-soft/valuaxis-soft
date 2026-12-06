@@ -64,7 +64,7 @@ import { ROUNDING_OPTIONS } from "@/features/valuations/engine/config";
 import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowBaseFormat, boxRowText } from "@/features/valuations/services/box-row-text";
-import { BOX_RULE_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
+import { BOX_RULE_COLOR, BOX_SHADOW_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
@@ -626,7 +626,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
       style={{
         borderColor: BOX_RULE_COLOR,
         ...(frameWidth === 0 ? { borderWidth: 1, borderStyle: "dashed" } : frameWidth ? { borderWidth: frameWidth } : {}),
-        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_RULE_COLOR}` } : {}),
+        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_SHADOW_COLOR}` } : {}),
         ...(relief === "tone" ? { backgroundColor: BOX_TONE_COLOR } : {}),
       }}
       data-box-relief={relief}
@@ -755,7 +755,7 @@ function BoxTitle({ box, label }: { box: BoxView; label: string }) {
   const styled = Boolean(boxLayoutOf(table).boxes?.styles?.[key]);
   const mark = (name: "bold" | "italic" | "underline") => change((layout) => withBoxRowStyle(layout, key, { [name]: !style[name] }));
   const items = (parts: MenuParts) => (
-    <StyleItems parts={parts} style={style} styled={styled} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
+    <StyleItems parts={parts} style={style} styled={styled} toned={boxStyleOf(table).relief === "tone"} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
   );
   const field = (
     <span
@@ -991,10 +991,12 @@ const SIZES: Array<{ size: BoxTextSize; label: string }> = [
 const EDITOR_SIZE: Record<BoxTextSize, string> = { normal: "", large: "text-base", xlarge: "text-lg" };
 
 /** Negrita, cursiva, subrayado, sombreado and tamaño: the same for a row and for a title. */
-function StyleItems({ parts, style, styled, onMark, onStyle }: {
+function StyleItems({ parts, style, styled, toned = false, onMark, onStyle }: {
   parts: MenuParts;
   style: ResolvedBoxStyle;
   styled: boolean;
+  /** The group's boxes go «Con fondo tenue»: a row without a shade of its own shows that tone, and says so. */
+  toned?: boolean;
   onMark: (mark: "bold" | "italic" | "underline") => void;
   onStyle: (style: BoxRowStyle | null) => void;
 }) {
@@ -1007,7 +1009,11 @@ function StyleItems({ parts, style, styled, onMark, onStyle }: {
       <Item onClick={() => onMark("underline")} data-box-mark="underline">{check(style.underline)}Subrayado</Item>
       <Separator />
       {SHADES.map(({ shade, label }) => (
-        <Item key={shade} onClick={() => onStyle({ shade })} data-box-shade-option={shade}>{check(style.shade === shade)}{label}</Item>
+        <Item key={shade} onClick={() => onStyle({ shade })} data-box-shade-option={shade}>
+          {check(style.shade === shade)}
+          {/* Video 9.16, 03:06: «está sin sombreado… y me aparece sombreado»: the tone is the box's, not the row's. */}
+          {shade === "none" && toned ? "Sin sombreado propio (fondo tenue del recuadro)" : label}
+        </Item>
       ))}
       <Sub>
         <SubTrigger data-box-size-menu="">Tamaño</SubTrigger>
@@ -1064,6 +1070,7 @@ function RowMenu(props: {
         parts={props.parts}
         style={row.style}
         styled={styled}
+        toned={boxStyleOf(table).relief === "tone"}
         onMark={props.onMark}
         onStyle={(style) => change((layout) => withBoxRowStyle(layout, row.key, style))}
       />

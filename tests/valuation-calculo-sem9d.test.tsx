@@ -14,13 +14,16 @@ import { editGeneratedTable, layoutOf, sourceOf, applyTableLayout } from "../src
 import { toMachineryCostEngineInput } from "../src/features/valuations/calculation/machinery-types";
 import { machineryInputSchema } from "../src/features/valuations/calculation/machinery-schemas";
 import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
+import { DocumentTable } from "../src/features/valuations/components/document-table";
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { DocumentParagraph } from "../src/features/valuations/components/document-paragraph";
 import type { Concept, TableContent } from "../src/features/valuations/model";
 import { DEFAULT_FORMULA_DISPLAY } from "../src/features/valuations/services/formula-notation";
 import { labelGuideColumns } from "../src/features/valuations/services/concept-presentation";
+import { BOX_SHADOW_COLOR } from "../src/features/valuations/services/document-palette";
 import { conceptPrints } from "../src/features/valuations/services/hidden-content";
 import { CURRENT_PRINT_VERSION, printsWith } from "../src/features/valuations/services/print-version";
-import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
+import { ensureTableV2, type TableSummaryBox, type TableV2 } from "../src/features/valuations/services/table";
 import { workbookCost } from "./machinery-workbook.fixture";
 
 const close = (actual: number, expected: number, label: string) => assert.ok(Math.abs(actual - expected) < 1e-6, `${label}: ${actual} ≠ ${expected}`);
@@ -98,4 +101,16 @@ test("9.16.2: from print rule 6 a concept's label takes at most half of its colu
   assert.equal(labelGuideColumns(60, { roomForValue: true }), "minmax(min(60px, 50%), min-content) minmax(0, 1fr)");
   assert.equal(CURRENT_PRINT_VERSION, 6);
   assert.equal(printsWith(5, 6), false);
+});
+
+test("9.17.9: «Con sombra» prints the darker shadow from print rule 6; a dictamen concluded before keeps the light one", () => {
+  const boxes: TableSummaryBox[] = [{ id: "valor", position: "bottom", align: "end", rows: [{ id: "valor", label: "VALOR COMPARATIVO DE MERCADO:", value: "$ 690,000.00", emphasis: "strong" }] }];
+  const table = ensureTableV2(generatedTable("motor-x", "Tabla", [textColumn("Concepto"), moneyColumn("Valor")], [["a", "$ 10.00"]], { summaryBoxes: boxes }) as TableContent);
+  const shadowed = { ...table, schema: { ...table.schema!, ownBoxes: { boxStyle: { relief: "shadow" as const } } } };
+  const print = (version: number) => renderToStaticMarkup(<PrintVersionProvider version={version}><DocumentTable variant="report" table={shadowed as unknown as TableContent} /></PrintVersionProvider>);
+  assert.ok(print(6).includes("box-shadow:2px 2px 0 color-mix(in srgb, var(--doc-rule, #A9BCD6) 55%, #1a1a1a)"));
+  assert.ok(BOX_SHADOW_COLOR.startsWith("color-mix("));
+  const before = print(5);
+  assert.match(before, /shadow-\[2px_2px_0_var\(--doc-rule,#A9BCD6\)\]/);
+  assert.doesNotMatch(before, /color-mix/);
 });
