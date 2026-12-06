@@ -51,6 +51,11 @@ import {
   setCellResultFormat,
   setColumnFormat,
   setColumnHidden,
+  setCheckBoxColumn,
+  checkBoxOf,
+  toggledCheckBox,
+  CHECK_BOX_ON,
+  CHECK_BOX_OFF,
   setColumnWidth,
   setRowHidden,
   sortTableRows,
@@ -741,6 +746,7 @@ function SortableColumnHeader({
     hidden,
     canHide: true,
     headerGroup: groupChoice ? { title: groupChoice.group.title, inside: groupChoice.inside } : null,
+    checkBoxes: Boolean(column.checkBox),
     // A table the calculation writes: its columns are hidden, not deleted, and its rows keep the calculation's order.
     reasons: calculatedColumnReasons(calculated, column.id),
   }), {
@@ -901,11 +907,6 @@ function capturedFieldHasFormula(address: { table: string; row: string; column: 
   return Boolean(field?.dataset.formula?.trim().startsWith("=") || (field?.dataset.systemFormula && !field.value));
 }
 
-/** The marks of the option tables the calculation prints («Nuevo igual ( X )»), for any cell. */
-const CHECK_BOX_ON = "( X )";
-const CHECK_BOX_OFF = "( )";
-const isCheckedBox = (cell: TableCellV2 | undefined) => cell?.kind === "value" && /^\(\s*x\s*\)$/i.test(cell.value.trim());
-
 /** What a figure of the calculation says of being written over (video 9.17): the calculation warns, it never blocks. */
 const TYPE_OVER_HINT = "Puedes escribir encima un valor o una fórmula; vacía la celda para volver a la cifra del sistema.";
 const typedOverHint = (formula: string | null) =>
@@ -1005,6 +1006,14 @@ function EditableTableCell({
   const typedOver = systemFigure && cell?.typedOver === true;
   // A figure the calculation cannot give yet («—») in a table captured in place: marked from the start, in every row (video 8.7, 5:39).
   const missingData = calculatedCell && !typedOver && Boolean(calculatedTable?.inPlace) && cell?.kind === "value" && cell.value.trim() === MISSING_FIGURE;
+  // A check box «( X ) / ( )» of a table of his or a copy of the calculation's: marked with a click, as the calculation's
+  // (video 9.16, 21:00); typed in, through the keyboard or a double click, it is text again.
+  const boxText = cell?.kind === "value" ? cell.value : "";
+  const box = !captured && !calculatedCell && !readOnly && !isFormula && (cell === undefined || cell.kind === "value")
+    ? checkBoxOf(boxText) ?? (column.checkBox && !boxText.trim() ? { label: "", checked: false } : null)
+    : null;
+  const [editingBox, setEditingBox] = useState(false);
+  const beforeBoxClick = useRef<string | null>(null);
 
   /* ---- What was already written in the column, offered while typing ---- */
   const [typed, setTyped] = useState<string | null>(null);
@@ -1367,7 +1376,8 @@ function EditableTableCell({
         return;
       }
       case "check-box":
-        setValue(isCheckedBox(cell) ? CHECK_BOX_OFF : CHECK_BOX_ON);
+        // A box keeps what it says before its mark («Nuevo igual ( X )»).
+        setValue(checkBoxOf(boxText) ? toggledCheckBox(boxText) : CHECK_BOX_ON);
         return;
       case "remove-formula":
       case "clear":
@@ -1473,6 +1483,7 @@ function EditableTableCell({
                 }}
                 onBlur={(event) => {
                   setFocused(false);
+                  setEditingBox(false);
                   closeSuggestions();
                   commitRef();
                   // A figure of the calculation typed over and left empty is the calculation's again.
@@ -1519,6 +1530,37 @@ function EditableTableCell({
                 </span>
               ) : null}
             </div>
+            {box && !editingBox && !formulaMode && !focused ? (
+              <button
+                type="button"
+                className={cn(
+                  "absolute inset-0 z-10 flex items-center rounded-sm px-1 text-xs whitespace-pre tabular-nums transition-colors motion-reduce:transition-none hover:bg-primary/10",
+                  box.label ? "justify-start" : "justify-center",
+                  box.checked && "font-semibold",
+                )}
+                style={cellStyleCss(cellStyle)}
+                aria-pressed={box.checked}
+                aria-label={`${box.label || column.name}: ${box.checked ? "marcada" : "sin marcar"}`}
+                title="Clic: marcar o desmarcar. Doble clic: escribir en la celda."
+                data-check-box={box.checked ? "on" : "off"}
+                data-row={rowIndex}
+                data-col={columnIndex}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  beforeBoxClick.current = boxText;
+                  setValue(toggledCheckBox(boxText || CHECK_BOX_OFF));
+                }}
+                onDoubleClick={() => {
+                  // The double click writes in the cell: the mark its first click changed stays as it was.
+                  if (beforeBoxClick.current !== null) setValue(beforeBoxClick.current);
+                  beforeBoxClick.current = null;
+                  setEditingBox(true);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+              >
+                {box.label ? `${box.label} ` : ""}{box.checked ? CHECK_BOX_ON : "(   )"}
+              </button>
+            ) : null}
             {list && !formulaMode && !writingFormula ? list.control : null}
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
@@ -1992,6 +2034,11 @@ export function TableEditorItem({
       case "sort-desc": onUpdate(table.id, v2Updater((v2) => sortTableRows(v2, columnId, action === "sort-asc" ? "asc" : "desc", formulaResults))); return;
       case "hide-column": onUpdate(table.id, v2Updater((v2) => setColumnHidden(v2, columnId, true))); return;
       case "show-column": onUpdate(table.id, v2Updater((v2) => setColumnHidden(v2, columnId, false))); return;
+      case "check-box-column": {
+        const on = !tableV2.columns.find((column) => column.id === columnId)?.checkBox;
+        onUpdate(table.id, v2Updater((v2) => setCheckBoxColumn(v2, columnId, on)));
+        return;
+      }
       case "delete-column": ctxDeleteColumn(columnId); return;
       default:
         return;
@@ -2257,8 +2304,18 @@ export function TableEditorItem({
       checkBox: () => {
         const open = selection.points.filter((point) => point.row >= 0 && !lockedPoint(point) && !systemPoint(point));
         if (!open.length) return;
-        const marked = open.every((point) => isCheckedBox(tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""]));
-        onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, open.map((point) => ({ ...cellAt(point), text: marked ? CHECK_BOX_OFF : CHECK_BOX_ON })))));
+        const textOf = (point: GridPoint) => {
+          const cell = tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""];
+          return cell?.kind === "value" ? cell.value : "";
+        };
+        const marked = open.every((point) => checkBoxOf(textOf(point))?.checked === true);
+        // Each box keeps what it says before its mark; all go marked, or unmarked when all were.
+        const written = (text: string) => {
+          const box = checkBoxOf(text);
+          const mark = marked ? CHECK_BOX_OFF : CHECK_BOX_ON;
+          return box?.label ? `${box.label} ${mark}` : mark;
+        };
+        onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, open.map((point) => ({ ...cellAt(point), text: written(textOf(point)) })))));
       },
     };
   };

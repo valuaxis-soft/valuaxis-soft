@@ -22,7 +22,7 @@ export type TableMenuAction =
   | "cut" | "copy" | "paste" | "paste-values"
   | "insert-row-above" | "insert-row-below" | "insert-column-left" | "insert-column-right" | "delete-row" | "delete-column"
   | "edit-formula" | "fill-column" | "fill-row" | "fill-column-empty" | "fill-row-empty" | "remove-formula"
-  | "format" | "format-decimals" | "clear" | "check-box"
+  | "format" | "format-decimals" | "clear" | "check-box" | "check-box-column"
   | "bold" | "italic" | "underline" | "align" | "clear-format" | "copy-format-column" | "copy-format-row"
   | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
   | "duplicate-row" | "move-row-up" | "move-row-down" | "hide-row" | "show-row"
@@ -111,6 +111,8 @@ export type ColumnMenuTarget = {
    * dragging it through every column on the way.
    */
   headerGroup?: { title: string; inside: boolean } | null;
+  /** Whether it is a column of check boxes «( X ) / ( )»; absent, the item is not offered. */
+  checkBoxes?: boolean;
   reasons?: MenuReasons;
 };
 
@@ -235,6 +237,8 @@ function columnMenu(kind: TableMenuKind, target: ColumnMenuTarget): TableMenuGro
       own({ action: "column-width", label: "Ancho de columna…" }, true, ""),
       own({ action: "column-format", label: "Unidades de valor de la columna", submenu: "units" }, true, ""),
       own({ action: "column-decimals", label: "Decimales de la columna", submenu: "decimals" }, true, ""),
+      // Every cell of the column a check box, marked with a click (video 9.16, 21:00).
+      ...(target.checkBoxes === undefined ? [] : [{ action: "check-box-column" as const, label: "Columna de casillas ( X ) / ( )", checked: target.checkBoxes }]),
       own({ action: "sort-asc", label: "Ordenar A→Z" }, true, ""),
       own({ action: "sort-desc", label: "Ordenar Z→A" }, true, ""),
       disabledWhen(

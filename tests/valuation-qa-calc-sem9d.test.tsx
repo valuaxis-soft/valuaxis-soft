@@ -9,9 +9,10 @@ import { MACHINERY_EXPENSE_AMOUNTS_LABEL, MACHINERY_INDEXED_UNIT_NOTE, machinery
 import { EMPTY_MACHINERY_INDEXATION, EMPTY_MACHINERY_ITEM, toMachineryCostEngineInput, type MachineryCostDto } from "../src/features/valuations/calculation/machinery-types";
 import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
 import { tableContextMenu } from "../src/features/valuations/services/table-context-menu";
+import { shownSummaryRows } from "../src/features/valuations/components/calculation/conclusion-panel";
 import type { AppSection, Block, TableContent } from "../src/features/valuations/model";
 import { buildFormulaIndex, columnLetter, compileFormula } from "../src/features/valuations/services/formula-references";
-import { NUMERIC_CELL_MESSAGE, ensureTableV2, isInferredNumericColumn, numericCellProblem, setCellFormula, type TableV2 } from "../src/features/valuations/services/table";
+import { NUMERIC_CELL_MESSAGE, checkBoxOf, ensureTableV2, insertTableColumnBeside, insertTableRow, isCheckBoxColumn, isInferredNumericColumn, numericCellProblem, setCellFormula, setCheckBoxColumn, toggledCheckBox, type TableV2 } from "../src/features/valuations/services/table";
 import { evaluateTableFormulas, getCellDisplayValue } from "../src/features/valuations/services/table-formula-engine";
 
 function tableOf(id: string, title: string, columns: string[], rows: string[][]): TableV2 {
@@ -144,4 +145,44 @@ test("9.16.16: the second row of «V.R.N. instalado del bien» says what it is, 
   // A row of the calculation: hidden, not deleted (generated-visibility.ts, the layout's hiddenRows).
   const items = tableContextMenu("editable", { kind: "row", canInsert: true, canMoveUp: true, canMoveDown: false, hidden: false, canHide: true, canDelete: true }).flat();
   assert.ok(items.some((item) => item.action === "hide-row" && !item.disabled));
+});
+
+test("9.16.14: a check box «( X ) / ( )» toggles keeping its label, and a column of them gives new rows and columns beside it their box", () => {
+  assert.deepEqual(checkBoxOf("( X )"), { label: "", checked: true });
+  assert.deepEqual(checkBoxOf("Nuevo Igual ( X )"), { label: "Nuevo Igual", checked: true });
+  assert.deepEqual(checkBoxOf("Usado Igual ( )"), { label: "Usado Igual", checked: false });
+  assert.equal(checkBoxOf("Superficie (m²)"), null);
+  assert.equal(toggledCheckBox("Nuevo Igual ( X )"), "Nuevo Igual ( )");
+  assert.equal(toggledCheckBox("( )"), "( X )");
+
+  // A copy of the calculation's «Cotización»: its cells are boxes, and a column inserted beside them is one too.
+  const copy = tableOf("cotizacion-copia", "Cotización", ["Nuevo Igual", "Usado Igual"], [["Nuevo Igual ( X )", "Usado Igual ( )"]]);
+  assert.equal(isCheckBoxColumn(copy, copy.columns[1].id), true);
+  const wider = insertTableColumnBeside(copy, copy.columns[1].id, "right", "Similar Nuevo");
+  const added = wider.columns.find((column) => column.name === "Similar Nuevo")!;
+  assert.equal(added.checkBox, true);
+  assert.equal((wider.rows[0].cells[added.id] as { value: string }).value, "( )");
+
+  // A table of his own: «Columna de casillas» on a column of text.
+  const own = tableOf("propia", "Equipo", ["Concepto", "Incluido"], [["Grúa", ""], ["Cucharón", "sí"]]);
+  const boxes = setCheckBoxColumn(own, own.columns[1].id, true);
+  assert.deepEqual(boxes.rows.map((row) => (row.cells[own.columns[1].id] as { value: string }).value), ["( )", "sí ( )"]);
+  const longer = insertTableRow(boxes, boxes.rows.length);
+  assert.equal((longer.rows.at(-1)!.cells[own.columns[1].id] as { value: string }).value, "( )");
+  // Off, the marks stay as text and new rows come empty.
+  const off = setCheckBoxColumn(longer, own.columns[1].id, false);
+  assert.equal(off.columns[1].checkBox, undefined);
+  assert.equal((insertTableRow(off, 0).rows[0].cells[own.columns[1].id] as { value: string }).value, "");
+  // The column menu offers it, marked when it is on.
+  const item = tableContextMenu("editable", { kind: "column", canInsertBeside: true, canRename: true, canMoveLeft: true, canMoveRight: true, canDelete: true, hidden: false, canHide: true, checkBoxes: true })
+    .flat().find((entry) => entry.action === "check-box-column");
+  assert.equal(item?.checked, true);
+});
+
+test("resumen de valores: before any is chosen, a value «Sin calcular» does not come marked «Mostrar»", () => {
+  const calculation = { summaryRows: [], marketSource: "MAQUINARIA_VENTA", available: { costos: 21_000, "mercado-inmuebles": 560_000, ingresos: null }, methods: [] } as const;
+  assert.deepEqual(shownSummaryRows(calculation as never).map((row) => row.source), ["costos", "mercado-inmuebles"]);
+  // With a figure it comes marked, as always; the rows chosen are his.
+  assert.deepEqual(shownSummaryRows({ ...calculation, available: { ...calculation.available, ingresos: 1_000 } } as never).map((row) => row.source), ["costos", "mercado-inmuebles", "ingresos"]);
+  assert.deepEqual(shownSummaryRows({ ...calculation, summaryRows: [{ source: "ingresos", label: "Rentas" }] } as never).map((row) => row.source), ["ingresos"]);
 });
