@@ -80,6 +80,24 @@ test("R6: a page the portal does not let open is not counted, and the appraiser 
   assert.equal((await quotaOf(fixture)).used, 0);
 });
 
+test("N4: a link that opens a page which is not a listing is not counted, and the appraiser is told so", async () => {
+  const fixture = await createValuationFixture();
+  const notAListing = `Example Domain
+This domain is for use in documentation examples without needing permission. Avoid use in operations.
+Learn more`;
+  // The model finds nothing of a good: at most the page's own words as other facts.
+  const fake = createFakeAiGateway({ pageFetch: { text: notAListing }, extraction: { otherFacts: ["This domain is for use in documentation examples"] } });
+  overrideAiGateway(fake.gateway);
+  await assert.rejects(
+    readListingFromLink(fixture.publicId, fixture.user, { url: "https://example.com/", type: "INMUEBLE_VENTA", target: "market" }, origin),
+    (error: unknown) => error instanceof AiAssistError && error.status === 422 && /no es un anuncio/.test(error.message) && /No se contó entre los 25 anuncios con IA/.test(error.message),
+  );
+  assert.deepEqual(fake.fetched, ["https://example.com/"]);
+  assert.equal((await quotaOf(fixture)).used, 0, "the 25 listings with AI stay as they were");
+  const audit = await prisma.auditoria.findFirst({ where: { SIdentificadorEntidad: fixture.publicId, SAccion: "AI_LISTING_LINK" }, orderBy: { IdAuditoria: "desc" } });
+  assert.equal((audit?.JMetadatos as { listing?: number } | null)?.listing, 0, "the reading is recorded as not a listing");
+});
+
 test("R6: a valuation with its 25 listings with AI reads no more links", async () => {
   const fixture = await createValuationFixture();
   const fake = createFakeAiGateway({ pageFetch: { text: PAGE }, extraction: { price: "$2,350,000" } });

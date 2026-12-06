@@ -16,7 +16,7 @@ import {
   recordUsage,
   type RequestOrigin,
 } from "@/features/ai/ai-assist.service";
-import { countProposed, LISTING_TEXT_MAX, LISTING_TEXT_MIN, type ListingColumn, type ListingProposal } from "@/features/ai/listing-extraction";
+import { countProposed, LISTING_TEXT_MAX, LISTING_TEXT_MIN, readsAsListing, type ListingColumn, type ListingProposal } from "@/features/ai/listing-extraction";
 import type { AuthUser } from "@/features/auth/model";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { findValuation } from "../calculation/access";
@@ -38,6 +38,9 @@ export function linkFailureMessage(failure: string): string {
   return `No se pudo abrir la liga del anuncio. ${paste}`;
 }
 
+/** A page that opened but holds no listing: no price and no datum of the good (N4, QA of 6 dic 2026). */
+export const LINK_NOT_A_LISTING = "La IA abrió la liga, pero esa página no es un anuncio: no dice precio ni datos del bien. No se contó entre los 25 anuncios con IA de este avalúo. Revisa que la liga lleve al anuncio, o ábrelo en tu navegador, copia su texto y pégalo en «Texto del anuncio».";
+
 /** What the page did not let be read: too little text to be a listing. */
 export const LINK_PAGE_EMPTY = "La página de la liga casi no tiene texto (el portal la arma al abrirse en el navegador). Ábrela en tu navegador, copia el texto del anuncio y pégalo en «Texto del anuncio».";
 
@@ -51,7 +54,7 @@ export type ListingLinkReading = {
 /**
  * Opens the link with the provider, reads its listing and counts it. A
  * valuation with its 25 listings with AI does not read more; a page that does
- * not open is not counted.
+ * not open, or that opens and is not a listing, is not counted.
  */
 export async function readListingFromLink(
   publicId: string,
@@ -75,6 +78,13 @@ export async function readListingFromLink(
       throw new AiAssistError(opened.page ? LINK_PAGE_EMPTY : linkFailureMessage(opened.failure ?? ""), 422);
     }
     const { proposal, usage } = await extractListingOnce(gateway, { text, url: input.url, columns: input.columns });
+    if (!readsAsListing(proposal)) {
+      await recordUsage({
+        feature: "LISTING_LINK", publicId, user, origin, usage: [opened.usage, usage], result: "RECHAZADO",
+        detail: { opened: 1, characters: text.length, proposed: countProposed(proposal), listing: 0 },
+      });
+      throw new AiAssistError(LINK_NOT_A_LISTING, 422);
+    }
     await recordLinkReading({ valuation, organizationId: user.organizationId, userId: user.id, type: input.type, target: input.target, url: input.url });
     await recordUsage({
       feature: "LISTING_LINK", publicId, user, origin, usage: [opened.usage, usage], result: "EXITOSO",
