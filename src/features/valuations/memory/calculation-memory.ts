@@ -62,6 +62,7 @@ import { getDisplayColumns, type TableFormula, type TableV2 } from "../services/
 import { evaluateTableFormulas, getCellPrintedValue } from "../services/table-formula-engine";
 import { conceptTakesFormula } from "../services/valuation-formulas";
 import { getBlockFlowApartadoOrder } from "../services/visible-numbering";
+import { CURRENT_PRINT_VERSION, printsWith } from "../services/print-version";
 
 /* ================================================================== */
 /*  MODEL                                                              */
@@ -206,6 +207,8 @@ export type CalculationMemoryInput = {
   record?: MemoryRecord;
   /** Concluded before print rules 2: its memory reads as it was issued. */
   issued?: boolean;
+  /** The print rules it was concluded with (print-version.ts); absent, the current ones. */
+  printVersion?: number;
 };
 
 /* ================================================================== */
@@ -556,7 +559,7 @@ function costTypedFormulas(cost: CostCalculationDto): MemoryCapturedFormula[] {
 }
 
 /** The engine runs of a valuation, in the order of the document: markets, costs, income, conclusion. */
-export function engineRuns(calculations: MemoryCalculations): EngineRun[] {
+export function engineRuns(calculations: MemoryCalculations, printVersion = CURRENT_PRINT_VERSION): EngineRun[] {
   const runs: EngineRun[] = [];
   const machinery = calculations.machinery?.applies ? calculations.machinery : null;
 
@@ -585,7 +588,10 @@ export function engineRuns(calculations: MemoryCalculations): EngineRun[] {
         title: "Enfoque de costos · Maquinaria y equipo",
         sectionKey: "COSTOS",
         captured: typedFormulas(machinery.cost.formulas, machinery.cost, { rows: { attachments: refRow("Aditamento", machinery.cost.attachments) } }),
-        ...(input.ok ? run((trace) => computeMachineryCost(input.input, trace)) : { trace: null, pending: input.reason }),
+        // Concluded before print rules 6, the attachments keep the steps it was issued with.
+        ...(input.ok
+          ? run((trace) => computeMachineryCost(printsWith(printVersion, 6) ? input.input : { ...input.input, issuedAttachmentSteps: true }, trace))
+          : { trace: null, pending: input.reason }),
       });
     }
     if (machinery.configured.market) {
@@ -705,7 +711,7 @@ function approachLocation(sections: AppSection[], sectionKey: string, title: str
 
 export function buildCalculationMemory(input: CalculationMemoryInput): CalculationMemory {
   const storedByKey = new Map(input.stored.map((run) => [run.key, run]));
-  const approaches = engineRuns(input.calculations).map((engine): MemoryApproach => {
+  const approaches = engineRuns(input.calculations, input.printVersion).map((engine): MemoryApproach => {
     const stored = storedByKey.get(engine.key);
     const steps = engine.trace?.steps.map((step) => memoryStep(input.issued ? issuedStep(step) : step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
     return {

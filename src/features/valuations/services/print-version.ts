@@ -133,6 +133,15 @@
  *    - «Con sombra» of the boxes prints a darker shadow, the palette's rule
  *      mixed with the ink, so a box shaded in the strong colour shows it too
  *      (video 9.17, 09:03; document-palette.ts, BOX_SHADOW_COLOR).
+ *    - The calculation memory of a machinery valuation gives each attachment
+ *      its «Gastos» and «Vida útil remanente» steps, and its FEd reads
+ *      «vur / vidaUtil» (video 9.17, 00:00, the figures typed over); one
+ *      concluded before keeps the steps, their numbers and the FEd
+ *      «(vidaUtil − edad) / vidaUtil» it was issued with (engine/machinery.ts,
+ *      `issuedAttachmentSteps`; QA of 6 Dec 2026). The figures are the same.
+ *    - «Valor de cotización en MXN» of the item with the indexation on prints
+ *      the quotation times the exchange rate, not the indexed V.R.N.
+ *      (machinery-document.ts; QA of 6 Dec 2026).
  *    Not gated, because a dictamen concluded before cannot hold what they
  *    read: a formula saved with only its legend prints the legend (video
  *    9.16, 07:41; «Guardar fórmula» needed a formula before), and a figure of
