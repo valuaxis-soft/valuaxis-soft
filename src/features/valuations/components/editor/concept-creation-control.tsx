@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { UNTITLED_CARATULA_CONCEPT } from "@/features/valuations/services/caratula-blocks";
 import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
+import { useCloseAddMenu } from "./add-menu-context";
 import { openNextFormula } from "./formula-concept-field";
 import { usePopoverDragGuard } from "./popover-drag-guard";
 
@@ -62,6 +63,7 @@ export function ConceptCreationControl({
 }) {
   const [open, setOpen] = useState(false);
   const keepOpen = usePopoverDragGuard();
+  const closeAddMenu = useCloseAddMenu();
   return (
     <Popover
       open={open}
@@ -113,6 +115,8 @@ export function ConceptCreationControl({
                   openNextFormula();
                   onAddConcept("formula");
                   setOpen(false);
+                  // Its window opens next: the «Agregar» menu around this list closes too, not left behind it.
+                  closeAddMenu?.();
                 }}>
                 {FORMULA_KIND_LABEL}
               </Button>

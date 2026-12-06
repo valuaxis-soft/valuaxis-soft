@@ -13,6 +13,7 @@ import { Columns3, MapPinned, Plus, Rows3, Sigma, SquareCheckBig } from "lucide-
 
 import type { NewTableKind } from "../workspace/model/content-factories";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
+import { CloseAddMenuContext } from "./add-menu-context";
 import { AddSignatureItems } from "./document-signers-context";
 import type { EditorCapabilities } from "./editor-capabilities";
 import { openNextFormula } from "./formula-concept-field";
@@ -88,6 +89,7 @@ export function ContentCreationControl({
       />
       <PopoverContent align="start" className="w-64 p-2" data-content-creation="">
         {/* Larger than a menu: the options are read at a glance. */}
+        <CloseAddMenuContext.Provider value={() => setOpen(false)}>
         <div className="flex flex-col gap-1">
           {canAddConcept ? conceptControl : null}
           {canAddConcept && onAddFormula ? (
@@ -184,6 +186,7 @@ export function ContentCreationControl({
             </>
           ) : null}
         </div>
+        </CloseAddMenuContext.Provider>
       </PopoverContent>
     </Popover>
   );
