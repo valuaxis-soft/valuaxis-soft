@@ -108,8 +108,20 @@ export interface BillingGateway {
 
   /** Hosted Checkout in subscription mode. */
   createCheckoutSession(input: CheckoutUrls & { customerId: string; priceId: string; trialDays: number | null }): Promise<GatewayCheckoutSession>;
-  /** Hosted Checkout in payment mode: one charge of `quantity` units of a one-time price, with a Stripe invoice/receipt. */
-  createPaymentCheckoutSession(input: CheckoutUrls & { customerId: string; priceId: string; quantity: number; description: string }): Promise<GatewayCheckoutSession>;
+  /**
+   * Hosted Checkout in payment mode: one charge of `quantity` units of a one-time price, with a Stripe invoice/receipt.
+   * `discountedUnit` charges another unit amount for this session only (a user's discount), on the same product: no
+   * price is created or changed in the catalog.
+   */
+  createPaymentCheckoutSession(
+    input: CheckoutUrls & {
+      customerId: string;
+      priceId: string;
+      quantity: number;
+      description: string;
+      discountedUnit?: { productId: string; currency: string; unitAmount: number } | null;
+    },
+  ): Promise<GatewayCheckoutSession>;
   retrieveCheckoutSession(id: string): Promise<GatewayCheckoutSession | null>;
 
   retrieveSubscription(id: string): Promise<GatewaySubscription | null>;

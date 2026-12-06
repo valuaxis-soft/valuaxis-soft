@@ -45,7 +45,7 @@ function snooze() {
 
 /**
  * «Verifica tu teléfono»: a small card in the corner of every private page
- * while the phone is not verified. It never blocks the work; «Ahora no» hides
+ * while the phone is not verified (concluding needs it). It never blocks the work; «Ahora no» hides
  * it for three days. On «Mi cuenta» it is not needed.
  */
 export function PhoneReminderBanner({ required }: { required: boolean }) {
@@ -70,8 +70,8 @@ export function PhoneReminderBanner({ required }: { required: boolean }) {
           <p className="font-medium">Verifica tu teléfono</p>
           <p className="text-muted-foreground">
             {required
-              ? "Lo necesitas para crear avalúos. Te mandamos un código por SMS o WhatsApp; toma un minuto."
-              : "Te mandamos un código por SMS o WhatsApp; toma un minuto y protege tu cuenta."}
+              ? "Lo necesitas para crear y concluir avalúos. Te mandamos un código por SMS o WhatsApp; toma un minuto."
+              : "Lo necesitas para concluir avalúos. Te mandamos un código por SMS o WhatsApp; toma un minuto."}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Link href="/cuenta#telefono" className={cn(buttonVariants({ size: "sm" }))}>

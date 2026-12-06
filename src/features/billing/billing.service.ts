@@ -27,10 +27,11 @@ import {
   valuaxisMetadata,
 } from "./billing-rules";
 import { findSellablePackages } from "./credit-packages.service";
-import { MAX_PURCHASE_QUANTITY, packagePricing } from "./credit-rules";
+import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing } from "./credit-rules";
 import { getCreditSummary, listCreditMovements, type CreditMovementDto } from "./credits.service";
 import { bankTransferForDisplay } from "./payment-instructions";
 import { getActivePriceNotice, getUnitPrice, unitPriceDto, type PriceNoticeDto, type UnitPriceDto } from "./unit-price.service";
+import { getActiveDiscount } from "./operator-benefits.service";
 import { getFiscalData, type InvoicingOverviewDto } from "./invoicing.service";
 import { findBillingCustomer, refreshOrganizationSubscription } from "./subscription-sync.service";
 
@@ -80,8 +81,10 @@ export type CreditsOverviewDto = {
   movements: CreditMovementDto[];
   /** Every sellable package, as the catalog has it; the page sells only the unit price. */
   packages: CreditPackageDto[];
-  /** The price of one Avalúo Disponible (commercial policies 1.2); null when none is published. */
+  /** The price of one Avalúo Disponible (commercial policies 1.2), with the viewer's discount if any; null when none is published. */
   unitPrice: UnitPriceDto | null;
+  /** The discount the operator gave the signed-in user: what they pay when they buy; `listTotal` is the published price. */
+  discount: { percent: number; listTotal: number } | null;
   maxQuantity: number;
 };
 
@@ -137,10 +140,16 @@ async function trialDaysFor(organizationId: number, plan: { BPermitePrueba: bool
   return previous === 0 ? plan.IDiasPrueba : null;
 }
 
-export async function getBillingOverview(organizationId: number, gateway: BillingGateway | null, now = new Date()): Promise<BillingOverviewDto> {
+/** `viewerUserId`: who looks; a discount of theirs shows in the price, since it applies when they buy. */
+export async function getBillingOverview(
+  organizationId: number,
+  gateway: BillingGateway | null,
+  now = new Date(),
+  viewerUserId: number | null = null,
+): Promise<BillingOverviewDto> {
   // A price change whose date arrived takes effect before the price is shown.
   const unit = await getUnitPrice(now);
-  const [subscription, plans, organization, summary, movements, packages, customer, fiscalData, priceNotice] = await Promise.all([
+  const [subscription, plans, organization, summary, movements, packages, customer, fiscalData, priceNotice, discount] = await Promise.all([
     findCurrentSubscription(organizationId),
     findSellablePlans({}, now),
     prisma.organizacion.findUniqueOrThrow({ where: { IdOrganizacion: organizationId }, select: { BCobroPorAvaluo: true } }),
@@ -150,7 +159,9 @@ export async function getBillingOverview(organizationId: number, gateway: Billin
     findBillingCustomer(organizationId),
     getFiscalData(organizationId),
     getActivePriceNotice(now),
+    viewerUserId === null ? null : getActiveDiscount(viewerUserId),
   ]);
+  const listUnit = unit ? unitPriceDto(unit) : null;
   const paid = isLiveStripeSubscription(subscription);
   const cancelsAt = (subscription?.JMetadatos as { stripe?: { cancelAt?: string | null } } | null)?.stripe?.cancelAt ?? null;
   const currentPrice = subscription?.precioPlan;
@@ -173,7 +184,8 @@ export async function getBillingOverview(organizationId: number, gateway: Billin
         expired: summary.trial.expired,
       },
       enforced: organization.BCobroPorAvaluo,
-      unitPrice: unit ? unitPriceDto(unit) : null,
+      unitPrice: listUnit && discount ? discountedUnitPrice(listUnit, discount.percent) : listUnit,
+      discount: listUnit && discount ? { percent: discount.percent, listTotal: listUnit.total } : null,
       maxQuantity: MAX_PURCHASE_QUANTITY,
       movements,
       packages: packages.map((pkg) => ({

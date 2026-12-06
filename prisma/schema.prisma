@@ -402,6 +402,7 @@ model Usuario {
   suspensionesCuenta           SuspensionCuenta[]            @relation("SuspensionCuentaUsuario")
   suspensionesOperadas         SuspensionCuenta[]            @relation("SuspensionCuentaOperador")
   suspensionesTerminadas       SuspensionCuenta[]            @relation("SuspensionCuentaOperadorFin")
+  descuentos                   DescuentoUsuario[]
   publicacionesBlogCreadas     PublicacionBlog[]             @relation("PublicacionBlogCreacion")
   publicacionesBlogModificadas PublicacionBlog[]             @relation("PublicacionBlogModificacion")
   avisosCorreo                 AvisoCorreo[]
@@ -451,6 +452,29 @@ model SuspensionCuenta {
 
   @@index([IdUsuario, DFechaSolicitud(sort: Desc)], map: "devpware_suspensiones_cuentas_IdUsuario_idx")
   @@map("devpware_suspensiones_cuentas")
+}
+
+/// A discount the operator grants a user on the unit price Stripe charges when that user buys (migration 072,
+/// docs/COBRO.md). Never deleted: removing it writes DFechaFin. One in force per user (partial unique index
+/// on IdUsuario where DFechaFin is null, only in the migration).
+model DescuentoUsuario {
+  IdDescuentoUsuario    Int       @id @default(autoincrement()) @map("IdDescuentoUsuario")
+  UIdentificadorPublico String    @unique(map: "devpware_descuentos_usuarios_UIdentificadorPublico_key") @default(dbgenerated("gen_random_uuid()")) @map("UIdentificadorPublico") @db.Uuid
+  IdUsuario             Int       @map("IdUsuario")
+  /// Percent off the unit price with IVA: more than 0, less than 100.
+  NPorcentaje           Decimal   @map("NPorcentaje") @db.Decimal(5, 2)
+  SMotivo               String?   @map("SMotivo") @db.VarChar(500)
+  DFechaInicio          DateTime  @default(now()) @map("DFechaInicio") @db.Timestamptz(3)
+  DFechaFin             DateTime? @map("DFechaFin") @db.Timestamptz(3)
+  /// The operator's email who granted it, and who removed it.
+  SOtorgadoPor          String    @map("SOtorgadoPor") @db.VarChar(180)
+  SRetiradoPor          String?   @map("SRetiradoPor") @db.VarChar(180)
+  DFechaModificacion    DateTime  @default(now()) @updatedAt @map("DFechaModificacion") @db.Timestamptz(3)
+
+  usuario Usuario @relation(fields: [IdUsuario], references: [IdUsuario], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([IdUsuario, DFechaInicio(sort: Desc)], map: "devpware_descuentos_usuarios_IdUsuario_idx")
+  @@map("devpware_descuentos_usuarios")
 }
 
 /// Every notice sent by email (inactivity, retention, suspension, closure, reactivation) with its date,

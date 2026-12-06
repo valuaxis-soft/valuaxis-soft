@@ -45,7 +45,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
     }
   }
 
-  const overview = await getBillingOverview(user.organizationId, gateway);
+  const overview = await getBillingOverview(user.organizationId, gateway, new Date(), user.id);
   let notice: BillingNotice = null;
   if (stripeUnreachable) notice = "unreachable";
   else if (checkout === "exito") notice = overview.current?.paid ? "paid" : "confirming";

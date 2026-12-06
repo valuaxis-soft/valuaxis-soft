@@ -11,6 +11,7 @@ import { workAsyncStorage, type WorkStore } from "next/dist/server/app-render/wo
 import { workUnitAsyncStorage, type WorkUnitStore } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { POST as postValuation } from "../../src/app/api/avaluos/route";
 import { POST as duplicateValuation } from "../../src/app/api/avaluos/[id]/duplicar/route";
+import { POST as concludeValuation } from "../../src/app/api/avaluos/[id]/conclude/route";
 import { GET as getPhone } from "../../src/app/api/cuenta/telefono/route";
 import { POST as postCode } from "../../src/app/api/cuenta/telefono/codigo/route";
 import { POST as postCheck } from "../../src/app/api/cuenta/telefono/verificar/route";
@@ -195,6 +196,30 @@ test("with the switch on, creating or duplicating a valuation waits for the veri
   assert.equal(created.status, 201, JSON.stringify(created.body));
 });
 
+test("A1: concluding any valuation waits for the verified phone of whoever concludes, with the creation switch off", async () => {
+  useFakeTwilio();
+  overridePhoneVerificationRequired(false);
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture);
+  const conclude = () => call(jar, concludeValuation as Handler, `/api/avaluos/${fixture.publicId}/conclude`, {}, fixture.publicId);
+
+  const refused = await conclude();
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.code, "PHONE_VERIFICATION_REQUIRED");
+  assert.equal(refused.body.link, "/cuenta#telefono");
+  assert.match(refused.body.error!, /Para concluir avalúos verifica tu teléfono en «Mi cuenta»/);
+  const untouched = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId }, select: { DFechaConclusion: true } });
+  assert.equal(untouched.DFechaConclusion, null);
+  // «Mi cuenta» says why.
+  assert.equal((await call(jar, getPhone as Handler, "/api/cuenta/telefono")).body.data!.verified, false);
+
+  const e164 = `+52${inventedPhone()}`;
+  await sendCode(jar, e164);
+  assert.equal((await checkCode(jar, e164, fake.code)).status, 200);
+  const after = await conclude();
+  assert.notEqual(after.body.code, "PHONE_VERIFICATION_REQUIRED", JSON.stringify(after.body));
+});
+
 test("without the Twilio keys nothing is asked: the switch is ignored and the routes say it is not enabled", async (t) => {
   t.mock.method(console, "warn", () => undefined);
   overridePhoneVerificationGateway(null);
@@ -208,6 +233,8 @@ test("without the Twilio keys nothing is asked: the switch is ignored and the ro
   const read = await call(jar, getPhone as Handler, "/api/cuenta/telefono");
   assert.equal(read.body.data!.enabled, false);
   assert.equal(read.body.data!.required, false);
+  const conclusion = await call(jar, concludeValuation as Handler, `/api/avaluos/${fixture.publicId}/conclude`, {}, fixture.publicId);
+  assert.notEqual(conclusion.body.code, "PHONE_VERIFICATION_REQUIRED", "nobody could verify: concluding is not held back");
   const sent = await sendCode(jar, inventedPhone());
   assert.equal(sent.status, 503);
   assert.equal(sent.body.error, "La verificación de teléfono todavía no está habilitada.");

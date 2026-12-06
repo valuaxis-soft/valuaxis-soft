@@ -769,6 +769,11 @@ export const api = {
   operatorAccounts: {
     act: (input: JsonRecord) => request<JsonRecord>(`/operador/cuentas`, { method: "POST", body: JSON.stringify(input) }),
   },
+  /** Gifts and discounts of the operator for one user (docs/COBRO.md). */
+  operatorBenefits: {
+    act: (userId: string, input: JsonRecord) =>
+      request<JsonRecord>(`/operador/usuarios/${encodeURIComponent(userId)}/beneficios`, { method: "POST", body: JSON.stringify(input) }),
+  },
   /** Writing the blog of the site (/publicaciones, docs/BLOG.md). */
   blogAdmin: {
     create: (input: { title: string; category: BlogCategoryKey }) => request<{ id: string }>(`/publicaciones`, { method: "POST", body: JSON.stringify(input) }),

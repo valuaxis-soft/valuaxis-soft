@@ -308,6 +308,56 @@ describe("free trial", () => {
     assert.equal(grant.typeLabel, "Prueba gratuita");
   });
 
+  test("A2: every user gets their own three: the firm's lead keeps theirs as a team, and each appraiser who joins gets three apart", async (t) => {
+    t.mock.method(getEmailService(), "sendVerificationEmail", async () => undefined);
+    const legal = await getLegalAcceptanceContext();
+    const register = async (label: string, invitation: { organizationPublicId: string; organizationName: string } | null = null) => {
+      const form = new FormData();
+      const fields = {
+        name: label,
+        paternalLastName: "Inventado",
+        email: `${label.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`,
+        password: "Clave-Segura-2026!",
+        confirmPassword: "Clave-Segura-2026!",
+        phone: `33${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
+        specialty: "Inmuebles",
+        adultDeclaration: "on",
+        consentPrivacy: "on",
+        consentTerms: "on",
+      };
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      const parsed = parseRegisterInput(form);
+      assert.ok(parsed.ok);
+      const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: { ip: "203.0.113.73", userAgent: "pruebas", cookieHash: "hash-de-prueba" } }, invitation);
+      assert.ok(result.ok);
+      const own = await prisma.organizacion.findFirstOrThrow({ where: { IdUsuarioPropietario: result.userId } });
+      return { userId: result.userId, organization: own };
+    };
+    const trialOf = async (organizationId: number) => {
+      const summary = await getCreditSummary(organizationId);
+      return [summary.balance, summary.trial?.granted, summary.trial?.available];
+    };
+
+    // The lead registers and turns the personal space into the firm (as «Equipo» does): the three stay with the firm.
+    const lead = await register("Encargado");
+    assert.deepEqual(await trialOf(lead.organization.IdOrganizacion), [3, 3, 3]);
+    await prisma.organizacion.update({
+      where: { IdOrganizacion: lead.organization.IdOrganizacion },
+      data: { STipoAmbito: "TEAM", IdUsuarioPropietario: null, IdUsuarioFundador: lead.userId },
+    });
+    assert.deepEqual(await trialOf(lead.organization.IdOrganizacion), [3, 3, 3]);
+
+    // Two appraisers register from the firm's invitation: each one gets three of their own, and the firm is not given more.
+    const invitation = { organizationPublicId: lead.organization.UIdentificadorPublico, organizationName: lead.organization.SNombre };
+    const first = await register("Valuadora", invitation);
+    const second = await register("Valuador", invitation);
+    for (const appraiser of [first, second]) {
+      assert.notEqual(appraiser.organization.IdOrganizacion, lead.organization.IdOrganizacion);
+      assert.deepEqual(await trialOf(appraiser.organization.IdOrganizacion), [3, 3, 3], "three per account, from the moment it is created");
+    }
+    assert.deepEqual(await trialOf(lead.organization.IdOrganizacion), [3, 3, 3]);
+  });
+
   test("trial ones are consumed before paid ones; unused ones expire at the month, paid ones never", async () => {
     const { user } = await createAdmin("prueba-orden");
     const registeredAt = new Date("2026-11-01T18:00:00Z");

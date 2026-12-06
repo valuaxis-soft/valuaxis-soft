@@ -57,9 +57,10 @@ export function useValuationLifecycle({
     } catch (err) {
       if (err instanceof SessionExpiredError) onSessionExpired();
       else if (err instanceof ApiError && err.link) {
-        // The server names where to fix it (e.g. buy credits): offer the way there.
+        // The server names where to fix it (buy credits, verify the phone): offer the way there.
         const link = err.link;
-        toast.error(err.message, { action: { label: "Ir a Plan y facturación", onClick: () => window.location.assign(link) } });
+        const label = link.startsWith("/cuenta") ? "Verificar mi teléfono" : "Ir a Plan y facturación";
+        toast.error(err.message, { action: { label, onClick: () => window.location.assign(link) } });
       } else toast.error(err instanceof Error ? err.message : "No se pudo completar la acción.");
       setLifecyclePending(false);
     }

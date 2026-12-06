@@ -152,14 +152,25 @@ export type AccreditationDecision = {
 
 /**
  * An upload accredits on its own only when the SEP could be read, the cédula
- * is valid, the name matches the user's, the CURP is not already used by
- * another account and the user was never revoked. Anything else goes to
- * manual review.
+ * is valid, the name matches the user's and the user was never revoked.
+ * Anything else goes to manual review. A constancia another account holds
+ * never gets here (CONSTANCIA_HOLDING_STATES).
  */
+/**
+ * A constancia, and the cédula and CURP it carries, is recognized for one
+ * account only: the first that uploaded it, while its request stands (in
+ * review or accredited). Another account that uploads the same CURP, folio or
+ * cédula is refused (Álvaro, 5 Dec 2026). A request that was rejected or
+ * revoked lets it go, so the real holder can still upload it.
+ */
+export const CONSTANCIA_HOLDING_STATES = ["EN_REVISION", "ACREDITADO"] as const satisfies readonly AccreditationStatus[];
+
+export const CONSTANCIA_TAKEN_MESSAGE =
+  "Esta constancia ya está registrada en otra cuenta de Valuaxis Soft. Una constancia y su cédula solo se reconocen para una cuenta: la primera que la subió. Si eres su titular y no reconoces esa cuenta, escríbenos.";
+
 export function decideAccreditation(input: {
   userName: string;
   check: SepCheck;
-  curpUsedByAnotherUser: boolean;
   previouslyRevoked: boolean;
 }): AccreditationDecision {
   const { check } = input;
@@ -173,7 +184,6 @@ export function decideAccreditation(input: {
           : "NO_COINCIDE";
 
   const review = (reason: string): AccreditationDecision => ({ status: "EN_REVISION", automatic, reason, grade: null });
-  if (input.curpUsedByAnotherUser) return review("La misma CURP ya está registrada en otra cuenta.");
   if (input.previouslyRevoked) return review("La acreditación de esta cuenta fue revocada antes; la revisa un administrador.");
   switch (automatic) {
     case "COINCIDE": {

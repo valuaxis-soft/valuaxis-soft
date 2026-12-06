@@ -434,6 +434,8 @@ from devpware_auditorias a join devpware_usuarios u on u."IdUsuario" = a."IdUsua
 where a."SAccion" like 'OPERATOR_%' order by a."DFechaEvento" desc limit 50;
 ```
 
+Los regalos y descuentos que da el operador (`OPERATOR_CREDITS_GIFTED`, `OPERATOR_DISCOUNT_SET`, `OPERATOR_DISCOUNT_REMOVED`) salen en esa misma consulta, con el correo del beneficiario, la cantidad o el porcentaje y el motivo; la página de cada persona (`/operador/usuarios/<id>`) los muestra también. Ver [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador).
+
 ## 15. Verificación del teléfono (Twilio Verify)
 
 Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un código por SMS o WhatsApp, para que nadie abra cuentas falsas y vuelva a usar los avalúos gratuitos. Un teléfono verificado pertenece a una sola cuenta (migración 062). Registrarse y explorar sigue libre; mientras el teléfono no esté verificado, las páginas privadas muestran un recordatorio que se puede posponer 3 días. **Sin las tres llaves de Twilio no pasa nada**: no hay recordatorio, «Mi cuenta» dice que la verificación todavía no está habilitada y `PHONE_VERIFICATION_REQUIRED` se ignora (el log lo dice una vez: `[PHONE] PHONE_VERIFICATION_REQUIRED is on but the Twilio keys are missing`).
@@ -462,6 +464,8 @@ Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un códi
 2. `pnpm env:check` y recrear la app (paso 2).
 3. Con una cuenta propia: «Mi cuenta» → «Teléfono» → escribir el celular → SMS → «Enviar código» → escribir el código → «Verificar». Debe quedar «Verificado» y seguir así al recargar. Repetir con WhatsApp si se configuró el remitente.
 4. Cuando el cliente lo decida, `PHONE_VERIFICATION_REQUIRED=true` y recrear la app: el formulario de «Nuevo avalúo» y «Duplicar» piden verificar el teléfono, con liga a «Mi cuenta». Para apagarlo, `false` y recrear.
+
+**Concluir siempre lo pide (Álvaro, 4 dic 2026).** En cuanto existen las tres llaves de Twilio, concluir **cualquier** avalúo (con o sin la leyenda, acreditado o no) exige que quien concluye tenga su teléfono verificado: `POST /api/avaluos/[id]/conclude` responde 403 `PHONE_VERIFICATION_REQUIRED` y el editor ofrece «Verificar mi teléfono». No depende de `PHONE_VERIFICATION_REQUIRED` (que solo decide si también crear lo pide) y no se apaga: es la regla para que nadie abra cuentas y cuentas para concluir los avalúos gratuitos. Antes de poner las llaves, avisar a los usuarios activos (Álvaro incluido) que verifiquen su teléfono, porque desde ese momento no podrán concluir sin él. El teléfono ya es obligatorio al registrarse (con correo y con Google), pero ese se captura sin verificar.
 
 **Límites y costo:** cada código es un mensaje que Twilio cobra (SMS a México o conversación de WhatsApp, más la verificación). La app permite 5 envíos por hora por persona y por número, y 10 intentos de código cada 15 minutos; Twilio además corta a los 5 envíos en 10 minutos y a los 5 intentos por código. El código vence a los 10 minutos.
 

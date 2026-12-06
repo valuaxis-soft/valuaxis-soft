@@ -28,6 +28,9 @@ export type PhoneVerificationView = {
 /** What creating a valuation answers while the phone is not verified and the requirement is on. */
 export const PHONE_REQUIRED_MESSAGE = "Para crear avalúos verifica tu teléfono en «Mi cuenta». Solo toma un minuto.";
 export const PHONE_REQUIRED_CODE = "PHONE_VERIFICATION_REQUIRED";
+/** What concluding answers while the phone of whoever concludes is not verified. */
+export const PHONE_REQUIRED_TO_CONCLUDE_MESSAGE =
+  "Para concluir avalúos verifica tu teléfono en «Mi cuenta». Es un requisito para concluir cualquier avalúo, con o sin leyenda; solo toma un minuto.";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
@@ -63,6 +66,20 @@ export async function phoneRequirementBlock(userId: number): Promise<{ message: 
   if (!isPhoneVerificationRequired()) return null;
   const row = await phoneRow(userId);
   return row?.BTelefonoVerificado ? null : { message: PHONE_REQUIRED_MESSAGE, code: PHONE_REQUIRED_CODE };
+}
+
+/**
+ * Null when the person may conclude; the message otherwise. Concluding any
+ * valuation (with or without the notice, accredited or not) needs the phone
+ * verified, so nobody opens account after account to conclude the free
+ * valuations (Álvaro, 4 Dec 2026). Unlike creating, it needs no switch: it
+ * holds as soon as the provider is configured, since without it nobody could
+ * verify.
+ */
+export async function phoneConclusionBlock(userId: number): Promise<{ message: string; code: string } | null> {
+  if (!isPhoneVerificationEnabled()) return null;
+  const row = await phoneRow(userId);
+  return row?.BTelefonoVerificado && row.STelefono ? null : { message: PHONE_REQUIRED_TO_CONCLUDE_MESSAGE, code: PHONE_REQUIRED_CODE };
 }
 
 function gatewayOrThrow() {
