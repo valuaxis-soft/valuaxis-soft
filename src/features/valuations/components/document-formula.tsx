@@ -111,11 +111,14 @@ export function DocumentFormula({ source, display, className }: { source: string
 
   return (
     <div className={cn("min-w-0 break-inside-avoid text-[11px] text-[#1a1a1a]", className)} data-document-formula="">
-      <div ref={boxRef} className={cn("overflow-hidden py-1", ALIGN[display.align])}>
-        <span ref={innerRef} className="inline-block" style={{ fontSize: `${Math.round(formulaScale(display.size) * fit * 1000) / 1000}em` }} data-formula-fit={fit}>
-          <FormulaMath source={source} />
-        </span>
-      </div>
+      {/* A formula left empty to write only its legend prints nothing in its place (video 9.16, 07:41: «le puse un punto»). */}
+      {source.trim() ? (
+        <div ref={boxRef} className={cn("overflow-hidden py-1", ALIGN[display.align])}>
+          <span ref={innerRef} className="inline-block" style={{ fontSize: `${Math.round(formulaScale(display.size) * fit * 1000) / 1000}em` }} data-formula-fit={fit}>
+            <FormulaMath source={source} />
+          </span>
+        </div>
+      ) : null}
       {legend.length ? (
         <div className="mt-0.5 leading-snug" data-formula-legend="">
           {legend.map((line, index) => (

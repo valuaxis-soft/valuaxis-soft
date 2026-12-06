@@ -185,3 +185,35 @@ test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el g
   await page.waitForFunction((count) => document.querySelectorAll("[data-boxes-remove-all]").length === count, before, { timeout: 20_000 });
   await page.context().close();
 });
+
+test("9.16.5: una fórmula se guarda solo con su leyenda y en su lugar no se imprime nada", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Leyenda sin fórmula E2E");
+  const page = await openSection(actor, id, /ENF\. COSTOS/);
+  // The first «Agregar» of a block or subblock that offers «Fórmula».
+  const adds = page.locator('[data-structural-action="add"]:not([disabled]):visible');
+  for (let at = 0; at < (await adds.count()); at += 1) {
+    await adds.nth(at).scrollIntoViewIfNeeded();
+    await adds.nth(at).click();
+    const formula = page.locator("[data-content-creation-formula]:visible");
+    if (await formula.count()) {
+      await formula.first().click();
+      break;
+    }
+    await page.keyboard.press("Escape");
+  }
+  const dialog = page.locator("[data-formula-dialog]");
+  await dialog.waitFor({ timeout: 20_000 });
+  const save = dialog.locator("[data-formula-save]");
+  assert.equal(await save.isDisabled(), true, "empty, nothing to save");
+  await dialog.locator("[data-formula-legend-field]").fill("Donde las variables son:\nt0 = Instante inicial\nD0 = 1");
+  assert.equal(await save.isDisabled(), false, "the legend alone is saved");
+  await shoot(dialog, "9.16.5-despues-dialogo-solo-leyenda");
+  await save.click();
+  const field = page.locator("[data-formula-field]").filter({ hasText: "Instante inicial" }).first();
+  await field.waitFor({ timeout: 20_000 });
+  assert.equal(await field.locator("math").count(), 0, "nothing printed in the formula's place");
+  await field.scrollIntoViewIfNeeded();
+  await shoot(field, "9.16.5-despues-concepto-solo-leyenda");
+  await page.context().close();
+});

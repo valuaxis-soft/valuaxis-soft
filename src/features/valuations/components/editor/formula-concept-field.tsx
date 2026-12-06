@@ -44,7 +44,8 @@ type FormulaPatch = Pick<Concept, "value" | "formulaDisplay">;
 /** The row of a formula: how it prints, and «Editar fórmula». A new one opens its window when it is added. */
 export function FormulaConceptField({ concept, readOnly, onChange }: { concept: Concept; readOnly: boolean; onChange: (patch: FormulaPatch) => void }) {
   const display = concept.formulaDisplay ?? DEFAULT_FORMULA_DISPLAY;
-  const written = concept.value.trim() !== "";
+  // A formula may be only its legend (video 9.16, 07:41).
+  const written = concept.value.trim() !== "" || Boolean(display.legend?.trim());
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!openTheNextOne) return;
@@ -133,7 +134,7 @@ function FormulaDialog({ value, display, onClose, onSave }: { value: string; dis
         </DialogHeader>
 
         <div className="light grid min-h-24 min-w-0 content-center rounded-md border bg-card px-3 py-2" aria-live="polite" data-formula-preview="">
-          {source.trim() ? <DocumentFormula source={source} display={draft} className="text-foreground" /> : <p className="text-center text-sm text-muted-foreground">Aquí se ve la fórmula como se imprime.</p>}
+          {source.trim() || legend.trim() ? <DocumentFormula source={source} display={draft} className="text-foreground" /> : <p className="text-center text-sm text-muted-foreground">Aquí se ve la fórmula como se imprime.</p>}
         </div>
         {notices.length ? <ul className="grid gap-0.5 text-xs text-highlight-strong" data-formula-notices="">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul> : null}
 
@@ -208,13 +209,13 @@ function FormulaDialog({ value, display, onClose, onSave }: { value: string; dis
         <Field className="gap-1">
           <FieldLabel htmlFor={legendId}>Leyenda (opcional)</FieldLabel>
           <Textarea id={legendId} autoComplete="off" className="min-h-20" maxLength={FORMULA_LEGEND_MAX} placeholder={"Donde:\nCr = Costo de Reposición Nuevo"} value={legend} onChange={(event) => setLegend(event.target.value)} data-formula-legend-field="" />
-          <FieldDescription>Una línea por dato: lo que va antes del «=» se imprime en negrita. Con espacios al inicio, la línea lleva sangría.</FieldDescription>
+          <FieldDescription>Una línea por dato: lo que va antes del «=» se imprime en negrita. Con espacios al inicio, la línea lleva sangría. Si solo necesitas la leyenda, deja la fórmula vacía.</FieldDescription>
         </Field>
 
         {/* In view whatever the height of the window: saving never takes a scroll. */}
         <DialogFooter className="sticky -bottom-4 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6">
           <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button type="button" disabled={!source.trim()} onClick={() => onSave({ value: source.trim(), formulaDisplay: draft })} data-formula-save="">Guardar fórmula</Button>
+          <Button type="button" disabled={!source.trim() && !legend.trim()} onClick={() => onSave({ value: source.trim(), formulaDisplay: draft })} data-formula-save="">Guardar fórmula</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

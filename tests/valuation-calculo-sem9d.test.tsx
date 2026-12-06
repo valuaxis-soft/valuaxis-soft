@@ -7,13 +7,17 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { figureColumn, generatedTable, moneyColumn, resultantColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
 import { editGeneratedTable, layoutOf, sourceOf, applyTableLayout } from "../src/features/valuations/calculation/generated-table-layout";
 import { toMachineryCostEngineInput } from "../src/features/valuations/calculation/machinery-types";
 import { machineryInputSchema } from "../src/features/valuations/calculation/machinery-schemas";
 import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
-import type { TableContent } from "../src/features/valuations/model";
+import { DocumentParagraph } from "../src/features/valuations/components/document-paragraph";
+import type { Concept, TableContent } from "../src/features/valuations/model";
+import { DEFAULT_FORMULA_DISPLAY } from "../src/features/valuations/services/formula-notation";
+import { conceptPrints } from "../src/features/valuations/services/hidden-content";
 import { ensureTableV2, type TableV2 } from "../src/features/valuations/services/table";
 import { workbookCost } from "./machinery-workbook.fixture";
 
@@ -74,4 +78,14 @@ test("9.17.1: a gray figure of a calculation's table typed over stays marked, su
   const back = edit(typed, (v2) => ({ ...v2, rows: v2.rows.map((each) => ({ ...each, cells: { ...each.cells, [fre]: sourceOf(typed).rows[0].cells[fre] } })) }));
   assert.equal((ensureTableV2(back).rows[0].cells[fre] as { value: string }).value, "0.72");
   assert.equal(layoutOf(back).cellValues, undefined);
+});
+
+test("9.16.5: a formula written only for its legend prints the legend and nothing in the formula's place", () => {
+  const concept: Concept = { id: "f-1", label: "", value: "", type: "paragraph", formulaDisplay: { ...DEFAULT_FORMULA_DISPLAY, legend: "t0 = Instante inicial\nD0 = 1" } };
+  assert.equal(conceptPrints(concept), true);
+  const html = renderToStaticMarkup(<DocumentParagraph concept={concept} />);
+  assert.match(html, /Instante inicial/);
+  assert.doesNotMatch(html, /<math/, "no formula, no stray «.»");
+  // Empty without a legend it still prints nothing.
+  assert.equal(conceptPrints({ ...concept, formulaDisplay: DEFAULT_FORMULA_DISPLAY }), false);
 });
