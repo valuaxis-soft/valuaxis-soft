@@ -6,7 +6,7 @@ import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
-import { captureDisplayBlocks, templateStripSpaceSection, urgentCapturePages, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
+import { captureDisplayBlocks, templateStripSpaceSection, urgentCapturePages, withCaptureFormulaResults, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { useLiveFormulaTables } from "../editor/formula-editing";
@@ -390,8 +390,9 @@ export function ValuationEditorPanel(props: {
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
-  const editableBlocks = section.blocks.filter(
-    (block) => !(isCaratula && block.id === COMPANY_HEADER_BLOCK_ID),
+  const editableBlocks = useMemo(
+    () => section.blocks.filter((block) => !(isCaratula && block.id === COMPANY_HEADER_BLOCK_ID)),
+    [section.blocks, isCaratula],
   );
   // The conclusion that prints the commercial value carries its fields in the editor too.
   const valueConclusionId = isCaratula ? primaryCaratulaConclusionId(editableBlocks) : null;
@@ -410,13 +411,17 @@ export function ValuationEditorPanel(props: {
     />
   ) : null;
   // A market section shows the pages of the market open in its panel; the appraiser's own blocks always show.
-  const shownBlocks = editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket));
+  const shownBlocks = useMemo(() => editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket)), [editableBlocks, props.activeMarket]);
   // The pages of the section's calculation as its capture holds them: each of their tables shows once and is where it is captured.
   const [captureStore] = useState(() => new CaptureStore());
   const liveCapturePages = useCapturePages(captureStore);
   const deferredCapturePages = useDeferredValue(liveCapturePages);
   const capturePages = useMemo(() => urgentCapturePages(liveCapturePages, deferredCapturePages), [liveCapturePages, deferredCapturePages]);
-  const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks);
+  // The formulas of its tables read the rest of the valuation as it is on screen (video 9.16, 18:00).
+  const displayBlocks = useMemo(
+    () => withCaptureFormulaResults(captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks), section.id, props.allSections),
+    [shownBlocks, capturePages, section.pendingBlocks, section.id, props.allSections],
+  );
   // The formulas read those tables as they are on screen: the index of the valuation takes them while the section is open.
   const liveBlocks = useMemo(
     () => (capturePages ? captureDisplayBlocks(section.blocks, capturePages, section.pendingBlocks).filter((item) => item.capture).map((item) => item.block) : NO_BLOCKS),
