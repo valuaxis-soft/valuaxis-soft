@@ -26,7 +26,9 @@ const MODEL_ANSWER: Partial<ListingExtraction> = {
   amenities: ["jardín"],
   landUse: "uso habitacional",
   price: "$3.98 mdp",
-  otherFacts: ["a dos cuadras de la avenida", "acepto crédito"],
+  // How it is paid has its own field; the distance, with no field, is another fact.
+  financing: "acepto crédito",
+  otherFacts: ["a dos cuadras de la avenida"],
   contactName: "Laura",
 };
 

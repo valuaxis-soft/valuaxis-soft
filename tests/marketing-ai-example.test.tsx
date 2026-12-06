@@ -25,7 +25,7 @@ test("the example shows every datum of the listing: rooms, floors, garden, credi
     Niveles: "2",
     "Uso de suelo": "uso habitacional",
     Contacto: "Laura",
-    Observaciones: "Amenidades: jardín. a dos cuadras de la avenida. acepto crédito.",
+    Observaciones: "Amenidades: jardín. Forma de pago: acepto crédito. A dos cuadras de la avenida.",
   });
   // Nothing the listing says is left without its field: only connecting words stay unmarked.
   const unmarked = listingSegments(fields.flatMap((field) => field.fragments))
