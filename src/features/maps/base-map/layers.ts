@@ -101,7 +101,13 @@ export const QUICK_LAYER_GROUPS = [
   { key: "venta", label: "Venta", types: ["TERRENO_VENTA", "INMUEBLE_VENTA"] },
   { key: "renta", label: "Renta", types: ["TERRENO_RENTA", "INMUEBLE_RENTA"] },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; types: readonly ComparableType[] }>;
-export type QuickLayerGroup = (typeof QUICK_LAYER_GROUPS)[number];
+/** A quick filter: the four of a property map, or «Venta» and «Renta» of the machinery one. */
+export type QuickLayerGroup = { key: string; label: string; types: readonly ComparableType[] };
+/** The quick filters of a machinery map (QA of 6 dic 2026): its cards are for sale or for rent, never land. */
+export const MACHINERY_QUICK_LAYER_GROUPS: readonly QuickLayerGroup[] = [
+  { key: "venta", label: "Venta", types: ["INMUEBLE_VENTA"] },
+  { key: "renta", label: "Renta", types: ["INMUEBLE_RENTA"] },
+];
 
 /** On while any market of the group is on. */
 export const quickGroupOn = (layers: LayerVisibility, group: QuickLayerGroup) => group.types.some((type) => layers[type]);

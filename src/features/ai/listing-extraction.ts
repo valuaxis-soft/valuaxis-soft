@@ -331,6 +331,25 @@ export function countProposed(proposal: ListingProposal) {
     + proposal.amenities.length + proposal.otherFacts.length + proposal.columns.length;
 }
 
+/**
+ * Fields that are not the offered good itself: who publishes it, where, how
+ * to reach them. A page with only these (a portal's home, example.com) is not
+ * a listing.
+ */
+const NOT_THE_GOOD = new Set<string>(["url", "portal", "publicationId", "listingDate", "contactName", "contactPhone", "contactEmail", "financing", "operation"]);
+
+/**
+ * Whether what was read is a listing: it gives a price or at least one datum
+ * of the property, the vehicle or the machine (QA of 6 dic 2026, N4: a link to
+ * a page that is not a listing counted as one of the 25 listings with AI).
+ * Other facts alone (they can be anything the page says) do not make one.
+ */
+export function readsAsListing(proposal: ListingProposal) {
+  if (proposal.price) return true;
+  const good = [...TEXT_FIELDS, ...FIGURE_FIELDS].some((field) => !NOT_THE_GOOD.has(field) && proposal[field] !== null);
+  return good || proposal.columns.length > 0 || proposal.amenities.length > 0;
+}
+
 export async function extractListing(
   gateway: AiGateway,
   input: { text: string; url: string | null; columns?: readonly ListingColumn[] },

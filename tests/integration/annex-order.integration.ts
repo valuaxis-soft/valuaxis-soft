@@ -6,6 +6,7 @@
  * Invented data.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
 import { createCustomSection } from "../../src/features/valuations/components/workspace/model/content-factories";
@@ -76,6 +77,28 @@ test("A5: a concluded valuation with an annex before the conclusion gets it last
   assert.deepEqual(rowsAfter.map(({ IOrden: _order, DFechaModificacion: _modified, ...row }) => row), rowsBefore.map(({ IOrden: _order, DFechaModificacion: _modified, ...row }) => row));
   const after = await prisma.avaluo.findUniqueOrThrow({ where: { IdAvaluo: valuation.IdAvaluo } });
   assert.equal(after.BBloqueado, true, "still concluded");
+
+  // The PDFs of the version kept in its «Historial» are listed, never touched (QA of 6 dic 2026).
+  assert.deepEqual(plan.storedPdfs, [], "none before");
+  const fileType = await prisma.tipoArchivo.findFirstOrThrow({ where: { SClave: "PDF_FINAL" } });
+  const file = await prisma.archivo.create({
+    data: {
+      UIdentificadorPublico: randomUUID(), IdOrganizacion: fixture.organizationId, IdUsuarioCarga: fixture.user.id, IdTipoArchivo: fileType.IdTipoArchivo,
+      SBucket: "pruebas", SClaveObjeto: `pruebas/${randomUUID()}.pdf`, SNombreOriginal: "Dictamen.pdf", SNombreAlmacenado: "Dictamen.pdf",
+      STipoMime: "application/pdf", SExtension: ".pdf", ITamanoBytes: BigInt(10), SChecksum: "b".repeat(64), BPrivado: true,
+    },
+  });
+  const at = new Date("2026-12-04T21:11:00Z");
+  const kept = await prisma.exportacionAvaluo.create({
+    data: {
+      IdAvaluo: valuation.IdAvaluo, IdVersionAvaluo: valuation.IdVersionTrabajo!, IdUsuario: fixture.user.id, IdArchivo: file.IdArchivo, STipoExportacion: "DICTAMEN",
+      SFormato: "PDF", SEstado: "COMPLETADA", SHashContenido: "a".repeat(64), DFechaSolicitud: at, DFechaInicio: at, DFechaFinalizacion: at,
+    },
+  });
+  const listed = await planAnnexOrder(found);
+  assert.deepEqual(listed.storedPdfs, [{ at, type: "DICTAMEN" }]);
+  const still = await prisma.exportacionAvaluo.findUniqueOrThrow({ where: { IdExportacionAvaluo: kept.IdExportacionAvaluo } });
+  assert.deepEqual([still.IdArchivo, still.SHashContenido], [file.IdArchivo, "a".repeat(64)], "the kept PDF is as it was");
 
   // Run again: nothing to change. The other valuation is as it was.
   assert.equal((await planAnnexOrder(found)).changes.length, 0);

@@ -60,7 +60,10 @@ export function FormulaConceptField({ concept, readOnly, onChange }: { concept: 
     <div className="grid min-w-0 gap-1 rounded-md border bg-background p-2" data-formula-field="">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="flex items-center gap-1.5 font-semibold"><Sigma className="size-3.5" aria-hidden="true" /> Fórmula</span>
-        <span className="text-xs text-muted-foreground">Se muestra en el dictamen; no calcula.</span>
+        {/* Hidden with «Ocultar en el dictamen», it says so (QA of 6 dic 2026, N5: it still read «Se muestra en el dictamen»). */}
+        <span className="text-xs text-muted-foreground" data-formula-hint="">
+          {concept.enabled === false ? "Oculta: no sale en el dictamen; no calcula." : "Se muestra en el dictamen; no calcula."}
+        </span>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={readOnly} onClick={() => setOpen(true)} data-formula-edit="">
           <Pencil data-icon="inline-start" />
           {written ? "Editar fórmula" : "Escribir fórmula"}

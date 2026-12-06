@@ -69,6 +69,14 @@ export type ComparableListParams = {
   assetClass: ComparableClass | null;
   /** «Tipo de inmueble / de bien» (`tipoBien=`), a key of Valuaxis or of the firm; empty, every kind. */
   kind: string;
+  /**
+   * A machine's or vehicle's «Marca» (`marca=`, its words) and «Año» from and
+   * to (`anioDesde=`, `anioHasta=`): the filters of «Buscar comparables» of
+   * machinery and of its map (video 9.17, obs. 5). The page does not offer them.
+   */
+  brand?: string;
+  yearMin?: number | null;
+  yearMax?: number | null;
   constructionType: string;
   landUse: string;
   /** Words of the source or portal of the listing ("Inmuebles24"). */
@@ -130,6 +138,14 @@ function numberOf(value: RawParam) {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1e12 ? parsed : null;
 }
 
+/** A model year, 1900–2100; null otherwise. */
+function yearOf(value: RawParam) {
+  const raw = textOf(value);
+  if (!/^\d{4}$/.test(raw)) return null;
+  const year = Number(raw);
+  return year >= 1900 && year <= 2100 ? year : null;
+}
+
 function dayOf(value: RawParam) {
   const raw = textOf(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
@@ -159,6 +175,9 @@ export function parseComparableListParams(searchParams: Record<string, RawParam>
     operation: oneOf(searchParams.operacion, OPERATION_TYPES, (raw) => raw.toUpperCase()),
     assetClass: oneOf(searchParams.clase, COMPARABLE_CLASSES, (raw) => raw.toUpperCase()),
     kind: isKnownKindKey(textOf(searchParams.tipoBien)) ? textOf(searchParams.tipoBien) : "",
+    brand: textOf(searchParams.marca),
+    yearMin: yearOf(searchParams.anioDesde),
+    yearMax: yearOf(searchParams.anioHasta),
     constructionType: textOf(searchParams.construccion),
     landUse: textOf(searchParams.uso),
     source: textOf(searchParams.fuente),
@@ -189,7 +208,7 @@ export function parseComparableListParams(searchParams: Record<string, RawParam>
 /** Whether any filter beyond the text and the order is set: the page opens its "Más filtros" then. */
 export function hasAdvancedFilters(params: ComparableListParams) {
   return Boolean(params.client || params.state || params.municipality || params.neighborhood || params.subdivision || params.postalCode
-    || params.types.length || params.operation || params.assetClass || params.kind || params.constructionType || params.landUse || params.source || params.attribute || params.attributeValue
+    || params.types.length || params.operation || params.assetClass || params.kind || params.brand || params.yearMin != null || params.yearMax != null || params.constructionType || params.landUse || params.source || params.attribute || params.attributeValue
     || [params.landAreaMin, params.landAreaMax, params.builtAreaMin, params.builtAreaMax, params.bedrooms, params.bathrooms, params.priceMin, params.priceMax]
       .some((value) => value !== null)
     || params.from || params.to || params.validity || params.review || params.located || params.consultedFrom || params.consultedTo || params.streetType);
@@ -214,6 +233,9 @@ export function buildComparableListHref(params: Partial<ComparableListParams>) {
   set("operacion", params.operation?.toLowerCase());
   set("clase", params.assetClass?.toLowerCase());
   set("tipoBien", params.kind);
+  set("marca", params.brand);
+  set("anioDesde", params.yearMin);
+  set("anioHasta", params.yearMax);
   set("construccion", params.constructionType);
   set("uso", params.landUse);
   set("fuente", params.source);

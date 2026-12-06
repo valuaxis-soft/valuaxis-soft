@@ -18,7 +18,7 @@ import { Slider } from "@/components/ui/slider";
 import { clusterPoints, zoomIntoCluster } from "@/features/maps/base-map/clustering";
 import {
   BASE_MAP_LAYERS, QUICK_LAYER_GROUPS, RADIUS_COLOR, VALUATION_PIN_COLOR, baseMapLayer, countByLayer, kindLayersOf, layerVisibility, pinMarketTitle, pinStyle,
-  quickGroupOn, toggledQuickGroup, visibleKindPins, type KindLayer, type LayerVisibility,
+  quickGroupOn, toggledQuickGroup, visibleKindPins, type KindLayer, type LayerVisibility, type QuickLayerGroup,
 } from "@/features/maps/base-map/layers";
 import { comparablePinCardHtml, formatMoney, pinFeatures, pinPriceLine, valuationPinCardHtml } from "@/features/maps/base-map/pin-card";
 import { RADIUS_METERS, RADIUS_MAX_HITS, clampRadius, formatDistance, radiusSummary } from "@/features/maps/base-map/radius";
@@ -87,6 +87,21 @@ export interface ComparableBaseMapProps {
   locateByAddress?: boolean;
   /** «Ver mapa grande» in a window: the window grows with the map (video 9.4, 01:26: the map stayed as it was). */
   onBigChange?: (big: boolean) => void;
+  /** The quick filters over the map; the four of real estate when not given (machinery: «Venta» and «Renta»). */
+  quickGroups?: readonly QuickLayerGroup[];
+  /**
+   * In place of «Agregar como comparable» to a market: what a pin's card
+   * offers (the machinery offers take a card as an offer of their own). With
+   * it, `valuation` is not needed.
+   */
+  pinAction?: {
+    label: string;
+    readOnly: boolean;
+    /** Already taken: the card says `takenText` and does not offer it again. */
+    has: (pin: ComparablePinDto) => boolean;
+    takenText: string;
+    onPick: (pin: ComparablePinDto) => Promise<void>;
+  };
 }
 
 /** Rounds of «ubicar por dirección» a map asks for at most when it loads; each locates up to 20 comparables. */
@@ -101,6 +116,7 @@ const LOCATE_ROUNDS = 5;
  */
 export function ComparableBaseMap({
   googleMaps, query, unlocatedHref, initialLayers, valuation, canAddToValuations = false, stacked = false, locateByAddress = true, onBigChange,
+  quickGroups = QUICK_LAYER_GROUPS, pinAction,
 }: ComparableBaseMapProps) {
   /** «Ver mapa grande» (V8.13, 11:27): the map almost as tall as the screen. */
   const [big, setBig] = useState(false);
@@ -537,6 +553,19 @@ export function ComparableBaseMap({
     }
   };
 
+  const pickPin = async (pin: ComparablePinDto) => {
+    if (!pinAction) return;
+    setAdding(true);
+    try {
+      await pinAction.onPick(pin);
+      setSelected(null);
+    } catch (error) {
+      toast.error(errorMessage(error, "No se pudo agregar."));
+    } finally {
+      setAdding(false);
+    }
+  };
+
   /** «Ver mapa grande»: in a window, the window grows and the map takes almost all of it, in view. */
   const toggleBig = () => {
     const next = !big;
@@ -579,7 +608,7 @@ export function ComparableBaseMap({
   const layerControls = (
     <div className="grid gap-1.5" data-map-filters="">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Filtros rápidos del mapa">
-        {QUICK_LAYER_GROUPS.map((group) => {
+        {quickGroups.map((group) => {
           const on = quickGroupOn(layers, group);
           return (
             <Button
@@ -902,6 +931,16 @@ export function ComparableBaseMap({
                     </Button>
                   </>
                 )}
+              </div>
+            ) : null}
+            {pinAction && !pinAction.readOnly ? (
+              <div className="mt-1 grid gap-1.5 border-t pt-2">
+                {pinAction.has(selected) ? (
+                  <span className="text-xs font-medium text-[#2f6b3f]" data-pin-in-market="">{pinAction.takenText}</span>
+                ) : null}
+                <Button type="button" size="sm" disabled={adding || pinAction.has(selected)} onClick={() => void pickPin(selected)} data-pin-action="">
+                  {adding ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null} {pinAction.label}
+                </Button>
               </div>
             ) : null}
             {valuation && !valuation.readOnly ? (

@@ -233,6 +233,34 @@ test("R2: a «Moneda» concept is born M.N.", { skip: SKIP, timeout: 300_000 }, 
   await page.context().close();
 });
 
+test("N7 and N5: «Concepto › Fórmula» closes the «Agregar» menu behind its window, and a hidden formula says it is hidden", { skip: SKIP, timeout: 300_000 }, async () => {
+  const id = await seed(world.a.admin);
+  const page = await openEditor(world.a.admin, id, /DATOS/);
+  await page.locator('[data-concept-id="e2e-uso"]').first().waitFor({ timeout: 60_000 });
+  await page.locator('[data-structural-action="add"]:not([disabled])').first().click();
+  const menu = page.locator("[data-content-creation]");
+  await menu.getByRole("button", { name: "Concepto", exact: true }).click();
+  await page.locator("[data-concept-type-formula]").first().click();
+  await page.locator("[data-formula-dialog]").waitFor();
+  await menu.waitFor({ state: "hidden", timeout: 5_000 });
+  await page.waitForTimeout(500);
+  await shoot(page, "N7-despues-dialogo-de-formula-sin-menu-detras");
+  await page.locator("[data-formula-source]").fill("V = A x B");
+  await page.locator("[data-formula-save]").click();
+  await page.locator("[data-formula-dialog]").waitFor({ state: "detached" });
+  await page.waitForTimeout(800);
+  assert.equal(await menu.count(), 0, "the menu does not come back after adding");
+
+  const formula = page.locator("[data-formula-concept]").first();
+  assert.match(await formula.locator("[data-formula-hint]").innerText(), /Se muestra en el dictamen/);
+  await formula.locator('[aria-label="Opciones del concepto"]').first().click();
+  await page.locator("[data-concept-visibility]").first().click();
+  await page.keyboard.press("Escape");
+  await page.locator("[data-formula-concept] [data-formula-hint]", { hasText: "Oculta: no sale en el dictamen" }).first().waitFor();
+  if (SHOTS) await formula.screenshot({ path: `${SHOTS}/N5-despues-formula-oculta.png` });
+  await page.context().close();
+});
+
 test("A4 and A5: concluding with a past date offers today, and an annex among the chapters is sent to the end", { skip: SKIP, timeout: 300_000 }, async () => {
   const id = await seed(world.a.admin, { pastDate: true });
   const page = await openEditor(world.a.admin, id);

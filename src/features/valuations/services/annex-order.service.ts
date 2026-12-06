@@ -5,6 +5,10 @@
  * valuation Álvaro concluded with an annex left before the conclusion (audio
  * of 4 Dec 2026, 21:11): a concluded valuation is not reopened, so Brandon
  * runs it once, first as a dry run (scripts/ops/anexos-al-final.ts).
+ * The PDFs already kept in the valuation's «Historial» are not regenerated nor
+ * marked: they are the record of what was delivered, and printing one again
+ * takes Chromium and a person's session, which only the app has. The plan
+ * lists them so the operator says it to the appraiser.
  */
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { buildCanonicalValuationSections, versionContentInclude } from "@/features/valuations/repositories/valuation.repository";
@@ -22,6 +26,14 @@ export type AnnexOrderPlan = {
   after: PlannedSection[];
   /** The rows whose `IOrden` changes, with the old and the new value. */
   changes: Array<{ rowId: number; key: string; from: number; to: number }>;
+  /**
+   * The PDFs of that version kept in its «Historial» (QA of 6 dic 2026): they
+   * keep the order they were printed with, and the script never touches them;
+   * the next PDF comes out with the annexes last. Oldest first.
+   */
+  storedPdfs: Array<{ at: Date; type: string }>;
+  /** Whether the version kept the hash of its content when it was concluded, which no longer matches once the order changes. */
+  contentHash: boolean;
 };
 
 /** The valuations that match: more than one means the folio needs its organization. */
@@ -67,11 +79,18 @@ export async function planAnnexOrder(valuation: Awaited<ReturnType<typeof findAn
   if (readBack.map((section) => section.id).join("|") !== ordered.map((section) => section.id).join("|")) {
     throw new Error("El orden que resultaría no es el planeado; no se cambia nada. Revisa el avalúo a mano.");
   }
+  const storedPdfs = await prisma.exportacionAvaluo.findMany({
+    where: { IdVersionAvaluo: versionId, SFormato: "PDF", SEstado: "COMPLETADA", IdArchivo: { not: null } },
+    select: { DFechaSolicitud: true, STipoExportacion: true },
+    orderBy: { DFechaSolicitud: "asc" },
+  });
   return {
     valuation: { publicId: valuation.UIdentificadorPublico, folio: valuation.SFolio, organizationId: valuation.IdOrganizacion, concluded: valuation.BBloqueado, versionId },
     before: describe(sections),
     after: describe(ordered),
     changes,
+    storedPdfs: storedPdfs.map((pdf) => ({ at: pdf.DFechaSolicitud, type: pdf.STipoExportacion })),
+    contentHash: Boolean(version.SHashContenido),
   };
 }
 

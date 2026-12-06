@@ -218,6 +218,13 @@ export async function comparableSuggestions(organizationId: number, type: Compar
   return suggestionsFrom(rows.map((row) => ({ address: asRecord(row.address), property: asRecord(row.property), sameType: row.type === type })));
 }
 
+/** A machine's or vehicle's brand, without accents or case (comparable-machinery). */
+const MACHINE_BRAND = Prisma.sql`unaccent(lower(COALESCE(c."JPropiedadSnapshot"->'machinery'->>'brand', '')))`;
+/** Its model year: the one of its machinery data, else the property's own (as the list shows it). */
+const MACHINE_YEAR = Prisma.sql`COALESCE(
+  CASE WHEN jsonb_typeof(c."JPropiedadSnapshot"->'machinery'->'year') = 'number' THEN (c."JPropiedadSnapshot"->'machinery'->>'year')::numeric END,
+  CASE WHEN jsonb_typeof(c."JPropiedadSnapshot"->'details'->'year') = 'number' THEN (c."JPropiedadSnapshot"->'details'->>'year')::numeric END)`;
+
 /** The filters of the list (and of the map) as conditions over `c`, `p` and `t`; the text is matched word by word. */
 export function comparableBaseConditions(params: ComparableListParams, today: string, firmMonths: number): Prisma.Sql[] {
   const range = rangeCondition;
@@ -239,6 +246,8 @@ export function comparableBaseConditions(params: ComparableListParams, today: st
     ...(params.operation ? [Prisma.sql`${OPERATION} = ${params.operation}`] : []),
     ...classCondition(params.assetClass),
     ...kindCondition(params.kind),
+    ...wordsIn(MACHINE_BRAND, params.brand || undefined),
+    ...range(MACHINE_YEAR, params.yearMin, params.yearMax),
     ...constructionTypeCondition(params.constructionType),
     ...landUseCondition(params.landUse),
     ...wordsIn(Prisma.sql`unaccent(lower(COALESCE(c."JPublicacionSnapshot"->>'sourceName', '')))`, params.source || undefined),

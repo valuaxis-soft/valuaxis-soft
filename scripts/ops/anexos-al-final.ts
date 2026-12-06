@@ -62,10 +62,27 @@ async function main() {
   console.log(`\nCambia el orden (IOrden) de ${plan.changes.length} secciones: ${plan.changes.map((change) => `${change.key} ${change.from}→${change.to}`).join(", ")}.`);
   if (!apply) {
     console.log("Simulación: no se escribió nada. Corre con --apply para cambiarlo.");
+    console.log(afterNotes(plan).join("\n"));
     return;
   }
   const changed = await applyAnnexOrder(plan);
   console.log(`Listo: ${changed} secciones cambiaron de lugar. El dictamen y su PDF se imprimen ya con los anexos al final.`);
+  console.log(afterNotes(plan).join("\n"));
+}
+
+/** What stays as it was, for the operator to tell the appraiser (QA of 6 dic 2026). */
+function afterNotes(plan: Awaited<ReturnType<typeof planAnnexOrder>>) {
+  const day = (date: Date) => date.toLocaleString("es-MX", { timeZone: "America/Mexico_City", dateStyle: "medium", timeStyle: "short" });
+  const notes = [""];
+  if (plan.storedPdfs.length) {
+    notes.push(`Los ${plan.storedPdfs.length} PDF que ya están en el «Historial» de esta versión (${plan.storedPdfs.map((pdf) => day(pdf.at)).join(", ")}) conservan el orden anterior: no se cambian ni se borran, son el registro de lo que se entregó. El PDF que se descargue de nuevo sale con los anexos al final; pídele al valuador que lo descargue otra vez si va a reenviarlo.`);
+  } else {
+    notes.push("Esta versión no tiene PDF guardados en su «Historial»: el primero que se descargue ya sale con los anexos al final.");
+  }
+  if (plan.valuation.concluded && plan.contentHash) {
+    notes.push("El hash de contenido que se guardó al concluir (SHashContenido de la versión) deja de coincidir con el contenido: es esperado y hoy nada lo verifica.");
+  }
+  return notes;
 }
 
 main()

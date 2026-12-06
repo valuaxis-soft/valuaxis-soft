@@ -169,6 +169,9 @@ export type TerrainSketchResponse = {
 };
 
 /** What the comparable search form sends; null leaves that side of a range open. */
+/** The quick filters of «Buscar comparables» of machinery (machinery-base-search.ts): words, operation, kind, brand and year from and to, as typed. */
+export type MachineryBaseFilters = { q: string; operation: "" | "VENTA" | "RENTA"; kind: string; brand: string; yearMin: string; yearMax: string };
+
 export type ComparableSearchFilters = {
   text: string;
   areaMin: number | null;
@@ -650,9 +653,11 @@ export const api = {
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
     /** «En la base del despacho» of the machinery panel: the machinery and vehicle cards of the firm's base. */
-    searchBase: (id: ApiId, query: { q: string; operation: "" | "VENTA" | "RENTA"; page: number }) =>
+    searchBase: (id: ApiId, query: MachineryBaseFilters & { page: number }) =>
       request<ComparableBasePage & { page: number; pageSize: number }>(
-        `/avaluos/${id}/maquinaria/base?${new URLSearchParams({ q: query.q, operacion: query.operation, page: String(query.page) })}`,
+        `/avaluos/${id}/maquinaria/base?${new URLSearchParams({
+          q: query.q, operacion: query.operation, tipoBien: query.kind, marca: query.brand, anioDesde: query.yearMin, anioHasta: query.yearMax, page: String(query.page),
+        })}`,
       ),
   },
   /** «Resolver como LINGO» of the goal programming block of «Método» (video 9.15). */

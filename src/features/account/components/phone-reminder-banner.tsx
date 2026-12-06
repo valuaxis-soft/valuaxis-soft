@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { phoneReminderHiddenOn } from "../phone-reminder-routes";
 
 const STORAGE_KEY = "valuaxis:phone-reminder-dismissed-until";
 /** «Ahora no» hides the reminder this long; then it comes back while the phone is not verified. */
@@ -46,7 +47,8 @@ function snooze() {
 /**
  * «Verifica tu teléfono»: a small card in the corner of every private page
  * while the phone is not verified (concluding needs it). It never blocks the work; «Ahora no» hides
- * it for three days. On «Mi cuenta» it is not needed.
+ * it for three days. Not on «Mi cuenta», nor in the editor, where it covered controls and the
+ * conclude dialog already asks for the phone (phone-reminder-routes.ts).
  */
 export function PhoneReminderBanner({ required }: { required: boolean }) {
   const pathname = usePathname();
@@ -56,7 +58,7 @@ export function PhoneReminderBanner({ required }: { required: boolean }) {
     // Hidden while rendering on the server: it appears once the browser knows it was not dismissed.
     () => true,
   );
-  if (hidden || pathname === "/cuenta") return null;
+  if (hidden || phoneReminderHiddenOn(pathname)) return null;
 
   return (
     <aside
