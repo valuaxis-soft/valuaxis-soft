@@ -46,6 +46,7 @@ import {
   withBoxRowPlaced,
   withBoxRowRemoved,
   withBoxRowStyle,
+  withBoxRowTyped,
   withBoxTitle,
   withOwnBox,
   withOwnBoxRow,
@@ -61,7 +62,7 @@ import {
   type ResolvedBoxStyle,
 } from "@/features/valuations/calculation/conclusion-boxes";
 import { ROUNDING_OPTIONS } from "@/features/valuations/engine/config";
-import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
+import { systemCellOf, withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowBaseFormat, boxRowText } from "@/features/valuations/services/box-row-text";
 import { BOX_RULE_COLOR, BOX_SHADOW_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
@@ -1086,6 +1087,7 @@ function RowMenu(props: {
     const { format, ...cell } = legacy;
     return withOwnBoxRowChange(withBoxValueFormat(layout, row.key, { format, ...patch }), row.key, { cell });
   });
+  const restoreSystem = useRestoreSystemFigure(row);
   const units = (unit: TableValueUnit) => setValueFormat({ format: tableValueFormat(unit, tableValueDecimals(current)), words: null });
   const decimals = (count: number | undefined) => setValueFormat({ format: tableValueFormat(tableValueUnit(current), count), words: null });
   return (
@@ -1151,6 +1153,7 @@ function RowMenu(props: {
         </Sub>
       ) : null}
       <Separator />
+      {row.typedOver ? <Item onClick={restoreSystem} data-box-restore-system="">Volver a la cifra del sistema</Item> : null}
       <Item onClick={props.onHide}>{props.hidden ? "Mostrar en el dictamen" : "Ocultar en el dictamen"}</Item>
       <Item onClick={props.onRemove}>Quitar el renglón</Item>
     </>
@@ -1169,33 +1172,87 @@ function RowValue({ row, name, shaded }: { row: BoxRowView; name: string; shaded
   if (captured && declared) return <CaptureSlotTarget address={address} className={cn("flex items-center justify-end font-[inherit]", tone)} />;
   const text = boxRowText(table, row, results, presentation);
   if (row.own) return <OwnValue row={row} name={name} text={text} readOnly={readOnly} />;
-  return <CalculatedBoxFigure table={table.id} rowKey={row.key} name={name} text={text} shaded={shaded} />;
+  return <CalculatedBoxFigure row={row} table={table.id} rowKey={row.key} name={name} text={text} shaded={shaded} />;
 }
 
-/** A figure the calculation writes in a box: entered, its formula is read in the bar, as a calculated cell's. */
-function CalculatedBoxFigure({ table, rowKey, name, text, shaded }: { table: string; rowKey: string; name: string; text: string; shaded: boolean }) {
+const TYPE_OVER_BOX_HINT = "Puedes escribir encima tu cifra; vacía el campo para volver a la del sistema.";
+const TYPED_OVER_BOX_HINT = "Escrita por ti sobre la cifra del sistema: se imprime la tuya y la leen las fórmulas. Vacía el campo, o «Volver a la cifra del sistema» en su menú, para regresar a la del sistema.";
+
+/** The figure of the calculation back in a row written over: in the box, or in the cell of the closing table it shows. */
+function useRestoreSystemFigure(row: BoxRowView) {
+  const { table, change, writeCell } = useBoxes();
+  return () => {
+    if (!row.at) return change((layout) => withBoxRowTyped(layout, row.key, null));
+    const system = systemCellOf(table, row.at.row, row.at.value);
+    if (system) writeCell?.(row.at.row, row.at.value, system);
+  };
+}
+
+/**
+ * A figure the calculation writes in a box (video 9.17, 00:00: «todo
+ * editable»): entered, its formula is read in the bar, as a calculated
+ * cell's; written over, the appraiser's prints and is read in its place,
+ * marked, and emptied it is the system's again. The calculation warns, it never locks.
+ */
+function CalculatedBoxFigure({ row, table, rowKey, name, text, shaded }: { row: BoxRowView; table: string; rowKey: string; name: string; text: string; shaded: boolean }) {
+  const { readOnly, change, writeCell } = useBoxes();
   const managed = useCaptureColumnsOf(table);
   const formula = managed?.boxFormula?.(rowKey) ?? null;
   const { begin, end } = useFormulaEditing();
   const fieldKey = `recuadro-calculado:${table}:${rowKey}`;
+  const [draft, setDraft] = useState<string | null>(null);
+  const restore = useRestoreSystemFigure(row);
+  const typedOver = row.typedOver === true;
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (draft.trim() === text.trim()) return;
+    if (!draft.trim()) {
+      if (typedOver) restore();
+      return;
+    }
+    if (row.at) writeCell?.(row.at.row, row.at.value, { kind: "value", value: draft.trim(), typedOver: true });
+    else change((layout) => withBoxRowTyped(layout, row.key, draft));
+  };
+  const writable = !readOnly && (!row.at || Boolean(writeCell));
   return (
-    <span
-      className={cn("max-w-64 rounded-sm px-1.5 py-0.5 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50", !shaded && "bg-muted/70")}
-      title={formula ?? CALCULATED_CELL_HINT}
-      tabIndex={formula ? 0 : undefined}
+    // As wide as its figure, and a long one («Cifra en letras») in lines, as it read before it could be written over.
+    <textarea
+      rows={1}
+      className={cn(
+        "field-sizing-content min-w-16 max-w-64 resize-none rounded-sm bg-transparent px-1.5 py-0.5 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        typedOver ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" : !shaded && "bg-muted/70",
+      )}
+      value={draft ?? text}
+      readOnly={!writable}
+      aria-label={name || COMPUTED_FIGURE_TITLE}
+      title={typedOver ? TYPED_OVER_BOX_HINT : `${formula ?? CALCULATED_CELL_HINT} ${writable ? TYPE_OVER_BOX_HINT : ""}`.trim()}
+      autoComplete="off"
       data-box-formula={formula ?? undefined}
+      data-box-calculated-figure={rowKey}
+      data-typed-over={typedOver ? "" : undefined}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          setDraft(null);
+          event.currentTarget.blur();
+        }
+      }}
       onFocus={formula ? (event) => {
         const field = event.currentTarget;
-        begin({ fieldKey, label: name || COMPUTED_FIGURE_TITLE, readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
+        begin({ fieldKey, label: name || COMPUTED_FIGURE_TITLE, readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque. Escribe encima para poner tu cifra." } }, {
           insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
         });
       } : undefined}
-      onBlur={formula ? (event) => {
-        if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
-      } : undefined}
-    >
-      {text}
-    </span>
+      onBlur={(event) => {
+        commit();
+        if (formula && !(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
+      }}
+    />
   );
 }
 

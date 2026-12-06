@@ -169,6 +169,36 @@ test("9.17.1: una cifra gris de una tabla del cálculo se escribe encima, queda 
   await page.context().close();
 });
 
+test("9.17.1: una cifra que el cálculo escribe en un recuadro se escribe encima, se marca, se imprime y vuelve a la del sistema", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Cifra de recuadro escrita E2E");
+  const page = await openSection(actor, id, /MERCADO/);
+  const figure = page.locator('[data-box-calculated-figure="valores.mean"]').first();
+  await figure.scrollIntoViewIfNeeded();
+  const system = await figure.inputValue();
+  assert.match(system, /\d/);
+  await shoot(figure.locator("xpath=ancestor::section[1]"), "9.17.1-antes-cifra-del-recuadro-del-sistema");
+  await figure.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("$1,234,567.00");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector('[data-box-calculated-figure="valores.mean"]')?.hasAttribute("data-typed-over") === true, null, { timeout: 10_000 });
+  assert.equal(await figure.inputValue(), "$1,234,567.00");
+  await shoot(figure.locator("xpath=ancestor::section[1]"), "9.17.1-despues-cifra-del-recuadro-escrita-encima");
+  await saveNow(page);
+  const preview = await page.context().newPage();
+  await preview.addInitScript("globalThis.__name = (target) => target");
+  await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  await preview.getByText("$1,234,567.00").first().waitFor({ timeout: 90_000 });
+  await preview.close();
+  // Its menu gives the system's back.
+  await figure.locator("xpath=ancestor::*[@data-box-row][1]").click({ button: "right" });
+  await page.locator("[data-box-restore-system]:visible").first().click();
+  await page.waitForFunction(() => !document.querySelector('[data-box-calculated-figure="valores.mean"]')?.hasAttribute("data-typed-over"), null, { timeout: 10_000 });
+  assert.equal(await figure.inputValue(), system);
+  await page.context().close();
+});
+
 test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el grupo vacío se reduce a «Agregar recuadro de conclusión»", { skip: SKIP, timeout: 300_000 }, async () => {
   const actor = world.a.valuador;
   const id = await machineValuation(actor, "Recuadros quitados E2E");

@@ -285,6 +285,12 @@ export type BoxArrangement = {
   styles?: Record<string, BoxRowStyle>;
   /** How each row's figure prints, by row key. */
   values?: Record<string, BoxValueFormat>;
+  /**
+   * The figure written over the calculation's in a row it writes, by row key
+   * (video 9.17, 00:00: «todo editable»): it prints and is read in its place;
+   * emptied, the calculation's figure is back.
+   */
+  typed?: Record<string, string>;
 };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */

@@ -10,7 +10,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { withBoxRowTransferred } from "../src/features/valuations/calculation/box-transfer";
-import { arrangeBoxes, boxRowReferenceId, withOwnTableBoxes } from "../src/features/valuations/calculation/conclusion-boxes";
+import { arrangeBoxes, boxRowReferenceId, namedBoxRows, withBoxRowTyped, withOwnTableBoxes } from "../src/features/valuations/calculation/conclusion-boxes";
 import { machineryCostBlocks, machineryMarketBlocks, machineryMarketTableId } from "../src/features/valuations/calculation/machinery-document";
 import { captureDisplayBlocks } from "../src/features/valuations/calculation/capture-display";
 import { duplicateContentItem } from "../src/features/valuations/services/structure-transfer";
@@ -183,4 +183,27 @@ test("9.16.14: «Casilla ( X ) / ( )» is in the cell menu of any table, his own
   assert.ok(items("capture").some((item) => item.action === "check-box"));
   const several = tableContextMenu("editable", { kind: "cell", editable: true, hasFormula: false, canPaste: true, canInsertRow: true, canInsertColumn: true, canDeleteColumn: true, canDeleteRow: true, selected: 3 }).flat();
   assert.equal(several.find((item) => item.action === "check-box")?.label, "Casilla ( X ) / ( ) (3 celdas)");
+});
+
+test("9.17.1: a figure the calculation writes in a box is typed over, read by what refers to it, printed, and emptied is the system's again", () => {
+  const input = toMachineryMarketEngineInput(workbookMarket);
+  assert.ok(input.ok);
+  const blocks = machineryMarketBlocks(workbookMarket, workbookCost.item, computeMachineryMarket(input.input), {});
+  const calculated = ensureTableV2(blocks.flatMap((block) => [block, ...block.apartados]).flatMap((container) => container.tables).find((table) => table.id === machineryMarketTableId("homologacion"))!);
+  const rowOf = (table: TableV2) => arrangeBoxes(table).lines.flatMap((line) => line.boxes.flatMap((box) => box.rows)).find((row) => row.key === "valor.valor")!;
+  const system = rowOf(calculated);
+  assert.equal(system.typedOver, undefined);
+  const typed = applyTableLayout(sourceOf(calculated), withBoxRowTyped(layoutOf(calculated), "valor.valor", "$1,000,000.00"));
+  const row = rowOf(ensureTableV2(typed));
+  assert.equal(row.value, "$1,000,000.00");
+  assert.equal(row.typedOver, true);
+  // What reads the row reads the appraiser's figure.
+  assert.equal(namedBoxRows(ensureTableV2(typed)).find((item) => item.id === boxRowReferenceId(calculated.id, "valor.valor"))!.value, "$1,000,000.00");
+  // It prints as written.
+  const html = renderToStaticMarkup(<PrintVersionProvider version={CURRENT_PRINT_VERSION}><DocumentTable table={typed} /></PrintVersionProvider>);
+  assert.match(html, /1,000,000\.00/);
+  // Emptied, the calculation's figure is back and nothing of his stays.
+  const back = applyTableLayout(sourceOf(typed), withBoxRowTyped(layoutOf(typed), "valor.valor", ""));
+  assert.equal(rowOf(ensureTableV2(back)).value, system.value);
+  assert.equal(layoutOf(back).boxes?.typed, undefined);
 });
