@@ -10,7 +10,10 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { phoneReminderHiddenOn } from "../src/features/account/phone-reminder-routes";
+import { MACHINERY_QUICK_LAYER_GROUPS, layerVisibility, toggledQuickGroup } from "../src/features/maps/base-map/layers";
 import { readsAsListing, verifyListingExtraction } from "../src/features/ai/listing-extraction";
+import { buildComparableListHref, parseComparableListParams } from "../src/features/valuations/comparable-base/comparable-list-params";
+import { machineryMapQuery } from "../src/features/valuations/comparable-search/map-query";
 import { FormulaConceptField } from "../src/features/valuations/components/editor/formula-concept-field";
 import type { Concept } from "../src/features/valuations/model";
 import { EMPTY_EXTRACTION } from "./support/fake-ai-gateway";
@@ -46,4 +49,25 @@ test("N5: a formula hidden in the dictamen says so, not «Se muestra en el dicta
   const hidden = renderToStaticMarkup(<FormulaConceptField concept={{ ...formula, enabled: false }} readOnly={false} onChange={() => undefined} />);
   assert.match(hidden, /Oculta: no sale en el dictamen; no calcula\./);
   assert.doesNotMatch(hidden, /Se muestra en el dictamen/);
+});
+
+test("9.17.5: the machinery map asks for the machinery class with the list's kind, brand and years; «Venta» and «Renta» are its quick filters", () => {
+  const empty = { q: "", operation: "" as const, kind: "", brand: "", yearMin: "", yearMax: "" };
+  assert.equal(machineryMapQuery(null), "tipo=INMUEBLE_VENTA&tipo=INMUEBLE_RENTA&clase=maquinaria");
+  const query = machineryMapQuery({ q: " Zapopan ", operation: "VENTA", kind: "MAQUINARIA_CONSTRUCCION", brand: "Caterpillar", yearMin: "2015", yearMax: "20" });
+  assert.equal(query, "q=Zapopan&tipo=INMUEBLE_VENTA&clase=maquinaria&tipoBien=MAQUINARIA_CONSTRUCCION&marca=Caterpillar&anioDesde=2015", "a year that is not one is left out");
+  const params = parseComparableListParams(Object.fromEntries(new URLSearchParams(query)));
+  assert.deepEqual([params.assetClass, params.kind, params.brand, params.yearMin, params.yearMax], ["MAQUINARIA", "MAQUINARIA_CONSTRUCCION", "Caterpillar", 2015, null]);
+  assert.equal(parseComparableListParams({ anioDesde: "1850", anioHasta: "abcd" }).yearMin, null);
+  assert.match(buildComparableListHref({ brand: "Suzuki", yearMax: 2022 }), /marca=Suzuki&anioHasta=2022/);
+  assert.equal(machineryMapQuery({ ...empty, operation: "RENTA" }), "tipo=INMUEBLE_RENTA&clase=maquinaria");
+
+  // «Venta» and «Renta» turn the two layers of machinery on and off.
+  const [sale, rent] = MACHINERY_QUICK_LAYER_GROUPS;
+  const both = layerVisibility(["INMUEBLE_VENTA", "INMUEBLE_RENTA"]);
+  const onlyRent = toggledQuickGroup(both, sale);
+  assert.deepEqual([onlyRent.INMUEBLE_VENTA, onlyRent.INMUEBLE_RENTA], [false, true]);
+  const back = toggledQuickGroup(onlyRent, sale);
+  assert.deepEqual([back.INMUEBLE_VENTA, back.INMUEBLE_RENTA], [true, true]);
+  assert.equal(toggledQuickGroup(both, rent).INMUEBLE_RENTA, false);
 });

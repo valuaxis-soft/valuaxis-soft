@@ -69,6 +69,7 @@ import { IncomeCalculationPanel } from "@/features/valuations/components/calcula
 import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
 import { MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
+import { MachineryMapsContext } from "@/features/valuations/components/calculation/machinery-maps-context";
 import { MarketCalculationPanel } from "@/features/valuations/components/calculation/market-calculation-panel";
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
@@ -755,7 +756,10 @@ export function ValuationWorkspace({
             calculationPanel={withLiveFormulaOwner(section, !valuationId ? (template ? <TemplateCalculationNote section={section} /> : undefined) : machinery && getCanonicalSectionKey(section.id) === "COSTOS" ? (
               <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : machinery && getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
-              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
+              // Its «Buscar comparables» shows the firm's machinery on the map, as a property market does.
+              <MachineryMapsContext.Provider value={googleMaps}>
+                <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
+              </MachineryMapsContext.Provider>
             ) : getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
               <MarketCalculationPanel
                 valuationId={valuationId}

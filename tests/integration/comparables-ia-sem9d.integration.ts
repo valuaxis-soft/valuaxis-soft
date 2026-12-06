@@ -15,7 +15,10 @@ import { overrideAiGateway } from "../../src/features/ai/ai-gateway-provider";
 import type { ComparableInputPayload } from "../../src/features/valuations/calculation/market-schemas";
 import { createBaseComparable } from "../../src/features/valuations/comparable-base/comparable-base-write.service";
 import { readListingFromLink } from "../../src/features/valuations/comparable-search/listing-link.service";
-import { searchMachineryBase } from "../../src/features/valuations/comparable-search/machinery-base-search";
+import { machineryBaseQuerySchema, searchMachineryBase } from "../../src/features/valuations/comparable-search/machinery-base-search";
+import { machineryMapQuery } from "../../src/features/valuations/comparable-search/map-query";
+import { parseComparableListParams } from "../../src/features/valuations/comparable-base/comparable-list-params";
+import { listComparablePins } from "../../src/features/maps/base-map/base-map.service";
 import { LINK_READING_ORIGIN } from "../../src/features/valuations/comparable-search/web-search-history";
 import { aiComparableQuota } from "../../src/features/valuations/comparable-search/web-search.service";
 import { findValuation } from "../../src/features/valuations/calculation/access";
@@ -146,3 +149,46 @@ test("9.17.5: «En la base del despacho» of the machinery panel finds the firm'
   const other = await createValuationFixture();
   await assert.rejects(searchMachineryBase(firm.publicId, other.user, { q: "", operacion: "", page: "1" }));
 });
+
+test("9.17.5 (QA of 6 dic 2026): the machinery search filters by kind, brand and year, and its map shows the same machines", async () => {
+  const firm = await createValuationFixture();
+  const marker = randomUUID().slice(0, 6);
+  const at = { latitude: 20.6597, longitude: -103.3496 };
+  const old = await createBaseComparable(firm.user, "INMUEBLE_VENTA", card(`Zapopan ${marker} uno`, {
+    ...at, propertyDetails: { kind: "MAQUINARIA_CONSTRUCCION", kindLabel: "Maquinaria de construcción", assetClass: "MAQUINARIA" },
+    machinery: { brand: `Grua${marker}`, model: "Retro 1", year: 2012 },
+  }));
+  const recent = await createBaseComparable(firm.user, "INMUEBLE_VENTA", card(`Zapopan ${marker} dos`, {
+    ...at, propertyDetails: { kind: "MAQUINARIA_CONSTRUCCION", kindLabel: "Maquinaria de construcción", assetClass: "MAQUINARIA" },
+    machinery: { brand: `Grua${marker}`, model: "Retro 2", year: 2021 },
+  }));
+  const car = await createBaseComparable(firm.user, "INMUEBLE_RENTA", card(`Zapopan ${marker} tres`, {
+    ...at, propertyDetails: { kind: "AUTOMOVIL", kindLabel: "Automóvil", assetClass: "MAQUINARIA" },
+    machinery: { brand: `Auto${marker}`, model: "Sedán", year: 2021 },
+  }));
+  const ids = async (query: Parameters<typeof searchMachineryBase>[2]) =>
+    (await searchMachineryBase(firm.publicId, firm.user, { q: marker, operacion: "", page: "1", ...query })).items.map((item) => item.id).sort();
+  assert.deepEqual(await ids({}), [old.id, recent.id, car.id].sort(), "the words alone find the three");
+  assert.deepEqual(await ids({ tipoBien: "MAQUINARIA_CONSTRUCCION" }), [old.id, recent.id].sort(), "by kind");
+  assert.deepEqual(await ids({ marca: `auto${marker}` }), [car.id], "by brand, without case");
+  assert.deepEqual(await ids({ anioDesde: "2015" }), [recent.id, car.id].sort(), "from a year");
+  assert.deepEqual(await ids({ anioHasta: "2015" }), [old.id], "up to a year");
+  assert.deepEqual(await ids({ marca: `grua${marker}`, anioDesde: "2020", anioHasta: "2022", operacion: "VENTA" }), [recent.id], "all together");
+  assert.throws(() => machineryBaseQuerySchema.parse({ anioDesde: "21" }), "a year is four digits");
+
+  // The map of the window reads the same filters: only the machinery, with the kind, brand and years.
+  const pinsOf = async (filters: Parameters<typeof machineryMapQuery>[0]) => {
+    // As the route reads it: a key given twice («tipo») is a list.
+    const searched = new URLSearchParams(machineryMapQuery(filters));
+    const record: Record<string, string | string[]> = {};
+    for (const key of new Set(searched.keys())) record[key] = searched.getAll(key).length > 1 ? searched.getAll(key) : searched.get(key)!;
+    const params = parseComparableListParams(record);
+    const pins = await listComparablePins(firm.user.organizationId, params);
+    return pins.pins.map((pin) => pin.id).filter((id) => [old.id, recent.id, car.id].includes(id)).sort();
+  };
+  const all = { q: marker, operation: "" as const, kind: "", brand: "", yearMin: "", yearMax: "" };
+  assert.deepEqual(await pinsOf(all), [old.id, recent.id, car.id].sort(), "every machine with a place");
+  assert.deepEqual(await pinsOf({ ...all, brand: `Grua${marker}`, yearMin: "2020" }), [recent.id]);
+  assert.deepEqual(await pinsOf({ ...all, operation: "RENTA" }), [car.id], "the operation chooses the layers");
+});
+
