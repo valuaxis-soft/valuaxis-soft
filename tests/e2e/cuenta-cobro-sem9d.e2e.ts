@@ -99,7 +99,7 @@ test("A3: el operador regala avalúos y da un descuento; el usuario ve el regalo
   });
   const { context, page } = await signedIn(await operatorToken());
 
-  await page.goto(`${BASE_URL}/operador/usuarios?q=${encodeURIComponent(world.suffix)}`);
+  await page.goto(`${ORIGIN}/operador/usuarios?q=${encodeURIComponent(world.suffix)}`);
   const kinds = page.locator("[data-user-kinds]");
   await kinds.getByText("Registrados").waitFor();
   assert.ok(await kinds.getByText("Teléfono verificado").isVisible());
@@ -128,7 +128,7 @@ test("A3: el operador regala avalúos y da un descuento; el usuario ve el regalo
   await context.close();
 
   const user = await signedIn(friend.token);
-  await user.page.goto(`${BASE_URL}/organizacion/facturacion`);
+  await user.page.goto(`${ORIGIN}/organizacion/facturacion`);
   await user.page.locator("[data-user-discount='30']").waitFor();
   assert.match((await user.page.locator("[data-user-discount]").textContent()) ?? "", /pagas \$119\.00 en lugar de \$170\.00/);
   assert.ok(await user.page.getByText("Regalo de Valuaxis Soft por ser cliente fundador").isVisible());
@@ -142,7 +142,7 @@ test("A1: concluir pide el teléfono verificado de quien concluye; verificado, y
   const valuationId = await createValuation(world.a.admin, "Avalúo para concluir E2E");
   const { context, page } = await signedIn(appraiser.token);
 
-  await page.goto(`${BASE_URL}/workspace?id=${valuationId}`);
+  await page.goto(`${ORIGIN}/workspace?id=${valuationId}`);
   await page.getByRole("button", { name: "Concluir", exact: true }).first().click();
   const block = page.locator("[data-phone-conclusion-block]");
   await block.waitFor();
@@ -160,7 +160,7 @@ test("A1: concluir pide el teléfono verificado de quien concluye; verificado, y
   assert.equal((await call(appraiser, "POST", "/api/cuenta/telefono/codigo", { json: { phone, channel: "sms" } })).status, 200);
   assert.equal((await call(appraiser, "POST", "/api/cuenta/telefono/verificar", { json: { phone, code: "123456" } })).status, 200);
 
-  await page.goto(`${BASE_URL}/workspace?id=${valuationId}`);
+  await page.goto(`${ORIGIN}/workspace?id=${valuationId}`);
   await page.getByRole("button", { name: "Concluir", exact: true }).first().click();
   await page.getByRole("button", { name: "Concluir avalúo" }).waitFor();
   await page.waitForTimeout(1500);
@@ -178,7 +178,7 @@ test("A6: una constancia ya subida por otra cuenta se rechaza", { skip: SKIP, ti
   assert.equal((await call(world.b.admin, "POST", "/api/cuenta/acreditacion", { form })).status, 200, "the first account keeps it");
 
   const { context, page } = await signedIn(world.a.revisor.token);
-  await page.goto(`${BASE_URL}/cuenta#acreditacion`);
+  await page.goto(`${ORIGIN}/cuenta#acreditacion`);
   await page.locator("input[type=file]").setInputFiles({ name: "constancia-qr.png", mimeType: "image/png", buffer: qr });
   await page.getByText(/Esta constancia ya está registrada en otra cuenta/).waitFor();
   // The toast is fixed to the window: the visible part, once it finished entering.
