@@ -266,6 +266,63 @@ test("9.16.2: «Cifra en letras» en la tercera columna de un renglón, con la g
   await context.close();
 });
 
+test("9.16.3: «Alineación → Derecha» de «Seleccionar conceptos» lleva un concepto a la derecha, sin conceptos con «.» para empujarlo", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await createValuation(actor, "Alineación de concepto E2E");
+  const detail = await getValuationByPublicId(id, actor.organizationId);
+  const concepts = [
+    { id: "e2e-valor", label: "Valor actual neto", value: "$720,000.00", enabled: true, type: "text" as const },
+    { id: "e2e-cifra", label: "Cifra en letras", value: "(SETECIENTOS VEINTE MIL PESOS 00/100 M.N.)", enabled: true, type: "text" as const },
+  ];
+  const sections = initialSectionsFor(detail).map((section) => getCanonicalSectionKey(section.id) !== "DATOS_GENERALES" ? section : {
+    ...section,
+    blocks: [{ id: "e2e-datos", title: "DATOS", sectionLabel: "", enabled: true, required: false, concepts: [], tables: [], images: [],
+      apartados: [{ id: "e2e-van", title: "CÁLCULO DEL VALOR ACTUAL NETO (VAN)", enabled: true, concepts, tables: [], images: [] }] }],
+  } as AppSection);
+  await saveValuationSections({ publicId: id, organizationId: actor.organizationId, user: { id: actor.userId, organizationId: actor.organizationId, email: actor.email, name: "E2E" } as never, sections: buildSectionsPayload(sections) as never });
+
+  const context = await browser!.newContext({ viewport: { width: 1512, height: 950 } });
+  await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: origin }]);
+  const page = await context.newPage();
+  await page.addInitScript("globalThis.__name = (target) => target");
+  await page.goto(`${origin}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
+  await page.getByRole("tab", { name: /DATOS/ }).first().click({ timeout: 180_000 });
+  const start = page.locator("[data-concept-selection-start]").last();
+  await start.waitFor({ timeout: 60_000 });
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  const bar = page.locator("[data-concept-selection]");
+  await bar.waitFor();
+  await page.getByRole("checkbox", { name: "Seleccionar Cifra en letras" }).click();
+  await bar.getByText("1 de 2 seleccionados").waitFor({ timeout: 5_000 });
+  await bar.getByRole("combobox", { name: "Alineación de los seleccionados" }).selectOption("=right");
+  await shoot(page, "9.16.3-despues-seleccionar-conceptos-alineacion-derecha");
+  await page.locator("[data-concept-selection-done]").click();
+  await saveNow(page);
+  const saved = await getValuationByPublicId(id, actor.organizationId);
+  assert.match(JSON.stringify(saved), /"align":"right"/);
+
+  const preview = await context.newPage();
+  await preview.addInitScript("globalThis.__name = (target) => target");
+  await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  const aligned = preview.locator('article[data-document-page] [data-concept-align="right"]').first();
+  await aligned.waitFor({ timeout: 90_000 });
+  await aligned.scrollIntoViewIfNeeded();
+  await preview.waitForTimeout(1_500);
+  // Its text ends at the right of its space, not after the guide of the label.
+  const place = await aligned.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    return { gapRight: box.right - text.right, gapLeft: text.left - box.left };
+  });
+  assert.ok(place.gapRight < 4, `it ends ${place.gapRight}px before the right`);
+  assert.ok(place.gapLeft > 40, `and starts ${place.gapLeft}px from the left`);
+  await shoot(aligned.locator("xpath=ancestor::article[1]"), "9.16.3-despues-vista-previa-concepto-a-la-derecha");
+  await context.close();
+});
+
 test("9.17.9: «Con sombra» se ve en todos los recuadros del grupo, también en el de sombreado sólido", { skip: SKIP, timeout: 300_000 }, async () => {
   const actor = world.a.valuador;
   const id = await machineValuation(actor, "Sombra de recuadros E2E");
