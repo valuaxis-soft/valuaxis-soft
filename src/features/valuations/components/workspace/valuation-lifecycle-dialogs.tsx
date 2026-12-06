@@ -15,7 +15,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { adoptedValueConcludeError, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import { adoptedValueConcludeError, machineryAdoptedValueOutside, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import type { MachineryMarketDto } from "@/features/valuations/calculation/machinery-types";
 import { COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
 import type { ReportApproach } from "@/features/valuations/services/report-approaches";
 import { MissingImagesList } from "@/features/valuations/components/dictamen/missing-images-choice";
@@ -53,17 +54,22 @@ function usePendingReviews(valuationId: string | undefined, open: boolean) {
  * unknown or when nothing holds it back. The server checks it again.
  */
 function useAdoptedValueBlock(valuationId: string | undefined, open: boolean, excluded: ReadonlySet<ReportApproach>) {
-  const [markets, setMarkets] = useState<{ valuationId: string; list: Awaited<ReturnType<typeof api.market.get>>[] } | null>(null);
+  type Read = { valuationId: string; list: Awaited<ReturnType<typeof api.market.get>>[]; machinery: MachineryMarketDto | null };
+  const [markets, setMarkets] = useState<Read | null>(null);
   useEffect(() => {
     if (!open || !valuationId) return;
     let active = true;
-    Promise.all(COMPARABLE_TYPES.map((type) => api.market.get(valuationId, type)))
-      .then((list) => { if (active) setMarkets({ valuationId, list }); })
+    Promise.all([
+      Promise.all(COMPARABLE_TYPES.map((type) => api.market.get(valuationId, type))),
+      // The equipment market of a machinery valuation holds it back as well (4 Dec 2026).
+      api.machinery.get(valuationId).then((calculation) => (calculation.applies && calculation.configured.market ? calculation.market : null)).catch(() => null),
+    ])
+      .then(([list, machinery]) => { if (active) setMarkets({ valuationId, list, machinery }); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [open, valuationId]);
   if (!markets || markets.valuationId !== valuationId) return null;
-  return adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets.list, excluded));
+  return adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets.list, excluded), machineryAdoptedValueOutside(markets.machinery, excluded));
 }
 
 const NO_EXCLUSIONS: ReadonlySet<ReportApproach> = new Set();

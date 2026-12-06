@@ -8,6 +8,7 @@ import {
   marketsInReport,
 } from "../src/features/valuations/calculation/factor-justification-document";
 import { DEFAULT_MACHINERY_MARKET, emptyOffer } from "../src/features/valuations/calculation/machinery-types";
+import { workbookMarket } from "./machinery-workbook.fixture";
 import { replaceGeneratedBlocks } from "../src/features/valuations/calculation/market-document";
 import { defaultMarketSettings, type ComparableDto, type ComparableFactorDto, type MarketCalculationDto } from "../src/features/valuations/calculation/market-types";
 import { homologacionSection } from "../src/features/valuations/sections/homologacion";
@@ -113,4 +114,14 @@ test("a market turned off with «Agregar al informe» leaves the annex and the m
   assert.deepEqual(types(new Set()), ["TERRENO_VENTA", "INMUEBLE_VENTA", "INMUEBLE_RENTA", "TERRENO_RENTA"]);
   assert.deepEqual(types(new Set(["mercado-terrenos"])), ["INMUEBLE_VENTA", "INMUEBLE_RENTA", "TERRENO_RENTA"]);
   assert.deepEqual(types(new Set(["mercado-rentas", "costos"])), ["TERRENO_VENTA", "INMUEBLE_VENTA"], "the rent market holds land and buildings for rent");
+});
+
+test("video 9.17, obs. 19: «Edad FEd» prints the FEd each offer took, not «—»", () => {
+  // The firm's workbook: FEd of offer 1 is 0.8217… (Excel); the annex states the range of the five.
+  const [block] = factorJustificationBlocks([], workbookMarket);
+  const [fed] = rows([block]);
+  assert.equal(fed[0], "Edad FEd");
+  assert.notEqual(fed[1], "—");
+  const [low, high] = fed[1].split(" – ").map(Number);
+  assert.ok(low <= 0.8217639879899676 && 0.8217639879899676 <= high, fed[1]);
 });

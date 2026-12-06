@@ -28,13 +28,17 @@ import {
 } from "../services/report-approaches";
 import {
   CONCLUSION_PERCENT_FIELDS,
+  MAX_SUMMARY_METHODS,
   SUMMARY_SOURCES,
+  isMethodSource,
   canConclude,
   conclusionEngineConfig,
   conclusionInput,
   defaultMethod,
   type ConclusionCalculationDto,
   type ConclusionMethod,
+  type AlternativeMethodValue,
+  type CalculatedSummarySource,
   type ConclusionSummaryRow,
   type SummarySource,
 } from "./conclusion-types";
@@ -74,15 +78,28 @@ async function incomeValue(tx: Tx, versionId: number): Promise<number | null> {
   return roundIfSet(value, incomeRoundingOf(asRecord(approach?.JConfiguracion ?? null), issued ? null : digits).rounding);
 }
 
-async function availableValues(tx: Tx, versionId: number, excluded: ReadonlySet<ReportApproach>): Promise<Record<SummarySource, number | null>> {
-  const [costs, markets, income, statistical] = await Promise.all([
+async function availableValues(tx: Tx, versionId: number, excluded: ReadonlySet<ReportApproach>): Promise<Record<CalculatedSummarySource, number | null>> {
+  const [costs, markets, income, statistical, machinery] = await Promise.all([
     tx.enfoqueCosto.findUnique({ where: { IdVersionAvaluo: versionId }, select: { NValorFisicoTotal: true } }),
     tx.enfoqueMercado.findMany({ where: { IdVersionAvaluo: versionId }, select: { NValorMercado: true, tipoComparable: { select: { SClave: true } } } }),
     incomeValue(tx, versionId),
     tx.metodoEstadistico.findMany({ where: { IdVersionAvaluo: versionId }, select: { STipoComparable: true, NValorRegresion: true, NValorMetas: true } }),
+    machineryValues(tx, versionId),
   ]);
   const market = (key: string) => decimal(markets.find((row) => row.tipoComparable.SClave === key && row.NValorMercado !== null)?.NValorMercado);
   const sale = statistical.find((row) => row.STipoComparable === "INMUEBLE_VENTA") ?? statistical.find((row) => row.STipoComparable === "TERRENO_VENTA");
+  // A machinery valuation's cost and market are those of its equipment (video 9.17, 12:29: every value read «sin calcular»).
+  if (machinery) {
+    return {
+      costos: excluded.has("costos") ? null : machinery.costos,
+      "mercado-inmuebles": marketLeftOut(excluded) ? null : machinery.mercado,
+      "mercado-terrenos": null,
+      "mercado-rentas": excluded.has("mercado-rentas") ? null : market("INMUEBLE_RENTA") ?? market("TERRENO_RENTA"),
+      ingresos: excluded.has("ingresos") ? null : income,
+      regresion: decimal(sale?.NValorRegresion),
+      metas: decimal(sale?.NValorMetas),
+    };
+  }
   return {
     costos: excluded.has("costos") ? null : decimal(costs?.NValorFisicoTotal),
     "mercado-inmuebles": excluded.has("mercado-inmuebles") ? null : market("INMUEBLE_VENTA"),
@@ -94,7 +111,29 @@ async function availableValues(tx: Tx, versionId: number, excluded: ReadonlySet<
   };
 }
 
-const isSummarySource = (value: unknown): value is SummarySource => typeof value === "string" && (SUMMARY_SOURCES as readonly string[]).includes(value);
+/** The values of a machinery valuation's equipment; null when the valuation is not of machinery. */
+async function machineryValues(tx: Tx, versionId: number): Promise<{ costos: number | null; mercado: number | null } | null> {
+  const version = await tx.versionAvaluo.findUnique({
+    where: { IdVersionAvaluo: versionId },
+    select: { avaluo: { select: { tipoInmueble: { select: { SClave: true } } } }, enfoqueMaquinaria: { select: { NValorFisico: true, NValorMercado: true } } },
+  });
+  if (version?.avaluo.tipoInmueble.SClave !== MACHINERY_PROPERTY_TYPE) return null;
+  return { costos: decimal(version.enfoqueMaquinaria?.NValorFisico), mercado: decimal(version.enfoqueMaquinaria?.NValorMercado) };
+}
+
+const isSummarySource = (value: unknown): value is SummarySource =>
+  typeof value === "string" && ((SUMMARY_SOURCES as readonly string[]).includes(value) || isMethodSource(value));
+
+/** The methods stored with their values, only the well-formed ones. */
+function storedMethods(value: unknown): AlternativeMethodValue[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, MAX_SUMMARY_METHODS).flatMap((item) => {
+    const record = asRecord(item);
+    if (typeof record.id !== "string" || !record.id) return [];
+    const figure = typeof record.value === "number" && Number.isFinite(record.value) ? record.value : null;
+    return [{ id: record.id, label: typeof record.label === "string" ? record.label : "", value: figure }];
+  });
+}
 
 /** The rows stored in the configuration, only the well-formed ones. */
 function storedSummaryRows(value: unknown): ConclusionSummaryRow[] | undefined {
@@ -108,7 +147,7 @@ function storedSummaryRows(value: unknown): ConclusionSummaryRow[] | undefined {
 async function approachValues(tx: Tx, versionId: number): Promise<Pick<ConclusionCalculationDto, "values" | "marketSource" | "excluded">> {
   const excluded = await reportExclusionsOf(tx, versionId);
   const excludedList = REPORT_APPROACHES.filter((approach) => excluded.has(approach));
-  // A machinery valuation concludes with its own cost and market approaches; it has no income approach.
+  // A machinery valuation concludes with its own cost and market approaches, and the income approach when it has one.
   const version = await tx.versionAvaluo.findUnique({
     where: { IdVersionAvaluo: versionId },
     select: {
@@ -119,8 +158,10 @@ async function approachValues(tx: Tx, versionId: number): Promise<Pick<Conclusio
   if (version?.avaluo.tipoInmueble.SClave === MACHINERY_PROPERTY_TYPE) {
     // An approach left out of the dictamen does not conclude: the equipment's market is left out with both markets for sale.
     const mercado = marketLeftOut(excluded) ? null : decimal(version.enfoqueMaquinaria?.NValorMercado);
+    // A machine may be valued by its rents too (video 9.17, 13:27: «una retroexcavadora… puede aplicar por rentas»).
+    const ingresos = excluded.has("ingresos") ? null : await incomeValue(tx, versionId);
     return {
-      values: { costos: excluded.has("costos") ? null : decimal(version.enfoqueMaquinaria?.NValorFisico), mercado, ingresos: null },
+      values: { costos: excluded.has("costos") ? null : decimal(version.enfoqueMaquinaria?.NValorFisico), mercado, ingresos },
       marketSource: mercado === null ? null : "MAQUINARIA_VENTA",
       excluded: excludedList,
     };
@@ -152,14 +193,19 @@ async function load(tx: Tx, versionId: number) {
   const available = await availableValues(tx, versionId, new Set(excluded));
   const configuration = asRecord(summary?.JConfiguracion ?? null) as {
     method?: ConclusionMethod; rounding?: number | null; formulas?: unknown; summaryRows?: unknown; concludedNameFromRow?: unknown; valueChart?: unknown;
+    concludeWith?: unknown; methods?: unknown;
   };
   const summaryRows = storedSummaryRows(configuration.summaryRows);
+  const methods = storedMethods(configuration.methods);
+  const concludeWith = isSummarySource(configuration.concludeWith) ? configuration.concludeWith : undefined;
   return {
     values,
     marketSource,
     excluded,
     available,
     ...(summaryRows ? { summaryRows } : {}),
+    ...(methods ? { methods } : {}),
+    ...(concludeWith ? { concludeWith } : {}),
     ...(configuration.concludedNameFromRow === true ? { concludedNameFromRow: true } : {}),
     ...(configuration.valueChart === true ? { valueChart: true } : {}),
     ...(issuedIncomeRounding ? { issuedIncomeRounding } : {}),
@@ -196,8 +242,13 @@ export async function saveConclusionSettings(publicId: string, user: AuthUser, p
     });
     // The resumen's rows change only when sent; an empty list lists the approaches as always.
     const summaryRows = payload.summaryRows ?? previous.summaryRows;
+    const methods = payload.methods ?? previous.methods;
+    // null goes back to concluding by the method; absent keeps what was chosen.
+    const concludeWith = payload.concludeWith === null ? undefined : payload.concludeWith ?? previous.concludeWith;
     const configuration = {
       method: payload.method,
+      ...(methods?.length ? { methods } : {}),
+      ...(concludeWith ? { concludeWith } : {}),
       ...(payload.rounding === undefined ? {} : { rounding: payload.rounding }),
       formulas,
       ...(summaryRows?.length ? { summaryRows } : {}),

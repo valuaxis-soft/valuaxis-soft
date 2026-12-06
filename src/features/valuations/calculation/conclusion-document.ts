@@ -18,7 +18,7 @@ import { appraisedGoodWording } from "../services/appraised-good-wording";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { followsSigners, withSignerValues } from "../services/document-signers";
 import type { ValuationSignature } from "../services/valuation-signatures";
-import { SUMMARY_SOURCE_LABELS, conclusionEngineConfig, summaryRowValues, type ConclusionCalculationDto } from "./conclusion-types";
+import { conclusionEngineConfig, summaryRowValues, summarySourceLabel, type ConclusionCalculationDto } from "./conclusion-types";
 import { MACHINERY_PROPERTY_TYPE } from "./machinery-types";
 
 const NOT_APPLICABLE = "NO APLICA";
@@ -253,7 +253,7 @@ function summaryInsertionPoint(concepts: Concept[], kept: Concept[]) {
  * one row and "the concluded value takes its name" (V7.3-28), the concluded
  * value prints under that row's name, wherever it is.
  */
-export function withSummaryRowConcepts(section: AppSection, calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "concludedNameFromRow">): AppSection {
+export function withSummaryRowConcepts(section: AppSection, calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "concludedNameFromRow" | "methods" | "concludeWith">): AppSection {
   const rows = summaryRowValues(calculation);
   if (!rows.length) return withApproachConcepts(section);
   const target = summaryContainerId(section);
@@ -270,7 +270,9 @@ export function withSummaryRowConcepts(section: AppSection, calculation: Pick<Co
     const at = summaryInsertionPoint(concepts, kept);
     return [...kept.slice(0, at), ...wanted, ...kept.slice(at)];
   });
-  const concludedName = rows.length === 1 && calculation.concludedNameFromRow ? rows[0].label : null;
+  // The row it concludes with, or the only one.
+  const concludedRow = calculation.concludeWith ? rows.find((row) => row.source === calculation.concludeWith) : rows.length === 1 ? rows[0] : undefined;
+  const concludedName = concludedRow && calculation.concludedNameFromRow ? concludedRow.label : null;
   if (concludedName !== null) {
     for (const container of containersOf(next)) {
       if (!container.concepts.some((concept) => isConcludedConcept(concept) && concept.label !== concludedName)) continue;
@@ -323,15 +325,17 @@ function withApproachConcepts(section: AppSection): AppSection {
 export function conclusionSourceLabels(calculation: ConclusionCalculationDto): Record<string, string> {
   const rows = summaryRowValues(calculation);
   const method = calculation.method;
-  const concluded = rows.length === 1
-    ? SUMMARY_SOURCE_LABELS[rows[0].source]
+  const concluded = calculation.concludeWith
+    ? summarySourceLabel(calculation.concludeWith, calculation.methods)
+    : rows.length === 1
+    ? summarySourceLabel(rows[0].source, calculation.methods)
     : method.kind === "weighted"
       ? `Ponderación de enfoques (${(Object.entries(method.weights) as Array<[Approach, number | undefined]>)
           .filter(([, weight]) => (weight ?? 0) > 0)
           .map(([approach, weight]) => `${APPROACH_LABELS[approach].toLowerCase()} ${Math.round((weight ?? 0) * 100)} %`).join(", ")})`
       : APPROACH_LABELS[method.approach];
   return {
-    ...Object.fromEntries(rows.map((row, index) => [summaryConceptId(index), SUMMARY_SOURCE_LABELS[row.source]])),
+    ...Object.fromEntries(rows.map((row, index) => [summaryConceptId(index), summarySourceLabel(row.source, calculation.methods)])),
     [CONCLUSION_KEYS.costos]: APPROACH_LABELS.costos,
     [CONCLUSION_KEYS.mercado]: APPROACH_LABELS.mercado,
     [CONCLUSION_KEYS.ingresos]: APPROACH_LABELS.ingresos,
@@ -499,4 +503,47 @@ export function withValueChart(section: AppSection, on: boolean): AppSection {
     return rest;
   });
   return changed ? { ...section, blocks } : section;
+}
+
+/** Whether the section still has the concept the concluded value is written in. */
+export function hasConcludedValueConcept(section: Pick<AppSection, "blocks">): boolean {
+  return section.blocks.some((block) => isConcludedValueBlock(block) || block.apartados.some((apartado) => apartado.concepts.some(isConcludedConcept)));
+}
+
+/**
+ * The concluded value and its amount in words put back after they were
+ * deleted (video 9.17, 17:40: «si lo elimino, ¿cómo es que lo vuelvo a
+ * agregar?»): in the subbloque «VALOR CONCLUIDO» when it is still there, else
+ * in the subbloque of the words left alone, else at the end of the block of
+ * the resumen (or the first one). The sync writes their values.
+ */
+export function withConcludedValueRestored(section: AppSection, label: string): AppSection {
+  if (hasConcludedValueConcept(section) || !section.blocks.length) return section;
+  const restored = (taken: readonly Concept[]): Concept[] => [
+    { id: `conclusion-valor-concluido-${taken.length + 1}`, label, value: "", enabled: true, calculationKey: CONCLUSION_KEYS.value },
+    ...(taken.some((concept) => conceptCalculationKey(concept) === CONCLUSION_KEYS.words)
+      ? []
+      : [{ id: `conclusion-valor-con-letra-${taken.length + 1}`, label: "Valor concluido con letra", value: "", enabled: true, calculationKey: CONCLUSION_KEYS.words }]),
+  ];
+  const holdsWords = (concepts: readonly Concept[]) => concepts.some((concept) => conceptCalculationKey(concept) === CONCLUSION_KEYS.words);
+  const place = section.blocks.flatMap((block) => block.apartados.map((apartado) => ({ block, apartado })))
+    .find(({ apartado }) => /valor[-\s]concluido/i.test(`${apartado.id} ${apartado.title}`) || holdsWords(apartado.concepts));
+  if (place) {
+    return {
+      ...section,
+      blocks: section.blocks.map((block) => (block.id !== place.block.id ? block : {
+        ...block,
+        apartados: block.apartados.map((apartado) => (apartado.id !== place.apartado.id ? apartado : {
+          ...apartado,
+          enabled: true,
+          concepts: [...restored(apartado.concepts).filter((concept) => conceptCalculationKey(concept) === CONCLUSION_KEYS.value), ...apartado.concepts, ...restored(apartado.concepts).filter((concept) => conceptCalculationKey(concept) !== CONCLUSION_KEYS.value)],
+        })),
+      })),
+    };
+  }
+  const target = section.blocks.find((block) => block.concepts.some(isSummaryConcept) || block.apartados.some((apartado) => apartado.concepts.some(isSummaryConcept))) ?? section.blocks[0];
+  return {
+    ...section,
+    blocks: section.blocks.map((block) => (block.id !== target.id ? block : { ...block, concepts: [...block.concepts, ...restored(block.concepts)] })),
+  };
 }

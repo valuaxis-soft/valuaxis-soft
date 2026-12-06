@@ -42,6 +42,7 @@ import {
   isAttachmentComplete,
   isOfferComplete,
   machineryAgeFormulaText,
+  machineryCostFigures,
   machineryFactorColumns,
   machineryOfferFactor,
   machineryStatisticsOf,
@@ -83,6 +84,10 @@ function costAgeFormula(cost: MachineryCostDto, age: number, usefulLife: number,
   if (cost.ageFormula && cost.ageFormula.method !== "rossHeidecke") return machineryAgeFactorCellFormula(cost.ageFormula, age, life, ratingFactor);
   return `=(1-(B#/${life === usefulLife ? "C#" : life})^1.4)*${ratingFactor}`;
 }
+
+/** The factor of the item's conservation rating its FEd reads; 1 when the method does not read it or it is not captured. */
+const ratingFactorOf = (cost: MachineryCostDto) =>
+  (ageFormulaUsesRating(cost.ageFormula) && cost.item.rating !== null && cost.item.rating >= 1 ? conservationFactor(cost.item.rating) : 1);
 
 /** The value that closes a page, with its amount in words under it, as the book prints it. */
 const closingBox = (label: string, value: number): TableSummaryBox => ({
@@ -156,7 +161,9 @@ export function machineryCostBlocks(
         { plain: !capture, notes: [{ position: "top", text: "Cotización:" }] })]
     : [];
   const indexation = cost.indexation?.enabled ? cost.indexation : null;
-  const indexed = result?.item.indexation;
+  // Without the whole result, the figures the captured data already give (video 9.16, 21:40).
+  const figures = result ? result.item : machineryCostFigures(cost);
+  const indexed = figures.indexation;
 
   const apartados: Apartado[] = [
     generatedApartado(`${COST_PREFIX}-identificacion`, "IDENTIFICACIÓN DEL BIEN", {
@@ -181,8 +188,8 @@ export function machineryCostBlocks(
           [[
             cell(item.supplier), cell(item.contact), cell(item.originCountry),
             item.quotedPrice === null && capture ? EMPTY : money(item.quotedPrice ?? 0), exchangeRateText(item), cell(item.quotationDate),
-            fig(amountOr(result?.item.quotedMxn), result?.item.quotedMxn, indexed ? null : "=D#*E#"), figure(item.otherFactor),
-            fig(amountOr(result?.item.newReplacementValue), result?.item.newReplacementValue, "=G#*H#"),
+            fig(amountOr(figures.quotedMxn), figures.quotedMxn, indexed || indexation ? null : "=D#*E#"), figure(item.otherFactor),
+            fig(amountOr(figures.newReplacementValue), figures.newReplacementValue, "=G#*H#"),
           ]]),
       ],
     }),
@@ -202,7 +209,7 @@ export function machineryCostBlocks(
           fig(indexed ? figure(indexed.factor) : EMPTY, indexed?.factor, "=E#/C#"),
           fig(amountOr(indexed?.adjustedPrice), indexed?.adjustedPrice, "=A#*F#"),
           exchangeRateText(item),
-          fig(amountOr(indexed ? result?.item.quotedMxn : undefined), indexed ? result?.item.quotedMxn : undefined, "=G#*H#"),
+          fig(amountOr(indexed ? figures.quotedMxn : undefined), indexed ? figures.quotedMxn : undefined, "=G#*H#"),
         ]],
         { notes: [{ position: "bottom", small: true, text: "El V.R.N. ajustado por indexación sustituye al de la cotización; la depreciación sigue de él." }] })],
     }));
@@ -214,15 +221,15 @@ export function machineryCostBlocks(
         [
           [
             ...MACHINERY_EXPENSES.map((expense) => rate(item[expense.key])),
-            fig(result ? rate(result.item.expensesRate) : EMPTY, result?.item.expensesRate, "=SUM(A#:F#)"),
-            fig(amountOr(result?.item.installedValue), result?.item.installedValue),
+            fig(figures.expensesRate === undefined ? EMPTY : rate(figures.expensesRate), figures.expensesRate, "=SUM(A#:F#)"),
+            fig(amountOr(figures.installedValue), figures.installedValue),
           ],
           // As the book: customs and freight on the quotation in pesos, the rest on the unit V.R.N.
           [
-            ...MACHINERY_EXPENSES.map((expense) => (result
-              ? money(item[expense.key] * (expense.key === "customs" || expense.key === "freight" ? result.item.quotedMxn : result.item.newReplacementValue))
+            ...MACHINERY_EXPENSES.map((expense) => (figures.quotedMxn !== undefined && figures.newReplacementValue !== undefined
+              ? money(item[expense.key] * (expense.key === "customs" || expense.key === "freight" ? figures.quotedMxn : figures.newReplacementValue))
               : EMPTY)),
-            result ? money(result.item.expensesRate * result.item.newReplacementValue) : EMPTY,
+            figures.expensesRate !== undefined && figures.newReplacementValue !== undefined ? money(figures.expensesRate * figures.newReplacementValue) : EMPTY,
             "",
           ],
         ],
@@ -240,14 +247,14 @@ export function machineryCostBlocks(
         [[
           cell(item.maintenanceKind), figure(item.age, 0), figure(item.usefulLife, 0),
           // The editor shows the formula of each factor on clicking it (video 9.3); the dictamen prints the same text.
-          result
-            ? { text: figure(result.item.ageFactor), value: result.item.ageFactor, formula: costAgeFormula(cost, item.age ?? 0, item.usefulLife ?? 0, result.item.ratingFactor) }
+          figures.ageFactor !== undefined
+            ? { text: figure(figures.ageFactor), value: figures.ageFactor, formula: costAgeFormula(cost, item.age ?? 0, item.usefulLife ?? 0, result ? result.item.ratingFactor : ratingFactorOf(cost)) }
             : EMPTY,
           ...itemFactors.map((factor) => figure(item[factor.key])),
-          result
-            ? { text: figure(result.item.resultantFactor), value: result.item.resultantFactor, formula: `=${["D", ...itemFactors.map((_, index) => String.fromCharCode(69 + index))].map((column) => `${column}#`).join("*")}` }
+          figures.resultantFactor !== undefined
+            ? { text: figure(figures.resultantFactor), value: figures.resultantFactor, formula: `=${["D", ...itemFactors.map((_, index) => String.fromCharCode(69 + index))].map((column) => `${column}#`).join("*")}` }
             : EMPTY,
-          fig(amountOr(result?.item.value), result?.item.value),
+          fig(amountOr(figures.value), figures.value),
         ]],
         { summaryBoxes: result ? [{ id: "vnr", position: "bottom", align: "end", rows: [{ label: "Valor Neto de Reposición del Bien (V.N.R.):", value: money(result.item.value), emphasis: "strong" }] }] : [] })],
     }),

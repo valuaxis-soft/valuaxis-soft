@@ -60,6 +60,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `calculo-sem9d.e2e.ts` (mismas condiciones, a 1512 px; `E2E_SHOTS=<carpeta>` guarda las capturas; videos 9.16 y 9.17): en Costos de maquinaria las cifras del cálculo se escriben encima, el cálculo sigue con ellas y vacías vuelven a su fórmula, y una cifra gris de cualquier tabla del cálculo también; los recuadros de una tabla se quitan con su bote y el grupo vacío se reduce a «Agregar recuadro de conclusión»; una fórmula se guarda solo con su leyenda; «Cifra en letras» no sale del margen; «Alineación» de «Seleccionar conceptos» lleva un concepto a la derecha; «Con sombra» se ve en todos los recuadros; con «Con fondo tenue» el menú del renglón lo dice; un renglón del cálculo se arrastra a otro grupo de recuadros y el «=» toma su cifra; y «Duplicar» de una tabla del cálculo hace una copia propia en la que una columna nueva toma «( X )».
 
+`machinery-conclusion-v917.e2e.ts` (mismas condiciones): en un avalúo de maquinaria con el ejemplo del libro, el resumen de valores muestra 933,000 por costos y 980,000 por mercado (no «Sin calcular»), la ponderación es una opción más de la misma tabla, «Mostrar» y «Concluir con este» guardan la elección y el valor concluido queda en 980,000; el valor concluido se ve enmarcado en el editor; y en Costos una tabla oculta muestra la franja «Tabla oculta: no sale en el dictamen» con «Mostrar en el dictamen» (video 9.17, obs. 2, 13, 15, 17 y 18).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:

@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { closestCenter, DndContext, DragOverlay, useDraggable, useDroppable } from "@dnd-kit/core";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { CalculationLinkBadge } from "../calculation/calculation-link-badge";
-import { conclusionExpectedOf, conclusionSourceOf, readsInWords, type ConclusionConceptValue } from "@/features/valuations/calculation/conclusion-document";
+import { CONCLUSION_KEYS, conceptCalculationKey, conclusionExpectedOf, conclusionSourceOf, readsInWords, type ConclusionConceptValue } from "@/features/valuations/calculation/conclusion-document";
 import { expectedText, sameAsExpected } from "@/features/valuations/services/conclusion-mismatches";
 import { CLEAN_TEXT_HINT, CLEAN_TEXT_LABEL, NOTHING_TO_CLEAN_HINT, cleanText, hasTextToClean, takesTextCleanup } from "@/features/valuations/services/text-cleanup";
 import { followedSignerLabel, isSignatureConcept } from "@/features/valuations/services/document-signers";
@@ -1267,6 +1267,12 @@ const CONCEPT_ROW = {
   actions: "col-start-3 row-start-1 flex shrink-0 items-center justify-end gap-1 @sm:col-start-4",
   notice: "col-span-2 col-start-2 min-w-0 @sm:col-start-3",
 };
+/** Which part of the concluded value's box a concept is: its amount or its amount in words; null for any other. */
+function concludedValuePart(concept: Pick<Concept, "label" | "calculationKey">): "value" | "words" | null {
+  const key = conceptCalculationKey(concept);
+  return key === CONCLUSION_KEYS.value ? "value" : key === CONCLUSION_KEYS.words ? "words" : null;
+}
+
 const CALCULATED_ROW = {
   row: "grid-cols-[auto_minmax(0,1fr)_auto] @xl:grid-cols-[auto_minmax(0,min(270px,45cqw))_minmax(0,1fr)_auto]",
   title: "col-start-2 row-start-1 min-w-0",
@@ -1554,20 +1560,32 @@ export function ConceptEditorRow({
       }
       if (cleanConceptLabel !== concept.label) handleLinkedAwareUpdate({ label: cleanConceptLabel });
     };
+    // The concluded value and its words print as one framed box: the editor frames them alike, so nobody takes them
+    // for loose concepts and deletes them (video 9.17, 16:57: «yo literal pensé que estos eran conceptos»).
+    const concludedPart = calculated ? concludedValuePart(concept) : null;
     return withContextMenu(
       <div
         className={cn(
           "grid w-full min-w-0 items-start gap-2 overflow-hidden",
           grid.row,
           referenceClassName,
+          concludedPart && "border-x-2 border-primary bg-primary/5 px-2 py-1.5",
+          concludedPart === "value" && "rounded-t-md border-t-2",
+          concludedPart === "words" && "rounded-b-md border-b-2",
         )}
         data-concept-id={concept.id}
+        data-concluded-value-frame={concludedPart ?? undefined}
         data-concept-name={conceptReferenceText(formulaIndex, concept.id) ?? undefined}
         ref={setNodeRef}
         style={{ opacity: isDragging ? 0.35 : undefined }}
         onMouseDownCapture={onReferenceMouseDown}
         onBlur={onFieldBlur}
       >
+        {concludedPart === "value" ? (
+          <p className="col-span-full text-xs font-semibold text-primary" data-concluded-value-caption="">
+            Recuadro del valor concluido: así se imprime, enmarcado, con su cifra en letra. Lo escribe la conclusión; si se borra, «Restaurar el recuadro» en la Conclusión de valor lo devuelve.
+          </p>
+        ) : null}
         <div className="flex items-start">
           <ConceptSelectionCheckbox conceptId={concept.id} label={cleanConceptLabel} />
           <Button

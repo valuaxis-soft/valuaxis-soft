@@ -67,6 +67,16 @@ async function isMachineryValuation(tx: Tx, propertyTypeId: number) {
   return type?.SClave === MACHINERY_PROPERTY_TYPE;
 }
 
+/** The equipment market of a version of a machinery valuation, as stored; null when it has none. */
+export async function loadVersionMachineryMarket(tx: Tx, versionId: number): Promise<MachineryMarketDto | null> {
+  const approach = await tx.enfoqueMaquinaria.findUnique({
+    where: { IdVersionAvaluo: versionId },
+    select: { JMercado: true, versionAvaluo: { select: { avaluo: { select: { IdTipoInmueble: true } } } } },
+  });
+  if (!approach?.JMercado || !(await isMachineryValuation(tx, approach.versionAvaluo.avaluo.IdTipoInmueble))) return null;
+  return marketOf(approach.JMercado);
+}
+
 export async function getMachineryCalculation(publicId: string, organizationId: number): Promise<MachineryCalculationDto> {
   return prisma.$transaction(async (tx) => {
     const avaluo = await findValuation(tx, publicId, organizationId);

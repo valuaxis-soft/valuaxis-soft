@@ -668,7 +668,8 @@ export const api = {
   },
   conclusion: {
     get: (id: ApiId, read: MarkedPart["read"] = "first") => request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, undefined, { id, part: "CONCLUSION", read }),
-    save: (id: ApiId, settings: ConclusionSettingsDto) =>
+    /** `concludeWith: null` goes back to concluding by the method. */
+    save: (id: ApiId, settings: Omit<ConclusionSettingsDto, "concludeWith"> & { concludeWith?: ConclusionSettingsDto["concludeWith"] | null }) =>
       request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, { method: "PUT", body: JSON.stringify(settings) }, { id, part: "CONCLUSION" }),
   },
   session: {

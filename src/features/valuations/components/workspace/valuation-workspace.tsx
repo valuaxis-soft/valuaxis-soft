@@ -1,6 +1,10 @@
 "use client";
 
 import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
+import { alternativeMethodValues } from "@/features/valuations/calculation/alternative-method-values";
+import { hasConcludedValueConcept, withConcludedValueRestored } from "@/features/valuations/calculation/conclusion-document";
+import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
+import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -332,6 +336,8 @@ export function ValuationWorkspace({
   // The markets left out of the dictamen do not hold back concluding.
   const excludedApproaches = useMemo(() => excludedReportApproaches(sections), [sections]);
   const removedSections = useMemo(() => sections.filter((section) => section.removed), [sections]);
+  // Each block of «Métodos alternativos» is a value of the resumen (video 9.17, 12:50), read as the editor computes it.
+  const methodValues = useMemo(() => alternativeMethodValues(applyValuationFormulas(sections)), [sections]);
   const rawActiveSection =
     enabledSections.find((section) => section.id === activeSectionId) ?? enabledSections[0];
   const allConceptsForDisplay = useMemo(() => flattenSectionConcepts(sections), [sections]);
@@ -776,7 +782,17 @@ export function ValuationWorkspace({
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
               <div className="grid gap-3">
                 <ConclusionMismatchList {...mismatchActions} />
-                <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
+                <ConclusionPanel
+                  valuationId={valuationId}
+                  readOnly={!canEdit}
+                  onCalculation={calculationSync.onConclusionCalculation}
+                  machinery={machinery}
+                  methods={methodValues}
+                  // Deleted, the concluded value's box comes back with a click (video 9.17, 17:40).
+                  onRestoreConcludedValue={hasConcludedValueConcept(section) ? undefined : () => updateSection(section.id, {
+                    blocks: withConcludedValueRestored(section, appraisedGoodWording(initialValuation?.propertyKind, meta.essence).concludedValueLabel).blocks,
+                  })}
+                />
               </div>
             ) : !machinery && getCanonicalSectionKey(section.id) === "CROQUIS_COMPARABLES" ? (
               // The fichas of each market are in their own blocks, below the croquis, as the dictamen prints them (video 9.6, 18:06).

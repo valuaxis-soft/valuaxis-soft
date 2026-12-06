@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { consumeCreditForValuation } from "@/features/billing/credits.service";
-import { adoptedValueConcludeError, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import { adoptedValueConcludeError, machineryAdoptedValueOutside, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import { loadVersionMachineryMarket } from "@/features/valuations/calculation/machinery.service";
 import { reportExclusionsOf } from "@/features/valuations/calculation/conclusion.service";
 import { loadVersionMarkets } from "@/features/valuations/calculation/market.service";
 import { resolveSignatures, signatureListError } from "@/features/valuations/services/valuation-signatures";
@@ -78,8 +79,13 @@ export async function concludeValuation(input: {
     if (valuationDateInPast(caratula?.DFechaAvaluo)) throw new ValuationWorkflowError(VALUATION_DATE_IN_PAST, 409);
 
     // A market of the dictamen concludes only with its adopted value within the ±30 % (the value outside is saved, not concluded).
-    const [markets, excluded] = await Promise.all([loadVersionMarkets(tx, avaluo.IdVersionTrabajo), reportExclusionsOf(tx, avaluo.IdVersionTrabajo)]);
-    const adoptedError = adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets, excluded));
+    // The equipment market of a machinery valuation too (4 Dec 2026).
+    const [markets, excluded, machineryMarket] = await Promise.all([
+      loadVersionMarkets(tx, avaluo.IdVersionTrabajo),
+      reportExclusionsOf(tx, avaluo.IdVersionTrabajo),
+      loadVersionMachineryMarket(tx, avaluo.IdVersionTrabajo),
+    ]);
+    const adoptedError = adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets, excluded), machineryAdoptedValueOutside(machineryMarket, excluded));
     if (adoptedError) throw new ValuationWorkflowError(adoptedError, 409);
 
     // Pay per appraisal: a valuation consumes at its creation. Only one created before that rule, never
