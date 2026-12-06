@@ -58,6 +58,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `caratula-cover-sem9.e2e.ts` (mismas condiciones; `E2E_SHOTS=<carpeta>` guarda las capturas): el zoom de «Encuadre en la carátula» sigue al ratón de 100 % a 150 % sin regresarse y el panel no se mueve; el título del bien se imprime como se escribió; «Encabezado del documento» muestra los datos del despacho; una leyenda toma negrita con Ctrl+B y cursiva con el clic derecho y así se imprime; «Datos del despacho» avisa lo que no se ha guardado, guarda al primer clic y el encabezado del avalúo lo lee; y «Diseño del subbloque» explica cuándo sirve la lista de una columna (videos 9.6 y 9.7).
 
+`machinery-conclusion-v917.e2e.ts` (mismas condiciones): en un avalúo de maquinaria con el ejemplo del libro, el resumen de valores muestra 933,000 por costos y 980,000 por mercado (no «Sin calcular»), la ponderación es una opción más de la misma tabla, «Mostrar» y «Concluir con este» guardan la elección y el valor concluido queda en 980,000; el valor concluido se ve enmarcado en el editor; y en Costos una tabla oculta muestra la franja «Tabla oculta: no sale en el dictamen» con «Mostrar en el dictamen» (video 9.17, obs. 2, 13, 15, 17 y 18).
+
 ## Avalúo de demostración
 
 `scripts/demo/load-demo-valuation.ts` carga un avalúo completo en la base local, a través de la API igual que el editor: crea organización, administrador con sesión y avalúo, sube las imágenes y guarda el documento. Sirve para revisar el dictamen con datos reales:
