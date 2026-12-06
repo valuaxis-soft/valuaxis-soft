@@ -9,6 +9,7 @@ import type { TableContent } from "@/features/valuations/model";
 import { cn } from "@/lib/utils";
 import { BOX_FRAME_PX, arrangeBoxes, boxFrameOf, boxStyleOf, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
 import { boxRowPrintedText } from "../services/box-row-text";
+import { BOX_SHADOW_COLOR } from "../services/document-palette";
 import {
   DEFAULT_TABLE_TITLE,
   ensureTableV2,
@@ -258,7 +259,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   // «Marco de las tablas» once it has one (print rules, entry 5; video 9.10, 01:02: «un solo recuadro que sí tenga esos marcos»).
   const chosenFrame = boxFrameOf(tableV2) ?? (framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null);
   const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
-  const look = { frameWidth, framedOnly, relief: style.relief };
+  const look = { frameWidth, framedOnly, relief: style.relief, deepShadow: printsWith(version, 6) };
   return (
     <div
       className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, only ? "" : position === "top" ? "mb-1.5" : compact ? "mt-1" : "mt-1.5")}
@@ -285,10 +286,13 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   );
 }
 
-type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone" };
+type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean };
 
 function ConclusionBox({ box, className, textOf, look, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; look: BoxLook; alone?: boolean }) {
-  const { frameWidth, framedOnly, relief } = look;
+  const { frameWidth, framedOnly, relief, deepShadow } = look;
+  // Print rule 6: the shadow darker, so a box shaded in the strong colour shows it too (video 9.17, 09:03; document-palette.ts).
+  const shadow = relief === "shadow" && deepShadow ? { boxShadow: `2px 2px 0 ${BOX_SHADOW_COLOR}` } : {};
+  const reliefClass = relief && (shadow.boxShadow ? "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : BOX_RELIEF[relief]);
   const marked = box.rows.some((row) => row.mark !== undefined);
   // Print rules, entry 5: no line between the rows nor beside the «x», only the frame (video 9.11, 19:37).
   const ruled = marked && !framedOnly;
@@ -298,8 +302,8 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
   const longValue = framedOnly && box.rows.some((row) => textOf(row).length > LONG_VALUE);
   return (
     <div
-      className={cn("border-[1.5px]", BOX_RULE, relief && BOX_RELIEF[relief], className)}
-      style={frameWidth !== undefined ? { borderWidth: frameWidth } : undefined}
+      className={cn("border-[1.5px]", BOX_RULE, reliefClass, className)}
+      style={{ ...(frameWidth !== undefined ? { borderWidth: frameWidth } : {}), ...shadow }}
       data-conclusion-box={box.id}
       data-box-frame={frameWidth}
       data-box-relief={relief}

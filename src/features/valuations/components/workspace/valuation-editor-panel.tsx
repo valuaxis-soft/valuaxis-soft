@@ -29,6 +29,7 @@ import {
   ApartadoTransferMenu,
   BlockTransferMenu,
   blockTitleStyleChoice,
+  ContentItemSource,
   useSelectionTransfer,
   PasteApartadoButton,
   PasteBlockButton,
@@ -2050,7 +2051,9 @@ function GeneratedApartadoCard({
       canMoveDown={canMoveDown}
       deletesAtOnce
     >
-      {children}
+      {/* «Duplicar» of the calculation's tables copies them here as his own (video 9.16, 19:46). */}
+      {/* Only once the dictamen has its block (`onTake` is there while it does not): the copy goes into it. */}
+      <ContentItemSource address={ownContent && !onTake ? { sectionId: section.id, blockId: block.id, apartadoId: apartado.id } : undefined}>{children}</ContentItemSource>
       {/* His concepts and images, edited as in any subbloque, under the calculation's tables. */}
       {editor && own ? (
         <EditableContentLayout

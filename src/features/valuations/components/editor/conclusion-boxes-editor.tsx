@@ -15,7 +15,7 @@ import {
   type DragMoveEvent,
 } from "@dnd-kit/core";
 import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ import {
   withBoxRowPlaced,
   withBoxRowRemoved,
   withBoxRowStyle,
+  withBoxRowTyped,
   withBoxTitle,
   withOwnBox,
   withOwnBoxRow,
@@ -61,10 +62,10 @@ import {
   type ResolvedBoxStyle,
 } from "@/features/valuations/calculation/conclusion-boxes";
 import { ROUNDING_OPTIONS } from "@/features/valuations/engine/config";
-import { withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
+import { systemCellOf, withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowBaseFormat, boxRowText } from "@/features/valuations/services/box-row-text";
-import { BOX_RULE_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
+import { BOX_RULE_COLOR, BOX_SHADOW_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, isFormulaText, unreadFormulaReason } from "@/features/valuations/services/formula-references";
 import {
   tableValueDecimals,
@@ -83,6 +84,7 @@ import { cn } from "@/lib/utils";
 import { useNumberPresentation } from "../number-presentation-context";
 import { CALCULATED_CELL_HINT } from "./calculated-table-context";
 import { useBoxTransfer } from "./box-transfer-context";
+import { useConfirmDelete } from "./delete-confirm";
 import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, type BoxRowOption, type CaptureAddress } from "./capture-host";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
@@ -211,13 +213,13 @@ export function ConclusionBoxesScope(props: {
     // Out of its boxes, over the boxes of another table: it passes to them.
     const elsewhere = active?.kind === "row" && transfer ? otherBoxesAt(pointerOf(event), table.id) : null;
     if (active?.kind === "row" && elsewhere && transfer) {
-      if (!active.own) {
-        toast.info("Ese renglón lo escribe el cálculo: se mueve solo dentro de sus recuadros.", { description: "Para tenerlo en otro recuadro, agrega ahí un renglón con «=» y haz clic en esta cifra." });
-        return;
-      }
+      // One the calculation writes goes too, reading it there (video 9.17, 06:32).
       const group = transfer.groups.find((item) => item.tableId === elsewhere.table);
       const toBox = elsewhere.box ?? group?.boxes[0]?.id;
-      if (toBox) transfer.move({ fromTable: table.id, rowKey: active.row, toTable: elsewhere.table, toBox });
+      if (!toBox) return;
+      const moved = transfer.move({ fromTable: table.id, rowKey: active.row, toTable: elsewhere.table, toBox, ...(active.own ? {} : { calculated: true }) });
+      // One the calculation writes stays in its table, hidden from the dictamen as its eye hides it.
+      if (moved && !active.own) onLayout((layout) => withBoxRowHidden(layout, active.row, true));
       return;
     }
     if (!active || !drop) return;
@@ -273,6 +275,7 @@ export function ConclusionBoxesScope(props: {
 export function ConclusionBoxLines({ position, actions }: { position: Position; actions?: ReactNode }) {
   const editing = useBoxes();
   const { arranged, readOnly, change, dragging } = editing;
+  const confirmDelete = useConfirmDelete();
   const lines = arranged.lines.filter((line) => line.position === position);
   const bottom = position === "bottom";
   const removed = bottom ? arranged.removedRows.length + arranged.removedBoxes.length : 0;
@@ -289,14 +292,33 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
     change((layout) => withOwnBox(layout, position).layout);
     editing.setFresh({ key: `${next.id}.propio-1`, formula: false });
   };
-  if (!lines.length && !removed && !only && dragging !== "box") {
-    // A table without boxes only offers them: no empty frame under every table.
+  if (!lines.length && !only && dragging !== "box") {
+    // A table without boxes only offers them: no empty frame under every table. With every box taken out the frame goes
+    // too, and what was taken out is put back from beside the button (videos 9.16, 14:57, and 9.17, 10:20: «queda ahí esto
+    // inservible… debería de reducirse»).
     return (
-      <Button type="button" size="sm" variant="ghost" className="mt-1 h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
-        <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
-      </Button>
+      <span className="mt-1 flex flex-wrap items-center gap-1" data-boxes-collapsed={removed ? "" : undefined}>
+        <Button type="button" size="sm" variant="ghost" className="h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
+          <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
+        </Button>
+        {removed && !readOnly ? <RemovedMenu /> : null}
+      </span>
     );
   }
+  // Every box of the group taken out at once, as a group apart is (video 9.17, 10:20: «no tiene "quitar el elemento"… pero debería de»).
+  const removeAll = () => confirmDelete({
+    title: "¿Quitar los recuadros de conclusión de esta tabla?",
+    description: "Se quitan del dictamen; el cálculo no cambia. Vuelven desde «Quitados», junto a «Agregar recuadro de conclusión», o con «Deshacer».",
+    confirmLabel: "Quitar los recuadros",
+    onConfirm: () => {
+      const ids = arranged.lines.flatMap((line) => line.boxes.map((box) => box.id));
+      change((layout) => ids.reduce((next, id) => withBoxRemoved(next, id, true), layout));
+      toast.success("Recuadros quitados.", {
+        duration: 10_000,
+        action: { label: "Deshacer", onClick: () => change((layout) => ids.reduce((next, id) => withBoxRemoved(next, id, false), layout)) },
+      });
+    },
+  });
   return (
     <section
       className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", bottom ? "mt-3" : "mb-2")}
@@ -332,6 +354,11 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
             </>
           ) : null}
           {bottom ? <BoxFrameSelect /> : null}
+          {!readOnly && bottom && !only && lines.length ? (
+            <Button type="button" size="icon-xs" variant="ghost" aria-label="Quitar los recuadros de conclusión de esta tabla" title="Quitar todos los recuadros de esta tabla" onClick={removeAll} data-boxes-remove-all="">
+              <Trash2 />
+            </Button>
+          ) : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
               <Plus data-icon="inline-start" /> Agregar recuadro de conclusión
@@ -364,6 +391,28 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** What was taken out of the boxes of a table left without any, to put back from beside «Agregar recuadro de conclusión». */
+function RemovedMenu() {
+  const { arranged, change } = useBoxes();
+  const count = arranged.removedBoxes.length + arranged.removedRows.length;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs text-muted-foreground" title="Volver a poner lo que quitaste de los recuadros" data-boxes-removed-menu=""><Undo2 data-icon="inline-start" /> Quitados ({count})</Button>} />
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Volver a poner</DropdownMenuLabel>
+          {arranged.removedBoxes.map((box) => (
+            <DropdownMenuItem key={box.id} onClick={() => change((layout) => withBoxRemoved(layout, box.id, false))}>{box.label}</DropdownMenuItem>
+          ))}
+          {arranged.removedRows.map((row) => (
+            <DropdownMenuItem key={row.key} onClick={() => change((layout) => withBoxRowRemoved(layout, row.key, false))}>{row.label || "Renglón"}</DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -578,7 +627,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
       style={{
         borderColor: BOX_RULE_COLOR,
         ...(frameWidth === 0 ? { borderWidth: 1, borderStyle: "dashed" } : frameWidth ? { borderWidth: frameWidth } : {}),
-        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_RULE_COLOR}` } : {}),
+        ...(relief === "shadow" ? { boxShadow: `2px 2px 0 ${BOX_SHADOW_COLOR}` } : {}),
         ...(relief === "tone" ? { backgroundColor: BOX_TONE_COLOR } : {}),
       }}
       data-box-relief={relief}
@@ -707,7 +756,7 @@ function BoxTitle({ box, label }: { box: BoxView; label: string }) {
   const styled = Boolean(boxLayoutOf(table).boxes?.styles?.[key]);
   const mark = (name: "bold" | "italic" | "underline") => change((layout) => withBoxRowStyle(layout, key, { [name]: !style[name] }));
   const items = (parts: MenuParts) => (
-    <StyleItems parts={parts} style={style} styled={styled} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
+    <StyleItems parts={parts} style={style} styled={styled} toned={boxStyleOf(table).relief === "tone"} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
   );
   const field = (
     <span
@@ -842,6 +891,23 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
   const reference = useFormulaReferenceTarget(ownFieldKey(table.id, row.key), (homeTableId) => (row.at
     ? cellReferenceText(index, table.id, table, row.at.row, row.at.value, homeTableId)
     : conceptReferenceText(index, boxRowReferenceId(table.id, row.key))));
+  // The figure of a capture is its panel's (a portal): React hands its clicks to the panel, not to this row. While a
+  // formula is being written, a click on it writes this row's reference, as on any row (video 9.17, 06:55: «no la selecciona»).
+  const referenceHandler = useRef(reference.onMouseDownCapture);
+  useLayoutEffect(() => {
+    referenceHandler.current = reference.onMouseDownCapture;
+  });
+  const captureRowRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return undefined;
+    const onDown = (event: MouseEvent) => {
+      const handler = referenceHandler.current;
+      const slot = element.querySelector("[data-capture-slot]");
+      if (!handler || !slot || !(event.target instanceof Node) || !slot.contains(event.target)) return;
+      handler(event as unknown as Parameters<NonNullable<typeof handler>>[0]);
+    };
+    element.addEventListener("mousedown", onDown, true);
+    return () => element.removeEventListener("mousedown", onDown, true);
+  }, []);
   const overThis = dragging === "row" && !isDragging && over?.id === id;
   const shaded = row.style.shade !== "none";
   const content = (
@@ -849,6 +915,13 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       ref={(element) => {
         setDragRef(element);
         setDropRef(element);
+        const release = captureRowRef(element);
+        // A ref that returns its cleanup is not called with null: let go of the drag too.
+        return () => {
+          release?.();
+          setDragRef(null);
+          setDropRef(null);
+        };
       }}
       className={cn(
         "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-0.5 pr-0.5 text-sm",
@@ -943,10 +1016,12 @@ const SIZES: Array<{ size: BoxTextSize; label: string }> = [
 const EDITOR_SIZE: Record<BoxTextSize, string> = { normal: "", large: "text-base", xlarge: "text-lg" };
 
 /** Negrita, cursiva, subrayado, sombreado and tamaño: the same for a row and for a title. */
-function StyleItems({ parts, style, styled, onMark, onStyle }: {
+function StyleItems({ parts, style, styled, toned = false, onMark, onStyle }: {
   parts: MenuParts;
   style: ResolvedBoxStyle;
   styled: boolean;
+  /** The group's boxes go «Con fondo tenue»: a row without a shade of its own shows that tone, and says so. */
+  toned?: boolean;
   onMark: (mark: "bold" | "italic" | "underline") => void;
   onStyle: (style: BoxRowStyle | null) => void;
 }) {
@@ -959,7 +1034,11 @@ function StyleItems({ parts, style, styled, onMark, onStyle }: {
       <Item onClick={() => onMark("underline")} data-box-mark="underline">{check(style.underline)}Subrayado</Item>
       <Separator />
       {SHADES.map(({ shade, label }) => (
-        <Item key={shade} onClick={() => onStyle({ shade })} data-box-shade-option={shade}>{check(style.shade === shade)}{label}</Item>
+        <Item key={shade} onClick={() => onStyle({ shade })} data-box-shade-option={shade}>
+          {check(style.shade === shade)}
+          {/* Video 9.16, 03:06: «está sin sombreado… y me aparece sombreado»: the tone is the box's, not the row's. */}
+          {shade === "none" && toned ? "Sin sombreado propio (fondo tenue del recuadro)" : label}
+        </Item>
       ))}
       <Sub>
         <SubTrigger data-box-size-menu="">Tamaño</SubTrigger>
@@ -992,7 +1071,7 @@ function RowMenu(props: {
   const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
   const others = arranged.lines.flatMap((line) => line.boxes).filter((item) => item.id !== box.id);
   // The boxes of the other «Recuadros de conclusión de valores» of the section (video 9.15, 03:02): a row of his own goes there too.
-  const elsewhere = row.own && !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
+  const elsewhere = !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
   const at = box.rows.indexOf(row);
   const layout = boxLayoutOf(table);
   const styled = Boolean(layout.boxes?.styles?.[row.key]);
@@ -1008,6 +1087,7 @@ function RowMenu(props: {
     const { format, ...cell } = legacy;
     return withOwnBoxRowChange(withBoxValueFormat(layout, row.key, { format, ...patch }), row.key, { cell });
   });
+  const restoreSystem = useRestoreSystemFigure(row);
   const units = (unit: TableValueUnit) => setValueFormat({ format: tableValueFormat(unit, tableValueDecimals(current)), words: null });
   const decimals = (count: number | undefined) => setValueFormat({ format: tableValueFormat(tableValueUnit(current), count), words: null });
   return (
@@ -1016,6 +1096,7 @@ function RowMenu(props: {
         parts={props.parts}
         style={row.style}
         styled={styled}
+        toned={boxStyleOf(table).relief === "tone"}
         onMark={props.onMark}
         onStyle={(style) => change((layout) => withBoxRowStyle(layout, row.key, style))}
       />
@@ -1059,7 +1140,10 @@ function RowMenu(props: {
                 <Separator />
                 <span className="block px-2 py-1 text-xs text-muted-foreground">{group.title}</span>
                 {group.boxes.map((target) => (
-                  <Item key={target.id} onClick={() => transfer?.move({ fromTable: table.id, rowKey: row.key, toTable: group.tableId, toBox: target.id })} data-box-move-elsewhere={`${group.tableId}:${target.id}`}>
+                  <Item key={target.id} onClick={() => {
+                    const moved = transfer?.move({ fromTable: table.id, rowKey: row.key, toTable: group.tableId, toBox: target.id, ...(row.own ? {} : { calculated: true }) });
+                    if (moved && !row.own) change((layout) => withBoxRowHidden(layout, row.key, true));
+                  }} data-box-move-elsewhere={`${group.tableId}:${target.id}`}>
                     <span className="truncate">{target.label}</span>
                   </Item>
                 ))}
@@ -1069,6 +1153,7 @@ function RowMenu(props: {
         </Sub>
       ) : null}
       <Separator />
+      {row.typedOver ? <Item onClick={restoreSystem} data-box-restore-system="">Volver a la cifra del sistema</Item> : null}
       <Item onClick={props.onHide}>{props.hidden ? "Mostrar en el dictamen" : "Ocultar en el dictamen"}</Item>
       <Item onClick={props.onRemove}>Quitar el renglón</Item>
     </>
@@ -1087,33 +1172,87 @@ function RowValue({ row, name, shaded }: { row: BoxRowView; name: string; shaded
   if (captured && declared) return <CaptureSlotTarget address={address} className={cn("flex items-center justify-end font-[inherit]", tone)} />;
   const text = boxRowText(table, row, results, presentation);
   if (row.own) return <OwnValue row={row} name={name} text={text} readOnly={readOnly} />;
-  return <CalculatedBoxFigure table={table.id} rowKey={row.key} name={name} text={text} shaded={shaded} />;
+  return <CalculatedBoxFigure row={row} table={table.id} rowKey={row.key} name={name} text={text} shaded={shaded} />;
 }
 
-/** A figure the calculation writes in a box: entered, its formula is read in the bar, as a calculated cell's. */
-function CalculatedBoxFigure({ table, rowKey, name, text, shaded }: { table: string; rowKey: string; name: string; text: string; shaded: boolean }) {
+const TYPE_OVER_BOX_HINT = "Puedes escribir encima tu cifra; vacía el campo para volver a la del sistema.";
+const TYPED_OVER_BOX_HINT = "Escrita por ti sobre la cifra del sistema: se imprime la tuya y la leen las fórmulas. Vacía el campo, o «Volver a la cifra del sistema» en su menú, para regresar a la del sistema.";
+
+/** The figure of the calculation back in a row written over: in the box, or in the cell of the closing table it shows. */
+function useRestoreSystemFigure(row: BoxRowView) {
+  const { table, change, writeCell } = useBoxes();
+  return () => {
+    if (!row.at) return change((layout) => withBoxRowTyped(layout, row.key, null));
+    const system = systemCellOf(table, row.at.row, row.at.value);
+    if (system) writeCell?.(row.at.row, row.at.value, system);
+  };
+}
+
+/**
+ * A figure the calculation writes in a box (video 9.17, 00:00: «todo
+ * editable»): entered, its formula is read in the bar, as a calculated
+ * cell's; written over, the appraiser's prints and is read in its place,
+ * marked, and emptied it is the system's again. The calculation warns, it never locks.
+ */
+function CalculatedBoxFigure({ row, table, rowKey, name, text, shaded }: { row: BoxRowView; table: string; rowKey: string; name: string; text: string; shaded: boolean }) {
+  const { readOnly, change, writeCell } = useBoxes();
   const managed = useCaptureColumnsOf(table);
   const formula = managed?.boxFormula?.(rowKey) ?? null;
   const { begin, end } = useFormulaEditing();
   const fieldKey = `recuadro-calculado:${table}:${rowKey}`;
+  const [draft, setDraft] = useState<string | null>(null);
+  const restore = useRestoreSystemFigure(row);
+  const typedOver = row.typedOver === true;
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (draft.trim() === text.trim()) return;
+    if (!draft.trim()) {
+      if (typedOver) restore();
+      return;
+    }
+    if (row.at) writeCell?.(row.at.row, row.at.value, { kind: "value", value: draft.trim(), typedOver: true });
+    else change((layout) => withBoxRowTyped(layout, row.key, draft));
+  };
+  const writable = !readOnly && (!row.at || Boolean(writeCell));
   return (
-    <span
-      className={cn("max-w-64 rounded-sm px-1.5 py-0.5 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50", !shaded && "bg-muted/70")}
-      title={formula ?? CALCULATED_CELL_HINT}
-      tabIndex={formula ? 0 : undefined}
+    // As wide as its figure, and a long one («Cifra en letras») in lines, as it read before it could be written over.
+    <textarea
+      rows={1}
+      className={cn(
+        "field-sizing-content min-w-16 max-w-64 resize-none rounded-sm bg-transparent px-1.5 py-0.5 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        typedOver ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" : !shaded && "bg-muted/70",
+      )}
+      value={draft ?? text}
+      readOnly={!writable}
+      aria-label={name || COMPUTED_FIGURE_TITLE}
+      title={typedOver ? TYPED_OVER_BOX_HINT : `${formula ?? CALCULATED_CELL_HINT} ${writable ? TYPE_OVER_BOX_HINT : ""}`.trim()}
+      autoComplete="off"
       data-box-formula={formula ?? undefined}
+      data-box-calculated-figure={rowKey}
+      data-typed-over={typedOver ? "" : undefined}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          setDraft(null);
+          event.currentTarget.blur();
+        }
+      }}
       onFocus={formula ? (event) => {
         const field = event.currentTarget;
-        begin({ fieldKey, label: name || COMPUTED_FIGURE_TITLE, readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque." } }, {
+        begin({ fieldKey, label: name || COMPUTED_FIGURE_TITLE, readOnly: { text: formula, note: "La calcula el sistema con los datos de las tablas de este enfoque. Escribe encima para poner tu cifra." } }, {
           insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
         });
       } : undefined}
-      onBlur={formula ? (event) => {
-        if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
-      } : undefined}
-    >
-      {text}
-    </span>
+      onBlur={(event) => {
+        commit();
+        if (formula && !(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
+      }}
+    />
   );
 }
 

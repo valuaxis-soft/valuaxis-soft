@@ -32,10 +32,12 @@ export function blockContentHidden(block: Pick<Block, "concepts" | "images" | "t
 
 /**
  * A concept prints when it is shown and has something written: an empty
- * concept printed «Nuevo concepto:» and «—» (some forty in one section).
+ * concept printed «Nuevo concepto:» and «—» (some forty in one section). A
+ * formula written only for its «Leyenda» prints the legend (video 9.16, 07:41).
  */
-export function conceptPrints(concept: Pick<Concept, "enabled" | "value">): boolean {
-  return concept.enabled !== false && String(concept.value ?? "").trim() !== "";
+export function conceptPrints(concept: Pick<Concept, "enabled" | "value"> & Partial<Pick<Concept, "formulaDisplay">>): boolean {
+  if (concept.enabled === false) return false;
+  return String(concept.value ?? "").trim() !== "" || Boolean(concept.formulaDisplay?.legend?.trim());
 }
 
 const canonical = new WeakMap<object, TableV2>();

@@ -53,9 +53,9 @@ import { isRelationManagedImageSection } from "./image-source";
 import { followsSigners } from "./document-signers";
 import type { FormulaDisplay } from "./formula-notation";
 import { isPersonalDataTitle, withoutContactData, withoutNames } from "./personal-data";
-import { withBoxCells } from "../calculation/conclusion-boxes";
+import { boxesPart, withBoxCells } from "../calculation/conclusion-boxes";
 import { isOwnTable } from "../calculation/generated-block-layout";
-import type { FormulaExpression, FormulaOperand, TableBoxes, TableFormula, TableRow, TableSchema } from "./table";
+import { ensureTableV2, type FormulaExpression, type FormulaOperand, type TableBoxes, type TableFormula, type TableRow, type TableSchema, type TableV2 } from "./table";
 import { withLegacyCroquisMarker } from "@/features/maps/croquis-marker";
 
 /* ================================================================== */
@@ -1393,7 +1393,7 @@ export function transferPositions(
 /** A table or an image of a Block or Apartado. */
 export type ContentItem = { type: "table" | "image"; id: string };
 
-const CALCULATED_TABLE_REASON = "Esta tabla la escribe el cálculo: no se duplica ni se mueve.";
+const CALCULATED_TABLE_REASON = "Esta tabla la escribe el cálculo: no se mueve. «Duplicar» hace una copia tuya, con lo que muestra ahora.";
 const PINNED_TABLE_REASON = "Esta tabla se llena desde su lugar: no se mueve.";
 const DATOS_IMAGES_REASON = "Las imágenes de Datos generales se suben en esa sección: no se llevan ahí desde otra, ni de ahí a otra.";
 
@@ -1416,6 +1416,35 @@ export function contentItemLockReason(sections: AppSection[], address: Container
   if (!found || !holdsItem(found.container, item)) return MISSING_REASON;
   if (item.type === "table" && !isOwnTable(item)) return CALCULATED_TABLE_REASON;
   return null;
+}
+
+/** Why a table or image cannot be duplicated: only when it is not there; a table of the calculation is copied as his own. */
+export function contentItemDuplicateLockReason(sections: AppSection[], address: ContainerAddress, item: ContentItem): string | null {
+  const found = findContainer(sections, address);
+  return !found || !holdsItem(found.container, item) ? MISSING_REASON : null;
+}
+
+/**
+ * A table the calculation writes as a table of the appraiser's own (video
+ * 9.16, 19:46: «si yo quisiera duplicar esta tabla para llevarla al otro
+ * lado, cambiar los nombres y usarla»): its columns, headers, rows and
+ * format as the editor shows them, every figure written as text, the
+ * formulas he wrote in it kept; the calculation never writes it again.
+ */
+export function ownCopyOfCalculatedTable(table: TableContent): TableContent {
+  const v2 = ensureTableV2(table);
+  // A plain grid of the calculation (the offer level) is a table to edit once it is his.
+  const { generated, capture: _capture, plain: _plain, ...schema } = v2.schema ?? { zones: [] };
+  const rows = v2.rows.map((row) => ({
+    ...row,
+    cells: Object.fromEntries(Object.entries(row.cells).map(([id, cell]) => [id, cell.kind === "value"
+      ? { kind: "value" as const, value: cell.value, ...(cell.format ? { format: cell.format } : {}) }
+      : { kind: "formula" as const, formula: cell.formula, ...(cell.format ? { format: cell.format } : {}) }])),
+  }));
+  const boxes = generated ? boxesPart(generated.layout) : undefined;
+  const own: TableV2 = { ...v2, rows, schema: { ...schema, ...(boxes && Object.keys(boxes).length ? { ownBoxes: boxes } : {}) } };
+  const { formulaResults: _results, boxResults: _boxes, ...plain } = own as TableV2 & { formulaResults?: unknown; boxResults?: unknown };
+  return plain as unknown as TableContent;
 }
 
 /**
@@ -1441,13 +1470,15 @@ function withPlacedItem<T extends Block | Apartado>(container: T, added: { table
  * format; a formula that reads its own cells reads the copy's.
  */
 export function duplicateContentItem(sections: AppSection[], address: ContainerAddress, item: ContentItem): TransferResult {
-  const lock = contentItemLockReason(sections, address, item);
+  const lock = contentItemDuplicateLockReason(sections, address, item);
   if (lock) return unchanged(sections, lock);
   const { container } = findContainer(sections, address)!;
   const row = rowOfItem(container, item);
   const position: TransferPosition = row ? { placement: "after", anchor: { type: "row", rowId: row.id } } : AT_END;
   if (item.type === "table") {
-    const table = container.tables.find((candidate) => candidate.id === item.id)!;
+    const found = container.tables.find((candidate) => candidate.id === item.id)!;
+    // A table the calculation writes is copied as one of his own, with what it shows now (video 9.16, 19:46).
+    const table = isOwnTable(found) ? found : ownCopyOfCalculatedTable(found);
     const context = createCopyContext({ ...container, concepts: [], tables: [table], images: [] } as Apartado, sections, {});
     const copy = copyTable(table, context);
     return { changed: true, sections: mapContainer(sections, address, (current) => withPlacedItem(current, { table: copy }, position)) };

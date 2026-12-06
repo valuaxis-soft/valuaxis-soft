@@ -35,7 +35,14 @@ import {
   withoutOwnBoxRow,
 } from "./conclusion-boxes";
 
-export type BoxTransfer = { fromTable: string; rowKey: string; toTable: string; toBox: string };
+export type BoxTransfer = {
+  fromTable: string;
+  rowKey: string;
+  toTable: string;
+  toBox: string;
+  /** A row the calculation writes: it goes as a row that reads it, and hides where it was. */
+  calculated?: boolean;
+};
 
 /** A group of boxes of a section a row may go to: its table, how it is named and its boxes. */
 export type BoxGroup = { tableId: string; title: string; boxes: Array<{ id: string; label: string }> };
@@ -125,7 +132,7 @@ export function withBoxRowTransferred(sections: AppSection[], transfer: BoxTrans
   const sourceLayout = boxLayoutOf(source);
   const { box: born, row: rowId } = splitRowKey(rowKey);
   const written = sourceLayout.boxRows?.[born]?.extra?.find((extra) => extra.id === rowId);
-  if (!written) return null;
+  if (!written) return withCalculatedBoxRowLinked(sections, source, target, transfer);
   const targetBoxes = arrangeBoxes(target);
   if (!targetBoxes.lines.some((line) => line.boxes.some((box) => box.id === toBox))) return null;
   const cell = written.cell ? mapCell(written.cell, (operand) => rebasedOperand(operand, fromTable, toTable)) : undefined;
@@ -162,6 +169,42 @@ export function withBoxRowTransferred(sections: AppSection[], transfer: BoxTrans
     tables: container.tables.map(tableOf),
     concepts: container.concepts.map((concept) => (concept.formula && JSON.stringify(concept.formula).toLowerCase().includes(before) ? { ...concept, formula: mapFormula(concept.formula, renamed) } : concept)),
   });
+  return sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block) => ({ ...containerOf(block), apartados: block.apartados.map(containerOf) })),
+  }));
+}
+
+/**
+ * A row the calculation writes, taken to the boxes of another table (video
+ * 9.17, 06:32: «según yo sí podía arrastrar… ahora no puedo»): the
+ * calculation keeps writing it where it was, so it goes as a row of his own
+ * that reads it («=» the row, its figure always the calculation's), with its
+ * name, format and how its figure prints. The row where it was is hidden
+ * from the dictamen by its own boxes' editor, the way its eye hides it, so
+ * the calculation's table keeps it («Mostrar en el dictamen» brings it back).
+ */
+function withCalculatedBoxRowLinked(sections: AppSection[], source: TableV2, target: TableV2, transfer: BoxTransfer): AppSection[] | null {
+  const { fromTable, rowKey, toTable, toBox } = transfer;
+  const row = arrangeBoxes(source).lines.flatMap((line) => line.boxes.flatMap((box) => box.rows)).find((item) => item.key === rowKey && !item.own && !item.at);
+  if (!row) return null;
+  const targetBoxes = arrangeBoxes(target);
+  if (!targetBoxes.lines.some((line) => line.boxes.some((box) => box.id === toBox))) return null;
+  const cell: TableCellV2 = { kind: "formula", formula: { expression: { type: "operand", operand: { type: "concept", conceptId: boxRowReferenceId(fromTable, rowKey) } } } };
+  const ownRow = { label: row.label, value: "", cell };
+  const added = withOwnBoxRow(boxLayoutOf(target), toBox, ownRow);
+  if (!added.key) return null;
+  const newKey = added.key;
+  // It looks as it did: the style it shows (the calculation's own, a strong row, or the one he chose) goes with it.
+  const style = { ...row.style };
+  const valueFormat = boxLayoutOf(source).boxes?.values?.[rowKey];
+  const linkedTarget = withOwnTableBoxes(target, (layout) => {
+    let next = withBoxRowStyle(withBoxRowPlaced(withOwnBoxRow(layout, toBox, ownRow).layout, targetBoxes, toBox, newKey), newKey, style);
+    if (valueFormat) next = withBoxValueFormat(next, newKey, valueFormat);
+    return next;
+  });
+  const tableOf = (content: TableContent): TableContent => (content.id === toTable ? asContent(linkedTarget) : content);
+  const containerOf = <C extends Container>(container: C): C => ({ ...container, tables: container.tables.map(tableOf) });
   return sections.map((section) => ({
     ...section,
     blocks: section.blocks.map((block) => ({ ...containerOf(block), apartados: block.apartados.map(containerOf) })),

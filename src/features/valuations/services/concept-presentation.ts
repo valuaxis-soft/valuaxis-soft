@@ -197,8 +197,11 @@ export function resolveCellConceptGuide(
  * A guide moved left of the default is for short labels (the numbers of a
  * list); a longer word there widens its column instead of running over the value.
  */
-export function labelGuideColumns(guidePx: number): string {
-  const labelColumn = guidePx < DEFAULT_GUIDE_PX ? `minmax(${guidePx}px, min-content)` : `${guidePx}px`;
+export function labelGuideColumns(guidePx: number, options: { roomForValue?: boolean } = {}): string {
+  // Print rule 6: in a narrow column (one of three) the label takes at most half of it, so the value never runs past the
+  // page's edge (video 9.16, 01:34: «Cifra en letras» cut at the margin).
+  const guide = options.roomForValue ? `min(${guidePx}px, 50%)` : `${guidePx}px`;
+  const labelColumn = guidePx < DEFAULT_GUIDE_PX ? `minmax(${guide}, min-content)` : guide;
   return `${labelColumn} minmax(0, 1fr)`;
 }
 
