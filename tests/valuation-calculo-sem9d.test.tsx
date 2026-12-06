@@ -9,22 +9,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { withBoxRowTransferred } from "../src/features/valuations/calculation/box-transfer";
+import { arrangeBoxes, boxRowReferenceId, withOwnTableBoxes } from "../src/features/valuations/calculation/conclusion-boxes";
+import { machineryMarketBlocks, machineryMarketTableId } from "../src/features/valuations/calculation/machinery-document";
 import { figureColumn, generatedTable, moneyColumn, resultantColumn, textColumn } from "../src/features/valuations/calculation/generated-content";
 import { editGeneratedTable, layoutOf, sourceOf, applyTableLayout } from "../src/features/valuations/calculation/generated-table-layout";
-import { toMachineryCostEngineInput } from "../src/features/valuations/calculation/machinery-types";
+import { toMachineryCostEngineInput, toMachineryMarketEngineInput } from "../src/features/valuations/calculation/machinery-types";
 import { machineryInputSchema } from "../src/features/valuations/calculation/machinery-schemas";
-import { computeMachineryCost } from "../src/features/valuations/engine/machinery";
+import { computeMachineryCost, computeMachineryMarket } from "../src/features/valuations/engine/machinery";
+import { createConclusionBoxes } from "../src/features/valuations/components/workspace/model/content-factories";
+import { boxRowText } from "../src/features/valuations/services/box-row-text";
+import { evaluateTableFormulas } from "../src/features/valuations/services/table-formula-engine";
+import { applyValuationFormulas } from "../src/features/valuations/services/valuation-formulas";
 import { DocumentTable } from "../src/features/valuations/components/document-table";
 import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { DocumentParagraph } from "../src/features/valuations/components/document-paragraph";
-import type { Concept, TableContent } from "../src/features/valuations/model";
+import type { AppSection, Block, Concept, TableContent } from "../src/features/valuations/model";
 import { DEFAULT_FORMULA_DISPLAY } from "../src/features/valuations/services/formula-notation";
 import { labelGuideColumns } from "../src/features/valuations/services/concept-presentation";
 import { BOX_SHADOW_COLOR } from "../src/features/valuations/services/document-palette";
 import { conceptPrints } from "../src/features/valuations/services/hidden-content";
 import { CURRENT_PRINT_VERSION, printsWith } from "../src/features/valuations/services/print-version";
 import { ensureTableV2, type TableSummaryBox, type TableV2 } from "../src/features/valuations/services/table";
-import { workbookCost } from "./machinery-workbook.fixture";
+import { workbookCost, workbookMarket } from "./machinery-workbook.fixture";
 
 const close = (actual: number, expected: number, label: string) => assert.ok(Math.abs(actual - expected) < 1e-6, `${label}: ${actual} ≠ ${expected}`);
 
@@ -113,4 +120,29 @@ test("9.17.9: «Con sombra» prints the darker shadow from print rule 6; a dicta
   const before = print(5);
   assert.match(before, /shadow-\[2px_2px_0_var\(--doc-rule,#A9BCD6\)\]/);
   assert.doesNotMatch(before, /color-mix/);
+});
+
+test("9.17.6: a row the calculation writes goes to another group as a row that reads it, with its look", () => {
+  const input = toMachineryMarketEngineInput(workbookMarket);
+  assert.ok(input.ok);
+  const blocks = machineryMarketBlocks(workbookMarket, workbookCost.item, computeMachineryMarket(input.input), { capture: true });
+  const calculated = blocks.flatMap((block) => [block, ...block.apartados]).flatMap((container) => container.tables).find((table) => table.id === machineryMarketTableId("homologacion"))!;
+  const free = withOwnTableBoxes(ensureTableV2({ ...createConclusionBoxes(), id: "grupo-2" }), (layout) => ({ ...layout, boxRows: { "recuadro-1": { extra: [{ id: "propio-1", label: "", value: "" }] } } }));
+  const block = { id: "b-libre", title: "", sectionLabel: "", enabled: true, required: false, concepts: [], tables: [free as unknown as TableContent], images: [], apartados: [] } as unknown as Block;
+  const section = { id: "mercadoVenta", label: "", title: "", sourceFile: "", enabled: true, required: false, blocks: [...blocks, block] } as AppSection;
+  const next = withBoxRowTransferred([section], { fromTable: calculated.id, rowKey: "valor.valor", toTable: "grupo-2", toBox: "recuadro-1", calculated: true });
+  assert.ok(next, "it goes");
+  const target = ensureTableV2(next[0].blocks.at(-1)!.tables[0]);
+  const arrived = arrangeBoxes(target).lines[0].boxes[0].rows.find((row) => row.label.startsWith("VALOR COMPARATIVO DE MERCADO"))!;
+  assert.ok(arrived);
+  assert.deepEqual(arrived.cell, { kind: "formula", formula: { expression: { type: "operand", operand: { type: "concept", conceptId: boxRowReferenceId(calculated.id, "valor.valor") } } } });
+  const shown = arrangeBoxes(ensureTableV2(calculated)).lines.flatMap((line) => line.boxes.flatMap((box) => box.rows)).find((row) => row.key === "valor.valor")!;
+  assert.deepEqual(arrived.style, shown.style, "it looks as it did");
+  // What it reads is the calculation's figure.
+  const computed = applyValuationFormulas(next);
+  const after = ensureTableV2(computed[0].blocks.at(-1)!.tables[0]);
+  const read = arrangeBoxes(after).lines[0].boxes[0].rows.find((row) => row.key === arrived.key)!;
+  assert.equal(boxRowText(after, read, evaluateTableFormulas(after)).replace(/[^\d.]/g, ""), shown.value.replace(/[^\d.]/g, ""));
+  // The calculation's table is not changed here: its boxes' editor hides the row there, as its eye does.
+  assert.deepEqual(next[0].blocks[0], section.blocks[0]);
 });

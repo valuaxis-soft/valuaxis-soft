@@ -327,3 +327,70 @@ test("9.16.4: con «Con fondo tenue» el menú del renglón dice que el fondo es
   await shoot(preview, "9.16.4-despues-vista-previa-fondo-tenue");
   await page.context().close();
 });
+
+test("9.17.6: «VALOR COMPARATIVO DE MERCADO» se arrastra a otro grupo de recuadros y el «=» toma su cifra", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.valuador;
+  const id = await machineValuation(actor, "Renglón del cálculo a otro grupo E2E");
+  const page = await openSection(actor, id, /MERCADO/);
+  // A second group of boxes in the block of the market's boxes, as in the video.
+  const groups = page.locator("[data-boxes-table]");
+  const calculated = groups.filter({ has: page.locator("textarea[aria-label^='Etiqueta VALOR COMPARATIVO']") }).first();
+  await calculated.scrollIntoViewIfNeeded();
+  const calculatedTable = (await calculated.getAttribute("data-boxes-table"))!;
+  const before = await groups.count();
+  const adds = page.locator('[data-structural-action="add"]:not([disabled]):visible');
+  for (let at = (await adds.count()) - 1; at >= 0; at -= 1) {
+    await adds.nth(at).scrollIntoViewIfNeeded();
+    await adds.nth(at).click();
+    const boxes = page.locator("[data-content-creation-boxes]:visible");
+    if (await boxes.count()) {
+      await boxes.first().click();
+      break;
+    }
+    await page.keyboard.press("Escape");
+  }
+  await page.waitForFunction((count) => document.querySelectorAll("[data-boxes-table]").length > count, before, { timeout: 20_000 });
+  const tables = await groups.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-boxes-table")));
+  const freeTable = tables.find((table) => table && table !== calculatedTable && !table.startsWith("motor-"))!;
+  const free = page.locator(`[data-boxes-table="${freeTable}"]`);
+  await free.scrollIntoViewIfNeeded();
+  let target = free.locator("[data-box-editor]").first();
+  if (!(await target.count())) {
+    await free.locator("[data-add-conclusion-box]").first().click();
+    target = free.locator("[data-box-editor]").first();
+  }
+  await target.waitFor({ timeout: 10_000 });
+
+  // The «=» in a row of the new group picks the calculation's figure, though it is a field of the capture (a portal).
+  await free.locator("[data-box-add-row]").first().click().catch(() => undefined);
+  const own = free.locator("input[data-box-own-value]").first();
+  await own.click();
+  await page.keyboard.type("=");
+  const figure = calculated.locator("[data-box-row]").filter({ has: page.locator("textarea[aria-label^='Etiqueta VALOR COMPARATIVO']") }).locator("[data-capture-slot], [data-box-formula], span.tabular-nums").last();
+  await figure.click();
+  await page.waitForTimeout(300);
+  assert.match(await own.inputValue(), /^=.+/, "the reference is written");
+  await shoot(page, "9.17.6-despues-igual-toma-la-cifra-del-calculo");
+  await page.keyboard.press("Escape");
+
+  // Dragged to the other group, it goes: a row there reads it, and it is hidden where it was.
+  const row = calculated.locator("[data-box-row]").filter({ has: page.locator("textarea[aria-label^='Etiqueta VALOR COMPARATIVO']") });
+  const handle = row.locator("[data-sortable-handle]");
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 10, from.y + 20, { steps: 5 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForFunction((table) => [...document.querySelectorAll(`[data-boxes-table="${table}"] textarea`)].some((field) => (field as HTMLTextAreaElement).value.startsWith("VALOR COMPARATIVO")), freeTable, { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  assert.equal(await row.getAttribute("data-box-row-hidden"), "", "hidden where it was, never lost");
+  const moved = free.locator("[data-box-row]").filter({ has: page.locator("textarea[aria-label^='Etiqueta VALOR COMPARATIVO']") });
+  assert.match(await moved.locator("input[data-box-own-value]").inputValue(), /\$\s?[\d,]+\.\d{2}/, "its figure, the calculation's");
+  await moved.scrollIntoViewIfNeeded();
+  await shoot(page, "9.17.6-despues-renglon-del-calculo-en-otro-grupo");
+  await page.context().close();
+});

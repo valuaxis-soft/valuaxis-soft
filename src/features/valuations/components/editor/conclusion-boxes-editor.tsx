@@ -15,7 +15,7 @@ import {
   type DragMoveEvent,
 } from "@dnd-kit/core";
 import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -212,13 +212,13 @@ export function ConclusionBoxesScope(props: {
     // Out of its boxes, over the boxes of another table: it passes to them.
     const elsewhere = active?.kind === "row" && transfer ? otherBoxesAt(pointerOf(event), table.id) : null;
     if (active?.kind === "row" && elsewhere && transfer) {
-      if (!active.own) {
-        toast.info("Ese renglón lo escribe el cálculo: se mueve solo dentro de sus recuadros.", { description: "Para tenerlo en otro recuadro, agrega ahí un renglón con «=» y haz clic en esta cifra." });
-        return;
-      }
+      // One the calculation writes goes too, reading it there (video 9.17, 06:32).
       const group = transfer.groups.find((item) => item.tableId === elsewhere.table);
       const toBox = elsewhere.box ?? group?.boxes[0]?.id;
-      if (toBox) transfer.move({ fromTable: table.id, rowKey: active.row, toTable: elsewhere.table, toBox });
+      if (!toBox) return;
+      const moved = transfer.move({ fromTable: table.id, rowKey: active.row, toTable: elsewhere.table, toBox, ...(active.own ? {} : { calculated: true }) });
+      // One the calculation writes stays in its table, hidden from the dictamen as its eye hides it.
+      if (moved && !active.own) onLayout((layout) => withBoxRowHidden(layout, active.row, true));
       return;
     }
     if (!active || !drop) return;
@@ -890,6 +890,23 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
   const reference = useFormulaReferenceTarget(ownFieldKey(table.id, row.key), (homeTableId) => (row.at
     ? cellReferenceText(index, table.id, table, row.at.row, row.at.value, homeTableId)
     : conceptReferenceText(index, boxRowReferenceId(table.id, row.key))));
+  // The figure of a capture is its panel's (a portal): React hands its clicks to the panel, not to this row. While a
+  // formula is being written, a click on it writes this row's reference, as on any row (video 9.17, 06:55: «no la selecciona»).
+  const referenceHandler = useRef(reference.onMouseDownCapture);
+  useLayoutEffect(() => {
+    referenceHandler.current = reference.onMouseDownCapture;
+  });
+  const captureRowRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return undefined;
+    const onDown = (event: MouseEvent) => {
+      const handler = referenceHandler.current;
+      const slot = element.querySelector("[data-capture-slot]");
+      if (!handler || !slot || !(event.target instanceof Node) || !slot.contains(event.target)) return;
+      handler(event as unknown as Parameters<NonNullable<typeof handler>>[0]);
+    };
+    element.addEventListener("mousedown", onDown, true);
+    return () => element.removeEventListener("mousedown", onDown, true);
+  }, []);
   const overThis = dragging === "row" && !isDragging && over?.id === id;
   const shaded = row.style.shade !== "none";
   const content = (
@@ -897,6 +914,13 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       ref={(element) => {
         setDragRef(element);
         setDropRef(element);
+        const release = captureRowRef(element);
+        // A ref that returns its cleanup is not called with null: let go of the drag too.
+        return () => {
+          release?.();
+          setDragRef(null);
+          setDropRef(null);
+        };
       }}
       className={cn(
         "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-0.5 pr-0.5 text-sm",
@@ -1046,7 +1070,7 @@ function RowMenu(props: {
   const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
   const others = arranged.lines.flatMap((line) => line.boxes).filter((item) => item.id !== box.id);
   // The boxes of the other «Recuadros de conclusión de valores» of the section (video 9.15, 03:02): a row of his own goes there too.
-  const elsewhere = row.own && !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
+  const elsewhere = !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
   const at = box.rows.indexOf(row);
   const layout = boxLayoutOf(table);
   const styled = Boolean(layout.boxes?.styles?.[row.key]);
@@ -1114,7 +1138,10 @@ function RowMenu(props: {
                 <Separator />
                 <span className="block px-2 py-1 text-xs text-muted-foreground">{group.title}</span>
                 {group.boxes.map((target) => (
-                  <Item key={target.id} onClick={() => transfer?.move({ fromTable: table.id, rowKey: row.key, toTable: group.tableId, toBox: target.id })} data-box-move-elsewhere={`${group.tableId}:${target.id}`}>
+                  <Item key={target.id} onClick={() => {
+                    const moved = transfer?.move({ fromTable: table.id, rowKey: row.key, toTable: group.tableId, toBox: target.id, ...(row.own ? {} : { calculated: true }) });
+                    if (moved && !row.own) change((layout) => withBoxRowHidden(layout, row.key, true));
+                  }} data-box-move-elsewhere={`${group.tableId}:${target.id}`}>
                     <span className="truncate">{target.label}</span>
                   </Item>
                 ))}
