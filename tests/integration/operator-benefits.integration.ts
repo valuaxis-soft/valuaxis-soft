@@ -14,8 +14,10 @@ import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.cons
 import type { AuthUser } from "../../src/features/auth/model";
 import { getBillingOverview } from "../../src/features/billing/billing.service";
 import { reconcilePackageCheckout, recordOfflinePayment, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
+import { discountedUnitPrice } from "../../src/features/billing/credit-rules";
 import { getCreditSummary, listCreditMovements } from "../../src/features/billing/credits.service";
 import { getOperatorUserBenefits } from "../../src/features/billing/operator-benefits.service";
+import { findUnitPackage, unitPriceDto } from "../../src/features/billing/unit-price.service";
 import { getEmailService } from "../../src/infrastructure/email/email.service";
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
 import { createFakeBillingGateway } from "../support/fake-billing-gateway";
@@ -71,7 +73,7 @@ const act = (jar: TestCookieJar, userPublicId: string, body: unknown) =>
     return { status: response.status, body: (await response.json()) as { error?: string; data?: Record<string, unknown> } };
   });
 
-/** The unit price on sale ($146.55 + 16 % = $170.00), alone in its catalog row for this test. */
+/** A one-credit package at $146.55 + 16 % = $170.00, its own catalog row for this test. */
 async function unitPackage() {
   const suffix = randomUUID().slice(0, 8);
   const pkg = await prisma.paqueteCreditos.create({
@@ -133,10 +135,16 @@ test("A3: a 30 % discount makes Stripe charge $119.00 per avalúo to that user, 
   // What the page shows before paying is what Stripe charges.
   const overview = await getBillingOverview(friend.organizationId, fake.gateway, new Date(), friend.userId);
   assert.equal(overview.credits.discount?.percent, 30);
-  assert.equal(overview.credits.discount?.listTotal, 170);
-  assert.equal(overview.credits.unitPrice?.total, 119);
-  assert.equal((overview.credits.unitPrice!.subtotal * 100 + overview.credits.unitPrice!.tax * 100) / 100, 119);
-  assert.equal((await getBillingOverview(other.organizationId, fake.gateway, new Date(), other.userId)).credits.unitPrice?.total, 170, "nobody else's price changes");
+  // The overview prices the database's unit package, which need not be this test's (the local seed sells
+  // EJEMPLO_1_AVALUO at $150 + IVA), so it is checked against that package with the same 30 %.
+  const listUnit = unitPriceDto((await findUnitPackage())!);
+  const discounted = discountedUnitPrice(listUnit, 30);
+  assert.equal(overview.credits.discount?.listTotal, listUnit.total);
+  assert.equal(overview.credits.unitPrice?.total, discounted.total);
+  assert.equal((overview.credits.unitPrice!.subtotal * 100 + overview.credits.unitPrice!.tax * 100) / 100, discounted.total);
+  assert.equal((await getBillingOverview(other.organizationId, fake.gateway, new Date(), other.userId)).credits.unitPrice?.total, listUnit.total, "nobody else's price changes");
+  // This test's package ($170.00) is $119.00 with the 30 %.
+  assert.equal(discountedUnitPrice(unitPriceDto(pkg), 30).total, 119);
 
   const started = await startPackageCheckout(friend.user, pkg.UIdentificadorPublico, fake.gateway, 2);
   const sessionId = started.url.split("/").pop()!;
@@ -163,7 +171,7 @@ test("A3: a 30 % discount makes Stripe charge $119.00 per avalúo to that user, 
 
   // A transfer registered in the friend's name takes the discount too.
   const transfer = await recordOfflinePayment({ organizationId: friend.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: friend.userId });
-  assert.equal(transfer.purchase.amount, 119);
+  assert.equal(transfer.purchase.amount, discounted.total, "a transfer is priced from the unit package");
 
   // Changing it keeps the history; removing it brings back the published price.
   assert.equal((await act(jar, friend.publicId, { action: "descuento", percent: 40 })).status, 200);
