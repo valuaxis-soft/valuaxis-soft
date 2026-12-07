@@ -105,6 +105,34 @@ test("A5: a concluded valuation with an annex before the conclusion gets it last
   assert.equal(annexesAmongChapters(await sectionsOf(other)), true);
 });
 
+test("A5: a section left before the conclusion with no role is a chapter; --anexo takes it after the conclusion, as an annex", async () => {
+  const fixture = await createValuationFixture();
+  const initial = await sectionsOf(fixture);
+  const conclusionAt = (list: Array<{ id: string }>) => list.findIndex((section) => getCanonicalSectionKey(section.id) === "CONCLUSIONES");
+  // Like PTTCH10-0026: the template's «FOTOGRAFÍAS SUJETO» (no role marked) still before the conclusion.
+  const photos = initial.find((section) => section.id === "fotosSujeto")!;
+  assert.ok(initial.indexOf(photos) < conclusionAt(initial));
+  await save(fixture, initial);
+  const [found] = await findAnnexOrderValuations({ publicId: fixture.publicId });
+
+  const plain = await planAnnexOrder(found);
+  assert.equal(plain.changes.length, 0, "by where it is, it is a chapter: nothing to move");
+  assert.equal(plain.before.find((section) => section.id === photos.id)?.role, "chapter");
+
+  const plan = await planAnnexOrder(found, { markAsAnnex: ["fotografias  sujeto"] });
+  const moved = plan.after.findIndex((section) => section.id === photos.id);
+  assert.equal(moved, conclusionAt(plan.after) + 1, "just after the conclusion");
+  assert.equal(plan.after[moved].role, "annex");
+  assert.equal(await applyAnnexOrder(plan), plan.changes.length);
+  const now = await sectionsOf(fixture);
+  assert.deepEqual(now.map((section) => section.id), plan.after.map((section) => section.id));
+  assert.equal((await planAnnexOrder(found, { markAsAnnex: ["FOTOGRAFÍAS SUJETO"] })).changes.length, 0, "run again: nothing to change");
+
+  await assert.rejects(() => planAnnexOrder(found, { markAsAnnex: ["No existe"] }), /no es ninguna sección/);
+  await assert.rejects(() => planAnnexOrder(found, { markAsAnnex: ["CARATULA"] }), /no puede ser anexo/);
+  await assert.rejects(() => planAnnexOrder(found, { markAsAnnex: [now[conclusionAt(now)].title] }), /no puede ser anexo/);
+});
+
 test("A5: a folio in more than one organization is not guessed", async () => {
   const first = await createValuationFixture();
   const second = await createValuationFixture();

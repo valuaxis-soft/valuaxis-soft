@@ -13,7 +13,38 @@
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { buildCanonicalValuationSections, versionContentInclude } from "@/features/valuations/repositories/valuation.repository";
 import { getCanonicalSectionKey, isCustomSectionId, sectionKeyToWorkspaceId } from "@/features/valuations/sections/section-registry";
-import { sectionDocumentRole, withAnnexesLast } from "./document-structure";
+import { type SectionDocumentRole, sectionDocumentRole, withAnnexesLast } from "./document-structure";
+
+/** A section the operator names by its title (case and accents ignored) or its id. */
+const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The sections named with --anexo, taken from before the conclusion to just
+ * after it, in the order they are in: there they are annexes, as in the
+ * appraiser's other valuations. Only for a section whose role comes from where
+ * it is; one marked «Capítulo» on purpose, the carátula or the conclusion is
+ * refused, and so is a name that matches none or more than one section.
+ */
+function placeAfterConclusion<T extends { id: string; title: string; documentRole?: SectionDocumentRole; removed?: boolean }>(sections: T[], names: readonly string[]): T[] {
+  if (!names.length) return sections;
+  const conclusion = sections.find((section) => getCanonicalSectionKey(section.id) === "CONCLUSIONES");
+  if (!conclusion) throw new Error("El avalúo no tiene sección de conclusión; no se cambia nada.");
+  const picked = new Set<T>();
+  for (const name of names) {
+    const matches = sections.filter((section) => section.id === name || normalized(section.title) === normalized(name));
+    if (matches.length !== 1) throw new Error(`«${name}» ${matches.length ? "coincide con más de una sección" : "no es ninguna sección del avalúo"}; no se cambia nada.`);
+    const [section] = matches;
+    if (section === conclusion || section.id === "caratula") throw new Error(`«${section.title}» no puede ser anexo; no se cambia nada.`);
+    if (section.documentRole === "chapter") throw new Error(`«${section.title}» está marcada como capítulo a propósito; no se cambia nada.`);
+    if (sectionDocumentRole(section, sections) === "annex") continue;
+    picked.add(section);
+  }
+  if (!picked.size) return sections;
+  const rest = sections.filter((section) => !picked.has(section));
+  const at = rest.indexOf(conclusion) + 1;
+  const moved = sections.filter((section) => picked.has(section));
+  return [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+}
 
 /** A valuation the operator names: by its public id, or by its folio (one organization's when given). */
 export type AnnexOrderTarget = { publicId?: string; folio?: string; organizationId?: number | null };
@@ -53,7 +84,10 @@ export async function findAnnexOrderValuations(target: AnnexOrderTarget) {
 const workspaceIdOf = (key: string) => (isCustomSectionId(key) ? key : sectionKeyToWorkspaceId(getCanonicalSectionKey(key)));
 
 /** What the valuation's sections are now and would be with the annexes last; no change when they already are. */
-export async function planAnnexOrder(valuation: Awaited<ReturnType<typeof findAnnexOrderValuations>>[number]): Promise<AnnexOrderPlan> {
+export async function planAnnexOrder(
+  valuation: Awaited<ReturnType<typeof findAnnexOrderValuations>>[number],
+  options: { markAsAnnex?: readonly string[] } = {},
+): Promise<AnnexOrderPlan> {
   // The version its dictamen prints: the final one once concluded.
   const versionId = (valuation.BBloqueado ? valuation.IdVersionFinal : valuation.IdVersionTrabajo) ?? valuation.IdVersionFinal ?? valuation.IdVersionTrabajo;
   if (!versionId) throw new Error(`El avalúo ${valuation.SFolio} no tiene versión con contenido.`);
@@ -67,7 +101,8 @@ export async function planAnnexOrder(valuation: Awaited<ReturnType<typeof findAn
     role: sectionDocumentRole(section, list),
     removed: section.removed === true,
   }));
-  const ordered = withAnnexesLast(sections);
+  const placed = placeAfterConclusion(sections, options.markAsAnnex ?? []);
+  const ordered = withAnnexesLast(placed);
   const position = new Map(ordered.map((section, index) => [section.id, index]));
   const changes = ordered === sections ? [] : rows.flatMap((row) => {
     const to = position.get(workspaceIdOf(row.SClave));
