@@ -7,7 +7,7 @@ import {
   moveConceptIntoRows,
   type ConceptDropPosition,
 } from "@/features/valuations/services/concept-layout";
-import { createContext, useContext, useState, type ClipboardEvent, type ComponentProps, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ClipboardEvent, type ComponentProps, type FocusEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { closestCenter, DndContext, DragOverlay, useDraggable, useDroppable } from "@dnd-kit/core";
@@ -1146,7 +1146,7 @@ function ConceptValueInput({
   /** Sets the formula, or removes it leaving `value` as the concept's value. */
   onFormulaChange: (formula: Concept["formula"], value?: string) => void;
 } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onKeyDown" | "ref">) {
-  const { index } = useFormulaEditing();
+  const { index, keepsEditing } = useFormulaEditing();
   const takesFormula = conceptTakesFormula(concept);
   const formulaText = concept.formula && takesFormula ? `=${formulaToText(concept.formula, { index })}` : null;
   // What was typed as a formula and could not be read as one stays as written, to be corrected.
@@ -1170,6 +1170,16 @@ function ConceptValueInput({
     },
   });
   const failed = unreadFormula || (formulaText !== null && concept.value.startsWith("#"));
+  // Left for «Buscar valor» or the formula bar, the formula is still being written here: the field stays (an
+  // amount in words swapped it for its words and the formula was lost with it). Its own blur waits for the end.
+  const pendingBlur = useRef<FocusEvent<HTMLInputElement> | null>(null);
+  const ownBlur = inputProps.onBlur;
+  useEffect(() => {
+    const event = pendingBlur.current;
+    if (!event || draftText !== null || document.activeElement === inputRef.current) return;
+    pendingBlur.current = null;
+    ownBlur?.(event);
+  }, [draftText, inputRef, ownBlur]);
 
   return (
     <div className="relative min-w-0">
@@ -1189,12 +1199,15 @@ function ConceptValueInput({
           onValueChange(event.target.value);
         }}
         onFocus={(event) => {
+          pendingBlur.current = null;
           if (takesFormula) onFocus();
           inputProps.onFocus?.(event);
         }}
         onBlur={(event) => {
+          const stillWriting = draftText !== null && keepsEditing();
           onBlur();
-          inputProps.onBlur?.(event);
+          if (stillWriting) pendingBlur.current = event;
+          else inputProps.onBlur?.(event);
         }}
         onKeyDown={onKeyDown}
         onMouseDown={onMouseDown}

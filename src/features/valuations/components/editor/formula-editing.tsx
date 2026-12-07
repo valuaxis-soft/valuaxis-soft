@@ -142,6 +142,11 @@ export function useLiveFormulaTables(blocks: Block[]) {
   useEffect(() => () => setLiveTables([]), [setLiveTables]);
 }
 
+/** «Buscar valor» shows only for the formula it was opened for, while that formula is being written. */
+export function formulaPickerOpen(openedFor: string | null, session: Pick<FormulaSession, "fieldKey"> | null): boolean {
+  return openedFor !== null && session?.fieldKey === openedFor;
+}
+
 /**
  * Lets the fields under it write formulas that use any value of the
  * valuation. While one is being written it shows a bar: a click on a cell or
@@ -156,7 +161,9 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
   // The bar's own field has the focus: what is written there is being changed.
   const [barActive, setBarActive] = useState(false);
   const [session, setSession] = useState<FormulaSession | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // The field «Buscar valor» was opened for: it belongs to that formula, never to the next one.
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const pickerOpen = formulaPickerOpen(pickerFor, session);
   const [pickerKind, setPickerKind] = useState<PickerKind>("number");
   const [draft, setDraft] = useState<{ fieldKey: string; text: string } | null>(null);
   const handlersRef = useRef<FormulaSessionHandlers | null>(null);
@@ -166,11 +173,21 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
   const begin = useCallback<FormulaEditing["begin"]>((next, handlers) => {
     handlersRef.current = handlers;
     setSession((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    // «Buscar valor» of another formula does not come with this one.
+    setPickerFor((current) => (current === next.fieldKey ? current : null));
   }, []);
   const end = useCallback<FormulaEditing["end"]>((fieldKey) => {
     // A formula applied from the bar leaves no field waiting to finish.
     keepEditingRef.current = false;
     setSession((current) => (current?.fieldKey === fieldKey ? null : current));
+    // Its «Buscar valor» closes with it, also when its field left the screen with it open (an amount in words). It stayed
+    // open unseen and took the focus of every «=» after it, which closed them at once (Álvaro, 7 Dec 2026: «se vuelve a
+    // cerrar y cerrar y cerrar»).
+    setPickerFor((current) => {
+      if (current !== fieldKey) return current;
+      pickerOpenRef.current = false;
+      return null;
+    });
   }, []);
   const insertReference = useCallback<FormulaEditing["insertReference"]>((text) => handlersRef.current?.insert(text), []);
   const keepsEditing = useCallback(() => keepEditingRef.current, []);
@@ -211,7 +228,7 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
     keepEditingRef.current = true;
     pickerOpenRef.current = true;
     setPickerKind(kind);
-    setPickerOpen(true);
+    setPickerFor(session?.fieldKey ?? null);
   };
   /** The bar's own field: typing in it writes the formula, as typing in the cell does. */
   const barInputRef = useRef<HTMLInputElement | null>(null);
@@ -365,19 +382,19 @@ export function FormulaEditingProvider({ sections, children }: { sections: AppSe
         index={index}
         kind={pickerKind}
         session={session}
-        open={pickerOpen && session !== null}
+        open={pickerOpen}
         onOpenChange={(open) => {
           pickerOpenRef.current = open;
-          setPickerOpen(open);
+          if (!open) setPickerFor(null);
         }}
         onPick={(text) => {
           handlersRef.current?.insert(text);
           pickerOpenRef.current = false;
-          setPickerOpen(false);
+          setPickerFor(null);
         }}
         onPickText={(text, link) => {
           pickerOpenRef.current = false;
-          setPickerOpen(false);
+          setPickerFor(null);
           handlersRef.current?.setText(text, link);
         }}
         returnFocusTo={() => handlersRef.current?.input() ?? null}
