@@ -23,7 +23,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * One user, for the operator (OPERATOR_EMAILS; docs/COBRO.md): the spaces
  * where they work with their balance, gifts of Avalúos Disponibles and the
- * discount on every avalúo they buy, with the log of both. Nothing of their
+ * discount on every avalúo they buy (both only in their own space), with the
+ * log of both. Nothing of their
  * valuations. Anyone else gets 404; every view is audited.
  */
 export default async function OperatorUserBenefitsPage({ params }: PageProps<"/operador/usuarios/[id]">) {
@@ -49,7 +50,7 @@ export default async function OperatorUserBenefitsPage({ params }: PageProps<"/o
         <PageHeader
           eyebrow="Operación de la plataforma"
           title={benefits.user.name || benefits.user.email}
-          description="Regala avalúos disponibles a esta persona o dale un descuento en cada avalúo que compre. Todo queda en la bitácora con tu correo y la fecha."
+          description="Regala avalúos disponibles a esta persona o dale un descuento en cada avalúo que compre. Solo aplican en su espacio propio (su cuenta personal), no en los despachos donde es miembro. Todo queda en la bitácora con tu correo y la fecha."
           actions={
             <Link href={OPERATOR_USER_DIRECTORY_HREF} className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-1 px-4 sm:h-10")}>
               <ChevronLeft className="size-4" aria-hidden="true" />

@@ -140,7 +140,7 @@ async function trialDaysFor(organizationId: number, plan: { BPermitePrueba: bool
   return previous === 0 ? plan.IDiasPrueba : null;
 }
 
-/** `viewerUserId`: who looks; a discount of theirs shows in the price, since it applies when they buy. */
+/** `viewerUserId`: who looks; a discount of theirs shows in the price when this is their own space, since it applies when they buy here. */
 export async function getBillingOverview(
   organizationId: number,
   gateway: BillingGateway | null,
@@ -159,7 +159,7 @@ export async function getBillingOverview(
     findBillingCustomer(organizationId),
     getFiscalData(organizationId),
     getActivePriceNotice(now),
-    viewerUserId === null ? null : getActiveDiscount(viewerUserId),
+    viewerUserId === null ? null : getActiveDiscount(viewerUserId, organizationId),
   ]);
   const listUnit = unit ? unitPriceDto(unit) : null;
   const paid = isLiveStripeSubscription(subscription);

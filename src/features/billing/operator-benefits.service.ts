@@ -1,13 +1,19 @@
 /**
  * What the operator gives a user (Álvaro, 4 Dec 2026; docs/COBRO.md):
  *
- * - **Gifts.** Avalúos Disponibles abonados to one of the user's spaces: an
+ * - **Gifts.** Avalúos Disponibles abonados to the user's own space: an
  *   AJUSTE of the credit ledger tagged OPERATOR_GIFT, with the description the
  *   user reads in «Movimientos». Gifts do not expire, like paid ones.
  * - **Discounts.** A percent off the unit price Stripe charges whenever that
- *   user buys, until the operator removes it (DescuentoUsuario, migration
- *   072). The Stripe catalog and the published price never change: the
- *   checkout charges the discounted amount for that session only.
+ *   user buys for their own space, until the operator removes it
+ *   (DescuentoUsuario, migration 072). The Stripe catalog and the published
+ *   price never change: the checkout charges the discounted amount for that
+ *   session only.
+ *
+ * Both apply only to the user's own space (Álvaro, 7 Dec 2026: «Aplica
+ * únicamente para su cuenta personal»): the personal space they own, or the
+ * firm it became when they converted it to a team (they are its founder). A
+ * firm where they are only a member pays and receives like anyone else.
  *
  * Every action is written to the audit log with the operator who did it
  * (OPERATOR_CREDITS_GIFTED, OPERATOR_DISCOUNT_SET, OPERATOR_DISCOUNT_REMOVED).
@@ -36,8 +42,25 @@ export class OperatorBenefitError extends Error {
 
 export type ActiveDiscount = { percent: number; since: Date; reason: string | null };
 
-/** The discount in force for a user, or null. */
-export async function getActiveDiscount(userId: number, db: Db = prisma): Promise<ActiveDiscount | null> {
+/**
+ * The organizations that are the user's own space: the personal space they
+ * own, or the team it became (a converted space keeps them as founder,
+ * team.service saveTeamSettings).
+ */
+const ownedBy = (userId: number) => ({ OR: [{ IdUsuarioPropietario: userId }, { IdUsuarioFundador: userId }] });
+
+/** Whether the organization is the user's own space (see ownedBy). */
+async function isOwnSpace(userId: number, organizationId: number, db: Db) {
+  return (await db.organizacion.count({ where: { IdOrganizacion: organizationId, ...ownedBy(userId) } })) > 0;
+}
+
+/**
+ * The discount in force for a user buying for `organizationId`, or null. It
+ * applies only in the user's own space: in a firm they do not own they pay
+ * the published price.
+ */
+export async function getActiveDiscount(userId: number, organizationId: number, db: Db = prisma): Promise<ActiveDiscount | null> {
+  if (!(await isOwnSpace(userId, organizationId, db))) return null;
   const row = await db.descuentoUsuario.findFirst({
     where: { IdUsuario: userId, DFechaFin: null },
     select: { NPorcentaje: true, DFechaInicio: true, SMotivo: true },
@@ -55,8 +78,9 @@ async function findUser(publicId: string) {
 }
 
 /**
- * Gifts `credits` Avalúos Disponibles to the user in one of the spaces where
- * the user is an active member (their personal space or a firm). Answers the
+ * Gifts `credits` Avalúos Disponibles to the user in their own space (their
+ * personal space, or the firm it became), where they must still be an active
+ * member. A firm where they are only a member is refused. Answers the
  * resulting balance of that space.
  */
 export async function giftCredits(
@@ -79,6 +103,12 @@ export async function giftCredits(
   });
   if (!membership) throw new OperatorBenefitError("El usuario ya no forma parte de ese espacio. Vuelve a cargar la página.", 409);
   const organization = membership.organizacion;
+  if (!(await isOwnSpace(user.IdUsuario, organization.IdOrganizacion, prisma))) {
+    throw new OperatorBenefitError(
+      `Los regalos van solo al espacio propio de la persona (su espacio personal o el despacho que fundó). «${organization.SNombre}» no es suyo: solo es miembro.`,
+      409,
+    );
+  }
 
   const { balance } = await adjustCredits({
     organizationId: organization.IdOrganizacion,
@@ -163,6 +193,8 @@ export type OperatorUserSpace = {
   name: string;
   kind: "PERSONAL" | "TEAM";
   role: string;
+  /** The user's own space (personal, or the firm it became): the only one gifts and the discount apply to. */
+  own: boolean;
   /** Avalúos Disponibles of the space (paid, gifts and trial); the trial part apart. */
   balance: number;
   trialAvailable: number;
@@ -199,7 +231,9 @@ export async function getOperatorUserBenefits(userPublicId: string): Promise<Ope
         where: { BActivo: true, organizacion: { BActivo: true, DFechaEliminacion: null } },
         orderBy: { DFechaIngreso: "asc" },
         select: {
-          organizacion: { select: { IdOrganizacion: true, UIdentificadorPublico: true, SNombre: true, STipoAmbito: true } },
+          organizacion: {
+            select: { IdOrganizacion: true, UIdentificadorPublico: true, SNombre: true, STipoAmbito: true, IdUsuarioPropietario: true, IdUsuarioFundador: true },
+          },
           rol: { select: { SNombre: true } },
         },
       },
@@ -217,6 +251,7 @@ export async function getOperatorUserBenefits(userPublicId: string): Promise<Ope
           name: member.organizacion.SNombre,
           kind: member.organizacion.STipoAmbito === "TEAM" ? "TEAM" : "PERSONAL",
           role: member.rol.SNombre,
+          own: member.organizacion.IdUsuarioPropietario === user.IdUsuario || member.organizacion.IdUsuarioFundador === user.IdUsuario,
           balance: summary.balance,
           trialAvailable: summary.trial?.available ?? 0,
         };

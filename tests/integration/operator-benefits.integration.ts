@@ -4,7 +4,9 @@
  * lowers what Stripe charges that user for each Avalúo Disponible until the
  * operator removes it, without touching the published price or the Stripe
  * catalog; every action is audited with the operator. Only OPERATOR_EMAILS
- * reach the route. Names and emails are invented.
+ * reach the route. Both apply only to the person's own space (Álvaro, 7 Dec
+ * 2026): their personal space or the firm it became, never a firm where they
+ * are only a member. Names and emails are invented.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -58,6 +60,21 @@ async function person(label: string) {
     organizationName: organization.SNombre,
   };
   return { ...fixture, publicId: row.UIdentificadorPublico, organization, user };
+}
+
+/** Converts the person's personal space into a firm (team.service saveTeamSettings): they stay as its founder. */
+async function convertToFirm(owner: Awaited<ReturnType<typeof person>>, name: string) {
+  await prisma.organizacion.update({
+    where: { IdOrganizacion: owner.organizationId },
+    data: { SNombre: name, STipoAmbito: "TEAM", IdUsuarioPropietario: null, IdUsuarioFundador: owner.userId },
+  });
+}
+
+/** Makes `member` an active valuer of `owner`'s space, and answers the member acting in it. */
+async function joinAsMember(member: Awaited<ReturnType<typeof person>>, owner: Awaited<ReturnType<typeof person>>) {
+  const role = await prisma.rol.findUniqueOrThrow({ where: { SClave: "VALUADOR" } });
+  await prisma.miembroOrganizacion.create({ data: { IdOrganizacion: owner.organizationId, IdUsuario: member.userId, IdRol: role.IdRol } });
+  return { ...member.user, organizationId: owner.organizationId, organizationName: owner.organization.SNombre } satisfies AuthUser;
 }
 
 const act = (jar: TestCookieJar, userPublicId: string, body: unknown) =>
@@ -191,4 +208,77 @@ test("A3: a 30 % discount makes Stripe charge $119.00 per avalúo to that user, 
 
   const actions = await prisma.auditoria.findMany({ where: { IdUsuario: operator.userId, SAccion: { startsWith: "OPERATOR_DISCOUNT_" } }, orderBy: { IdAuditoria: "asc" } });
   assert.deepEqual(actions.map((row) => row.SAccion), ["OPERATOR_DISCOUNT_SET", "OPERATOR_DISCOUNT_SET", "OPERATOR_DISCOUNT_REMOVED"]);
+});
+
+test("7 Dec: gifts go only to the person's own space; a firm where they are only a member is refused, their converted firm is not", async () => {
+  const operator = await person("operadora");
+  const member = await person("valuadora");
+  const titular = await person("titular");
+  process.env.OPERATOR_EMAILS = operator.email;
+  const jar = await signIn(operator.userId, operator.organizationId);
+  await convertToFirm(titular, `Despacho Prueba ${randomUUID().slice(0, 6)}`);
+  await joinAsMember(member, titular);
+
+  const page = await getOperatorUserBenefits(member.publicId);
+  assert.deepEqual(
+    page?.spaces.map((space) => [space.publicId, space.own]),
+    [
+      [member.organization.UIdentificadorPublico, true],
+      [titular.organization.UIdentificadorPublico, false],
+    ],
+    "the page marks which space is the member's own",
+  );
+
+  const gift = { action: "regalo", organizationId: titular.organization.UIdentificadorPublico, credits: 2, description: "Regalo de Valuaxis Soft" };
+  const refused = await act(jar, member.publicId, gift);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error ?? "", /solo al espacio propio/);
+  assert.equal((await getCreditSummary(titular.organizationId)).balance, 0, "the firm got nothing");
+
+  assert.equal((await act(jar, member.publicId, { ...gift, organizationId: member.organization.UIdentificadorPublico })).status, 200, "their personal space takes it");
+  const toFounder = await act(jar, titular.publicId, gift);
+  assert.equal(toFounder.status, 200, "the titular's converted firm is their own space");
+  assert.equal(toFounder.body.data?.balance, 2);
+  assert.deepEqual((await getOperatorUserBenefits(titular.publicId))?.spaces.map((space) => space.own), [true]);
+});
+
+test("7 Dec: the discount applies only when buying for the person's own space, including the firm it became", async (t) => {
+  t.mock.method(getEmailService(), "sendBillingNotice", async () => undefined);
+  const operator = await person("operador");
+  const member = await person("valuador");
+  const titular = await person("titular");
+  process.env.OPERATOR_EMAILS = operator.email;
+  const jar = await signIn(operator.userId, operator.organizationId);
+  const pkg = await unitPackage();
+  const fake = createFakeBillingGateway();
+  await convertToFirm(titular, `Despacho Prueba ${randomUUID().slice(0, 6)}`);
+  const memberInFirm = await joinAsMember(member, titular);
+  assert.equal((await act(jar, member.publicId, { action: "descuento", percent: 30 })).status, 200);
+  assert.equal((await act(jar, titular.publicId, { action: "descuento", percent: 30 })).status, 200);
+  const listUnit = unitPriceDto((await findUnitPackage())!);
+  const discounted = discountedUnitPrice(listUnit, 30);
+  const checkoutTotal = async (buyer: AuthUser) =>
+    (await fake.gateway.retrieveCheckoutSession((await startPackageCheckout(buyer, pkg.UIdentificadorPublico, fake.gateway, 1)).url.split("/").pop()!))!;
+
+  // In the firm where they are only a member: the published price, no discount shown or charged.
+  const firmOverview = await getBillingOverview(titular.organizationId, fake.gateway, new Date(), member.userId);
+  assert.equal(firmOverview.credits.discount, null);
+  assert.equal(firmOverview.credits.unitPrice?.total, listUnit.total);
+  const firmSession = await checkoutTotal(memberInFirm);
+  assert.equal(firmSession.amountTotal, 17000);
+  assert.equal(firmSession.metadata.descuento_porcentaje, undefined);
+  const firmTransfer = await recordOfflinePayment({ organizationId: titular.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: member.userId });
+  assert.equal(firmTransfer.purchase.amount, listUnit.total);
+
+  // In their personal space the same person keeps the discount.
+  assert.equal((await getBillingOverview(member.organizationId, fake.gateway, new Date(), member.userId)).credits.discount?.percent, 30);
+  assert.equal((await checkoutTotal(member.user)).amountTotal, 11900);
+
+  // The titular's converted firm is their own space: the discount applies there.
+  const titularOverview = await getBillingOverview(titular.organizationId, fake.gateway, new Date(), titular.userId);
+  assert.equal(titularOverview.credits.discount?.percent, 30);
+  assert.equal(titularOverview.credits.unitPrice?.total, discounted.total);
+  assert.equal((await checkoutTotal(titular.user)).amountTotal, 11900);
+  const titularTransfer = await recordOfflinePayment({ organizationId: titular.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: titular.userId });
+  assert.equal(titularTransfer.purchase.amount, discounted.total);
 });

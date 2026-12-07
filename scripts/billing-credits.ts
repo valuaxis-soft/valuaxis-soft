@@ -7,7 +7,7 @@
  *   pnpm billing:credits payment <org> <avalúos> transferencia|deposito "<referencia>" [--usuario <correo>]
  *       (a transfer or cash deposit confirmed in the bank: credits the Avalúos Disponibles at the
  *        current unit price, once per reference, and emails the confirmation with the balance;
- *        --usuario names who paid, so a discount the operator gave that person applies)
+ *        --usuario names who paid, so a discount the operator gave that person applies when <org> is their own space)
  * Works against any database: it is the way to grant courtesy credits, record
  * offline payments and turn the per-appraisal charge on in production, one
  * organization at a time.
