@@ -5,8 +5,10 @@ import { parseLegalInline, parseLegalMarkdown, type LegalBlock } from "../legal-
 /**
  * A legal document's text as written (matrix rule 2: literal, never
  * summarized). The lawyer's blanks («______») stay visible, marked, so a draft
- * never passes for a finished text. No hooks: it renders on the server or
- * inside a client form.
+ * never passes for a finished text. Paragraphs and list items are justified,
+ * as a legal document reads (6 Dec 2026), without breaking words (names,
+ * articles); headings and table cells keep the left edge. No hooks: it
+ * renders on the server or inside a client form.
  */
 function Inline({ text }: { text: string }) {
   return (
@@ -37,9 +39,9 @@ function Block({ block, compact }: { block: LegalBlock; compact: boolean }) {
   switch (block.type) {
     case "heading": {
       if (block.level === 1) {
-        return <h2 className={cn("font-display font-semibold text-primary text-balance", compact ? "text-base" : "text-2xl")}><Inline text={block.text} /></h2>;
+        return <h2 className={cn("text-left font-display font-semibold text-primary text-balance", compact ? "text-base" : "text-2xl")}><Inline text={block.text} /></h2>;
       }
-      return <h3 className={cn("font-display font-semibold tracking-wide text-primary", compact ? "pt-1 text-sm" : "pt-3 text-base")}><Inline text={block.text} /></h3>;
+      return <h3 className={cn("text-left font-display font-semibold tracking-wide text-primary", compact ? "pt-1 text-sm" : "pt-3 text-base")}><Inline text={block.text} /></h3>;
     }
     case "list":
       return (
@@ -86,7 +88,7 @@ function Block({ block, compact }: { block: LegalBlock; compact: boolean }) {
 
 export function LegalText({ text, compact = false, className }: { text: string; compact?: boolean; className?: string }) {
   return (
-    <div data-legal-text="" className={cn("grid leading-relaxed text-pretty", compact ? "gap-2.5 text-sm" : "gap-4 text-[0.95rem]", className)}>
+    <div data-legal-text="" className={cn("grid text-justify leading-relaxed text-pretty", compact ? "gap-2.5 text-sm" : "gap-4 text-[0.95rem]", className)}>
       {parseLegalMarkdown(text).map((block, index) => (
         <Block key={index} block={block} compact={compact} />
       ))}

@@ -17,6 +17,7 @@ export type ConceptMenuAction =
   | "value-format" | "data-type" | "date-format" | "row-style" | "align" | "spacing-before" | "spacing-after" | "join-lines" | "clean-text"
   | "move-up" | "move-down" | "duplicate" | "move-to" | "select"
   | "link-to" | "unlink"
+  | "toggle-hidden"
   | "delete";
 
 export type ConceptMenuItem = {
@@ -84,6 +85,8 @@ export type ConceptMenuTarget = {
    */
   calculationLinked?: boolean;
   canDelete: boolean;
+  /** The concept is hidden: it stays in the editor and the dictamen leaves it out («Mostrar en el dictamen»). */
+  hidden?: boolean;
 };
 
 const disabledWhen = (item: ConceptMenuItem, disabled: boolean, hint: string): ConceptMenuItem =>
@@ -131,7 +134,11 @@ export function conceptContextMenu(target: ConceptMenuTarget): ConceptMenuGroup[
         ? presentation({ action: "unlink", label: "Desvincular del cálculo" })
         : own({ action: "unlink", label: "Desvincular" }, Boolean(target.canLink && target.linked), target.canLink ? NOT_LINKED_HINT : NO_LINK_HINT),
     ],
-    [own({ action: "delete", label: "Eliminar concepto…", destructive: true }, target.canDelete, "", GENERATED_CONCEPT_DELETE_HINT)],
+    [
+      // Every concept hides as blocks, subbloques, tables and images do (video 9.16, 10:50: «hasta la fórmula»).
+      own({ action: "toggle-hidden", label: target.hidden ? "Mostrar en el dictamen" : "Ocultar en el dictamen" }, true, "", GENERATED_CONCEPT_DELETE_HINT),
+      own({ action: "delete", label: "Eliminar concepto…", destructive: true }, target.canDelete, "", GENERATED_CONCEPT_DELETE_HINT),
+    ],
   ];
 }
 

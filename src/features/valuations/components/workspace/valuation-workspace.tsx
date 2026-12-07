@@ -1,10 +1,15 @@
 "use client";
 
 import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
+import { alternativeMethodValues } from "@/features/valuations/calculation/alternative-method-values";
+import { hasConcludedValueConcept, withConcludedValueRestored } from "@/features/valuations/calculation/conclusion-document";
+import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
+import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { OPEN_SECTION_EVENT } from "@/features/valuations/components/calculation/calculation-precision-control";
+import { OPEN_SECTION_EVENT, SETTINGS_SECTION_KEY } from "@/features/valuations/components/calculation/calculation-precision-control";
+import { SETTINGS_TAB_ID } from "./section-dnd-container";
 import { ReadOnlyValuationAlert } from "@/features/valuations/components/feedback/valuation-error-alert";
 import { UnaccreditedEditorAlert, UnaccreditedNoticeProvider } from "@/features/accreditation/components/unaccredited-notice";
 import { FormulaEditingProvider } from "@/features/valuations/components/editor/formula-editing";
@@ -64,6 +69,7 @@ import { IncomeCalculationPanel } from "@/features/valuations/components/calcula
 import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
 import { MachineryMarketPanel } from "@/features/valuations/components/calculation/machinery-calculation-panel";
+import { MachineryMapsContext } from "@/features/valuations/components/calculation/machinery-maps-context";
 import { MarketCalculationPanel } from "@/features/valuations/components/calculation/market-calculation-panel";
 import { StatisticalMethodsPanel } from "@/features/valuations/components/calculation/statistical-methods-panel";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
@@ -84,7 +90,7 @@ import {
 } from "@/features/valuations/services/section-edit-operations";
 import { createCustomSection, newId } from "./model/content-factories";
 import { withPrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
-import { insertSectionByRole, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
+import { annexesAmongChapters, insertSectionByRole, withAnnexesLast, type SectionDocumentRole } from "@/features/valuations/services/document-structure";
 import { SaveConflictDialog } from "./save-conflict-dialog";
 import { documentImageRefs } from "@/features/valuations/services/document-images";
 import { LocalDraftNotice } from "./local-draft-notice";
@@ -134,7 +140,8 @@ import { withTextsReviewed } from "@/features/valuations/services/template-texts
 import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } from "./template-editing";
 import { useNoAutofill } from "../editor/no-autofill";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
-import { headerDatesOf } from "@/features/valuations/services/header-dates";
+import { headerDatesOf, valuationDateBeforeToday } from "@/features/valuations/services/header-dates";
+import { todayInMexico } from "@/features/valuations/calculation/comparable-card";
 import { ValuationNameDialog } from "@/features/dashboard/components/valuation-name-dialog";
 import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
 import { DEFAULT_IDENTITY, valuationIdentity } from "@/features/firm/valuation-identity";
@@ -258,11 +265,15 @@ export function ValuationWorkspace({
     setActiveSectionId(sectionId);
     setPreviewSectionId(null);
   };
-  // A panel's "Se cambia en Carátula › Configuración del avalúo" opens that section at its top.
+  // A panel's "Se cambia en Configuración del avalúo" opens that tab at its top.
   const openSectionByKey = useEffectEvent((event: Event) => {
     // A key ("CARATULA"), or a place: a section by its id or its key (openValuationPlace).
     const detail = (event as CustomEvent<string | { sectionId?: string; sectionKey?: string }>).detail;
     const place = typeof detail === "string" ? { sectionKey: detail } : detail ?? {};
+    if (place.sectionKey === SETTINGS_SECTION_KEY) {
+      if (activeSectionId !== SETTINGS_TAB_ID) handleActiveSectionChange(SETTINGS_TAB_ID);
+      return;
+    }
     const target = sections.find((section) => !section.removed
       && (place.sectionId ? section.id === place.sectionId : getCanonicalSectionKey(section.id) === place.sectionKey));
     if (target && target.id !== activeSectionId) handleActiveSectionChange(target.id);
@@ -332,8 +343,14 @@ export function ValuationWorkspace({
   // The markets left out of the dictamen do not hold back concluding.
   const excludedApproaches = useMemo(() => excludedReportApproaches(sections), [sections]);
   const removedSections = useMemo(() => sections.filter((section) => section.removed), [sections]);
+  // Each block of «Métodos alternativos» is a value of the resumen (video 9.17, 12:50), read as the editor computes it.
+  const methodValues = useMemo(() => alternativeMethodValues(applyValuationFormulas(sections)), [sections]);
+  // «Configuración» is the carátula's settings in a tab of their own (video 9.16, 0:40).
+  const settingsOpen = activeSectionId === SETTINGS_TAB_ID;
   const rawActiveSection =
-    enabledSections.find((section) => section.id === activeSectionId) ?? enabledSections[0];
+    enabledSections.find((section) => (settingsOpen ? getCanonicalSectionKey(section.id) === "CARATULA" : section.id === activeSectionId)) ?? enabledSections[0];
+  const settingsShown = settingsOpen && getCanonicalSectionKey(rawActiveSection.id) === "CARATULA";
+  const activeTabId = settingsShown ? SETTINGS_TAB_ID : rawActiveSection.id;
   const allConceptsForDisplay = useMemo(() => flattenSectionConcepts(sections), [sections]);
   const activeSection = useMemo(
     () => resolveSectionConceptsForDisplay(rawActiveSection, allConceptsForDisplay),
@@ -341,7 +358,7 @@ export function ValuationWorkspace({
   );
   // The top bar stays put and the editor keeps its place across views.
   const workspaceRef = useRef<HTMLElement>(null);
-  useEditorViewport(workspaceRef, activeSection.id);
+  useEditorViewport(workspaceRef, activeTabId);
   useEditorPlaceMemory({
     valuationId: template ? null : valuationId,
     activeSectionId: activeSection.id,
@@ -502,6 +519,12 @@ export function ValuationWorkspace({
     handleActiveSectionChange(sectionId);
     void resyncCalculationsRef.current();
   };
+  // The annexes always go after the chapters (audio of 4 Dec 2026, 21:11): one dragged among them goes back to the end.
+  const reorderSections = (next: AppSection[]) => {
+    const listed = withListedOrder(sections, next);
+    if (withAnnexesLast(listed) !== listed) toast.info("Los anexos van siempre al final del dictamen, después de los capítulos.");
+    updateSections((current) => withAnnexesLast(withListedOrder(current, next)));
+  };
   const handleRenameSection = (sectionId: string, title: string) => {
     updateSections((current) => renameSection(current, sectionId, title));
   };
@@ -610,6 +633,15 @@ export function ValuationWorkspace({
     },
   };
 
+  // The header's date earlier than today holds the conclusion back: the dialog moves it to today (audio of 4 Dec 2026, 21:07).
+  const today = concludeOpen ? todayInMexico() : "";
+  const pastValuationDate = concludeOpen ? valuationDateBeforeToday(caratula, today) : null;
+  const concludePastDate = pastValuationDate
+    ? { date: pastValuationDate, today, onUseToday: () => updateCaratula({ fechaAvaluo: today }) }
+    : null;
+  // An annex among the chapters would print there: the dialog offers to send them to the end (audio of 4 Dec 2026, 21:11).
+  const annexesMisplaced = concludeOpen && annexesAmongChapters(sections);
+
   // «Agregar → Firma» and the data of the signers (document-signers.ts). A signer a concept follows keeps his id from then on.
   const keepSignerIds = () => {
     if (caratula.firmas.some((signature) => !signature.id)) updateCaratula({ firmas: withSignatureIds(caratula.firmas) });
@@ -716,14 +748,18 @@ export function ValuationWorkspace({
   const editorPanel = (
     <ConclusionSourcesScope value={calculationSync.conclusionSources} expected={conclusionExpected}>
       {enabledSections.map((section) => (
-        <TabsContent value={section.id} key={section.id}>
+        <TabsContent value={settingsShown && section.id === rawActiveSection.id ? SETTINGS_TAB_ID : section.id} key={section.id}>
           <BoxTransferScope section={section} readOnly={!canEdit} onSections={updateSections}>
           <ValuationEditorPanel
             section={section}
+            caratulaView={settingsShown ? "settings" : "content"}
             calculationPanel={withLiveFormulaOwner(section, !valuationId ? (template ? <TemplateCalculationNote section={section} /> : undefined) : machinery && getCanonicalSectionKey(section.id) === "COSTOS" ? (
               <MachineryCostPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
             ) : machinery && getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
-              <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
+              // Its «Buscar comparables» shows the firm's machinery on the map, as a property market does.
+              <MachineryMapsContext.Provider value={googleMaps}>
+                <MachineryMarketPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onMachineryCalculation} vehicle={vehicle} subjectLife={machinerySubjectLife} />
+              </MachineryMapsContext.Provider>
             ) : getCanonicalSectionKey(section.id) === "MERCADO_VENTA" ? (
               <MarketCalculationPanel
                 valuationId={valuationId}
@@ -776,7 +812,17 @@ export function ValuationWorkspace({
             ) : getCanonicalSectionKey(section.id) === "CONCLUSIONES" ? (
               <div className="grid gap-3">
                 <ConclusionMismatchList {...mismatchActions} />
-                <ConclusionPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onConclusionCalculation} machinery={machinery} />
+                <ConclusionPanel
+                  valuationId={valuationId}
+                  readOnly={!canEdit}
+                  onCalculation={calculationSync.onConclusionCalculation}
+                  machinery={machinery}
+                  methods={methodValues}
+                  // Deleted, the concluded value's box comes back with a click (video 9.17, 17:40).
+                  onRestoreConcludedValue={hasConcludedValueConcept(section) ? undefined : () => updateSection(section.id, {
+                    blocks: withConcludedValueRestored(section, appraisedGoodWording(initialValuation?.propertyKind, meta.essence).concludedValueLabel).blocks,
+                  })}
+                />
               </div>
             ) : !machinery && getCanonicalSectionKey(section.id) === "CROQUIS_COMPARABLES" ? (
               // The fichas of each market are in their own blocks, below the croquis, as the dictamen prints them (video 9.6, 18:06).
@@ -907,13 +953,13 @@ export function ValuationWorkspace({
       updateSections={updateSections}
       onUndo={() => void undo()}
     >
-    <Tabs value={activeSection.id} onValueChange={handleActiveSectionChange} className="gap-0 h-full">
+    <Tabs value={activeTabId} onValueChange={handleActiveSectionChange} className="gap-0 h-full">
       {/* Clipped, not hidden: a hidden overflow still scrolls when something is brought into view, and took the top bar with it. */}
       <main ref={workspaceRef} className="min-h-0 bg-muted/40 text-foreground flex flex-col h-full overflow-clip print:hidden" style={paletteStyle} data-valuation-workspace="">
       <section className="shrink-0 border-b bg-background brand-rule" data-workspace-top-bar="">
         <div className="mx-auto grid max-w-[1760px] grid-cols-1 gap-3 overflow-hidden px-3 py-3 sm:px-4 lg:gap-4 lg:px-6 lg:py-4">
           <ValuationTopBar
-            activeSectionId={activeSection.id}
+            activeSectionId={activeTabId}
             previewOnly={!locked}
             autosaveNote={`Guardado automático: ${describeAutosave(autosaveSeconds)}. Se cambia en Mi cuenta → Autoguardado.`}
             canEdit={canEdit}
@@ -937,7 +983,7 @@ export function ValuationWorkspace({
             onExit={handleExit}
             onRemoveSection={canEdit ? setRemovingSectionId : undefined}
             onRenameSection={handleRenameSection}
-            onReorderSections={(next) => updateSections((current) => withListedOrder(current, next))}
+            onReorderSections={reorderSections}
             onRestoreSection={canEdit ? handleRestoreSection : undefined}
             onSelectSection={handleActiveSectionChange}
             onRedo={() => void redo()}
@@ -1062,6 +1108,8 @@ export function ValuationWorkspace({
         coverImagePending={!principalCoverImage && !removedCoverImage(sections)}
         images={() => documentImageRefs(sections, { cover: shownCoverImage(principalCoverImage, removedCoverImage(sections)), header: documentHeaderImage ?? (letterhead.logoUrl ? { title: "Logotipo", src: letterhead.logoUrl } : null) })}
         warnings={mismatches.length ? <ConclusionMismatchList {...mismatchActions} /> : null}
+        pastDate={concludePastDate}
+        annexesMisplaced={annexesMisplaced ? { onMoveToEnd: () => updateSections((current) => withAnnexesLast(current)) } : null}
       />
       <ConclusionMismatchDialog
         {...mismatchActions}

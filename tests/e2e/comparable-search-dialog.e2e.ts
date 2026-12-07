@@ -5,7 +5,9 @@
  * filters said when nothing is found, the «Estatus» filter, the map's
  * controls over it, the window that stays open and marks what was added,
  * a pin that cannot be added twice, «Ver mapa grande», the card over the
- * search and the arrows of the table that leave one notice.
+ * search and the arrows of the table that leave one notice. The machinery
+ * panel's «Buscar comparables» has the same map and the quick filters of a
+ * machine (QA of 6 dic 2026, video 9.17 obs. 5).
  *
  * Google refuses its key on localhost, so the page gets a stand-in for the
  * Maps JavaScript API (google-maps-stub.ts). Needs a Chromium (E2E_BROWSER,
@@ -22,7 +24,8 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import { DEFAULT_FACTOR_SLOTS, type ComparableType } from "../../src/features/valuations/calculation/market-types";
 import { googleMapsStubScript } from "./google-maps-stub";
-import { BASE_URL, call, comparablePayload, createValuation, createWorld, describeCall, marketPayload, prisma, waitForServer, type World } from "./support";
+import { workbookCost, workbookMarket } from "../machinery-workbook.fixture";
+import { BASE_URL, call, comparablePayload, createValuation, createWorld, describeCall, marketPayload, prisma, valuationCatalogIds, waitForServer, type World } from "./support";
 
 const browserPath = process.env.E2E_BROWSER || process.env.CHROMIUM_PATH;
 const SKIP = browserPath ? false : "Sin E2E_BROWSER ni CHROMIUM_PATH";
@@ -349,3 +352,95 @@ test("the arrows of the table leave one notice and light the row moved (9.6: 2)"
   assert.deepEqual(errors, []);
   await page.context().close();
 });
+
+test("machinery: «Buscar comparables» has the map and the quick filters of a machine, and a pin comes in as an offer (9.17.5)", { skip: SKIP, timeout: 300_000 }, async () => {
+  const actor = world.a.admin;
+  const marker = world.suffix.slice(0, 6);
+  const machines = [
+    { name: `Retro ${marker}`, kind: "MAQUINARIA_CONSTRUCCION", brand: `Caterpillar${marker}`, model: "420F", year: 2018, type: "INMUEBLE_VENTA", point: at(200, 200) },
+    { name: `Retro vieja ${marker}`, kind: "MAQUINARIA_CONSTRUCCION", brand: `Caterpillar${marker}`, model: "416", year: 2009, type: "INMUEBLE_VENTA", point: at(-300, 100) },
+    { name: `Jimny ${marker}`, kind: "AUTOMOVIL", brand: `Suzuki${marker}`, model: "Jimny", year: 2021, type: "INMUEBLE_RENTA", point: at(100, -400) },
+  ] as const;
+  for (const machine of machines) {
+    const created = await call(actor, "POST", `/api/comparables?tipo=${machine.type}`, {
+      json: {
+        ...comparablePayload, location: `${machine.name}, Zapopan`, area: null, price: 950_000, latitude: machine.point[0], longitude: machine.point[1],
+        propertyDetails: { kind: machine.kind, assetClass: "MAQUINARIA" }, machinery: { brand: machine.brand, model: machine.model, year: machine.year },
+      },
+    });
+    assert.equal(created.status, 201, describeCall("POST ficha de maquinaria", created));
+  }
+  const type = await prisma.tipoInmueble.findFirstOrThrow({ where: { SClave: "MAQUINARIA_EQUIPO" } });
+  const valuation = await call(actor, "POST", "/api/avaluos", { json: { title: "Retroexcavadora E2E", clientName: "Cliente Inventado", ...(await valuationCatalogIds()), propertyTypeId: type.IdTipoInmueble, appraisalClass: "MAQUINARIA", essence: "Retroexcavadora" } });
+  assert.equal(valuation.status, 201);
+  const id = String((valuation.data as { publicId: string }).publicId);
+  assert.equal((await call(actor, "PUT", `/api/avaluos/${id}/maquinaria`, { json: { cost: workbookCost, market: workbookMarket } })).status, 200);
+
+  const context = await browser!.newContext({ viewport: { width: 1600, height: 950 } });
+  await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: actor.token, url: ORIGIN }]);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript("globalThis.__name = (target) => target");
+  await page.route("https://maps.googleapis.com/maps/api/js**", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: googleMapsStubScript(new URL(route.request().url()).searchParams.get("callback")!) }));
+  await page.goto(`${ORIGIN}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  await page.getByRole("tab", { name: /MERCADO/ }).first().click({ timeout: 120_000 });
+  await page.locator("[data-machinery-search-comparables]").first().click({ timeout: 60_000 });
+  const dialog = page.locator("[data-machinery-search-dialog]");
+  await dialog.waitFor();
+
+  // The filters of a machine in one row, and the same map with «Venta» and «Renta» (no land, no houses).
+  for (const field of ["#machinery-base-text", "#machinery-base-kind", "#machinery-base-brand", "#machinery-base-year-min", "#machinery-base-year-max", "#machinery-base-operation"]) {
+    assert.ok(await dialog.locator(field).isVisible(), field);
+  }
+  const form = await dialog.locator("[data-machinery-base-form]").boundingBox();
+  assert.ok(form && form.height < 110, `the filters fit in one row (${form?.height}px)`);
+  await dialog.locator("[data-machinery-base-map]").waitFor();
+  await page.locator("[data-stub-marker]").first().waitFor({ timeout: 60_000 });
+  assert.deepEqual(await dialog.locator("[data-map-quick]").evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.mapQuick)), ["venta", "renta"]);
+  const titles = () => page.locator("[data-stub-marker]").evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.stubMarker ?? ""));
+  await page.waitForTimeout(1_500);
+  const first = await titles();
+  assert.ok(machines.every((machine) => first.some((title) => title.includes(machine.name))), `every machine with a place is on the map: ${first.join(" | ")}`);
+
+  // Brand and years narrow the list and the map alike.
+  await dialog.locator("#machinery-base-brand").fill(`Caterpillar${marker}`);
+  await dialog.locator("#machinery-base-year-min").fill("2015");
+  await dialog.getByRole("button", { name: "Buscar", exact: true }).click();
+  await dialog.locator("[data-machinery-base-count]").waitFor();
+  await page.waitForTimeout(1_500);
+  assert.match(await dialog.locator("[data-machinery-base-count]").innerText(), /^1 ficha de maquinaria/);
+  const onMap = (await titles()).filter((title) => title.includes(marker));
+  assert.equal(onMap.length, 1, onMap.join(" | "));
+  assert.ok(onMap[0].includes(machines[0].name));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "despues-9175-buscar-comparables-maquinaria-mapa-y-filtros.png") });
+
+  // A pin comes in as an offer; the same pin again says it is one already.
+  const pinAt = () => page.evaluate((text) => {
+    const map = (window as unknown as { __stubMap: { div: HTMLElement; markers: Set<{ options: { title?: string }; position: unknown }>; toPixel: (at: unknown) => { x: number; y: number } } }).__stubMap;
+    const rect = map.div.getBoundingClientRect();
+    const marker = [...map.markers].find((item) => (item.options.title ?? "").includes(text));
+    if (!marker) return null;
+    const pixel = map.toPixel(marker.position);
+    return { x: rect.left + pixel.x, y: rect.top + pixel.y };
+  }, machines[0].name);
+  await dialog.locator("[data-machinery-base-map]").scrollIntoViewIfNeeded();
+  let pin = await pinAt();
+  assert.ok(pin, "the machine is on the map");
+  await page.mouse.click(pin.x, pin.y);
+  const take = page.locator("[data-pin-action]");
+  await take.waitFor();
+  assert.equal((await take.innerText()).trim(), "Agregar como oferta");
+  await take.click();
+  await page.getByText(/se agregó como oferta/).first().waitFor({ timeout: 30_000 });
+  pin = await pinAt();
+  await page.mouse.click(pin!.x, pin!.y);
+  await page.locator("[data-pin-in-market]").waitFor();
+  assert.ok(await page.locator("[data-pin-action]").isDisabled());
+  assert.match(await dialog.locator(`[data-machinery-base-row]`).first().innerText(), /Ya es oferta de este enfoque/, "the list marks it too");
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "despues-9175-pin-agregado-como-oferta.png") });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+

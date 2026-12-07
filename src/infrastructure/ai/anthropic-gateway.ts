@@ -6,7 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
-import { AiGatewayError, type AiFetchFailure, type AiFetchedPage, type AiGateway, type AiPrompt, type AiUsage, type AiWebSearchOptions } from "@/features/ai/ai-gateway";
+import { AiGatewayError, type AiFetchFailure, type AiFetchedPage, type AiGateway, type AiPageFetch, type AiPrompt, type AiUsage, type AiWebSearchOptions } from "@/features/ai/ai-gateway";
 
 /** Extraction is a small, fast task: the cheapest current model. */
 export const DEFAULT_EXTRACTION_MODEL = "claude-haiku-4-5";
@@ -19,6 +19,10 @@ export const DEFAULT_DRAFTING_MODEL = "claude-opus-5-5";
 export const DEFAULT_LISTING_SEARCH_MODEL = "claude-opus-5-5";
 
 const EXTRACTION_TIMEOUT_MS = 30_000;
+/** What is read of a page opened for «Leer la liga»: a listing's data is at its top. */
+const PAGE_FETCH_MAX_CONTENT_TOKENS = 12_000;
+/** The opening of a page asked by the appraiser: the address and, when it redirects, the one it lands on. */
+const PAGE_FETCH_MAX_USES = 2;
 const DRAFTING_TIMEOUT_MS = 45_000;
 /** A blog draft of 900 to 1,400 words, thinking included: measured 60 to 110 s (docs/BLOG.md). */
 const COMPOSING_TIMEOUT_MS = 240_000;
@@ -125,6 +129,36 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
   const searchModel = options.searchModel ?? DEFAULT_LISTING_SEARCH_MODEL;
 
   return {
+    async fetchPage(url: string, options: { timeoutMs: number }): Promise<AiPageFetch> {
+      try {
+        // The extraction model only opens the page: what the page says is read afterwards, as a pasted listing.
+        const response = await client.messages.create({
+          model: extractionModel,
+          max_tokens: 256,
+          system: system("Abre con la herramienta web_fetch la liga que te da el usuario, tal como viene, y después responde solo «listo». No busques otras ligas ni resumas la página."),
+          messages: [{ role: "user", content: `Liga: ${url}` }],
+          tools: [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: PAGE_FETCH_MAX_USES, max_content_tokens: PAGE_FETCH_MAX_CONTENT_TOKENS }],
+        }, { timeout: options.timeoutMs });
+        if (response.stop_reason === "refusal") throw new AiGatewayError("refused");
+        let page: AiFetchedPage | null = null;
+        let failure: string | null = null;
+        for (const block of response.content) {
+          if (block.type !== "web_fetch_tool_result") continue;
+          if (block.content.type === "web_fetch_result") {
+            const source = block.content.content.source;
+            if (source.type === "text" && source.data.trim() && !page) {
+              page = { url: block.content.url, text: source.data.slice(0, FETCHED_PAGE_MAX_CHARS), ...(block.content.url !== url ? { requestedUrl: url } : {}) };
+            }
+          } else {
+            failure ??= block.content.error_code;
+          }
+        }
+        return { page, failure: page ? null : failure ?? "not_opened", usage: toUsage(response.model, response.usage) };
+      } catch (error) {
+        throw translate(error);
+      }
+    },
+
     async searchWeb<T>(prompt: AiPrompt, schema: z.ZodType<T>, search: AiWebSearchOptions) {
       // The SDK's time limit ends at the first byte of a stream: the whole search is timed here.
       const controller = new AbortController();

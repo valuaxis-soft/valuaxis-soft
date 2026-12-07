@@ -23,6 +23,7 @@ import { printsAdvertiserData } from "../services/advertiser-data";
 import { printsWith } from "../services/print-version";
 import { excludedReportApproaches } from "../services/report-approaches";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
+import { sectionsWithWorkingNotes } from "../services/working-notes";
 import { buildCalculationMemory, memoryComparableCards, type MemoryRecord, type StoredRun } from "./calculation-memory";
 
 async function storedRuns(publicId: string, organizationId: number): Promise<StoredRun[]> {
@@ -100,6 +101,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   const record = printsWith(valuation.printVersion, 3) ? await memoryRecord(publicId, user.organizationId) : undefined;
   const memory = buildCalculationMemory({
     issued,
+    printVersion: valuation.printVersion,
     record,
     sections,
     calculations: { markets, cost, income, machinery, conclusion, statistical },
@@ -115,5 +117,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
     marketsInReport(markets, excludedReportApproaches(sections)), { id: publicId, folio: memory.folio, title: null }, todayInMexico(generatedAt),
     { advertiserData: printsAdvertiserData(sections) },
   );
-  return { memory, issued, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables };
+  // The «Apuntes» of every section close the memory, after the figures (video 9.16, 16:14; print rules 6).
+  const workingNotes = printsWith(valuation.printVersion, 6) ? sectionsWithWorkingNotes(sections) : [];
+  return { memory, issued, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables, workingNotes };
 }

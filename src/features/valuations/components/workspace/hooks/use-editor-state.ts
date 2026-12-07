@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { withAnnexesLast } from "@/features/valuations/services/document-structure";
 
 import type { ValuationMeta } from "@/features/valuations/services/valuation-constants";
 import type { AppSection, Block, CaratulaFormData } from "@/features/valuations/model";
@@ -272,8 +273,11 @@ export function useEditorState({
 
   const updateSection = (sectionId: string, patch: Partial<AppSection>) => {
     updateSections(
-      (current) =>
-        current.map((section) => (section.id === sectionId ? { ...section, ...patch } : section)),
+      (current) => {
+        const next = current.map((section) => (section.id === sectionId ? { ...section, ...patch } : section));
+        // A section made an annex goes to the end, after the chapters; one made a chapter comes before the annexes (audio of 4 Dec 2026, 21:11).
+        return patch.documentRole !== undefined ? withAnnexesLast(next) : next;
+      },
       { groupKey: textEditGroupKey(`section:${sectionId}`, patch) },
     );
   };

@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { consumeCreditForValuation } from "@/features/billing/credits.service";
-import { adoptedValueConcludeError, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import { adoptedValueConcludeError, machineryAdoptedValueOutside, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
+import { loadVersionMachineryMarket } from "@/features/valuations/calculation/machinery.service";
 import { reportExclusionsOf } from "@/features/valuations/calculation/conclusion.service";
 import { loadVersionMarkets } from "@/features/valuations/calculation/market.service";
 import { resolveSignatures, signatureListError } from "@/features/valuations/services/valuation-signatures";
@@ -16,8 +17,12 @@ import { ValuationWorkflowError } from "./errors";
 const todayInMexico = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** The valuation date is never earlier than the day it is concluded (video 5.2, 3 Nov 2026). */
-export const VALUATION_DATE_IN_PAST = "La fecha del avalúo no puede ser anterior a hoy";
+/**
+ * The valuation date is never earlier than the day it is concluded (video
+ * 5.2, 3 Nov 2026); the message says where it is changed (audio of 4 Dec
+ * 2026, 21:07: «luego se pierde… ¿dónde debo modificar ese dato?»).
+ */
+export const VALUATION_DATE_IN_PAST = "La fecha del avalúo no puede ser anterior a hoy. Cámbiala al día de hoy en Configuración del avalúo › Encabezado del documento › Fecha del avalúo.";
 
 export function valuationDateInPast(valuationDate: Date | null | undefined, now = new Date()) {
   if (!valuationDate) return false;
@@ -78,8 +83,13 @@ export async function concludeValuation(input: {
     if (valuationDateInPast(caratula?.DFechaAvaluo)) throw new ValuationWorkflowError(VALUATION_DATE_IN_PAST, 409);
 
     // A market of the dictamen concludes only with its adopted value within the ±30 % (the value outside is saved, not concluded).
-    const [markets, excluded] = await Promise.all([loadVersionMarkets(tx, avaluo.IdVersionTrabajo), reportExclusionsOf(tx, avaluo.IdVersionTrabajo)]);
-    const adoptedError = adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets, excluded));
+    // The equipment market of a machinery valuation too (4 Dec 2026).
+    const [markets, excluded, machineryMarket] = await Promise.all([
+      loadVersionMarkets(tx, avaluo.IdVersionTrabajo),
+      reportExclusionsOf(tx, avaluo.IdVersionTrabajo),
+      loadVersionMachineryMarket(tx, avaluo.IdVersionTrabajo),
+    ]);
+    const adoptedError = adoptedValueConcludeError(marketsWithAdoptedValueOutside(markets, excluded), machineryAdoptedValueOutside(machineryMarket, excluded));
     if (adoptedError) throw new ValuationWorkflowError(adoptedError, 409);
 
     // Pay per appraisal: a valuation consumes at its creation. Only one created before that rule, never

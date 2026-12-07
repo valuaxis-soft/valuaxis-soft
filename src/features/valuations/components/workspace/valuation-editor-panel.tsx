@@ -6,7 +6,7 @@ import { ConceptCreationControl } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
-import { captureDisplayBlocks, templateStripSpaceSection, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
+import { captureDisplayBlocks, templateStripSpaceSection, urgentCapturePages, withCaptureFormulaResults, withTakenBlock, type CaptureDisplayBlock } from "@/features/valuations/calculation/capture-display";
 import { isOwnApartado } from "@/features/valuations/calculation/generated-block-layout";
 import { generatedTitleOf, generatedTitlePatch, hasOwnTitle } from "@/features/valuations/calculation/generated-titles";
 import { useLiveFormulaTables } from "../editor/formula-editing";
@@ -29,6 +29,7 @@ import {
   ApartadoTransferMenu,
   BlockTransferMenu,
   blockTitleStyleChoice,
+  ContentItemSource,
   useSelectionTransfer,
   PasteApartadoButton,
   PasteBlockButton,
@@ -80,6 +81,7 @@ import { ThirdPartyDataNotice } from "../legal-notice";
 import { ValuationSettingsPanel } from "../editor/valuation-settings-panel";
 import { ReportInclusionBadge, SectionDocumentSettings } from "../editor/section-document-settings";
 import { SignaturesEditor } from "../editor/signatures-editor";
+import { WorkingNotesButton } from "../editor/working-notes-button";
 import { GeneratedApartadoFlow, GeneratedApartadoFrame, RemovedApartados, RemovedTables } from "../editor/generated-apartado-flow";
 import { GeneratedBlockTables } from "../editor/generated-block-tables";
 import { GeneratedConcepts } from "../editor/generated-concepts";
@@ -87,7 +89,8 @@ import { ComparableFichas } from "./comparable-fichas-panel";
 import { isComparableFichasBlock } from "@/features/valuations/services/photo-layout";
 import { blockLeftOutOfReport, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
 
-import { Check, Eye, EyeOff, GripVertical, PencilLine, Plus, Trash2, X } from "lucide-react";
+import { Check, Eye, EyeOff, GripVertical, PencilLine, Plus, Settings2, Trash2, X } from "lucide-react";
+import { openValuationPlace, SETTINGS_SECTION_KEY } from "../calculation/calculation-precision-control";
 
 import { ChangeEvent, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ensureTableV2 } from "@/features/valuations/services/table";
@@ -275,6 +278,14 @@ function workspaceConcepts(sections: AppSection[]): Concept[] {
 
 export function ValuationEditorPanel(props: {
   section: AppSection;
+  /**
+   * The carátula is shown in two tabs (video 9.16, 00:00 and 10:02: «una
+   * pestañita independiente… ya saquen la configuración de inicio de
+   * carátula»): «settings», the valuation's configuration, the header of the
+   * pages and the format of the document; «content», what the carátula
+   * prints. Absent, both together.
+   */
+  caratulaView?: "settings" | "content";
   /** Calculation panel of the section (market approach), shown above its blocks. */
   calculationPanel?: ReactNode;
   /** In a market section, the tab and market open: only its pages show below (V7.2-01); the dictamen prints them all. */
@@ -357,6 +368,8 @@ export function ValuationEditorPanel(props: {
   const { section } = props;
 
   const isCaratula = section.id === "caratula";
+  const caratulaSettingsOnly = isCaratula && props.caratulaView === "settings";
+  const caratulaContentOnly = isCaratula && props.caratulaView === "content";
   const isDatosGenerales =
     section.id === "datos" || getCanonicalSectionKey(section.id) === "DATOS_GENERALES";
   const isTerreno = isTerrenoSection(section);
@@ -377,8 +390,9 @@ export function ValuationEditorPanel(props: {
   // One word in every tab: a tab is a section, what it holds are blocks ("+ Sección" used to create a block).
   const blocksTerm = `${BLOCK_TERM}s`;
   const subBlocksTerm = `${SUBBLOCK_TERM}s`;
-  const editableBlocks = section.blocks.filter(
-    (block) => !(isCaratula && block.id === COMPANY_HEADER_BLOCK_ID),
+  const editableBlocks = useMemo(
+    () => section.blocks.filter((block) => !(isCaratula && block.id === COMPANY_HEADER_BLOCK_ID)),
+    [section.blocks, isCaratula],
   );
   // The conclusion that prints the commercial value carries its fields in the editor too.
   const valueConclusionId = isCaratula ? primaryCaratulaConclusionId(editableBlocks) : null;
@@ -397,11 +411,17 @@ export function ValuationEditorPanel(props: {
     />
   ) : null;
   // A market section shows the pages of the market open in its panel; the appraiser's own blocks always show.
-  const shownBlocks = editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket));
+  const shownBlocks = useMemo(() => editableBlocks.filter((block) => shownForActiveMarket(block, props.activeMarket)), [editableBlocks, props.activeMarket]);
   // The pages of the section's calculation as its capture holds them: each of their tables shows once and is where it is captured.
   const [captureStore] = useState(() => new CaptureStore());
-  const capturePages = useDeferredValue(useCapturePages(captureStore));
-  const displayBlocks = captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks);
+  const liveCapturePages = useCapturePages(captureStore);
+  const deferredCapturePages = useDeferredValue(liveCapturePages);
+  const capturePages = useMemo(() => urgentCapturePages(liveCapturePages, deferredCapturePages), [liveCapturePages, deferredCapturePages]);
+  // The formulas of its tables read the rest of the valuation as it is on screen (video 9.16, 18:00).
+  const displayBlocks = useMemo(
+    () => withCaptureFormulaResults(captureDisplayBlocks(shownBlocks, capturePages, section.pendingBlocks), section.id, props.allSections),
+    [shownBlocks, capturePages, section.pendingBlocks, section.id, props.allSections],
+  );
   // The formulas read those tables as they are on screen: the index of the valuation takes them while the section is open.
   const liveBlocks = useMemo(
     () => (capturePages ? captureDisplayBlocks(section.blocks, capturePages, section.pendingBlocks).filter((item) => item.capture).map((item) => item.block) : NO_BLOCKS),
@@ -564,23 +584,40 @@ export function ValuationEditorPanel(props: {
               }}
               onCancel={() => setRenaming(false)}
             />
-          ) : isCaratula
+          ) : caratulaSettingsOnly
+            ? "Configuración del avalúo"
+          : caratulaContentOnly
+            ? "Carátula"
+          : isCaratula
             ? "Encabezado del Avalúo"
             : isDatosGenerales
               ? "Datos generales"
             : isTerreno
               ? `${section.label} ${section.title}`
             : sectionDisplayName(section)}
-          <span className="ml-2 inline-flex align-middle font-sans tracking-normal"><ReportInclusionBadge section={section} machinery={isMachineryPropertyKind(props.meta?.propertyKind)} /></span>
+          <span className={cn("ml-2 inline-flex align-middle font-sans tracking-normal", caratulaSettingsOnly && "hidden")}><ReportInclusionBadge section={section} machinery={isMachineryPropertyKind(props.meta?.propertyKind)} /></span>
         </CardTitle>
         <CardDescription>
-          {isCaratula
+          {caratulaSettingsOnly
+            ? "Lo que se aplica a todo el avalúo: qué se valúa, el encabezado de todas las páginas (folio, fecha, vigencia) y el formato del documento."
+            : caratulaContentOnly
+              ? "Lo que se imprime en la portada: título, ubicación, imagen principal, sus bloques y las firmas."
+            : isCaratula
             ? "Edita aquí los datos generales que aparecen en el encabezado de todas las secciones."
             : isTerreno
               ? `Edita aquí la información del terreno. Agrega y ordena ${blocksTerm}, ${subBlocksTerm}, conceptos, tablas e imágenes.`
             : `Formato de la sección. Agrega y ordena ${blocksTerm}, ${subBlocksTerm}, conceptos, tablas e imágenes.`}
         </CardDescription>
-        <CardAction className="flex flex-wrap gap-2">
+        <CardAction className={cn("flex flex-wrap gap-2", caratulaSettingsOnly && "hidden")}>
+          {!props.editingTemplate ? (
+            <WorkingNotesButton
+              sectionTitle={section.title}
+              notes={section.workingNotes}
+              readOnly={props.readOnly}
+              canUpload={Boolean(props.valuationId)}
+              onChange={(workingNotes) => props.onUpdateSection(section.id, { workingNotes: workingNotes.length ? workingNotes : undefined })}
+            />
+          ) : null}
           <SectionHeaderActions
             section={section}
             capabilities={sectionCapabilities}
@@ -618,8 +655,11 @@ export function ValuationEditorPanel(props: {
         <ConceptValueFormatEverywhere enabled={!isCaratula}>
         <ConceptCalculationLinkScope value={calculationLink}>
         <LinkRelationsProvider value={linkRelations}>
-        {isCaratula ? (
+        {caratulaContentOnly ? (
+          <OpenValuationSettings />
+        ) : isCaratula ? (
           <ValuationSettingsPanel
+            bare={caratulaSettingsOnly}
             section={section}
             readOnly={props.readOnly}
             valuationId={props.valuationId}
@@ -643,7 +683,7 @@ export function ValuationEditorPanel(props: {
           <SectionDocumentSettings section={section} allSections={props.allSections} readOnly={props.readOnly} onUpdateSection={props.onUpdateSection} machinery={isMachineryPropertyKind(props.meta?.propertyKind)} />
         )}
         {/* Matrix 1.4: where the solicitante and the propietario are captured, once per tab (a template has no third parties). */}
-        {props.valuationId && (isCaratula || isDatosGenerales) ? <ThirdPartyDataNotice /> : null}
+        {props.valuationId && ((isCaratula && !caratulaSettingsOnly) || isDatosGenerales) ? <ThirdPartyDataNotice /> : null}
         {/* Where the appraiser is (a market's «Estás en»), in sight over the whole section while it scrolls (video 8.7). */}
         <CaptureSlotTarget address={{ table: SECTION_TOP_SLOT, part: "before" }} className="sticky top-0 z-20 empty:hidden" />
         {/* The other calculations say where the appraiser is too, in their colour (video 9.5, 06:10). */}
@@ -652,7 +692,7 @@ export function ValuationEditorPanel(props: {
         ) : null}
         {/* The calculation panels save on their own: Ctrl+Z in their fields is the browser's (or the panel's) own. */}
         {props.calculationPanel ? <div data-native-undo="" data-calculation-panel="">{props.calculationPanel}</div> : null}
-        {isCaratula ? (
+        {caratulaSettingsOnly ? null : isCaratula ? (
           <ContentDndScope
             id={`blocks-${section.id}`}
             blockIds={sortableBlockIds}
@@ -750,6 +790,22 @@ export function ValuationEditorPanel(props: {
 
 
 
+
+/**
+ * Where the carátula's configuration went: its own tab, «Configuración»
+ * (video 9.16, 00:00). One line, so whoever looks for it here finds it.
+ */
+function OpenValuationSettings() {
+  return (
+    <p className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground" data-valuation-settings-moved="">
+      <Settings2 className="size-4 shrink-0" aria-hidden />
+      Qué se valúa, el encabezado de las páginas (folio, fecha, vigencia) y el formato del documento están en la pestaña «Configuración».
+      <Button type="button" size="xs" variant="outline" onClick={() => openValuationPlace({ sectionKey: SETTINGS_SECTION_KEY })}>
+        Ir a Configuración
+      </Button>
+    </p>
+  );
+}
 
 const NO_BLOCKS: Block[] = [];
 
@@ -1372,7 +1428,19 @@ function ContentApartadoEditor({
   });
   return (
     <ApartadoEditor
-      extraActions={<ApartadoTransferMenu section={section} block={block} apartado={subBlock} label={`el ${SUBBLOCK_TERM}`} printTitle={apartadoPrintTitle(subBlock)} />}
+      extraActions={
+        <ApartadoTransferMenu
+          section={section}
+          block={block}
+          apartado={subBlock}
+          label={`el ${SUBBLOCK_TERM}`}
+          printTitle={apartadoPrintTitle(subBlock)}
+          technicalList={{
+            on: subBlock.presentationMode === "technical-list",
+            onChange: (on) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { presentationMode: on ? "technical-list" : undefined }),
+          }}
+        />
+      }
       printTitle={apartadoPrintTitle(subBlock)}
       displayLabel={displayLabel}
       readOnly={readOnly}
@@ -2015,7 +2083,19 @@ function GeneratedApartadoCard({
       extraActions={
         <>
           {onTake ? <span className="contents" onPointerDownCapture={onTake} onKeyDownCapture={(event) => { if (event.key === "Enter" || event.key === " ") onTake(); }}>{addControl}</span> : addControl}
-          <ApartadoTransferMenu section={section} block={block} apartado={apartado} label={`el ${SUBBLOCK_TERM}`} printTitle={lock ? undefined : printTitle} lock={GENERATED_BLOCK_REASON} />
+          <ApartadoTransferMenu
+            section={section}
+            block={block}
+            apartado={apartado}
+            label={`el ${SUBBLOCK_TERM}`}
+            printTitle={lock ? undefined : printTitle}
+            technicalList={{
+              on: apartado.presentationMode === "technical-list",
+              onChange: (on) => onChange({ presentationMode: on ? "technical-list" : undefined }),
+              ...(own ? {} : { lock: GENERATED_APARTADO_CONCEPTS_REASON }),
+            }}
+            lock={GENERATED_BLOCK_REASON}
+          />
         </>
       }
       printTitle={lock ? undefined : printTitle}
@@ -2048,7 +2128,9 @@ function GeneratedApartadoCard({
       canMoveDown={canMoveDown}
       deletesAtOnce
     >
-      {children}
+      {/* «Duplicar» of the calculation's tables copies them here as his own (video 9.16, 19:46). */}
+      {/* Only once the dictamen has its block (`onTake` is there while it does not): the copy goes into it. */}
+      <ContentItemSource address={ownContent && !onTake ? { sectionId: section.id, blockId: block.id, apartadoId: apartado.id } : undefined}>{children}</ContentItemSource>
       {/* His concepts and images, edited as in any subbloque, under the calculation's tables. */}
       {editor && own ? (
         <EditableContentLayout

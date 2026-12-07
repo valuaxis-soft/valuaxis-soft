@@ -21,6 +21,13 @@ import {
 /** The event that takes the editor to a section by its key ("CARATULA"): the workspace listens for it. */
 export const OPEN_SECTION_EVENT = "valuaxis:open-section";
 
+/**
+ * The key of the tab «Configuración» (the valuation's configuration, the
+ * header of the pages and the format of the document, video 9.16, 00:00):
+ * it is not a section, but it is gone to as one.
+ */
+export const SETTINGS_SECTION_KEY = "CONFIGURACION";
+
 /** A place of the valuation to go to: its section (by id or by key) and, in it, what to show (a CSS selector). */
 export type ValuationPlace = { sectionId?: string; sectionKey?: string; selector?: string };
 
@@ -61,7 +68,7 @@ export function precisionExplanation(precision: CalculationPrecision | undefined
 
 /**
  * The precision, as a discreet «?» beside the homologation: what it means and
- * where it is chosen, Carátula › Configuración del avalúo. Not a sentence over
+ * where it is chosen, Configuración del avalúo. Not a sentence over
  * the table (video 8.13, 18:34: «no quiero esto aquí… necesito que sean
  * claros»); the control itself lives only in the carátula (video 7.4, 00:00).
  */
@@ -92,9 +99,9 @@ export function CalculationPrecisionSummary({ precision }: { precision: Calculat
           size="sm"
           variant="outline"
           className="w-fit"
-          onClick={() => openValuationPlace({ sectionKey: "CARATULA", selector: "[data-calculation-precision]" })}
+          onClick={() => openValuationPlace({ sectionKey: SETTINGS_SECTION_KEY, selector: "[data-calculation-precision]" })}
         >
-          Cambiarla en Carátula › Configuración del avalúo
+          Cambiarla en Configuración del avalúo
         </Button>
       </PopoverContent>
     </Popover>
@@ -102,8 +109,7 @@ export function CalculationPrecisionSummary({ precision }: { precision: Calculat
 }
 
 /**
- * "Precisión del cálculo" of the valuation, in Carátula › Configuración del
- * avalúo: the decimals the factors show and whether the valuation calculates
+ * "Precisión del cálculo" of the valuation, in Configuración del avalúo: the decimals the factors show and whether the valuation calculates
  * with them. One choice for the whole valuation; saving it recomputes every
  * approach, and `onChanged` reloads what shows it.
  */

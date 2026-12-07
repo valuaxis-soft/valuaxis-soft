@@ -20,7 +20,8 @@ import { homologate } from "../engine/market";
 import { Trace } from "../engine/trace";
 import { EMPTY, figure, generatedApartado, generatedBlock, generatedTable, textColumn } from "./generated-content";
 import { FACTOR_JUSTIFICATION_TITLE } from "./market-document";
-import { machineryFactorColumns, machineryOfferFactor, type MachineryMarketDto } from "./machinery-types";
+import { computeMachineryMarket } from "../engine/machinery";
+import { machineryFactorColumns, machineryOfferFactor, toMachineryMarketEngineInput, type MachineryMarketDto } from "./machinery-types";
 import {
   factorJustificationEntries,
   factorKey,
@@ -156,11 +157,25 @@ function marketPart(market: Market, goods?: ValuedGoods) {
   return [part(marketSlug(market.settings.comparableType), comparableTypeLabel(market.settings.comparableType, goods), rows, notes)];
 }
 
+/**
+ * The FEd each offer took, as the market's table prints it (video 9.17, obs.
+ * 19: «Edad FEd» printed «—»); none while no offer is complete.
+ */
+function machineryAgeFactors(market: MachineryMarketDto): number[] {
+  const input = toMachineryMarketEngineInput(market);
+  if (!input.ok) return [];
+  try {
+    return computeMachineryMarket(input.input).offers.map((offer) => offer.ageFactor);
+  } catch {
+    return [];
+  }
+}
+
 /** The machinery market's part: the FEd, which the age gives, then its factors; the justification it wrote. */
-function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification">, vehicle: boolean) {
+function machineryPart(market: MachineryMarketDto, vehicle: boolean) {
   if (!market.offers.length) return [];
   const rows: Row[] = [
-    ["Edad FEd", EMPTY, "Calculado con la edad, la vida útil y la calificación de conservación de cada oferta."],
+    ["Edad FEd", range(machineryAgeFactors(market)), "Calculado con la edad, la vida útil y la calificación de conservación de cada oferta."],
     ...machineryFactorColumns(market).map((column): Row => [column.label, range(market.offers.map((offer) => machineryOfferFactor(offer, column.key))), EMPTY]),
   ];
   const text = market.justification?.trim();
@@ -175,7 +190,7 @@ function machineryPart(market: Pick<MachineryMarketDto, "offers" | "factorColumn
  * prints them, and the machinery market when there is one; none when no
  * market has comparables.
  */
-export function factorJustificationBlocks(markets: Market[], machinery: Pick<MachineryMarketDto, "offers" | "factorColumns" | "justification"> | null = null, options: { vehicle?: boolean; goods?: ValuedGoods } = {}): Block[] {
+export function factorJustificationBlocks(markets: Market[], machinery: MachineryMarketDto | null = null, options: { vehicle?: boolean; goods?: ValuedGoods } = {}): Block[] {
   const parts = [
     ...[...markets]
       .sort((a, b) => PRINT_ORDER.indexOf(a.settings.comparableType) - PRINT_ORDER.indexOf(b.settings.comparableType))

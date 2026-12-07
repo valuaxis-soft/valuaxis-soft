@@ -91,7 +91,14 @@ async function createOrganization(suffix: string, label: string) {
   });
 }
 
-/** A verified, active user who belongs to one organization with `role`, and a live session in it. */
+/**
+ * A verified, active user who belongs to one organization with `role`, and a
+ * live session in it. Its phone is verified too: with Twilio configured,
+ * concluding (and creating, with PHONE_VERIFICATION_REQUIRED) asks for it, and
+ * the tests that are not about the phone must pass there as well. The number
+ * is invented and unique (one verified phone per account, migration 062); a
+ * test about the phone takes it away.
+ */
 export async function createActor(organizationId: number, role: Role, suffix = randomUUID().slice(0, 8)): Promise<Actor> {
   const [userState, rol] = await Promise.all([
     prisma.estadoUsuario.findUniqueOrThrow({ where: { SClave: "ACTIVO" } }),
@@ -107,6 +114,10 @@ export async function createActor(organizationId: number, role: Role, suffix = r
       DFechaVerificacionCorreo: new Date(),
       DFechaModificacion: new Date(),
     },
+  });
+  await prisma.usuario.update({
+    where: { IdUsuario: user.IdUsuario },
+    data: { STelefono: `+5255${String(user.IdUsuario).padStart(8, "0").slice(-8)}`, BTelefonoVerificado: true, DFechaVerificacionTelefono: new Date() },
   });
   await prisma.miembroOrganizacion.create({
     data: { IdOrganizacion: organizationId, IdUsuario: user.IdUsuario, IdRol: rol.IdRol, DFechaModificacion: new Date() },

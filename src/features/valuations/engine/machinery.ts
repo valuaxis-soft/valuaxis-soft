@@ -178,6 +178,14 @@ export type MachineryCostInput = {
   rounding?: RoundingDigits;
   /** How the item's FEd is worked out; absent, the book's Ross-Heidecke. The attachments keep their straight line. */
   ageFormula?: MachineryAgeFormula;
+  /** Figures the appraiser typed over the calculation's, by the key of their step (video 9.17: «no dejárselos bloqueados»). */
+  typed?: TypedFigures;
+  /**
+   * The attachments' steps as a memory issued before print rules 6 read them:
+   * no «Gastos» nor «Vida útil remanente» step, and the FEd from the age
+   * (print-version.ts, rule 6). The figures are the same.
+   */
+  issuedAttachmentSteps?: boolean;
 };
 
 export type MachineryCostResult = {
@@ -193,7 +201,7 @@ export type MachineryCostResult = {
     resultantFactor: number;
     value: number;
   };
-  attachments: { ref: string; installedValue: number; ageFactor: number; resultantFactor: number; value: number }[];
+  attachments: { ref: string; expensesRate: number; installedValue: number; remainingLife: number; ageFactor: number; resultantFactor: number; value: number }[];
   attachmentsTotal: number;
   /** Item + attachments, rounded: ROUND(…, −3) in the book, `V61`. */
   physicalValue: number;
@@ -207,6 +215,7 @@ function assertPositive(value: number, label: string) {
 }
 
 export function computeMachineryCost(input: MachineryCostInput, trace = new Trace()): MachineryCostResult {
+  trace.typeOver(input.typed);
   const { item } = input;
   assertPositive(item.usefulLife, "La vida útil del bien");
   const indexed = item.indexation ? (() => {
@@ -266,17 +275,29 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
   const attachments = (input.attachments ?? []).map((attachment) => {
     assertPositive(attachment.usefulLife, `La vida útil del aditamento ${attachment.ref}`);
     const key = `meh.aditamentos.${attachment.ref}`;
-    const rates = sum(attachment.expenseRates);
+    const rates = input.issuedAttachmentSteps ? sum(attachment.expenseRates) : trace.record({
+      key: `${key}.gastos`, label: `Gastos ${attachment.ref}`, formula: "Σ gastos",
+      inputs: Object.fromEntries(attachment.expenseRates.map((rate, index) => [`gasto${index + 1}`, rate])), value: sum(attachment.expenseRates),
+    });
     const life = effectiveUsefulLife(attachment.age, attachment.usefulLife, true);
     const installed = trace.record({
       key: `${key}.vrnInstalado`, label: `V.R.N. instalado ${attachment.ref}`, formula: "cotizacion + gastos · cotizacion",
       inputs: { cotizacion: attachment.quotedPrice, gastos: rates }, value: attachment.quotedPrice + rates * attachment.quotedPrice,
     });
-    // Linear, unlike the item's exponent 1.4 (hallazgo 16).
-    const age = trace.record({
-      key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "(vidaUtil − edad) / vidaUtil",
-      inputs: { edad: attachment.age, vidaUtil: life }, value: (life - attachment.age) / life,
+    const remaining = input.issuedAttachmentSteps ? life - attachment.age : trace.record({
+      key: `${key}.vur`, label: `Vida útil remanente ${attachment.ref}`, formula: "vidaUtil − edad",
+      inputs: { edad: attachment.age, vidaUtil: life }, value: life - attachment.age,
     });
+    // Linear, unlike the item's exponent 1.4 (hallazgo 16).
+    const age = input.issuedAttachmentSteps
+      ? trace.record({
+        key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "(vidaUtil − edad) / vidaUtil",
+        inputs: { edad: attachment.age, vidaUtil: life }, value: (life - attachment.age) / life,
+      })
+      : trace.record({
+        key: `${key}.fed`, label: `Factor de edad ${attachment.ref}`, formula: "vur / vidaUtil",
+        inputs: { vur: remaining, vidaUtil: life }, value: remaining / life,
+      });
     const { conservation: fco, maintenance, technological, economic } = attachment.factors;
     const resultant = trace.record({
       key: `${key}.fre`, label: `Factor resultante ${attachment.ref}`, formula: "FEd · FCo · FMt · FOt · FOe",
@@ -287,7 +308,7 @@ export function computeMachineryCost(input: MachineryCostInput, trace = new Trac
       key: `${key}.vnr`, label: `V.N.R. ${attachment.ref}`, formula: "vrnInstalado · FRe",
       inputs: { vrnInstalado: installed, FRe: resultant }, value: installed * resultant,
     });
-    return { ref: attachment.ref, installedValue: installed, ageFactor: age, resultantFactor: resultant, value };
+    return { ref: attachment.ref, expensesRate: rates, installedValue: installed, remainingLife: remaining, ageFactor: age, resultantFactor: resultant, value };
   });
   const attachmentsTotal = trace.record({
     key: "meh.aditamentos.total", label: "Aditamentos", formula: "Σ V.N.R. aditamentos",

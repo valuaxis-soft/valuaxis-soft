@@ -201,6 +201,8 @@ export type BoxRowView = {
   defaultStyle: ResolvedBoxStyle;
   /** How its figure prints, when the appraiser chose it. */
   valueFormat?: BoxValueFormat;
+  /** A figure of the calculation written over by the appraiser (video 9.17): the editor marks it and offers the system's back. */
+  typedOver?: boolean;
 };
 
 /** The calculation's own name of a row the appraiser renamed; null when it keeps it, or is his own. */
@@ -292,11 +294,15 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
   const rowView = (seed: SeedRow): BoxRowView => {
     const defaultStyle = writtenStyle(table, seed);
     const chosen = arrangement.styles?.[seed.key];
+    // Written over the calculation's figure: in the box, or in the cell of the closing table it shows (video 9.17).
+    const typed = seed.own ? undefined : seed.at ? undefined : arrangement.typed?.[seed.key];
+    const typedOver = typed !== undefined || (!seed.own && seed.at !== undefined && table.rows.find((row) => row.id === seed.at!.row)?.cells[seed.at.value]?.typedOver === true);
     return {
       key: seed.key,
       label: seed.own ? seed.row.label : labels[seed.key]?.trim() || seed.row.label,
       writtenLabel: seed.row.label,
-      value: seed.row.value,
+      value: typed ?? seed.row.value,
+      ...(typedOver ? { typedOver: true } : {}),
       ...(seed.row.mark !== undefined ? { mark: seed.row.mark } : {}),
       own: seed.own,
       hidden: seed.hidden || hidden.has(seed.key),
@@ -593,6 +599,15 @@ export function withBoxValueFormat<L extends TableBoxes>(layout: L, key: string,
     const merged: Record<string, unknown> = patch ? { ...previous, ...patch } : {};
     const next = Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null && value !== undefined && value !== false)) as BoxValueFormat;
     return { ...boxes, values: Object.keys(next).length ? { ...values, [key]: next } : values };
+  });
+}
+
+/** The figure written over the calculation's in one of its rows; `null` or an empty text gives the calculation's back. */
+export function withBoxRowTyped<L extends TableBoxes>(layout: L, key: string, text: string | null): L {
+  return withArrangement(layout, (boxes) => {
+    const { [key]: _previous, ...typed } = boxes.typed ?? {};
+    const next = text?.trim() ? { ...typed, [key]: text.trim() } : typed;
+    return { ...boxes, typed: Object.keys(next).length ? next : undefined };
   });
 }
 

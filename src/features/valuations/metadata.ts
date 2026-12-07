@@ -27,6 +27,7 @@ import {
 import { isBlockTitleStyle, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { isContentLayout, normalizeContentLayout } from "@/features/valuations/services/content-layout";
 import { readCaptureHeaders, type SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
+import { readWorkingNotes, type WorkingNote } from "@/features/valuations/services/working-notes";
 import {
   isPageBreakMode,
   isPageOrientation,
@@ -133,6 +134,8 @@ export type SectionMetadata = {
   excludedFromReport?: ReportApproach[];
   /** The headers of the capture tables of its calculation panel, as the appraiser named and grouped them. */
   captureHeaders?: SectionCaptureHeaders;
+  /** «Apuntes»: images the appraiser keeps with the section, never printed in the dictamen. */
+  workingNotes?: WorkingNote[];
   /** What the appraiser set on the blocks its calculation has not written yet. */
   pendingBlocks?: PendingBlocks;
   /** A section the appraiser added. */
@@ -267,7 +270,8 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
 
 export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
   return {
-    enabled: true,
+    // Hidden in the dictamen by the appraiser (save-payload.ts): `hidden`, never the `enabled` of before.
+    enabled: !readConfigMetadata(config, (value) => readBooleanMetadata(value, "hidden")),
     type: conceptTypeMetadata(config),
     labelKey: conceptStringMetadata(config, "labelKey"),
     valueKey: conceptStringMetadata(config, "valueKey"),
@@ -375,6 +379,7 @@ export function sectionMetadataFromContent(content: SectionMetadataContent): Sec
     ...(content.pageBreak ? { pageBreak: content.pageBreak } : {}),
     ...(content.excludedFromReport?.length ? { excludedFromReport: content.excludedFromReport } : {}),
     ...(content.captureHeaders && Object.keys(content.captureHeaders).length ? { captureHeaders: content.captureHeaders } : {}),
+    ...(readWorkingNotes(content.workingNotes) ? { workingNotes: readWorkingNotes(content.workingNotes) } : {}),
     ...(readPendingBlocks(content.pendingBlocks) ? { pendingBlocks: readPendingBlocks(content.pendingBlocks) } : {}),
     custom: content.custom,
     titleEdited: content.titleEdited,
@@ -415,6 +420,7 @@ export function hydrateSectionMetadata(config: unknown): SectionMetadata {
       return approaches.length ? approaches : undefined;
     }),
     captureHeaders: readConfigMetadata(config, (value) => (isRecord(value) ? readCaptureHeaders(value.captureHeaders) : undefined)),
+    workingNotes: readConfigMetadata(config, (value) => (isRecord(value) ? readWorkingNotes(value.workingNotes) : undefined)),
     pendingBlocks: readConfigMetadata(config, (value) => (isRecord(value) ? readPendingBlocks(value.pendingBlocks) : undefined)),
     custom: sectionBooleanMetadata(config, "custom"),
     titleEdited: sectionBooleanMetadata(config, "titleEdited"),
@@ -785,7 +791,7 @@ function readStringMetadata(value: unknown, key: "labelKey" | "valueKey" | "cust
   return typeof metadata === "string" ? metadata : undefined;
 }
 
-function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden" | "coverLine" | "awaitingCalculation") {
+function readBooleanMetadata(value: unknown, key: "enabled" | "startOnNewPage" | "thousandsSeparator" | "freeBlockOrder" | "advertiserData" | "aiToolsLegend" | "custom" | "titleEdited" | "removed" | "calculationUnlinked" | "valueChart" | "titleHidden" | "coverLine" | "awaitingCalculation" | "hidden") {
   if (!isRecord(value)) return undefined;
   const metadata = value[key];
   return typeof metadata === "boolean" ? metadata : undefined;

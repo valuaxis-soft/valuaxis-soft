@@ -115,8 +115,45 @@
  *    - An image of the template with no file (its example slot) prints
  *      nothing; it printed a dotted frame with «No se proporcionó»
  *      (document-image.tsx).
+ * 6. Videos 9.16 and 9.17 and the audios of 4–5 Dec 2026 (6 Dec 2026), one
+ *    rule for the whole round:
+ *    Editor:
+ *    - A «Moneda» concept that never chose its unit prints «$1,000.00 M.N.»,
+ *      the legal mark, instead of «MXN» (R2; withPrintedCurrency).
+ *    - The annexes without a number still count in the total of «Página n de
+ *      m» (R4 and video 9.16, 10:02; page-numbering.ts, annexesInTotal).
+ *    - The calculation memory ends with the «Apuntes» of each section, the
+ *      images the appraiser keeps of where he took his data (video 9.16,
+ *      16:14; calculation-memory-document.tsx).
+ *    Calculations:
+ *    - The label of a concept in a narrow column (one of three) takes at most
+ *      half of it, whatever its guide, so its value is not pushed past the
+ *      page's edge (video 9.16, 01:34; concept-presentation.ts,
+ *      labelGuideColumns).
+ *    - «Con sombra» of the boxes prints a darker shadow, the palette's rule
+ *      mixed with the ink, so a box shaded in the strong colour shows it too
+ *      (video 9.17, 09:03; document-palette.ts, BOX_SHADOW_COLOR).
+ *    - The calculation memory of a machinery valuation gives each attachment
+ *      its «Gastos» and «Vida útil remanente» steps, and its FEd reads
+ *      «vur / vidaUtil» (video 9.17, 00:00, the figures typed over); one
+ *      concluded before keeps the steps, their numbers and the FEd
+ *      «(vidaUtil − edad) / vidaUtil» it was issued with (engine/machinery.ts,
+ *      `issuedAttachmentSteps`; QA of 6 Dec 2026). The figures are the same.
+ *    Not gated, because a dictamen concluded before cannot hold what they
+ *    read: a formula saved with only its legend prints the legend (video
+ *    9.16, 07:41; «Guardar fórmula» needed a formula before), and a figure of
+ *    the calculation typed over prints as typed (layout `cellValues`, new).
+ *    The machinery pages (cost figures the capture already gives, the FEd of
+ *    the factor annex, the value concluded with any of the resumen's values)
+ *    are written into the document by the calculation sync, which never
+ *    touches a concluded valuation, so they need no gate either (video 9.17);
+ *    so too «Valor de cotización en MXN» with the indexation on, which prints
+ *    the quotation times the exchange rate and no longer the indexed V.R.N.,
+ *    with a note that the V.R.N. unitario comes from the indexation, and the
+ *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
+ *    2026; machinery-document.ts).
  */
-export const CURRENT_PRINT_VERSION = 5;
+export const CURRENT_PRINT_VERSION = 6;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

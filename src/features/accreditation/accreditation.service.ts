@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
 import { recordAuditEvent } from "@/features/auth/repositories/audit.repository";
 import { prisma } from "@/infrastructure/database/prisma-client";
@@ -5,6 +6,8 @@ import { env } from "@/lib/env";
 import { requiresUnaccreditedNotice, valuationIssuerUserId } from "./accreditation-notice";
 import {
   ACADEMIC_LEVEL_LABELS,
+  CONSTANCIA_HOLDING_STATES,
+  CONSTANCIA_TAKEN_MESSAGE,
   decideAccreditation,
   findSepVerificationLink,
   gradeProblem,
@@ -88,6 +91,25 @@ export async function getAccreditation(userId: number): Promise<AccreditationVie
   return toView(await prisma.acreditacionUsuario.findUnique({ where: { IdUsuario: userId } }));
 }
 
+const CONSTANCIA_LOCK = 7263;
+
+/** Whether another account holds this constancia: the same CURP, folio or cédula in review or accredited. */
+async function constanciaHeldElsewhere(
+  db: Prisma.TransactionClient | typeof prisma,
+  userId: number,
+  constancia: { curpHash: string; folio: string; cedula: string | null },
+) {
+  const other = await db.acreditacionUsuario.findFirst({
+    where: {
+      IdUsuario: { not: userId },
+      SEstado: { in: [...CONSTANCIA_HOLDING_STATES] },
+      OR: [{ SCurpHash: constancia.curpHash }, { SFolio: constancia.folio }, ...(constancia.cedula ? [{ SNumeroCedula: constancia.cedula }] : [])],
+    },
+    select: { IdUsuario: true },
+  });
+  return other !== null;
+}
+
 async function fullNameOf(userId: number) {
   const user = await prisma.usuario.findUniqueOrThrow({
     where: { IdUsuario: userId },
@@ -100,7 +122,8 @@ async function fullNameOf(userId: number) {
  * Reads the QR of an uploaded constancia (PDF or image) and records the
  * outcome: ACREDITADO when the SEP could confirm it, EN_REVISION otherwise. A
  * file without a SEP QR is refused and changes nothing. An accredited user
- * stays accredited: a new upload is refused.
+ * stays accredited: a new upload is refused. A constancia that another
+ * account holds (CONSTANCIA_HOLDING_STATES) is refused too.
  */
 export async function submitAccreditation(input: {
   user: Pick<AuthUser, "id" | "organizationId">;
@@ -131,28 +154,39 @@ export async function submitAccreditation(input: {
   const { link } = found;
 
   const curpHash = hashCurp(link.curp, env.ACCREDITATION_HASH_SECRET || null);
-  const [otherUser, userName, check] = await Promise.all([
-    prisma.acreditacionUsuario.findFirst({
-      where: { SCurpHash: curpHash, IdUsuario: { not: user.id }, SEstado: { in: ["ACREDITADO", "EN_REVISION"] } },
-      select: { IdUsuario: true },
-    }),
-    fullNameOf(user.id),
-    verifier(link),
-  ]);
+  const refuseTaken = async (): Promise<never> => {
+    await recordAuditEvent({
+      typeKey: "MODIFICACION",
+      organizationId: user.organizationId,
+      userId: user.id,
+      entity: "ACREDITACION",
+      entityId: String(user.id),
+      action: "ACREDITACION_SOLICITUD",
+      result: "RECHAZADO",
+      ip: input.ip ?? null,
+      userAgent: input.userAgent ?? null,
+      metadata: { folio: link.folio, motivo: "CONSTANCIA_EN_OTRA_CUENTA" },
+    });
+    throw new AccreditationError(CONSTANCIA_TAKEN_MESSAGE, 409);
+  };
+  // Refused before asking the SEP; asked again under the lock, right before writing.
+  if (await constanciaHeldElsewhere(prisma, user.id, { curpHash, folio: link.folio, cedula: null })) await refuseTaken();
+
+  const [userName, check] = await Promise.all([fullNameOf(user.id), verifier(link)]);
   const decision = decideAccreditation({
     userName,
     check,
-    curpUsedByAnotherUser: Boolean(otherUser),
     previouslyRevoked: Boolean(current?.DFechaRevocacion),
   });
 
   const now = new Date();
   const read = check.kind === "read" ? check : null;
+  const cedula = read?.cedulaNumber?.slice(0, 30) ?? null;
   const data = {
     SEstado: decision.status,
     SFolio: link.folio,
     SCurpHash: curpHash,
-    SNumeroCedula: read?.cedulaNumber?.slice(0, 30) ?? null,
+    SNumeroCedula: cedula,
     SNombreSep: read?.name?.slice(0, 300) ?? null,
     // The link carries the CURP: kept only for the administrator who reviews it.
     SUrlVerificacion: decision.status === "EN_REVISION" ? link.url : null,
@@ -163,11 +197,17 @@ export async function submitAccreditation(input: {
     DFechaVerificacion: decision.status === "ACREDITADO" ? now : null,
     ...(decision.grade ? gradeColumns(decision.grade) : { SNivelAcademico: null, SProgramaAcademico: null, BProgramaValuacion: null }),
   };
-  const row = await prisma.acreditacionUsuario.upsert({
-    where: { IdUsuario: user.id },
-    create: { IdUsuario: user.id, ...data },
-    update: data,
+  const row = await prisma.$transaction(async (tx) => {
+    // Two accounts uploading the same constancia at once: the first to write keeps it.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CONSTANCIA_LOCK}::int, 0)`;
+    if (await constanciaHeldElsewhere(tx, user.id, { curpHash, folio: link.folio, cedula })) return null;
+    return tx.acreditacionUsuario.upsert({
+      where: { IdUsuario: user.id },
+      create: { IdUsuario: user.id, ...data },
+      update: data,
+    });
   });
+  if (!row) return refuseTaken();
 
   await recordAuditEvent({
     typeKey: "MODIFICACION",

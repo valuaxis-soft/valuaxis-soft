@@ -83,7 +83,7 @@ test("pasting a listing and uploading images show no notice each time: the Terms
 
 test("the third parties' notice shows once where the solicitante, the propietario and the comparables are captured", () => {
   const panel = source("src/features/valuations/components/workspace/valuation-editor-panel.tsx");
-  assert.match(panel, /props\.valuationId && \(isCaratula \|\| isDatosGenerales\) \? <ThirdPartyDataNotice \/> : null/);
+  assert.match(panel, /props\.valuationId && \(\(isCaratula && !caratulaSettingsOnly\) \|\| isDatosGenerales\) \? <ThirdPartyDataNotice \/> : null/);
   assert.equal(panel.match(/<ThirdPartyDataNotice/g)?.length, 1, "once per tab, not per field");
   const sheet = source("src/features/valuations/components/calculation/comparable-dialog.tsx");
   assert.equal(sheet.match(/<ThirdPartyDataNotice/g)?.length, 1);

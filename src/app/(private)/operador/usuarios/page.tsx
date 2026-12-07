@@ -75,7 +75,7 @@ export default async function OperatorUsersPage({
   const firstItem = total === 0 ? 0 : (params.page - 1) * USER_DIRECTORY_PAGE_SIZE + 1;
   const lastItem = Math.min(params.page * USER_DIRECTORY_PAGE_SIZE, total);
   const exportQuery = userDirectoryQuery({ ...params, page: 1 });
-  const filtered = Boolean(params.q) || params.accredited !== "todos";
+  const filtered = Boolean(params.q) || params.accredited !== "todos" || params.phone !== "todos";
 
   return (
     <div className="min-h-dvh bg-background">
@@ -84,7 +84,7 @@ export default async function OperatorUsersPage({
         <PageHeader
           eyebrow="Operación de la plataforma"
           title="Usuarios de la plataforma"
-          description="Quién es cada persona registrada, si está acreditada y en qué despachos trabaja. No muestra ni da acceso al contenido de sus avalúos: solo cuántos creó y concluyó. Cada consulta y cada exportación quedan registradas."
+          description="Quién es cada persona registrada, si está acreditada, si verificó su teléfono y en qué despachos trabaja. Desde su nombre puedes regalarle avalúos o darle un descuento. No muestra ni da acceso al contenido de sus avalúos: solo cuántos creó y concluyó. Cada consulta y cada exportación quedan registradas."
           actions={
             <div className="flex flex-wrap gap-2">
               <Link href={OPERATOR_ACCOUNTS_HREF} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-10")}>
@@ -102,21 +102,34 @@ export default async function OperatorUsersPage({
           }
         />
 
-        <nav aria-label="Tipo de usuario" className="mb-4 grid gap-3 sm:grid-cols-3" data-user-kinds="">
-          <KindLink href={href({ ...params, accredited: "todos", page: 1 })} active={params.accredited === "todos"} label="Todos" count={kinds.accredited + kinds.unaccredited} />
+        <nav aria-label="Tipo de usuario" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-user-kinds="">
           <KindLink
-            href={href({ ...params, accredited: "si", page: 1 })}
-            active={params.accredited === "si"}
+            href={href({ ...params, accredited: "todos", phone: "todos", page: 1 })}
+            active={params.accredited === "todos" && params.phone === "todos"}
+            label="Registrados"
+            hint="Todas las cuentas"
+            count={kinds.accredited + kinds.unaccredited}
+          />
+          <KindLink
+            href={href({ ...params, accredited: "si", phone: "todos", page: 1 })}
+            active={params.accredited === "si" && params.phone === "todos"}
             label="Acreditados"
             hint="Cédula verificada"
             count={kinds.accredited}
           />
           <KindLink
-            href={href({ ...params, accredited: "no", page: 1 })}
-            active={params.accredited === "no"}
+            href={href({ ...params, accredited: "no", phone: "todos", page: 1 })}
+            active={params.accredited === "no" && params.phone === "todos"}
             label="No acreditados"
             hint="Sin cédula verificada"
             count={kinds.unaccredited}
+          />
+          <KindLink
+            href={href({ ...params, accredited: "todos", phone: "si", page: 1 })}
+            active={params.accredited === "todos" && params.phone === "si"}
+            label="Teléfono verificado"
+            hint="Pueden concluir avalúos"
+            count={kinds.phoneVerified}
           />
         </nav>
 
@@ -143,6 +156,14 @@ export default async function OperatorUsersPage({
                 <NativeSelectOption value="todos">Todos</NativeSelectOption>
                 <NativeSelectOption value="si">Acreditados</NativeSelectOption>
                 <NativeSelectOption value="no">No acreditados</NativeSelectOption>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Teléfono
+              <NativeSelect name="telefono" defaultValue={params.phone} className="w-full md:w-40 [&_select]:h-11 sm:[&_select]:h-9">
+                <NativeSelectOption value="todos">Todos</NativeSelectOption>
+                <NativeSelectOption value="si">Verificado</NativeSelectOption>
+                <NativeSelectOption value="no">Sin verificar</NativeSelectOption>
               </NativeSelect>
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -232,16 +253,26 @@ function DirectoryRow({ entry }: { entry: UserDirectoryEntry }) {
   return (
     <TableRow className="align-top">
       <TableCell className="min-w-56 whitespace-normal">
-        <p className="font-medium">{entry.name || "Sin nombre"}</p>
+        <Link href={`${OPERATOR_USER_DIRECTORY_HREF}/${entry.publicId}`} className="font-medium text-primary underline-offset-4 hover:underline" data-user-benefits-link="">
+          {entry.name || "Sin nombre"}
+        </Link>
         <p className="text-xs text-muted-foreground">{entry.email}</p>
         <div className="mt-1 flex flex-wrap gap-1">
           <Badge variant={entry.emailVerified ? "secondary" : "outline"}>{entry.emailVerified ? "Correo verificado" : "Correo sin verificar"}</Badge>
           {entry.active ? null : <Badge variant="destructive">Cuenta inactiva</Badge>}
+          {entry.discountPercent !== null ? <Badge variant="default">Descuento {entry.discountPercent} %</Badge> : null}
         </div>
+        <Link href={`${OPERATOR_USER_DIRECTORY_HREF}/${entry.publicId}`} className="mt-1 inline-block text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          Regalos y descuentos
+        </Link>
       </TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">
         {entry.phone ?? <span className="text-muted-foreground">—</span>}
-        {entry.phone ? <p className="text-xs text-muted-foreground">Sin verificar</p> : null}
+        {entry.phone ? (
+          <p className={cn("text-xs", entry.phoneVerified ? "font-medium text-primary" : "text-muted-foreground")} data-phone-verified={entry.phoneVerified}>
+            {entry.phoneVerified ? "Verificado" : "Sin verificar"}
+          </p>
+        ) : null}
       </TableCell>
       <TableCell className="min-w-56 whitespace-normal">
         {entry.memberships.length ? (

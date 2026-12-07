@@ -11,6 +11,7 @@ import {
   PAGE_NUMBER_FORMAT_LABELS,
   PAGE_NUMBER_POSITION_LABELS,
   resolvePageNumbering,
+  storedPageNumbering,
   type PageNumbering,
 } from "@/features/valuations/services/page-numbering";
 import { documentPagePresentation } from "@/features/valuations/services/page-presentation";
@@ -33,7 +34,7 @@ export function DocumentPageNumbersControl({
   onUpdateSection: (sectionId: string, patch: Partial<AppSection>) => void;
 }) {
   const numbering = resolvePageNumbering(documentPagePresentation([section]).pageNumbers, usePrintVersion());
-  const change = (patch: Partial<PageNumbering>) => onUpdateSection(section.id, { pageNumbers: { ...numbering, ...patch } });
+  const change = (patch: Partial<PageNumbering>) => onUpdateSection(section.id, { pageNumbers: storedPageNumbering({ ...numbering, ...patch }) });
   return (
     <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-4" data-page-numbers-control="">
       <Field className="gap-1">

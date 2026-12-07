@@ -92,7 +92,7 @@ test("V8.12: what was read shows in the card's own sections and bands, each valu
   for (const title of ["Oferta", "Ubicación", "Fuente de información", "Construcción"]) assert.match(markup, new RegExp(`aria-label="${title}"`), title);
   assert.match(markup, /<q[^>]*data-evidence[^>]*>\$2,350,000<\/q>/);
   assert.match(markup, /data-listing-found[^>]*>\d+ de \d+/);
-  assert.deepEqual(LISTING_SECTIONS.map((section) => section.title), ["Oferta", "Ubicación", "Fuente de información", "Terreno", "Construcción", "Características y observaciones"]);
+  assert.deepEqual(LISTING_SECTIONS.map((section) => section.title), ["Oferta", "Ubicación", "Fuente de información", "Terreno", "Construcción", "Datos de la máquina o equipo", "Características y observaciones"]);
   // The pasting window has no review of its own any more: the card is the review.
   const paste = source("src/features/valuations/components/calculation/paste-listing-dialog.tsx");
   assert.doesNotMatch(paste, /Usar estos datos/);

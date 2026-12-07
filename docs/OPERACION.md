@@ -434,9 +434,11 @@ from devpware_auditorias a join devpware_usuarios u on u."IdUsuario" = a."IdUsua
 where a."SAccion" like 'OPERATOR_%' order by a."DFechaEvento" desc limit 50;
 ```
 
+Los regalos y descuentos que da el operador (`OPERATOR_CREDITS_GIFTED`, `OPERATOR_DISCOUNT_SET`, `OPERATOR_DISCOUNT_REMOVED`) salen en esa misma consulta, con el correo del beneficiario, la cantidad o el porcentaje y el motivo; la página de cada persona (`/operador/usuarios/<id>`) los muestra también. Ver [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador).
+
 ## 15. Verificación del teléfono (Twilio Verify)
 
-Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un código por SMS o WhatsApp, para que nadie abra cuentas falsas y vuelva a usar los avalúos gratuitos. Un teléfono verificado pertenece a una sola cuenta (migración 062). Registrarse y explorar sigue libre; mientras el teléfono no esté verificado, las páginas privadas muestran un recordatorio que se puede posponer 3 días. **Sin las tres llaves de Twilio no pasa nada**: no hay recordatorio, «Mi cuenta» dice que la verificación todavía no está habilitada y `PHONE_VERIFICATION_REQUIRED` se ignora (el log lo dice una vez: `[PHONE] PHONE_VERIFICATION_REQUIRED is on but the Twilio keys are missing`).
+Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un código por SMS o WhatsApp, para que nadie abra cuentas falsas y vuelva a usar los avalúos gratuitos. Un teléfono verificado pertenece a una sola cuenta (migración 062). Registrarse y explorar sigue libre; mientras el teléfono no esté verificado, las páginas privadas (menos el editor, donde avisa el diálogo de concluir) muestran un recordatorio que se puede posponer 3 días. **Sin las tres llaves de Twilio no pasa nada**: no hay recordatorio, «Mi cuenta» dice que la verificación todavía no está habilitada y `PHONE_VERIFICATION_REQUIRED` se ignora (el log lo dice una vez: `[PHONE] PHONE_VERIFICATION_REQUIRED is on but the Twilio keys are missing`).
 
 **Crear la cuenta y el servicio (lo hace el cliente, una vez):**
 
@@ -462,6 +464,8 @@ Cada usuario verifica su celular en «Mi cuenta» → «Teléfono» con un códi
 2. `pnpm env:check` y recrear la app (paso 2).
 3. Con una cuenta propia: «Mi cuenta» → «Teléfono» → escribir el celular → SMS → «Enviar código» → escribir el código → «Verificar». Debe quedar «Verificado» y seguir así al recargar. Repetir con WhatsApp si se configuró el remitente.
 4. Cuando el cliente lo decida, `PHONE_VERIFICATION_REQUIRED=true` y recrear la app: el formulario de «Nuevo avalúo» y «Duplicar» piden verificar el teléfono, con liga a «Mi cuenta». Para apagarlo, `false` y recrear.
+
+**Concluir siempre lo pide (Álvaro, 4 dic 2026).** En cuanto existen las tres llaves de Twilio, concluir **cualquier** avalúo (con o sin la leyenda, acreditado o no) exige que quien concluye tenga su teléfono verificado: `POST /api/avaluos/[id]/conclude` responde 403 `PHONE_VERIFICATION_REQUIRED` y el editor ofrece «Verificar mi teléfono». No depende de `PHONE_VERIFICATION_REQUIRED` (que solo decide si también crear lo pide) y no se apaga: es la regla para que nadie abra cuentas y cuentas para concluir los avalúos gratuitos. Antes de poner las llaves, avisar a los usuarios activos (Álvaro incluido) que verifiquen su teléfono, porque desde ese momento no podrán concluir sin él. El teléfono ya es obligatorio al registrarse (con correo y con Google), pero ese se captura sin verificar.
 
 **Límites y costo:** cada código es un mensaje que Twilio cobra (SMS a México o conversación de WhatsApp, más la verificación). La app permite 5 envíos por hora por persona y por número, y 10 intentos de código cada 15 minutos; Twilio además corta a los 5 envíos en 10 minutos y a los 5 intentos por código. El código vence a los 10 minutos.
 
@@ -515,7 +519,7 @@ docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
 
 **Publicar una versión** cuando We Law la libere y el dueño de la cuenta haya llenado los datos (domicilio, correos, teléfono y WhatsApp, sitio web; en las Políticas comerciales, banco, CLABE, titular y plazo de abono):
 
-1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`.
+1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`. En tu equipo, `pnpm legal:fill --datos <datos.json> [<documento>…] [--salida <carpeta>]` escribe esas copias en `tmp/legal/` con los espacios en blanco llenos con los datos del Proveedor (un JSON fuera del repositorio con las llaves de `LEGAL_BLANK_FIELDS`, `src/features/legal/legal-blanks.ts`) y dice cuáles faltan; no toca la base ni cambia nada del texto fuera de los espacios. Qué datos faltan: [LEGAL.md](LEGAL.md#documentos).
 2. Simulación (no escribe nada; dice la versión, la fecha, la huella y si le quedan espacios en blanco):
    ```bash
    docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts terminos /tmp/terminos.md --fecha 2026-12-01 --por "Brandon"
@@ -646,3 +650,20 @@ Lo que hace está en [BLOG.md](BLOG.md#borradores-con-ia). Todo queda como **bor
 
 Para apagarlo: quitar las dos líneas de `/etc/cron.d/`. El botón «Generar borradores» se apaga con la IA (`ANTHROPIC_API_KEY` vacía).
 
+
+## 24. Anexos al final de un avalúo ya concluido (`pnpm valuations:annexes-last`, una vez)
+
+Desde el 6 de diciembre de 2026 los anexos siempre van después de los capítulos: al hacer anexo una sección, o al arrastrar uno entre capítulos, el editor lo regresa al final, y «Concluir» avisa si queda alguno entre capítulos con el botón «Enviar los anexos al final». Antes no, y el 4 de diciembre un avalúo de maquinaria se concluyó con un anexo antes de la conclusión (audio de Álvaro, 21:11). Un avalúo concluido no se reabre, así que se corrige con `scripts/ops/anexos-al-final.ts`, que **solo cambia el orden de las secciones** (`IOrden` de `devpware_secciones_documentos`) de **un** avalúo, el que se le dice por folio o por identificador público, en su versión final. No toca textos, tablas, roles, estado, cobro ni otros avalúos. Sin `--apply` es una simulación: imprime el orden actual y el que quedaría.
+
+```bash
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --folio <folio>                  # simulación
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --folio <folio> --org <id>       # si el folio está en más de un despacho
+docker exec valuos-app node --import tsx scripts/ops/anexos-al-final.ts --id <identificador público> --apply
+```
+
+- Si el folio está en más de un despacho, el script no cambia nada y lista los `--org` e `--id` para elegir.
+- Antes de escribir, vuelve a leer el orden como lo leen el editor y el dictamen; si no da el planeado, no escribe nada.
+- Después, el dictamen y su PDF salen ya con los anexos al final: cada descarga genera un PDF nuevo con el orden de ese momento.
+- **Los PDF que ya estaban en el «Historial» del avalúo conservan el orden viejo.** Cada descarga anterior se guardó como archivo de la versión (`PDF_FINAL` en un concluido) y sigue en «Historial» tal cual: el script no los regenera, no los marca ni los borra. Son el registro de lo que se entregó, y volver a imprimir uno necesita Chromium y la sesión de una persona, que solo tiene la aplicación. El script lista esos PDF con su fecha (en la simulación y al aplicar); avísale al valuador que, si va a reenviar el dictamen, lo descargue otra vez: **el PDF que se genere de nuevo sale bien**.
+- **El hash guardado al concluir deja de coincidir.** El `SHashContenido` de la versión se calculó con el orden viejo al concluir; después del cambio ya no corresponde al contenido. Es esperado: hoy nada lo verifica (si algún día se verifica, este avalúo saldrá distinto y la explicación es esta sección). El hash de cada PDF del historial (`devpware_exportaciones_avaluos.SHashContenido`) sigue correspondiendo a su archivo. El script lo recuerda al terminar.
+- Se puede repetir: si los anexos ya están al final, dice «Nada que cambiar». Conviene correrlo después del respaldo diario (sección 1). En local: `pnpm valuations:annexes-last --folio <folio>`.

@@ -15,10 +15,13 @@ import {
   parseCount,
   parseDimensions,
   parseListingDate,
+  parseMeterReading,
   parseMeters,
+  parseModelYear,
   parsePostalCode,
   parsePublicationId,
   parseSurface,
+  plainText,
   type ListingCurrency,
   type SurfaceUnit,
 } from "./text-figures";
@@ -31,16 +34,27 @@ const EVIDENCE_MAX = 300;
 /** Literal facts of the listing beyond the fields (amenities, other details) the model may list. */
 export const LISTING_MAX_FACTS = 15;
 
-/** The text fields of the comparable card the listing can fill, copied as written. */
+/** The columns of the card the appraiser added (a market's own characteristics): the listing may fill them too. */
+export const LISTING_MAX_COLUMNS = 30;
+const COLUMN_LABEL_MAX = 60;
+export type ListingColumn = { key: string; label: string };
+
+/**
+ * The text fields of the comparable card the listing can fill, copied as
+ * written: those of a property, those of a vehicle or a machine (R6, 6 dic
+ * 2026: «pegar la liga del anuncio y que la IA extraiga los datos», also for
+ * vehicles and machinery), and how it is paid (A7: «acepto crédito»).
+ */
 const TEXT_FIELDS = [
   "street", "streetNumber", "neighborhood", "subdivision", "municipality", "state", "propertyType", "landUse", "topography", "services",
-  "shape", "zone", "conservation", "portal", "contactName", "contactPhone",
+  "shape", "zone", "conservation", "portal", "contactName", "contactPhone", "contactEmail", "financing",
+  "brand", "model", "serial", "capacity", "color", "engine", "transmission",
 ] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 /** Counts written in the listing ("3 recámaras", "dos plantas"), read in code. */
-const COUNT_FIELDS = ["bedrooms", "bathrooms", "halfBaths", "parking", "levels", "age", "frontCount"] as const;
+const COUNT_FIELDS = ["bedrooms", "bathrooms", "halfBaths", "parking", "levels", "age", "frontCount", "doors"] as const;
 type CountField = (typeof COUNT_FIELDS)[number];
-const FIGURE_FIELDS = ["price", "landArea", "builtArea", "frontage", "depth", "listingDate", "postalCode", "publicationId", ...COUNT_FIELDS] as const;
+const FIGURE_FIELDS = ["price", "landArea", "builtArea", "frontage", "depth", "listingDate", "postalCode", "publicationId", "year", "meter", ...COUNT_FIELDS] as const;
 
 const fragment = z.string();
 
@@ -83,12 +97,26 @@ export const listingExtractionSchema = z.object({
   listingDate: fragment,
   contactName: fragment,
   contactPhone: fragment,
+  contactEmail: fragment,
+  financing: fragment,
+  brand: fragment,
+  model: fragment,
+  year: fragment,
+  serial: fragment,
+  capacity: fragment,
+  meter: fragment,
+  color: fragment,
+  engine: fragment,
+  transmission: fragment,
+  doors: fragment,
   amenities: z.array(fragment),
   otherFacts: z.array(fragment),
+  /** The appraiser's own columns, by their name as the prompt lists them. */
+  columns: z.array(z.object({ column: z.string(), value: fragment })),
 });
 export type ListingExtraction = z.infer<typeof listingExtractionSchema>;
 
-const SYSTEM_PROMPT = `Eres un extractor de datos de anuncios inmobiliarios de México. Recibes el texto de un anuncio entre las etiquetas <anuncio> y </anuncio>. Tu única tarea es copiar, para cada campo, el fragmento literal del anuncio que contiene ese dato.
+const SYSTEM_PROMPT = `Eres un extractor de datos de anuncios de México: inmuebles, vehículos, maquinaria y equipo. Recibes el texto de un anuncio entre las etiquetas <anuncio> y </anuncio> (puede ser el texto de la página del anuncio, con menús y otros anuncios alrededor: toma solo los datos del anuncio principal). Tu única tarea es copiar, para cada campo, el fragmento literal del anuncio que contiene ese dato. Toma todos los datos que el anuncio trae: lo que no tenga campo propio va en otherFacts.
 
 Reglas:
 - Cada valor es una copia exacta, carácter por carácter, del fragmento más corto del anuncio que contiene el dato, con su unidad o su moneda si están escritas. No corrijas, no traduzcas, no conviertas unidades, no sumes ni calcules.
@@ -107,17 +135,28 @@ Campos:
 - bedrooms: las recámaras («3 recámaras»). bathrooms: los baños completos, o el total si no los separa («2 baños», «2.5 baños»). halfBaths: los medios baños («1 medio baño»; en «4 baños, 1 medio» bathrooms es «4 baños» y halfBaths es «1 medio»). parking: los lugares de estacionamiento («2 cajones», «2 estacionamientos»). levels: los niveles o plantas («2 plantas»); el piso en que está un departamento («Piso 3») no es un nivel: va en otherFacts. age: la antigüedad en años («10 años de antigüedad»); no la calcules a partir de un año de construcción.
 - conservation: el estado de conservación como lo dice el anuncio («a estrenar», «buen estado», «para remodelar»).
 - frontCount: el número de frentes («2 frentes»). shape: la forma del terreno («regular», «rectangular», «forma irregular»). zone: la zona como la describe el anuncio («zona habitacional», «zona industrial»).
-- landUse: el uso de suelo. topography: la topografía. services: los servicios con que cuenta.
+- landUse: el uso de suelo («uso habitacional», «H-3», «comercial»); «uso habitacional» es uso de suelo, no zona. topography: la topografía. services: los servicios con que cuenta.
 - portal: el portal o la inmobiliaria que publica el anuncio. publicationId: el número, clave, folio o ID del anuncio en el portal, con su etiqueta tal como está escrita («ID: 145-998», «Clave EB-XK1234», «Publicación No. 998877», «Folio 4521»).
 - listingDate: la fecha de publicación del anuncio, solo si está escrita como fecha.
-- contactName: el nombre del anunciante o asesor («Información del anunciante: Manuel Flores» → «Manuel Flores»); si solo aparece la inmobiliaria, su nombre. contactPhone: su teléfono, solo los dígitos como están escritos, sin «tel.» («33 1234 5678»).
+- contactName: el nombre del anunciante o asesor («Información del anunciante: Manuel Flores» → «Manuel Flores»; «Informes con Laura» → «Laura»); si solo aparece la inmobiliaria, su nombre. contactPhone: su teléfono, solo los dígitos como están escritos, sin «tel.» («33 1234 5678»). contactEmail: su correo, tal como está escrito.
+- financing: cómo se puede pagar, si el anuncio lo dice («acepto crédito», «crédito Infonavit», «solo contado», «se aceptan créditos bancarios»).
+- De un vehículo o una máquina: brand, la marca («Suzuki», «Caterpillar»); model, el modelo o la versión («Jimny GLX», «420F»); year, el año modelo («2021», «modelo 2018»); serial, el número de serie; capacity, la capacidad o la potencia («101 HP», «20 toneladas»); meter, el kilometraje o las horas de uso con su unidad («45,000 km», «3,200 horas»); color; engine, el motor («1.5 L, 4 cilindros»); transmission, la transmisión («automática», «estándar»); doors, las puertas («4 puertas»). En un inmueble quedan vacíos.
 - amenities: cada amenidad o equipamiento que el anuncio menciona («alberca», «jardín», «cocina integral»), un fragmento por elemento, hasta ${LISTING_MAX_FACTS}.
-- otherFacts: otros datos del inmueble que el anuncio dice y no caben en los campos anteriores (orientación, vigilancia, cuota de mantenimiento, régimen de propiedad, a qué distancia está algo), un fragmento literal por dato, hasta ${LISTING_MAX_FACTS}. No repitas lo que ya va en otro campo y no incluyas frases de venta («gran oportunidad», «excelente inversión»).`;
+- otherFacts: otros datos del inmueble, del vehículo o del equipo que el anuncio dice y no caben en los campos anteriores (orientación, vigilancia, cuota de mantenimiento, régimen de propiedad, a qué distancia está algo, como «a dos cuadras de la avenida»; dueños anteriores, garantía, factura, aditamentos), un fragmento literal por dato, hasta ${LISTING_MAX_FACTS}. No repitas lo que ya va en otro campo y no incluyas frases de venta («gran oportunidad», «excelente inversión»).
+- columns: si antes del anuncio vienen <columnas>, son columnas propias de la ficha del valuador. Por cada columna de la que el anuncio diga algo, un elemento con column (el nombre de la columna, copiado tal como viene en la lista) y value (el fragmento literal del anuncio con ese dato; para una columna «Jardín» y un anuncio que dice «jardín», el fragmento «jardín»). Un dato que va en una columna puede ir también en su campo. Sin <columnas>, o si el anuncio no dice nada de ellas, columns va vacío.`;
 
-/** The listing between its tags. The tags themselves cannot come inside the text. */
-export function buildListingPrompt(text: string): AiPrompt {
-  const safe = text.replace(/<\s*\/?\s*anuncio\s*>/gi, " ");
-  return { system: SYSTEM_PROMPT, user: `<anuncio>\n${safe}\n</anuncio>` };
+/** A column's name as the prompt lists it: one line, no tags, short. */
+const columnLabel = (label: string) => label.replace(/[<>\n\r]/g, " ").replace(/\s+/g, " ").trim().slice(0, COLUMN_LABEL_MAX);
+
+/**
+ * The listing between its tags, after the appraiser's own columns of the
+ * card, if any. The tags themselves cannot come inside the text.
+ */
+export function buildListingPrompt(text: string, columns: readonly ListingColumn[] = []): AiPrompt {
+  const safe = text.replace(/<\s*\/?\s*(anuncio|columnas)\s*>/gi, " ");
+  const names = [...new Set(columns.map((column) => columnLabel(column.label)).filter(Boolean))].slice(0, LISTING_MAX_COLUMNS);
+  const listed = names.length ? `<columnas>\n${names.map((name) => `- ${name}`).join("\n")}\n</columnas>\n` : "";
+  return { system: SYSTEM_PROMPT, user: `${listed}<anuncio>\n${safe}\n</anuncio>` };
 }
 
 /** `label` is what the text writes right before the fragment ("Estado: excelente" → "Estado"), when it writes one. */
@@ -138,6 +177,12 @@ export type ListingProposal = {
   url: Evidenced<{ value: string }>;
   postalCode: Evidenced<{ value: string }>;
   publicationId: Evidenced<{ value: string }>;
+  /** The model year of a vehicle or machine. */
+  year: Evidenced<{ value: number }>;
+  /** What its odometer or hour meter reads. */
+  meter: Evidenced<{ value: number; unit: "km" | "horas" }>;
+  /** The appraiser's own columns the listing fills, by their key, with the value as written. */
+  columns: Array<{ key: string; value: string; evidence: string }>;
   /** Amenities and other facts the card has no field for, each as written; they go to the observations. */
   amenities: Array<{ value: string; evidence: string }>;
   otherFacts: Array<{ value: string; evidence: string }>;
@@ -152,7 +197,7 @@ const OPERATION_WORDS = { venta: /vend|venta|\bvta/i, renta: /rent|alquil|arrend
  * Keeps only what is literally in the pasted text. A fragment that is not
  * there, or whose figure cannot be read, is dropped and listed in `discarded`.
  */
-export function verifyListingExtraction(text: string, url: string | null, extraction: ListingExtraction): ListingProposal {
+export function verifyListingExtraction(text: string, url: string | null, extraction: ListingExtraction, columns: readonly ListingColumn[] = []): ListingProposal {
   const discarded: string[] = [];
   /** The fragment, if it really is in the text. */
   const literal = (field: string, value: string) => {
@@ -200,6 +245,15 @@ export function verifyListingExtraction(text: string, url: string | null, extrac
       texts.contactPhone = null;
     }
   }
+  // An email is one address, without its label.
+  if (texts.contactEmail) {
+    const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(texts.contactEmail.value)?.[0];
+    if (email) texts.contactEmail = { ...texts.contactEmail, value: email };
+    else {
+      discarded.push("contactEmail");
+      texts.contactEmail = null;
+    }
+  }
 
   const operation = extraction.operation === "no_indicado" ? null : figure("operation", extraction.operationEvidence, (evidence) =>
     (OPERATION_WORDS[extraction.operation as "venta" | "renta"].test(evidence) ? { value: extraction.operation as "venta" | "renta" } : null));
@@ -227,8 +281,23 @@ export function verifyListingExtraction(text: string, url: string | null, extrac
     if (count === null) return null;
     if (field === "age" && count > 200) return null;
     if (field === "frontCount" && count < 1) return null;
+    if (field === "doors" && (count < 1 || count > 10)) return null;
     return count;
   })))])) as Record<CountField, Evidenced<{ value: number }>>;
+
+  // Each column answered once, by the name the prompt listed: one the card does not have is not a column.
+  const keyOfColumn = new Map(columns.map((column) => [plainText(columnLabel(column.label)), column.key]));
+  const columnValues: ListingProposal["columns"] = [];
+  for (const answer of extraction.columns.slice(0, LISTING_MAX_COLUMNS)) {
+    const key = keyOfColumn.get(plainText(answer.column));
+    if (!key) {
+      if (answer.value.trim()) discarded.push("columns");
+      continue;
+    }
+    if (columnValues.some((item) => item.key === key)) continue;
+    const evidence = literal("columns", answer.value);
+    if (evidence) columnValues.push({ key, value: evidence, evidence });
+  }
 
   return {
     operation,
@@ -245,10 +314,13 @@ export function verifyListingExtraction(text: string, url: string | null, extrac
     url: link ? { value: link, evidence: link } : null,
     postalCode: figure("postalCode", extraction.postalCode, wrap(parsePostalCode)),
     publicationId: figure("publicationId", extraction.publicationId, wrap(parsePublicationId)),
+    year: figure("year", extraction.year, wrap(parseModelYear)),
+    meter: figure("meter", extraction.meter, parseMeterReading),
     ...counts,
     ...texts,
     amenities: facts("amenities", extraction.amenities),
     otherFacts: facts("otherFacts", extraction.otherFacts, true),
+    columns: columnValues,
     discarded,
   };
 }
@@ -256,10 +328,32 @@ export function verifyListingExtraction(text: string, url: string | null, extrac
 /** How many fields came back with a value; the usage record keeps counts, never contents. */
 export function countProposed(proposal: ListingProposal) {
   return [...TEXT_FIELDS, ...FIGURE_FIELDS, "operation" as const].filter((field) => proposal[field] !== null).length
-    + proposal.amenities.length + proposal.otherFacts.length;
+    + proposal.amenities.length + proposal.otherFacts.length + proposal.columns.length;
 }
 
-export async function extractListing(gateway: AiGateway, input: { text: string; url: string | null }): Promise<{ proposal: ListingProposal; usage: AiUsage }> {
-  const { data, usage } = await gateway.extract(buildListingPrompt(input.text), listingExtractionSchema);
-  return { proposal: verifyListingExtraction(input.text, input.url, data), usage };
+/**
+ * Fields that are not the offered good itself: who publishes it, where, how
+ * to reach them. A page with only these (a portal's home, example.com) is not
+ * a listing.
+ */
+const NOT_THE_GOOD = new Set<string>(["url", "portal", "publicationId", "listingDate", "contactName", "contactPhone", "contactEmail", "financing", "operation"]);
+
+/**
+ * Whether what was read is a listing: it gives a price or at least one datum
+ * of the property, the vehicle or the machine (QA of 6 dic 2026, N4: a link to
+ * a page that is not a listing counted as one of the 25 listings with AI).
+ * Other facts alone (they can be anything the page says) do not make one.
+ */
+export function readsAsListing(proposal: ListingProposal) {
+  if (proposal.price) return true;
+  const good = [...TEXT_FIELDS, ...FIGURE_FIELDS].some((field) => !NOT_THE_GOOD.has(field) && proposal[field] !== null);
+  return good || proposal.columns.length > 0 || proposal.amenities.length > 0;
+}
+
+export async function extractListing(
+  gateway: AiGateway,
+  input: { text: string; url: string | null; columns?: readonly ListingColumn[] },
+): Promise<{ proposal: ListingProposal; usage: AiUsage }> {
+  const { data, usage } = await gateway.extract(buildListingPrompt(input.text, input.columns), listingExtractionSchema);
+  return { proposal: verifyListingExtraction(input.text, input.url, data, input.columns), usage };
 }

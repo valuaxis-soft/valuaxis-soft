@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { PenLine, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -17,7 +17,10 @@ import {
   emptyAttachment,
   toMachineryCostEngineInput,
   type MachineryAttachmentDto,
+  type MachineryAttachmentFigure,
   type MachineryCostDto,
+  type MachineryCostFigure,
+  type MachineryTotalFigure,
   type MachineryIndexationDto,
   type MachineryItemDto,
 } from "@/features/valuations/calculation/machinery-types";
@@ -44,35 +47,72 @@ import { numbersOf, textsOf, type Texts } from "./draft-texts";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
 import { PanelFrame, PanelStatus, RatingSelect, money, useMachineryCalculation, useMachinerySave, withRef, type FormProps, type PanelProps } from "./machinery-panel-parts";
 
-type ItemTexts = Texts<MachineryItemDto>;
+/** Figures of the calculation typed over, as typed (a number or a formula); a missing one is the calculation's. */
+type FigureTexts = Record<string, string>;
+type ItemTexts = Omit<Texts<MachineryItemDto>, "figures"> & { figures: FigureTexts };
+type AttachmentTexts = Omit<Texts<MachineryAttachmentDto>, "figures"> & { figures: FigureTexts };
 type IndexationTexts = Texts<MachineryIndexationDto>;
 type CostDraft = {
   item: ItemTexts;
-  attachments: Texts<MachineryAttachmentDto>[];
+  attachments: AttachmentTexts[];
   rounding: RoundingDigits;
   indexation: IndexationTexts | null;
   ageFormula: MachineryAgeFormula | null;
+  /** The attachments' total and the physical value typed over. */
+  figures: FigureTexts;
 };
+
+const figureTexts = (figures: Partial<Record<string, number>> | undefined): FigureTexts =>
+  Object.fromEntries(Object.entries(figures ?? {}).flatMap(([name, value]) => (typeof value === "number" ? [[name, String(value)]] : [])));
+/** The typed figures that are numbers; none, nothing (a capture saved before keeps its shape). */
+/** A figure of the calculation typed over, or emptied to give it back to its formula. */
+function withFigure(figures: FigureTexts, name: string, typed: string): FigureTexts {
+  const { [name]: _before, ...others } = figures;
+  return typed.trim() ? { ...others, [name]: typed.trim() } : others;
+}
+
+const withItemFigure = (name: MachineryCostFigure, typed: string) => (current: CostDraft): CostDraft =>
+  ({ ...current, item: { ...current.item, figures: withFigure(current.item.figures, name, typed) } });
+const withAttachmentFigure = (index: number, name: MachineryAttachmentFigure, typed: string) => (current: CostDraft): CostDraft =>
+  ({ ...current, attachments: current.attachments.map((row, at) => (at === index ? { ...row, figures: withFigure(row.figures, name, typed) } : row)) });
+const withTotalFigure = (name: MachineryTotalFigure, typed: string) => (current: CostDraft): CostDraft => ({ ...current, figures: withFigure(current.figures, name, typed) });
+
+function figureNumbers<K extends string>(texts: FigureTexts): { figures?: Partial<Record<K, number>> } {
+  const numbers = Object.entries(texts).flatMap(([name, text]) => {
+    const value = parseDecimal(text);
+    return value === null ? [] : [[name, value] as const];
+  });
+  return numbers.length ? { figures: Object.fromEntries(numbers) as Partial<Record<K, number>> } : {};
+}
 
 /** The draft of what the server holds; a field typed as a formula reads back as typed. */
 const costDraftOf = (cost: MachineryCostDto): CostDraft => withFormulaTexts({
-  item: textsOf(cost.item),
-  attachments: cost.attachments.map(textsOf),
+  item: { ...textsOf(cost.item), figures: figureTexts(cost.item.figures) },
+  attachments: cost.attachments.map((row) => ({ ...textsOf(row), figures: figureTexts(row.figures) })),
   rounding: cost.rounding,
   indexation: cost.indexation ? textsOf(cost.indexation) : null,
   ageFormula: cost.ageFormula ?? null,
+  figures: figureTexts(cost.figures),
 }, cost.formulas);
 
 function costOf(draft: CostDraft, conservationTwice: boolean): MachineryCostDto {
   const cost: MachineryCostDto = {
-    item: { ...numbersOf(draft.item, EMPTY_MACHINERY_ITEM), ...(draft.item.exchangeRateApplies === false ? { exchangeRateApplies: false } : {}) },
-    attachments: draft.attachments.map((row, index) => numbersOf(row, emptyAttachment(index))),
+    item: {
+      ...numbersOf(draft.item as unknown as Texts<MachineryItemDto>, EMPTY_MACHINERY_ITEM),
+      ...(draft.item.exchangeRateApplies === false ? { exchangeRateApplies: false } : {}),
+      ...figureNumbers<MachineryCostFigure>(draft.item.figures),
+    },
+    attachments: draft.attachments.map((row, index) => ({
+      ...numbersOf(row as unknown as Texts<MachineryAttachmentDto>, emptyAttachment(index)),
+      ...figureNumbers<MachineryAttachmentFigure>(row.figures),
+    })),
     rounding: draft.rounding,
     conservationTwice,
     indexation: draft.indexation ? { ...numbersOf(draft.indexation, EMPTY_MACHINERY_INDEXATION), enabled: true } : null,
     ageFormula: draft.ageFormula,
+    ...figureNumbers<MachineryTotalFigure>(draft.figures),
   };
-  return { ...cost, formulas: collectFormulas({ item: draft.item, attachments: draft.attachments }, cost) };
+  return { ...cost, formulas: collectFormulas({ item: draft.item, attachments: draft.attachments, figures: draft.figures }, cost) };
 }
 
 /** What can be saved: attachments still being written (no reference) wait in the draft, and their formulas with them. */
@@ -90,8 +130,77 @@ const shownNumber = (text: string, format: (value: number) => string) => {
 };
 const row0 = (table: Parameters<typeof machineryCostTableId>[0]) => generatedRowIds(machineryCostTableId(table), 1)[0];
 const column = generatedColumnId;
+const shownFactor = (value: number) => value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const shownYears = (value: number) => value.toLocaleString("es-MX", { maximumFractionDigits: 2 });
+/** What a figure of the system says in its tooltip: typed over or the calculation's (the calculation warns, it never blocks). */
+const FIGURE_TYPED_HINT = "Escrita por ti sobre la fórmula del sistema: el cálculo sigue con ella. Vacíala, o «Fórmula del sistema» en la barra, para volver a la del sistema.";
+const FIGURE_SYSTEM_HINT = "La calcula el sistema: escribe un valor o una fórmula para sustituirla; vacíala para volver a la del sistema.";
+
+/** The mark of a figure typed over the system's, in sight over any shade (the boxes' figures take their row's letter). */
+function TypedMark({ typed }: { typed: string | undefined }) {
+  if (!typed?.trim()) return null;
+  return <PenLine className="pointer-events-none absolute top-0.5 left-0.5 size-2.5 text-blue-600" aria-label="Cifra escrita sobre la fórmula del sistema" data-figure-typed="" />;
+}
+
+/**
+ * A figure the cost calculation gives, open to be written over as in Excel
+ * (video 9.17, 00:00–02:25: «debería estar editable, por si alguien quiere
+ * reescribir la fórmula… no dejárselos bloqueados en nada de los cálculos»):
+ * it shows the calculation's figure; what is typed (a number or a formula)
+ * takes its place, in blue, and the rest is calculated with it; emptied, the
+ * system's formula is back.
+ */
+function FigureCell<F extends string>(props: {
+  at: { table: string; row: string; column: string } | { table: string; box: string };
+  label: string;
+  readOnly: boolean;
+  typed: string | undefined;
+  given: string;
+  formulaKey: string;
+  /** The figure written over, given back with what was typed. */
+  figure: F;
+  /** Where the figure comes from, when it is not what its column says. */
+  hint?: string;
+  onCommit: (figure: F, text: string) => void;
+}) {
+  const typed = props.typed ?? "";
+  const commit = (text: string) => props.onCommit(props.figure, text);
+  return (
+    <CaptureSlot at={props.at}>
+      <span className="relative block w-full">
+        <CommitCell
+          ariaLabel={props.label}
+          className={cn(CAPTURE_CELL, "text-right", typed.trim() && "text-blue-700")}
+          numeric
+          computed={!typed.trim()}
+          noFill="computed"
+          formulaKey={props.formulaKey}
+          disabled={props.readOnly}
+          value={typed}
+          display={props.given}
+          title={[props.hint, typed.trim() ? FIGURE_TYPED_HINT : FIGURE_SYSTEM_HINT].filter(Boolean).join(" ")}
+          onCommit={commit}
+        />
+        <TypedMark typed={typed} />
+      </span>
+    </CaptureSlot>
+  );
+}
 
 type CostTableName = Parameters<typeof machineryCostTableId>[0];
+
+/** «V.R.N. unitario» with the indexation on: it is not the quotation in pesos of its row. */
+const INDEXED_UNIT_HINT = "Viene de la indexación: V.R.N. ajustado en pesos por «Otro».";
+
+/** The figures of an attachment the calculation gives, in their columns of «V.N.R. de piezas especiales y aditamentos». */
+const ATTACHMENT_FIGURES: Array<{ name: MachineryAttachmentFigure; place: number; label: string; shown: (value: number) => string }> = [
+  { name: "expensesRate", place: 4, label: "Σ Gastos", shown: shownRate },
+  { name: "installedValue", place: 5, label: "V.R.N. instalado", shown: money },
+  { name: "remainingLife", place: 8, label: "VUR", shown: shownYears },
+  { name: "ageFactor", place: 9, label: "FEd", shown: shownFactor },
+  { name: "resultantFactor", place: 14, label: "FRe", shown: shownFactor },
+  { name: "value", place: 15, label: "V.N.R. unitario instalado", shown: money },
+];
 
 /** A datum of the cost in its cell of the table of the dictamen. */
 function CostCell(props: {
@@ -200,8 +309,11 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
     save(costOf(next, conservationTwice));
   };
   const setItem = (patch: Partial<ItemTexts>) => change((current) => ({ ...current, item: { ...current.item, ...patch } }));
-  const setAttachment = (index: number, patch: Partial<Texts<MachineryAttachmentDto>>) =>
+  const setAttachment = (index: number, patch: Partial<AttachmentTexts>) =>
     change((current) => ({ ...current, attachments: current.attachments.map((row, at) => (at === index ? { ...row, ...patch } : row)) }));
+  const setItemFigure = (name: MachineryCostFigure, typed: string) => change(withItemFigure(name, typed));
+  const setAttachmentFigure = (index: number, name: MachineryAttachmentFigure, typed: string) => change(withAttachmentFigure(index, name, typed));
+  const setTotalFigure = (name: MachineryTotalFigure, typed: string) => change(withTotalFigure(name, typed));
   const setIndexation = (patch: Partial<IndexationTexts>) =>
     change((current) => ({ ...current, indexation: { ...(current.indexation ?? textsOf(EMPTY_MACHINERY_INDEXATION)), ...patch } }));
   /** The rating fills the item's FCo with the table's factor (question 3, 9 Oct 2026) unless the appraiser typed a different one, which stays. */
@@ -240,8 +352,24 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   const attachmentValueRows = generatedRowIds(machineryCostTableId("aditamentos-vnr"), draft.attachments.length);
   const exchangeText = draft.item.exchangeRateApplies === false ? "No aplica" : draft.item.exchangeRate;
   const lastTable = machineryCostTableId("aditamentos-vnr");
+  const computedAttachments = new Map(result?.attachments.map((row) => [row.ref, row]) ?? []);
 
-  const addAttachment = () => change((current) => ({ ...current, attachments: [...current.attachments, textsOf(emptyAttachment(current.attachments.length))] }));
+  const addAttachment = () => change((current) => ({ ...current, attachments: [...current.attachments, { ...textsOf(emptyAttachment(current.attachments.length)), figures: {} }] }));
+  /** A figure of the item the calculation gives, in its cell, open to be written over. */
+  const itemFigure = (table: CostTableName, place: number, name: MachineryCostFigure, label: string, given: string, hint?: string) => (
+    <FigureCell
+      key={`${table}:${row0(table)}:${column(place)}`}
+      at={{ table: machineryCostTableId(table), row: row0(table), column: column(place) }}
+      label={label}
+      readOnly={readOnly}
+      typed={draft.item.figures[name]}
+      given={given}
+      formulaKey={`maquinaria-costos:${table}:figures.${name}`}
+      onCommit={setItemFigure}
+      figure={name}
+      hint={hint}
+    />
+  );
   const removeAttachment = (index: number) => {
     const before = latest.current;
     change((current) => ({ ...current, attachments: current.attachments.filter((_, at) => at !== index) }));
@@ -359,6 +487,35 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
       />
       {itemText("vrn-unitario", 5, "quotationDate", "Fecha de actualización")}
       {itemNumber("vrn-unitario", 7, "otherFactor", "Otro (factor)")}
+      {/* What the calculation gives in its tables is written over in its own cell (video 9.17, 00:00). */}
+      {result ? (
+        <Fragment key="cifras-vrn">
+          {/* With the indexation on, the quotation in pesos is D×E, the table's (QA of 6 Dec 2026), and the V.R.N. the indexation's. */}
+          {result.item.indexation
+            ? itemFigure("vrn-unitario", 8, "newReplacementValue", "V.R.N. unitario (de la indexación)", money(result.item.newReplacementValue), INDEXED_UNIT_HINT)
+            : null}
+          {([
+            ...(result.item.indexation ? [] : [
+              ["vrn-unitario", 6, "quotedMxn", "Valor de cotización en MXN", money(result.item.quotedMxn)],
+              ["vrn-unitario", 8, "newReplacementValue", "V.R.N. unitario", money(result.item.newReplacementValue)],
+            ] as const),
+            ["vrn-instalado", 6, "expensesRate", "Suma de gastos", shownRate(result.item.expensesRate)],
+            ["vrn-instalado", 7, "installedValue", "V.R.N. instalado", money(result.item.installedValue)],
+            ["vnr", 4 + itemFactors.length, "resultantFactor", "FRe del bien", shownFactor(result.item.resultantFactor)],
+            ["vnr", 5 + itemFactors.length, "value", "V.N.R. unitario instalado", money(result.item.value)],
+          ] as const).map(([table, place, name, label, given]) => itemFigure(table, place, name, label, given))}
+          <FigureCell
+            at={{ table: machineryCostTableId("vnr"), box: "vnr.0" }}
+            label="Valor neto de reposición del bien (V.N.R.)"
+            readOnly={readOnly}
+            typed={draft.item.figures.value}
+            given={money(result.item.value)}
+            formulaKey="maquinaria-costos:recuadro:figures.value"
+            figure="value"
+            onCommit={setItemFigure}
+          />
+        </Fragment>
+      ) : null}
 
       {/* V.R.N. por indexación, when it is on. */}
       {draft.indexation ? (
@@ -368,6 +525,9 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
           <CostCell key={`indexacion:${row0("indexacion")}:${column(2)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(2)} readOnly={readOnly} label="Índice de costo del año de origen" value={draft.indexation.originIndex} numeric onCommit={(originIndex) => setIndexation({ originIndex })} />
           <CostCell key={`indexacion:${row0("indexacion")}:${column(3)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(3)} readOnly={readOnly} label="Año actual" value={draft.indexation.currentYear} placeholder="2026" onCommit={(currentYear) => setIndexation({ currentYear: currentYear.trim() })} />
           <CostCell key={`indexacion:${row0("indexacion")}:${column(4)}`} table="indexacion" rowId={row0("indexacion")} columnId={column(4)} readOnly={readOnly} label="Índice de costo actual" value={draft.indexation.currentIndex} numeric onCommit={(currentIndex) => setIndexation({ currentIndex })} />
+          {result?.item.indexation ? itemFigure("indexacion", 5, "indexFactor", "Factor de indexación", shownFactor(result.item.indexation.factor)) : null}
+          {result?.item.indexation ? itemFigure("indexacion", 6, "indexPrice", "Precio ajustado a la fecha", money(result.item.indexation.adjustedPrice)) : null}
+          {result?.item.indexation ? itemFigure("indexacion", 8, "quotedMxn", "V.R.N. ajustado en pesos", money(result.item.quotedMxn)) : null}
         </Fragment>
       ) : null}
 
@@ -389,8 +549,23 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
       {itemNumber("vnr", 1, "age", "Edad (años)", { title: subjectLife?.age !== null && subjectLife ? `En I–III. Datos: ${subjectLife.age}` : undefined })}
       {itemNumber("vnr", 2, "usefulLife", "Vida útil total (años)", { title: subjectLife?.usefulLife !== null && subjectLife ? `En I–III. Datos: ${subjectLife.usefulLife}` : undefined })}
       <CaptureSlot at={{ table: machineryCostTableId("vnr"), row: row0("vnr"), column: column(3) }}>
-        <span className="grid w-full gap-0.5">
-          <span className="px-1 text-right text-xs tabular-nums text-muted-foreground italic">{result ? result.item.ageFactor.toFixed(4) : "—"}</span>
+        <span className="relative grid w-full gap-0.5">
+          <TypedMark typed={draft.item.figures.ageFactor} />
+          {result ? (
+            <CommitCell
+              ariaLabel="Factor de edad FEd del bien"
+              className={cn(CAPTURE_CELL, "text-right", draft.item.figures.ageFactor?.trim() && "text-blue-700")}
+              numeric
+              computed={!draft.item.figures.ageFactor?.trim()}
+              noFill="computed"
+              formulaKey="maquinaria-costos:vnr:figures.ageFactor"
+              disabled={readOnly}
+              value={draft.item.figures.ageFactor ?? ""}
+              display={result.item.ageFactor.toFixed(4)}
+              title={draft.item.figures.ageFactor?.trim() ? FIGURE_TYPED_HINT : FIGURE_SYSTEM_HINT}
+              onCommit={(typed) => setItemFigure("ageFactor", typed)}
+            />
+          ) : <span className="px-1 text-right text-xs tabular-nums text-muted-foreground italic">—</span>}
           {usesRating ? <RatingSelect compact label="Calificación de conservación del bien" value={draft.item.rating} onChange={setRating} /> : null}
         </span>
       </CaptureSlot>
@@ -455,6 +630,22 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
             {number("aditamentos-vnr", 11, "maintenance", "FMt")}
             {number("aditamentos-vnr", 12, "technological", "Obs. Tecno")}
             {number("aditamentos-vnr", 13, "economic", "Obs. Eco")}
+            {computedAttachments.get(row.ref) ? ATTACHMENT_FIGURES.map((item) => {
+              const given = computedAttachments.get(row.ref)![item.name];
+              return (
+                <FigureCell
+                  key={`aditamentos-vnr:${valueRowId}:${column(item.place)}`}
+                  at={{ table: machineryCostTableId("aditamentos-vnr"), row: valueRowId, column: column(item.place) }}
+                  label={`${item.label}, aditamento ${name}`}
+                  readOnly={readOnly}
+                  typed={row.figures[item.name]}
+                  given={item.shown(given)}
+                  formulaKey={`maquinaria-costos:aditamento:${index}:figures.${item.name}`}
+                  figure={item.name}
+                  onCommit={(name, typed) => setAttachmentFigure(index, name, typed)}
+                />
+              );
+            }) : null}
           </Fragment>
         );
       })}
@@ -466,11 +657,38 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
         </CaptureSlot>
       ) : null}
 
-      {/* The physical value with its rounding, in the box that closes the page. */}
+      {result && result.attachments.length ? (
+        <FigureCell
+          at={{ table: lastTable, box: "aditamentos.0" }}
+          label="Total V.N.R. de piezas especiales / aditamentos"
+          readOnly={readOnly}
+          typed={draft.figures.attachmentsTotal}
+          given={money(result.attachmentsTotal)}
+          formulaKey="maquinaria-costos:recuadro:figures.attachmentsTotal"
+          figure="attachmentsTotal"
+          onCommit={setTotalFigure}
+        />
+      ) : null}
+      {/* The physical value with its rounding, in the box that closes the page: written over too (video 9.17, 01:20). */}
       <CaptureSlot at={{ table: lastTable, box: "valor.valor" }}>
         {result ? (
           <RoundingMenu label="valor físico" value={draft.rounding} readOnly={readOnly} onChange={(rounding) => change((current) => ({ ...current, rounding }))}>
-            <span className="rounded-sm bg-muted/70 px-1.5 py-1 text-right font-semibold tabular-nums" data-physical-value="">{money(result.physicalValue)}</span>
+            <span className="relative min-w-28 font-semibold" data-physical-value="">
+              <CommitCell
+                ariaLabel="Valor físico del bien V.N.R."
+                className={cn(CAPTURE_CELL, "text-right font-semibold text-foreground", draft.figures.physicalValue?.trim() && "text-blue-700")}
+                numeric
+                computed={!draft.figures.physicalValue?.trim()}
+                noFill="computed"
+                formulaKey="maquinaria-costos:recuadro:figures.physicalValue"
+                disabled={readOnly}
+                value={draft.figures.physicalValue ?? ""}
+                display={money(result.physicalValue)}
+                title={draft.figures.physicalValue?.trim() ? FIGURE_TYPED_HINT : FIGURE_SYSTEM_HINT}
+                onCommit={(typed) => setTotalFigure("physicalValue", typed)}
+              />
+              <TypedMark typed={draft.figures.physicalValue} />
+            </span>
           </RoundingMenu>
         ) : null}
       </CaptureSlot>

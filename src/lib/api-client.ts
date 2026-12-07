@@ -71,7 +71,8 @@ import type { FactorCatalog } from "@/features/valuations/calculation/factor-cat
 import type { CustomFactor } from "@/features/firm/custom-factors";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
 import type { DraftInput } from "@/features/ai/draft-writing";
-import type { ListingProposal } from "@/features/ai/listing-extraction";
+import type { ListingColumn, ListingProposal } from "@/features/ai/listing-extraction";
+import type { ComparableBasePage } from "@/features/valuations/comparable-base/comparable-base.service";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
 import type { ValuationSearchHit } from "@/features/valuations/repositories/valuation-list.repository";
 import type { AppSection } from "@/features/valuations/model";
@@ -168,6 +169,9 @@ export type TerrainSketchResponse = {
 };
 
 /** What the comparable search form sends; null leaves that side of a range open. */
+/** The quick filters of «Buscar comparables» of machinery (machinery-base-search.ts): words, operation, kind, brand and year from and to, as typed. */
+export type MachineryBaseFilters = { q: string; operation: "" | "VENTA" | "RENTA"; kind: string; brand: string; yearMin: string; yearMax: string };
+
 export type ComparableSearchFilters = {
   text: string;
   areaMin: number | null;
@@ -585,8 +589,11 @@ export const api = {
     deleteScreenshot: (comparableId: string) => request<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { method: "DELETE" }),
   },
   ai: {
-    extractListing: (id: ApiId, input: { text: string; url: string | null }) =>
+    extractListing: (id: ApiId, input: { text: string; url: string | null; columns?: ListingColumn[] }) =>
       request<ListingProposal>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** «Leer la liga» (R6): the provider opens the listing's page and it is read as a pasted one; it counts against the 25 with AI. */
+    readListingLink: (id: ApiId, input: { url: string; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
+      request<{ proposal: ListingProposal; listingText: string; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio/liga`, { method: "POST", body: JSON.stringify(input) }),
     writeDraft: (id: ApiId, input: DraftInput) =>
       request<{ text: string }>(`/avaluos/${id}/ia/redaccion`, { method: "POST", body: JSON.stringify(input) }),
     /** «Buscar con IA»: whether it can run, the request its box starts with and the searches already made (V8.8). */
@@ -645,6 +652,13 @@ export const api = {
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
+    /** «En la base del despacho» of the machinery panel: the machinery and vehicle cards of the firm's base. */
+    searchBase: (id: ApiId, query: MachineryBaseFilters & { page: number }) =>
+      request<ComparableBasePage & { page: number; pageSize: number }>(
+        `/avaluos/${id}/maquinaria/base?${new URLSearchParams({
+          q: query.q, operacion: query.operation, tipoBien: query.kind, marca: query.brand, anioDesde: query.yearMin, anioHasta: query.yearMax, page: String(query.page),
+        })}`,
+      ),
   },
   /** «Resolver como LINGO» of the goal programming block of «Método» (video 9.15). */
   goalProgram: {
@@ -659,7 +673,8 @@ export const api = {
   },
   conclusion: {
     get: (id: ApiId, read: MarkedPart["read"] = "first") => request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, undefined, { id, part: "CONCLUSION", read }),
-    save: (id: ApiId, settings: ConclusionSettingsDto) =>
+    /** `concludeWith: null` goes back to concluding by the method. */
+    save: (id: ApiId, settings: Omit<ConclusionSettingsDto, "concludeWith"> & { concludeWith?: ConclusionSettingsDto["concludeWith"] | null }) =>
       request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, { method: "PUT", body: JSON.stringify(settings) }, { id, part: "CONCLUSION" }),
   },
   session: {
@@ -756,6 +771,7 @@ export const api = {
   },
   /** The signed-in user's phone, verified with a code (Twilio Verify). */
   phone: {
+    get: () => request<PhoneVerificationView>(`/cuenta/telefono`),
     sendCode: (input: { phone: string; channel: PhoneChannel }) =>
       request<{ phone: string }>(`/cuenta/telefono/codigo`, { method: "POST", body: JSON.stringify(input) }),
     verify: (input: { phone: string; code: string }) =>
@@ -768,6 +784,11 @@ export const api = {
   /** The operator's closures and suspensions (/operador/cuentas). */
   operatorAccounts: {
     act: (input: JsonRecord) => request<JsonRecord>(`/operador/cuentas`, { method: "POST", body: JSON.stringify(input) }),
+  },
+  /** Gifts and discounts of the operator for one user (docs/COBRO.md). */
+  operatorBenefits: {
+    act: (userId: string, input: JsonRecord) =>
+      request<JsonRecord>(`/operador/usuarios/${encodeURIComponent(userId)}/beneficios`, { method: "POST", body: JSON.stringify(input) }),
   },
   /** Writing the blog of the site (/publicaciones, docs/BLOG.md). */
   blogAdmin: {

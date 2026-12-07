@@ -29,6 +29,7 @@ import {
   conceptDestinations,
   contentDestinations,
   contentItemDestinations,
+  contentItemDuplicateLockReason,
   contentItemLockReason,
   imageDestinations,
   structureLockReason,
@@ -435,13 +436,36 @@ export function BlockTransferMenu({ section, block, label, lock, visibility, pag
   );
 }
 
+/**
+ * «Imprimir como ficha técnica» of a subbloque: its concepts print one under
+ * another in one column, its names lined up. It was a button of its own on
+ * every subbloque that nobody used (video 9.17, 10:37: «nunca lo he
+ * utilizado… plantear si realmente es necesario»); now it waits in the ⋯.
+ */
+export type TechnicalListChoice = { on: boolean; onChange: (on: boolean) => void; lock?: string };
+
+function TechnicalListItem({ choice, disabled }: { choice: TechnicalListChoice; disabled: boolean }) {
+  return (
+    <DropdownMenuCheckboxItem
+      checked={choice.on}
+      disabled={disabled || Boolean(choice.lock)}
+      title={choice.lock ?? "El dictamen imprime sus conceptos uno debajo de otro, con los nombres alineados (ficha técnica de una máquina o un vehículo). Aquí se ven igual."}
+      data-technical-list-item=""
+      onClick={() => choice.onChange(!choice.on)}
+    >
+      Imprimir como ficha técnica (una columna)
+    </DropdownMenuCheckboxItem>
+  );
+}
+
 /** Copiar, Duplicar and "Mover a…" of an Apartado. */
-export function ApartadoTransferMenu({ section, block, apartado, label, printTitle, lock }: {
+export function ApartadoTransferMenu({ section, block, apartado, label, printTitle, technicalList, lock }: {
   section: AppSection;
   block: Block;
   apartado: Apartado;
   label: string;
   printTitle?: PrintTitleChoice;
+  technicalList?: TechnicalListChoice;
   /** Why this subbloque is not copied nor moved (the calculation writes it). */
   lock?: string;
 }) {
@@ -464,12 +488,9 @@ export function ApartadoTransferMenu({ section, block, apartado, label, printTit
         onMove={() => setMoving(true)}
         moveLabel="Mover a…"
       >
-        {printTitle ? (
-          <>
-            <DropdownMenuSeparator />
-            <PrintTitleItem choice={printTitle} disabled={transfer.readOnly} />
-          </>
-        ) : null}
+        {printTitle || technicalList ? <DropdownMenuSeparator /> : null}
+        {printTitle ? <PrintTitleItem choice={printTitle} disabled={transfer.readOnly} /> : null}
+        {technicalList ? <TechnicalListItem choice={technicalList} disabled={transfer.readOnly} /> : null}
       </TransferMenu>
       <DestinationPicker
         open={moving}
@@ -517,7 +538,9 @@ export function PasteApartadoButton({ section, block }: { section: AppSection; b
 const ContentItemSourceContext = createContext<ContainerAddress | null>(null);
 
 export function ContentItemSource({ address, children }: { address: ContainerAddress | undefined; children: ReactNode }) {
-  return <ContentItemSourceContext.Provider value={address ?? null}>{children}</ContentItemSourceContext.Provider>;
+  // Without one of its own, the one around it: the tables of a calculation's subbloque are in it (video 9.16, 19:46).
+  const around = useContext(ContentItemSourceContext);
+  return <ContentItemSourceContext.Provider value={address ?? around}>{children}</ContentItemSourceContext.Provider>;
 }
 
 const ITEM_NAMES = { table: "la tabla", image: "la imagen" } as const;
@@ -542,6 +565,8 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
   });
   if (!transfer || !source) return null;
   const lock = transfer.readOnly ? READ_ONLY_LOCK : contentItemLockReason(transfer.sections, source, item);
+  // A table of the calculation is duplicated as one of his own (video 9.16, 19:46); it only does not move.
+  const duplicateLock = transfer.readOnly ? READ_ONLY_LOCK : contentItemDuplicateLockReason(transfer.sections, source, item);
   const name = ITEM_NAMES[item.type];
   const destinations = item.type === "image" ? imageDestinations(transfer.sections, source, item.id) : contentItemDestinations(transfer.sections, source);
   const options = moving ? containerOptions(destinations, pick) : [];
@@ -556,7 +581,7 @@ export function ContentItemTransferMenu({ item, size = "icon" }: { item: Content
           }
         />
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem disabled={Boolean(lock)} title={lock ?? undefined} onClick={() => transfer.duplicateItem(source, item)}>
+          <DropdownMenuItem disabled={Boolean(duplicateLock)} title={duplicateLock ?? undefined} onClick={() => transfer.duplicateItem(source, item)} data-content-item-duplicate={item.id}>
             <CopyPlus />
             Duplicar
           </DropdownMenuItem>

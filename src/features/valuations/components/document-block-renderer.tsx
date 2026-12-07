@@ -834,6 +834,7 @@ function DocumentConceptCell({
   ruled: boolean;
 }) {
   const theme = useDocumentTheme();
+  const roomForValue = printsWith(usePrintVersion(), 6);
   const layoutClass = applyConceptLayout && concept.layoutSpan === "full" ? "col-span-2" : "";
   const label = formatConceptTitleWithColon(concept.label);
 
@@ -866,7 +867,7 @@ function DocumentConceptCell({
           data-concept-tag={tagStyle}
           data-cell-style={cellStyle}
           // When a guide px is provided, override the theme grid with a fixed-pixel template.
-          style={labelGuidePx != null ? { ...style, gridTemplateColumns: labelGuideColumns(labelGuidePx) } : style}
+          style={labelGuidePx != null ? { ...style, gridTemplateColumns: labelGuideColumns(labelGuidePx, { roomForValue }) } : style}
         >
           <strong className={cn(theme.conceptLabel, "text-right")}>
             {label}

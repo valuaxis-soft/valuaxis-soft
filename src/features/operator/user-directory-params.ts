@@ -1,6 +1,6 @@
 /**
  * The query string of /operador/usuarios and of its export: ?q=, ?acreditado=,
- * ?orden=, ?dir=, ?page=. Validated with Zod; anything invalid falls back to
+ * ?telefono=, ?orden=, ?dir=, ?page=. Validated with Zod; anything invalid falls back to
  * the default instead of failing, as the valuations list does. Pure, so the
  * page, the export and the tests share it.
  */
@@ -12,12 +12,15 @@ export const USER_DIRECTORY_SEARCH_MAX_LENGTH = 100;
 export const MAX_USER_DIRECTORY_EXPORT_ROWS = 10_000;
 
 export const USER_DIRECTORY_ACCREDITATION_FILTERS = ["todos", "si", "no"] as const;
+export const USER_DIRECTORY_PHONE_FILTERS = ["todos", "si", "no"] as const;
 export const USER_DIRECTORY_SORTS = ["alta", "acceso"] as const;
 
 export type UserDirectoryParams = {
   /** Words that must all appear in the name, email or phone. */
   q: string;
   accredited: (typeof USER_DIRECTORY_ACCREDITATION_FILTERS)[number];
+  /** «si»: the phone is verified; «no»: it is not. */
+  phone: (typeof USER_DIRECTORY_PHONE_FILTERS)[number];
   /** Sign-up date or last access. */
   sort: (typeof USER_DIRECTORY_SORTS)[number];
   direction: "asc" | "desc";
@@ -27,6 +30,7 @@ export type UserDirectoryParams = {
 const paramsSchema = z.object({
   q: z.string().trim().max(USER_DIRECTORY_SEARCH_MAX_LENGTH).catch(""),
   acreditado: z.enum(USER_DIRECTORY_ACCREDITATION_FILTERS).catch("todos"),
+  telefono: z.enum(USER_DIRECTORY_PHONE_FILTERS).catch("todos"),
   orden: z.enum(USER_DIRECTORY_SORTS).catch("alta"),
   dir: z.enum(["asc", "desc"]).catch("desc"),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
@@ -35,7 +39,7 @@ const paramsSchema = z.object({
 export function parseUserDirectoryParams(raw: Record<string, string | string[] | undefined>): UserDirectoryParams {
   const single = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]));
   const parsed = paramsSchema.parse(single);
-  return { q: parsed.q, accredited: parsed.acreditado, sort: parsed.orden, direction: parsed.dir, page: parsed.page };
+  return { q: parsed.q, accredited: parsed.acreditado, phone: parsed.telefono, sort: parsed.orden, direction: parsed.dir, page: parsed.page };
 }
 
 /** The query string for `params` (only what differs from the defaults). */
@@ -43,6 +47,7 @@ export function userDirectoryQuery(params: Partial<UserDirectoryParams>): string
   const search = new URLSearchParams();
   if (params.q) search.set("q", params.q);
   if (params.accredited && params.accredited !== "todos") search.set("acreditado", params.accredited);
+  if (params.phone && params.phone !== "todos") search.set("telefono", params.phone);
   if (params.sort && params.sort !== "alta") search.set("orden", params.sort);
   if (params.direction && params.direction !== "desc") search.set("dir", params.direction);
   if (params.page && params.page > 1) search.set("page", String(params.page));

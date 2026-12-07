@@ -71,9 +71,10 @@ import { collectFormulas, renumberFormulas, withFormulaTexts } from "@/features/
 import { ageFormulaUsesRating, computeMachineryMarket, type MachineryAgeFormula } from "@/features/valuations/engine/machinery";
 import { RoundingMenu } from "./rounding-menu";
 import { numbersOf, textsOf, type Texts } from "./draft-texts";
-import { MachineryAiSearch } from "./machinery-ai-search";
+import { MachinerySearchComparables, type MachinerySearchMode } from "./machinery-ai-search";
 import { subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { offerFromListing } from "@/features/valuations/comparable-search/machinery-offers";
+import { offerRowsKey, sameOfferRows } from "./offer-rows";
 import { AddOfferMenu, MachineryOfferFicha, type OfferCardPatch, type PastedListing } from "./machinery-offer-ficha";
 import { money, useMachineryCalculation, useMachinerySave, PanelFrame, PanelStatus, RatingSelect, withRef, type PanelProps, type FormProps } from "./machinery-panel-parts";
 
@@ -237,6 +238,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   // The card open: of an offer (its place), or of a new one (null), maybe from a pasted listing.
   const [card, setCard] = useState<{ index: number | null; listing?: PastedListing | null } | null>(null);
   const confirmDelete = useConfirmDelete();
+  // «Buscar comparables» open, and where it searches.
+  const [searching, setSearching] = useState<MachinerySearchMode | null>(null);
 
   const market = marketOf(draft);
   const input = toMachineryMarketEngineInput(market);
@@ -273,7 +276,10 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
     change((current) => ({ ...current, offers: current.offers.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)) }));
 
   // The pages of the market as the capture holds them now: their tables are where it is captured (one table, 20 nov 2026).
-  const pagesDraft = useDeferredValue(draft);
+  // Typing in a cell may wait for the heavy tables; an offer added, removed or moved may not: the row left on screen
+  // after «Eliminar oferta» invited deleting another one by mistake (video 9.17, 04:11).
+  const deferredDraft = useDeferredValue(draft);
+  const pagesDraft = sameOfferRows(deferredDraft, draft) ? deferredDraft : draft;
   // The line of the additional amount just added to a box, until it has its amount.
   const [addingAmount, setAddingAmount] = useState(false);
   const capturePages = useMemo((): CapturePages => {
@@ -284,6 +290,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       placeholderIds: MARKET_TEMPLATE_BLOCK_IDS,
       unprintedReason: live.offers.length ? "El dictamen lo imprime en cuanto se guarde una oferta." : "Este mercado no tiene ofertas: agrega la primera en «Datos de comparables» y el bloque entra al dictamen.",
       unprinted: pagesDraft.offerMark === null ? OFFER_UNPRINTED : undefined,
+      rowsKey: offerRowsKey(pagesDraft),
     };
   }, [pagesDraft, calculation.cost.item, subjectLife, vehicle, addingAmount]);
   usePublishCapturePages(capturePages);
@@ -597,10 +604,18 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
         <div className="flex flex-wrap items-center gap-2" data-machinery-offers-bar="">
           {!readOnly ? (
             <>
-              {/* Audio of 26 nov 2026: the AI search also for machinery, for sale and for rent; its listings come in as offers. */}
-              <MachineryAiSearch
+              {/* «Buscar comparables» as in the markets of real estate (video 9.17, 04:23): the firm's base, or the AI search
+                  (audio of 26 nov 2026), for sale and for rent; what is chosen comes in as offers. */}
+              <MachinerySearchComparables
                 valuationId={valuationId}
                 readOnly={readOnly}
+                vehicle={vehicle}
+                open={searching !== null}
+                mode={searching ?? "base"}
+                onOpenChange={(open) => setSearching(open ? searching ?? "base" : null)}
+                onModeChange={setSearching}
+                inMarket={new Set(draft.offers.flatMap((offer) => (offer.comparableId?.trim() ? [offer.comparableId.trim()] : [])))}
+                onBaseOffers={(patches) => { for (const patch of patches) addOffer(undefined, patch); }}
                 onOffers={(chosen) => {
                   change((current) => {
                     // Each with the id of its card in the base, for «Ver ficha» (the mapping of the listing is the search's).
@@ -622,7 +637,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
             </a>
           ) : null}
           {!draft.offers.length ? (
-            <p className="text-sm text-muted-foreground">Sin ofertas todavía: agrégalas con «Agregar oferta», al pie del resumen de comparables, o con «Buscar con IA».</p>
+            <p className="text-sm text-muted-foreground">Sin ofertas todavía: agrégalas con «Agregar oferta», al pie del resumen de comparables, o con «Buscar comparables» (en la base del despacho o con IA).</p>
           ) : null}
         </div>
       </CaptureSlot>
@@ -635,6 +650,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               onCard={() => setCard({ index: null })}
               onListing={(listing) => setCard({ index: null, listing })}
               onRow={() => addOffer()}
+              onSearch={() => setSearching("base")}
             />
           </span>
         </CaptureSlot>

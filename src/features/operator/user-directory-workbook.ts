@@ -22,7 +22,8 @@ const COLUMNS: { header: string; width: number; date?: boolean; value: (entry: U
   { header: "Nombre", width: 30, value: (entry) => entry.name },
   { header: "Correo", width: 34, value: (entry) => entry.email },
   { header: "Correo verificado", width: 12, value: (entry) => (entry.emailVerified ? "Sí" : "No") },
-  { header: "Teléfono (sin verificar)", width: 18, value: (entry) => entry.phone },
+  { header: "Teléfono", width: 18, value: (entry) => entry.phone },
+  { header: "Teléfono verificado", width: 12, value: (entry) => (entry.phoneVerified ? "Sí" : "No") },
   { header: "Cuenta", width: 10, value: (entry) => (entry.active ? "Activa" : "Inactiva") },
   { header: "Despachos y rol", width: 44, value: membershipsText },
   { header: "Tipo de usuario", width: 16, value: (entry) => userKindLabel(entry.accreditation) },
@@ -32,6 +33,7 @@ const COLUMNS: { header: string; width: number; date?: boolean; value: (entry: U
   { header: "Último acceso", width: 18, date: true, value: (entry) => (entry.lastAccessAt ? asMexicoWallClock(entry.lastAccessAt) : null) },
   { header: "Avalúos creados", width: 10, value: (entry) => entry.valuationsCreated },
   { header: "Avalúos concluidos", width: 10, value: (entry) => entry.valuationsConcluded },
+  { header: "Descuento vigente (%)", width: 12, value: (entry) => entry.discountPercent },
 ];
 
 export async function buildUserDirectoryWorkbook(input: { items: UserDirectoryEntry[]; truncatedFrom?: number }) {

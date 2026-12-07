@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ClipboardPaste, Loader2, PencilLine, Plus, Rows3 } from "lucide-react";
+import { ChevronDown, ClipboardPaste, Loader2, PencilLine, Plus, Rows3, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -50,15 +50,17 @@ const today = () => {
  * today when the offer has none (video 9.9, 15:30). A date the card cannot
  * read stays the offer's (machinery-offer-card.ts).
  */
-const newCardSeed = (offer: OfferCardTexts | null, vehicle: boolean) => {
+const newCardSeed = (offer: OfferCardTexts | null, vehicle: boolean, fromListing = false) => {
   const values = cardValuesFromOffer(offer ?? {}, { vehicle });
-  return offer?.date?.trim() ? values : { ...values, offerDate: values.offerDate ?? today() };
+  // A pasted listing dates the offer itself: its date, or today when it writes none.
+  return offer?.date?.trim() || fromListing ? values : { ...values, offerDate: values.offerDate ?? today() };
 };
 
 /** The labels in the order of the offers bar. */
 export const ADD_OFFER_OPTIONS = {
   card: "Capturar en la ficha",
   paste: "Pegar anuncio",
+  search: "Buscar en la base del despacho",
   row: "Solo un renglón en la tabla",
 } as const;
 
@@ -74,6 +76,8 @@ export function AddOfferMenu(props: {
   onCard: () => void;
   onListing: (listing: PastedListing) => void;
   onRow: () => void;
+  /** «Buscar comparables» in the firm's base (video 9.17, 04:23: «¿cómo encuentro los de mi despacho?»). */
+  onSearch?: () => void;
 }) {
   const ai = useAiAssist();
   const [pasting, setPasting] = useState(false);
@@ -100,7 +104,16 @@ export function AddOfferMenu(props: {
               <ClipboardPaste className="mt-0.5" />
               <span className="grid">
                 <span className="font-medium">{ADD_OFFER_OPTIONS.paste}</span>
-                <span className="text-xs text-muted-foreground">Pega el texto y la liga del anuncio; la ficha se abre con sus datos.</span>
+                <span className="text-xs text-muted-foreground">Pega el texto del anuncio o solo su liga; la ficha se abre con sus datos.</span>
+              </span>
+            </DropdownMenuItem>
+          ) : null}
+          {props.onSearch ? (
+            <DropdownMenuItem className="min-h-11 items-start" onClick={props.onSearch}>
+              <Search className="mt-0.5" />
+              <span className="grid">
+                <span className="font-medium">{ADD_OFFER_OPTIONS.search}</span>
+                <span className="text-xs text-muted-foreground">Trae una ficha de maquinaria o de vehículo que tu despacho ya tiene{ai.enabled ? ", o búscala con IA en la web" : ""}.</span>
               </span>
             </DropdownMenuItem>
           ) : null}
@@ -119,6 +132,7 @@ export function AddOfferMenu(props: {
         valuationId={props.valuationId}
         type={MACHINERY_CARD_TYPE}
         priceLabel={MARKET_LABELS[MACHINERY_CARD_TYPE].price}
+        machinery
         onUse={(reading, listingText, images) => props.onListing({ reading, listingText, images })}
       />
     </>
@@ -229,7 +243,7 @@ export function MachineryOfferFicha(props: {
       comparable={comparable}
       card={card}
       // A new card: the offer's data, or at least its class and kind (a vehicle, an equipment), under what a pasted listing gives.
-      seed={card ? undefined : newCardSeed(offer, vehicle)}
+      seed={card ? undefined : newCardSeed(offer, vehicle, Boolean(props.listing))}
       prefill={props.listing?.reading.values}
       listingEvidence={props.listing?.reading}
       listingText={props.listing?.listingText}

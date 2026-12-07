@@ -14,16 +14,30 @@ import {
   draftDataChars,
   tableCells,
 } from "./draft-writing";
-import { LISTING_TEXT_MAX } from "./listing-extraction";
+import { comparableTypeSchema } from "@/features/valuations/calculation/market-schemas";
+import { LISTING_MAX_COLUMNS, LISTING_TEXT_MAX } from "./listing-extraction";
 
 /** Bytes of a request body: the listing or the data, with room for accents and JSON. */
 export const AI_BODY_MAX_BYTES = 64_000;
+
+/** The appraiser's own columns of the card, which the listing may fill: their key and their name. */
+const listingColumnsSchema = z.array(z.object({ key: z.string().trim().min(1).max(80), label: z.string().trim().min(1).max(120) }))
+  .max(LISTING_MAX_COLUMNS).default([]);
 
 export const listingRequestSchema = z.object({
   text: z.string().max(LISTING_TEXT_MAX, `El anuncio es demasiado largo: pega hasta ${LISTING_TEXT_MAX.toLocaleString("es-MX")} caracteres.`),
   url: z.string().trim().max(1000).nullable().optional()
     .refine((value) => !value || /^https?:\/\//i.test(value), "La liga debe empezar con http:// o https://.")
     .transform((value) => value || null),
+  columns: listingColumnsSchema,
+});
+
+/** «Leer la liga»: the link of the listing, the market (or the machinery panel) it is for, and the card's own columns. */
+export const listingLinkRequestSchema = z.object({
+  url: z.url({ protocol: /^https?$/, error: "La liga debe empezar con http:// o https://." }).trim().max(1000, "La liga es demasiado larga."),
+  type: comparableTypeSchema,
+  target: z.enum(["market", "machinery"]).default("market"),
+  columns: listingColumnsSchema,
 });
 
 const tableCell = z.string().max(DRAFT_TABLE_CELL_MAX, "Una celda de una tabla es demasiado larga para redactar con ella.");

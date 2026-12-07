@@ -13,6 +13,7 @@ import { textScaleOf, typefaceOf, type DocumentTypography } from "../../services
 import { ComparableCardView } from "../calculation/comparable-card-view";
 import { DocumentPreviewHeader } from "../document-preview-header";
 import { UnaccreditedNotice } from "@/features/accreditation/components/unaccredited-notice";
+import type { SectionWorkingNotes } from "../../services/working-notes";
 
 /** Values computed by a formula print in this blue; typed values in black. */
 const COMPUTED = "text-[#1d4ed8]";
@@ -95,14 +96,15 @@ function Cover({ memory }: { memory: CalculationMemory }) {
 /** Where each chapter starts, so the index jumps to it on screen and in the PDF (FAL-29). */
 const chapterAnchor = (index: number) => `memoria-${index + 1}`;
 const COMPARABLES_ANCHOR = "memoria-comparables";
+const WORKING_NOTES_ANCHOR = "memoria-apuntes";
 
 /**
  * The índice: the chapters of the memory with what each one holds, in the
  * order they print, each a link to its place. The pages are laid out by the browser when printing, so
  * the index lists the contents without page numbers.
  */
-function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparables: number }) {
-  if (!chapters.length && !comparables) return null;
+function Index({ chapters, comparables, workingNotes = 0 }: { chapters: MemoryChapter[]; comparables: number; workingNotes?: number }) {
+  if (!chapters.length && !comparables && !workingNotes) return null;
   return (
     <section data-memory-item data-memory-index className="mb-5 break-inside-avoid">
       <h2 className="mb-1 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">Índice</h2>
@@ -122,6 +124,7 @@ function Index({ chapters, comparables }: { chapters: MemoryChapter[]; comparabl
           </li>
         ))}
         {comparables ? <li className="break-inside-avoid"><a className="font-semibold hover:underline" href={`#${COMPARABLES_ANCHOR}`}>Memoria técnica de comparables</a> ({comparables})</li> : null}
+        {workingNotes ? <li className="break-inside-avoid"><a className="font-semibold hover:underline" href={`#${WORKING_NOTES_ANCHOR}`}>Apuntes</a> ({workingNotes})</li> : null}
       </ol>
     </section>
   );
@@ -435,6 +438,31 @@ function ComparableSheets({ comparables, scale }: { comparables: ComparableCardD
   );
 }
 
+/** «Apuntes» of the sections, at the very end: first the figures, then the notes (video 9.16, 16:14). */
+function WorkingNotesSheets({ sections }: { sections: SectionWorkingNotes[] }) {
+  if (!sections.length) return null;
+  return (
+    <section className="mt-4 scroll-mt-24 break-before-page" id={WORKING_NOTES_ANCHOR} data-memory-working-notes>
+      <h2 className="mb-1 border-b border-slate-300 pb-0.5 text-[12px] font-black text-[var(--caratula-blue)]">Apuntes</h2>
+      <p className="mb-3 text-[9.5px] text-slate-600">Las imágenes de apoyo que el valuador guardó en cada sección. No forman parte del dictamen.</p>
+      {sections.map((section) => (
+        <div key={section.id} className="mb-3" data-memory-working-notes-section={section.id}>
+          <Heading>{section.title}</Heading>
+          <div className="grid grid-cols-2 gap-3">
+            {section.notes.map((note) => (
+              <figure key={note.id} data-memory-item className="break-inside-avoid text-[9.5px]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a stored image printed as it is */}
+                <img src={note.src} alt={note.title || "Apunte"} className="max-h-[320px] w-full object-contain" />
+                {note.title ? <figcaption className="mt-0.5 text-center text-slate-600">{note.title}</figcaption> : null}
+              </figure>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /**
  * The calculation memory as it prints: the dictamen's header with the firm's
  * data repeated on every page (the header row of a table repeats in print),
@@ -450,6 +478,7 @@ export function CalculationMemoryDocument({
   unaccreditedNotice = false,
   palette,
   typography,
+  workingNotes = [],
 }: {
   caratula: CaratulaFormData;
   headerImage: ImageContent | null;
@@ -464,6 +493,8 @@ export function CalculationMemoryDocument({
   palette?: DocumentPalette;
   /** The letter of the valuation's dictamen and its size: the memory prints in them too, scaled whole. */
   typography?: DocumentTypography;
+  /** The «Apuntes» of the sections, printed last (print rules 6). */
+  workingNotes?: SectionWorkingNotes[];
 }) {
   const chapters = memoryChapters(memory);
   const scale = textScaleOf(typography);
@@ -486,7 +517,7 @@ export function CalculationMemoryDocument({
             <td className="px-5 pt-4 pb-8 sm:px-8">
               {unaccreditedNotice ? <div className="mb-3"><UnaccreditedNotice location="memoria-calculo" /></div> : null}
               <Cover memory={memory} />
-              <Index chapters={chapters} comparables={comparables.length} />
+              <Index chapters={chapters} comparables={comparables.length} workingNotes={workingNotes.reduce((total, section) => total + section.notes.length, 0)} />
 
               {chapters.length ? (
                 chapters.map((chapter, index) => (
@@ -513,6 +544,7 @@ export function CalculationMemoryDocument({
               )}
 
               <ComparableSheets comparables={comparables} scale={scale} />
+              <WorkingNotesSheets sections={workingNotes} />
             </td>
           </tr>
         </tbody>

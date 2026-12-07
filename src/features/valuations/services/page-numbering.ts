@@ -21,6 +21,12 @@ export type PageNumbering = {
   /** The carátula prints its number. */
   cover: boolean;
   annexes: AnnexPageNumbers;
+  /**
+   * Not stored, set by the print rules: the annexes without a number still
+   * count in the total («Página 1 de 13», video 9.16, 10:02: «no se le pone
+   * página, pero sí se toma en cuenta en el total»), from print rule 6.
+   */
+  annexesInTotal?: boolean;
 };
 
 /** What a page is, for its number: the carátula, the body of the dictamen or an annex. */
@@ -35,7 +41,7 @@ export const DEFAULT_PAGE_NUMBERING: PageNumbering = { position: "right", format
 export const PAGE_NUMBER_POSITION_LABELS: Record<PageNumberPosition, string> = { left: "Izquierda", center: "Centro", right: "Derecha" };
 export const PAGE_NUMBER_FORMAT_LABELS: Record<PageNumberFormat, string> = { "page-of": "Página 3 de 12", page: "Página 3", number: "3" };
 export const ANNEX_PAGE_NUMBER_LABELS: Record<AnnexPageNumbers, string> = {
-  none: "Sin número",
+  none: "Sin número (cuentan en el total)",
   roman: "Números romanos (i, ii, iii…)",
   continue: "Siguen la numeración del dictamen",
 };
@@ -55,7 +61,13 @@ export function readPageNumbering(value: unknown): PageNumbering | undefined {
 
 /** The numbering a document prints with: its own choice, or the default of its print rules. */
 export function resolvePageNumbering(stored: PageNumbering | undefined, printVersion: number): PageNumbering {
-  return stored ?? (printsWith(printVersion, 5) ? DEFAULT_PAGE_NUMBERING : LEGACY_PAGE_NUMBERING);
+  const chosen = stored ? storedPageNumbering(stored) : printsWith(printVersion, 5) ? DEFAULT_PAGE_NUMBERING : LEGACY_PAGE_NUMBERING;
+  return printsWith(printVersion, 6) ? { ...chosen, annexesInTotal: true } : chosen;
+}
+
+/** What is stored of a numbering: the appraiser's four choices, not what the print rules add. */
+export function storedPageNumbering({ position, format, cover, annexes }: PageNumbering): PageNumbering {
+  return { position, format, cover, annexes };
 }
 
 /** What a section's pages are: the carátula, an annex (its blocks carry the annex mark once numbered), or the body. */
@@ -93,6 +105,9 @@ export type PageNumberOffset = { mainBefore: number; mainOthers: number; romanBe
 
 const countsInMain = (kind: PageNumberKind, numbering: PageNumbering) =>
   kind === "cover" ? numbering.cover : kind === "body" || numbering.annexes === "continue";
+/** In the total of the main count: what it numbers, and the annexes without a number once they count (`annexesInTotal`). */
+const countsInTotal = (kind: PageNumberKind, numbering: PageNumbering) =>
+  countsInMain(kind, numbering) || (kind === "annex" && numbering.annexes === "none" && numbering.annexesInTotal === true);
 const countsInRoman = (kind: PageNumberKind, numbering: PageNumbering) => kind === "annex" && numbering.annexes === "roman";
 
 /**
@@ -112,9 +127,9 @@ export function pageNumberOffsetOf(
     if (index === at) continue;
     if (part.pages === null) return null;
     const before = index < at;
-    if (countsInMain(part.kind, numbering)) {
+    if (countsInTotal(part.kind, numbering)) {
       offset.mainOthers += part.pages;
-      if (before) offset.mainBefore += part.pages;
+      if (before && countsInMain(part.kind, numbering)) offset.mainBefore += part.pages;
     } else if (countsInRoman(part.kind, numbering)) {
       offset.romanOthers += part.pages;
       if (before) offset.romanBefore += part.pages;
@@ -127,13 +142,14 @@ export function pageNumberOffsetOf(
  * The number each page prints, in order, or null where it prints none. The
  * count runs over the pages that print a number of the main count: the
  * carátula counts only when it prints its own, and the annexes only when they
- * go on with it; annexes in roman numerals take a count of their own. With an
+ * go on with it, or in the total only, without a number, from print rule 6;
+ * annexes in roman numerals take a count of their own. With an
  * `offset`, the pages are a part of the document and count after the ones
  * before it, out of all.
  */
 export function pageNumberLabels(kinds: readonly PageNumberKind[], numbering: PageNumbering, offset?: PageNumberOffset | null): Array<string | null> {
   const main = (kind: PageNumberKind) => countsInMain(kind, numbering);
-  const mainTotal = kinds.filter(main).length + (offset?.mainOthers ?? 0);
+  const mainTotal = kinds.filter((kind) => countsInTotal(kind, numbering)).length + (offset?.mainOthers ?? 0);
   const romanTotal = numbering.annexes === "roman" ? kinds.filter((kind) => kind === "annex").length + (offset?.romanOthers ?? 0) : 0;
   let mainIndex = offset?.mainBefore ?? 0;
   let romanIndex = offset?.romanBefore ?? 0;

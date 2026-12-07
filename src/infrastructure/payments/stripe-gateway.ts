@@ -267,7 +267,15 @@ export function createStripeGateway(secretKey: string): BillingGateway {
           mode: "payment",
           customer: input.customerId,
           client_reference_id: input.clientReferenceId,
-          line_items: [{ price: input.priceId, quantity: input.quantity }],
+          line_items: [
+            input.discountedUnit
+              ? {
+                  // Inline amount for this session only: Stripe keeps no reusable price and the catalog stays as published.
+                  price_data: { currency: input.discountedUnit.currency, product: input.discountedUnit.productId, unit_amount: input.discountedUnit.unitAmount },
+                  quantity: input.quantity,
+                }
+              : { price: input.priceId, quantity: input.quantity },
+          ],
           locale: "es-419",
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,

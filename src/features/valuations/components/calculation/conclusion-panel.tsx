@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, Loader2, Trash2 } from "lucide-react";
+import { Calculator, Loader2 } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api } from "@/lib/api-client";
 import {
   SUMMARY_SOURCES,
@@ -16,13 +15,20 @@ import {
   canConclude,
   conclusionEngineConfig,
   conclusionInput,
+  isMethodSource,
+  methodSource,
   summaryRowValues,
-  summaryRowsWith,
+  summarySourceApproach,
+  summarySourceLabel,
+  summarySourceValue,
+  type AlternativeMethodValue,
+  type CalculatedSummarySource,
   type ConclusionCalculationDto,
   type ConclusionMethod,
   type ConclusionSummaryRow,
   type SummarySource,
 } from "@/features/valuations/calculation/conclusion-types";
+import { sameMethodValues } from "@/features/valuations/calculation/alternative-method-values";
 import { APPROACH_LABELS, concludeValue, type Approach } from "@/features/valuations/engine/conclusion";
 import { DEFAULT_ENGINE_CONFIG, type RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
@@ -57,11 +63,16 @@ const APPROACH_UNAVAILABLE_REASONS: Record<Approach, string> = {
   ingresos: "Aún no hay valor por capitalización: calcula el enfoque de ingresos (rentas y tasa), si el bien lo lleva.",
 };
 
-/** The same reasons in a valuation of machinery and equipment: its approaches are the MEH book's, and it has no income approach. */
+/**
+ * The same reasons in a valuation of machinery and equipment: its approaches
+ * are the MEH book's, and the income approach is there when the good is
+ * valued by its rents (video 9.17, 13:27: «sí puede llevar enfoque de
+ * ingresos… una retroexcavadora… puede aplicar por rentas»).
+ */
 export const MACHINERY_UNAVAILABLE_REASONS: Record<Approach, string> = {
   costos: "Aún no hay valor físico: calcula el enfoque de costos del bien (cotización, gastos y depreciación).",
   mercado: "Aún no hay valor de mercado: calcula el enfoque de mercado con las ofertas de equipos similares.",
-  ingresos: "Un avalúo de maquinaria y equipo no lleva enfoque de ingresos.",
+  ingresos: "Aún no hay valor por capitalización: si el bien se valúa por sus rentas (por ejemplo, una retroexcavadora que se renta), muestra la sección «ENF. INGRESOS» y calcúlala.",
 };
 
 /** Whether the document leaves the approach out of the dictamen ("Agregar al informe valuatorio" off). */
@@ -71,86 +82,196 @@ function leftOut(calculation: ConclusionCalculationDto, approach: Approach) {
 }
 
 /**
- * "Resumen de valores": which values the conclusion lists and under what
- * name (video 5.1, 3 Nov 2026). Without rows the three approaches print as
- * always; with one row only, the concluded value is that value.
+ * The values a valuation of this kind may list. A machinery valuation has no
+ * market of land (27 nov 2026), and its regression and goal programming are
+ * blocks of «Métodos alternativos», listed as methods.
+ */
+const MACHINERY_LEAVES_OUT: ReadonlySet<CalculatedSummarySource> = new Set(["mercado-terrenos", "regresion", "metas"]);
+const sourcesOf = (machinery: boolean): CalculatedSummarySource[] => SUMMARY_SOURCES.filter((source) => !(machinery && MACHINERY_LEAVES_OUT.has(source)));
+
+/** How the conclusion concludes now: the value chosen, the only row of the resumen, the approach of the method, or the weighting. */
+export function concludedChoice(calculation: Pick<ConclusionCalculationDto, "concludeWith" | "summaryRows" | "method" | "marketSource">): SummarySource | "ponderado" {
+  if (calculation.concludeWith) return calculation.concludeWith;
+  const rows = calculation.summaryRows ?? [];
+  if (rows.length === 1) return rows[0].source;
+  if (calculation.method.kind === "weighted") return "ponderado";
+  const { approach } = calculation.method;
+  if (approach !== "mercado") return approach;
+  return calculation.marketSource === "TERRENO_VENTA" ? "mercado-terrenos" : "mercado-inmuebles";
+}
+
+/**
+ * The rows marked «Mostrar»: the ones chosen or, before any, the three
+ * approaches as always but the ones without a figure (QA of 6 Dec 2026: «Valor
+ * por enfoque de ingresos» came marked though it said «Sin calcular»); the
+ * first value marked starts from these.
+ */
+export function shownSummaryRows(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "marketSource" | "available" | "methods">): ConclusionSummaryRow[] {
+  const rows = calculation.summaryRows ?? [];
+  if (rows.length) return rows;
+  const market: SummarySource = calculation.marketSource === "TERRENO_VENTA" ? "mercado-terrenos" : "mercado-inmuebles";
+  return (["costos", market, "ingresos"] as const)
+    .filter((source) => summarySourceValue(calculation, source) !== null)
+    .map((source) => ({ source, label: SUMMARY_SOURCE_LABELS[source] }));
+}
+
+/**
+ * "Resumen de valores" (video 9.17, 14:08: «todas las opciones y seleccionar…
+ * ¿cuáles quieres mostrar y con cuál quieres concluir?»): every value the
+ * valuation has, its approaches, markets, statistical methods and each block
+ * of «Métodos alternativos», each with «Mostrar» (it prints in the resumen,
+ * under the name written) and «Concluir con este»; the weighting of the
+ * approaches is one more choice. Shown in the order of the list.
  */
 function ConclusionSummaryEditor({
   calculation,
   readOnly,
-  onChange,
+  machinery,
+  weights,
+  onWeights,
+  onRows,
+  onConclude,
 }: {
   calculation: ConclusionCalculationDto;
   readOnly: boolean;
-  onChange: (rows: ConclusionSummaryRow[]) => void;
+  machinery: boolean;
+  weights: Record<Approach, string>;
+  onWeights: (weights: Record<Approach, string> | null) => void;
+  onRows: (rows: ConclusionSummaryRow[]) => void;
+  onConclude: (choice: SummarySource | "ponderado") => void;
 }) {
-  const rows = calculation.summaryRows ?? [];
-  const available = calculation.available ?? {};
-  const unused = SUMMARY_SOURCES.filter((source) => !rows.some((row) => row.source === source));
-  const [draft, setDraft] = useState<Record<number, string>>({});
-  const valueText = (source: SummarySource) => {
-    const value = summaryRowFigure(calculation, source, available[source]);
-    return value === null ? "sin calcular" : money(value);
+  const methods = calculation.methods ?? [];
+  const sources: SummarySource[] = [...sourcesOf(machinery), ...methods.map((method) => methodSource(method.id))];
+  const shown = shownSummaryRows(calculation);
+  const shownBySource = new Map(shown.map((row) => [row.source, row]));
+  const choice = concludedChoice(calculation);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const figure = (source: SummarySource) => summaryRowFigure(calculation, source, summarySourceValue(calculation, source));
+  const toggle = (source: SummarySource, on: boolean) => {
+    const next = on
+      ? sources.flatMap((item) => (item === source ? [{ source, label: summarySourceLabel(source, methods) }] : shownBySource.has(item) ? [shownBySource.get(item)!] : []))
+      : shown.filter((row) => row.source !== source);
+    // A row of before that the list no longer offers (a method whose block was deleted) keeps its place at the end.
+    const kept = shown.filter((row) => !sources.includes(row.source) && row.source !== source);
+    onRows([...next, ...kept]);
   };
+  const rename = (row: ConclusionSummaryRow) => {
+    const label = (draft[row.source] ?? row.label).trim() || summarySourceLabel(row.source, methods);
+    setDraft((current) => { const next = { ...current }; delete next[row.source]; return next; });
+    // A value of the resumen never concludes on intangibles (24 Nov 2026): the name goes back.
+    const refusal = conclusiveLabelRefusal(label);
+    if (refusal) {
+      toast.error(refusal);
+      return;
+    }
+    if (label !== row.label) onRows(shown.map((item) => (item.source === row.source ? { ...item, label } : item)));
+  };
+  const excluded = new Set(calculation.excluded ?? []);
+  const unavailable = (source: SummarySource) => {
+    if (isMethodSource(source)) return "Sin calcular: el bloque todavía no tiene un recuadro de valor con cifra.";
+    if (source === "costos" && excluded.has("costos")) return "No incluido en el informe";
+    if (source === "ingresos" && excluded.has("ingresos")) return "No incluido en el informe";
+    if (source.startsWith("mercado") && source !== "mercado-rentas" && marketLeftOut(excluded)) return "No incluido en el informe";
+    return "Sin calcular";
+  };
+
   return (
     <fieldset disabled={readOnly} className={calcPart(0)} data-conclusion-summary>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className={`${CALC_SECTION_HEADING} min-w-48 flex-1 border-b-0 pb-0`}>Resumen de valores</h4>
-        {unused.length ? (
-          <NativeSelect
-            aria-label="Agregar un valor al resumen"
-            className="w-64"
-            value=""
-            onChange={(event) => {
-              const source = event.target.value as SummarySource | "";
-              if (!source) return;
-              onChange(summaryRowsWith(calculation, source));
-            }}
-          >
-            <NativeSelectOption value="">Agregar un valor…</NativeSelectOption>
-            {unused.map((source) => (
-              <NativeSelectOption key={source} value={source}>
-                {SUMMARY_SOURCE_LABELS[source]} · {valueText(source)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        ) : null}
+      <h4 className={CALC_SECTION_HEADING}>Resumen de valores y con cuál se concluye</h4>
+      <FieldDescription>
+        Marca en «Mostrar» los valores que se imprimen en el resumen (con el nombre que escribas) y elige con cuál se concluye, o la ponderación de enfoques.
+        Cada bloque de «Métodos alternativos» es un método: su valor es la cifra de su recuadro de valor.
+      </FieldDescription>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-sm" data-conclusion-values>
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="w-20 py-1.5 pr-2 font-medium">Mostrar</th>
+              <th className="py-1.5 pr-2 font-medium">Valor</th>
+              <th className="py-1.5 pr-2 text-right font-medium">Cifra</th>
+              <th className="w-28 py-1.5 text-center font-medium">Concluir con este</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((source) => {
+              const row = shownBySource.get(source);
+              const value = figure(source);
+              const name = summarySourceLabel(source, methods);
+              return (
+                <tr key={source} className="border-b border-border/60 last:border-b-0" data-summary-source={source} data-summary-row={row ? source : undefined}>
+                  <td className="py-1.5 pr-2">
+                    <Checkbox aria-label={`Mostrar ${name} en el resumen`} checked={Boolean(row)} onCheckedChange={(checked) => toggle(source, checked === true)} />
+                  </td>
+                  <td className="py-1.5 pr-2">
+                    {row ? (
+                      <Input
+                        aria-label={`Nombre del valor ${name}`}
+                        className="h-8"
+                        value={draft[source] ?? row.label}
+                        maxLength={200}
+                        onChange={(event) => setDraft((current) => ({ ...current, [source]: event.target.value }))}
+                        aria-invalid={draft[source] !== undefined && conclusiveLabelRefusal(draft[source]) ? true : undefined}
+                        onBlur={() => rename(row)}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground">{name}</span>
+                    )}
+                    {isMethodSource(source) ? <span className="block text-xs text-muted-foreground">Método alternativo</span> : null}
+                  </td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums" data-summary-value={value === null ? "" : String(value)}>
+                    {value === null ? <span className="text-xs text-muted-foreground">{unavailable(source)}</span> : money(value)}
+                  </td>
+                  <td className="py-1.5 text-center">
+                    <input
+                      type="radio"
+                      name="conclusion-choice"
+                      className="size-4 accent-primary"
+                      aria-label={`Concluir con ${name}`}
+                      checked={choice === source}
+                      disabled={value === null}
+                      onChange={() => onConclude(source)}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+            <tr data-summary-source="ponderado">
+              <td />
+              <td className="py-1.5 pr-2 font-medium" colSpan={2}>
+                Ponderación de enfoques
+                {choice === "ponderado" ? (
+                  <div className="mt-2 grid max-w-md grid-cols-3 gap-2" onBlur={() => onWeights(null)}>
+                    {APPROACHES.map((approach) => (
+                      <Field key={approach}>
+                        <FieldLabel htmlFor={`conclusion-weight-${approach}`} className="text-xs font-normal">Peso {approach} (%)</FieldLabel>
+                        <FormulaInput
+                          id={`conclusion-weight-${approach}`}
+                          value={weights[approach]}
+                          disabled={calculation.values[approach] === null}
+                          onChange={(event) => onWeights({ ...weights, [approach]: event.target.value })}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                ) : null}
+              </td>
+              <td className="py-1.5 text-center align-top">
+                <input
+                  type="radio"
+                  name="conclusion-choice"
+                  className="mt-0.5 size-4 accent-primary"
+                  aria-label="Concluir con la ponderación de enfoques"
+                  checked={choice === "ponderado"}
+                  onChange={() => onConclude("ponderado")}
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      {rows.length ? (
-        <ul className="grid gap-2">
-          {rows.map((row, index) => (
-            <li key={row.source} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2" data-summary-row={row.source}>
-              <Input
-                aria-label={`Nombre del valor ${SUMMARY_SOURCE_LABELS[row.source]}`}
-                value={draft[index] ?? row.label}
-                maxLength={200}
-                onChange={(event) => setDraft((current) => ({ ...current, [index]: event.target.value }))}
-                aria-invalid={draft[index] !== undefined && conclusiveLabelRefusal(draft[index]) ? true : undefined}
-                onBlur={() => {
-                  const label = (draft[index] ?? row.label).trim() || SUMMARY_SOURCE_LABELS[row.source];
-                  setDraft((current) => { const next = { ...current }; delete next[index]; return next; });
-                  // A value of the resumen never concludes on intangibles (24 Nov 2026): the name goes back.
-                  const refusal = conclusiveLabelRefusal(label);
-                  if (refusal) {
-                    toast.error(refusal);
-                    return;
-                  }
-                  if (label !== row.label) onChange(rows.map((item, position) => (position === index ? { ...item, label } : item)));
-                }}
-              />
-              <span className="text-sm tabular-nums text-muted-foreground">{valueText(row.source)}</span>
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar ${row.label} del resumen`} title="Eliminar del resumen" onClick={() => onChange(rows.filter((_, position) => position !== index))}>
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <FieldDescription>
-          Sin filas, el dictamen lista los tres enfoques como siempre. Al agregar un valor (mercado de inmuebles, terrenos, rentas, costos, ingresos, regresión o programación por metas), el resumen parte de esos tres enfoques y le suma el nuevo: quita los que no concluyas y nombra cada uno como debe leerse.
-        </FieldDescription>
-      )}
-      {rows.length === 1 ? <FieldDescription>Con un solo valor en el resumen, el valor concluido es ese valor.</FieldDescription> : null}
+      {!(calculation.summaryRows ?? []).length ? (
+        <FieldDescription>Sin elegir nada, el dictamen lista los tres enfoques como siempre.</FieldDescription>
+      ) : null}
     </fieldset>
   );
 }
@@ -192,6 +313,10 @@ export function ConclusionPanel(props: {
   onCalculation: (calculation: ConclusionCalculationDto) => void;
   /** A valuation of machinery and equipment: the reasons speak of its approaches. */
   machinery?: boolean;
+  /** The blocks of «Métodos alternativos» with the value the editor reads in each (alternative-method-values.ts). */
+  methods?: AlternativeMethodValue[];
+  /** Given when the document lost the concluded value's box: puts it back. */
+  onRestoreConcludedValue?: () => void;
 }) {
   const { valuationId } = props;
   const [calculation, setCalculation] = useState<ConclusionCalculationDto | null>(null);
@@ -220,6 +345,8 @@ export function ConclusionPanel(props: {
     summaryRows: ConclusionSummaryRow[];
     concludedNameFromRow: boolean;
     valueChart: boolean;
+    concludeWith?: SummarySource | null;
+    methods?: AlternativeMethodValue[];
   }) => {
     setSaving(true);
     try {
@@ -249,6 +376,19 @@ export function ConclusionPanel(props: {
     if (calculation) report(calculation);
   }, [calculation]);
 
+  // The values of the methods follow the document: what the editor reads now is saved, so the server concludes with it.
+  const methodsNow = props.methods;
+  const syncMethods = useEffectEvent((methods: AlternativeMethodValue[]) => {
+    if (!calculation || readOnly || sameMethodValues(calculation.methods, methods)) return;
+    setCalculation({ ...calculation, methods });
+    save({ methods });
+  });
+  useEffect(() => {
+    if (!methodsNow) return;
+    const timer = setTimeout(() => syncMethods(methodsNow), 600);
+    return () => clearTimeout(timer);
+  }, [methodsNow, calculation?.methods]);
+
   if (loadError) return <p className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{loadError}</p>;
   if (!calculation) {
     return (
@@ -267,15 +407,17 @@ export function ConclusionPanel(props: {
   const summaryRows = summaryRowValues(calculation);
   const result = canConclude(current) ? concludeValue(conclusionInput(current), conclusionEngineConfig(calculation)) : null;
   const rounding = calculation.rounding === undefined ? DEFAULT_ENGINE_CONFIG.rounding.conclusion : calculation.rounding;
-  const save = (next: {
+  function save(next: {
     method?: ConclusionMethod;
     justification?: string;
     rounding?: RoundingDigits;
     summaryRows?: ConclusionSummaryRow[];
     concludedNameFromRow?: boolean;
     valueChart?: boolean;
-  }) => {
-    if (readOnly) return;
+    concludeWith?: SummarySource | null;
+    methods?: AlternativeMethodValue[];
+  }) {
+    if (readOnly || !calculation) return;
     const sent = next.method ?? method;
     void enqueueSave({
       method: sent,
@@ -286,9 +428,12 @@ export function ConclusionPanel(props: {
       valueChart: next.valueChart ?? calculation.valueChart === true,
       // The weights' formulas go with the weights; concluding with one approach has none.
       formulas: sent.kind === "weighted" ? formulasOfFields(APPROACHES.map((approach) => [weightPath(approach), weights[approach]] as const)) : {},
+      ...(next.concludeWith !== undefined ? { concludeWith: next.concludeWith } : {}),
+      ...(next.methods ? { methods: next.methods } : {}),
     });
-  };
-  const methodValue = calculation.method.kind === "weighted" ? "ponderado" : calculation.method.approach;
+  }
+  const choice = concludedChoice(calculation);
+  const chosenRow = choice === "ponderado" ? undefined : summaryRows.find((row) => row.source === choice);
 
   return (
     <section className="grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby="conclusion-title">
@@ -309,14 +454,30 @@ export function ConclusionPanel(props: {
       <ConclusionSummaryEditor
         calculation={calculation}
         readOnly={readOnly}
-        onChange={(rows) => {
+        machinery={props.machinery === true}
+        weights={weights}
+        onWeights={(next) => {
+          if (next) setWeights(next);
+          else save({});
+        }}
+        onRows={(rows) => {
           setCalculation({ ...calculation, summaryRows: rows });
           save({ summaryRows: rows });
+        }}
+        onConclude={(picked) => {
+          if (picked === "ponderado") {
+            setCalculation({ ...calculation, method: weightedMethod, concludeWith: undefined });
+            save({ method: weightedMethod, concludeWith: null });
+            return;
+          }
+          const next: ConclusionMethod = { kind: "single", approach: summarySourceApproach(picked) };
+          setCalculation({ ...calculation, method: next, concludeWith: picked });
+          save({ method: next, concludeWith: picked });
         }}
       />
 
       <fieldset disabled={readOnly} className="grid gap-2 text-sm empty:hidden" data-conclusion-print-options>
-        {summaryRows.length === 1 ? (
+        {chosenRow ? (
           <label className="flex items-start gap-2">
             <Checkbox
               className="mt-0.5"
@@ -328,7 +489,7 @@ export function ConclusionPanel(props: {
               }}
             />
             <span>
-              El valor concluido lleva el nombre de la fila del resumen («{summaryRows[0].label}»)
+              El valor concluido lleva el nombre de la fila del resumen («{chosenRow.label}»)
               <span className="block text-xs text-muted-foreground">Apagado, conserva el nombre que le diste en el bloque (por ejemplo «Valor de mercado»).</span>
             </span>
           </label>
@@ -337,44 +498,12 @@ export function ConclusionPanel(props: {
 
       <div className={calcPart(1)}>
       <h4 className={CALC_SECTION_HEADING}>Cómo se concluye</h4>
-      <fieldset disabled={readOnly || summaryRows.length === 1} className="grid gap-3 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="conclusion-method">Se concluye con</FieldLabel>
-          <NativeSelect
-            id="conclusion-method"
-            className="w-full"
-            value={methodValue}
-            onChange={(event) => {
-              const value = event.target.value;
-              const next: ConclusionMethod = value === "ponderado" ? weightedMethod : { kind: "single", approach: value as Approach };
-              setCalculation({ ...calculation, method: next });
-              save({ method: next });
-            }}
-          >
-            {APPROACHES.map((approach) => (
-              <NativeSelectOption key={approach} value={approach} disabled={calculation.values[approach] === null}>
-                {APPROACH_LABELS[approach]}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value="ponderado">Ponderación de enfoques</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        {calculation.method.kind === "weighted" ? (
-          <div className="grid grid-cols-3 gap-2" onBlur={() => save({})}>
-            {APPROACHES.map((approach) => (
-              <Field key={approach}>
-                <FieldLabel htmlFor={`conclusion-weight-${approach}`} className="text-xs">Peso {approach} (%)</FieldLabel>
-                <FormulaInput
-                  id={`conclusion-weight-${approach}`}
-                  value={weights[approach]}
-                  disabled={calculation.values[approach] === null}
-                  onChange={(event) => setWeights((current) => ({ ...current, [approach]: event.target.value }))}
-                />
-              </Field>
-            ))}
-          </div>
-        ) : null}
-      </fieldset>
+      {props.onRestoreConcludedValue && !readOnly ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-highlight-strong/50 bg-highlight/10 p-2 text-sm" role="status" data-concluded-value-missing>
+          <span className="min-w-48 flex-1">El documento ya no tiene el recuadro del valor concluido: el dictamen no imprimirá el valor ni su cifra en letra.</span>
+          <Button type="button" size="sm" variant="outline" onClick={props.onRestoreConcludedValue}>Restaurar el recuadro</Button>
+        </div>
+      ) : null}
       {/* The justification written here before printed nothing: it is shown so it can be taken to «Cómo se concluye», which prints. */}
       {justification.trim() ? (
         <p className="rounded-md border bg-background p-2 text-xs text-muted-foreground" data-legacy-justification>
@@ -403,9 +532,7 @@ export function ConclusionPanel(props: {
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {summaryRows.length === 1
-            ? "El valor elegido en el resumen todavía no está calculado."
-            : calculation.method.kind === "weighted" ? "Los pesos de los enfoques con valor deben sumar 100 %." : "El enfoque elegido todavía no tiene valor."}
+          {choice === "ponderado" ? "Los pesos de los enfoques con valor deben sumar 100 %." : "El valor elegido para concluir todavía no está calculado."}
         </p>
       )}
       </div>

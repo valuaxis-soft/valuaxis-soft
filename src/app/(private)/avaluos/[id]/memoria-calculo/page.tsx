@@ -70,6 +70,7 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
             typography={pages.typography}
             propertyKind={loaded.propertyKind}
             unaccreditedNotice={unaccreditedNotice}
+            {...(loaded.issued ? {} : { workingNotes: loaded.workingNotes })}
           />
         </PagePresentationProvider>
       </div>

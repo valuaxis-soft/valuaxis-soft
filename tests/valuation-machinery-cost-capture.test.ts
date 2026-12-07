@@ -25,6 +25,7 @@ import {
   EMPTY_MACHINERY_INDEXATION,
   NOT_APPLICABLE_TEXT,
   appliedExchangeRate,
+  machineryCostFigures,
   emptyOffer,
   toMachineryCostEngineInput,
   type MachineryCostDto,
@@ -33,7 +34,10 @@ import {
 import { machineryInputSchema } from "../src/features/valuations/calculation/machinery-schemas";
 import { findMachinerySubjectLife, subjectWithLife } from "../src/features/valuations/calculation/machinery-subject-life";
 import { generatedConceptContainers } from "../src/features/valuations/components/editor/generated-concepts";
-import { ensureTableV2, numericCellProblem } from "../src/features/valuations/services/table";
+import { ensureTableV2, insertTableRow, numericCellProblem, setCellFormula, setColumnHidden } from "../src/features/valuations/services/table";
+import { buildFormulaIndex, compileFormula } from "../src/features/valuations/services/formula-references";
+import { applyValuationFormulas } from "../src/features/valuations/services/valuation-formulas";
+import { editGeneratedTable, sourceOf as sourceOfTable } from "../src/features/valuations/calculation/generated-table-layout";
 import type { AppSection, Block, Concept, TableContent } from "../src/features/valuations/model";
 
 const close = (actual: number, expected: number, label: string, tolerance = 1e-6) =>
@@ -168,4 +172,63 @@ test("the calculated concepts editor lists the block's only: a subbloque's are t
   assert.deepEqual(generatedConceptContainers(block), [], "no empty «—» concept under the subbloque's title");
   const withResult = { ...block, concepts: [{ id: "r", label: "Dispersión", value: "1.2", type: "text" } as Concept] } as Block;
   assert.deepEqual(generatedConceptContainers(withResult).map(({ container }) => container.id), ["b"]);
+});
+
+test("video 9.16, obs. 15–16: with only the quotation, the V.R.N. and the installed value print; the FEd waits for the age", () => {
+  // Invented: a national quotation of $525,000 (T.C. 1), 5 % customs and 5 % freight, no age yet.
+  const partial = cost({ item: { ...EMPTY_MACHINERY_ITEM, quotedPrice: 525_000, exchangeRate: 1, otherFactor: 1, customs: 0.05, freight: 0.05 } });
+  assert.equal(toMachineryCostEngineInput(partial).ok, false, "the engine still waits for the age");
+  const figures = machineryCostFigures(partial);
+  close(figures.quotedMxn ?? NaN, 525_000, "cotización en MXN");
+  close(figures.newReplacementValue ?? NaN, 525_000, "V.R.N. unitario");
+  close(figures.expensesRate ?? NaN, 0.1, "suma de gastos");
+  close(figures.installedValue ?? NaN, 577_500, "V.R.N. instalado");
+  assert.equal(figures.ageFactor, undefined);
+  assert.equal(figures.value, undefined);
+
+  const blocks = machineryCostBlocks(partial, null, { capture: true });
+  const value = (cell: unknown) => (cell && typeof cell === "object" && (cell as { kind?: string }).kind === "value" ? (cell as { value: string }).value.replace(/\s+/g, "") : "");
+  const unit = tableOf(blocks, machineryCostTableId("vrn-unitario"));
+  const unitRow = unit.columns.map((column) => value(unit.rows[0].cells[column.id]));
+  assert.equal(unitRow[6], "$525,000.00", unitRow.join(" | "));
+  assert.equal(unitRow[8], "$525,000.00", unitRow.join(" | "));
+  const installed = tableOf(blocks, machineryCostTableId("vrn-instalado"));
+  const first = installed.columns.map((column) => value(installed.rows[0].cells[column.id]));
+  assert.equal(first[first.length - 1], "$577,500.00", first.join(" | "));
+  const second = installed.columns.map((column) => value(installed.rows[1].cells[column.id]));
+  assert.equal(second[0], "$26,250.00", second.join(" | "));
+  assert.equal(second[1], "$26,250.00", second.join(" | "));
+  assert.equal(second[6], "$52,500.00", second.join(" | "));
+  // Every numeric cell reads as a figure: no red «—» while the age is missing.
+  for (const column of installed.columns) for (const row of installed.rows) assert.equal(numericCellProblem(installed, column.id, row.cells[column.id]), null, `${column.name}`);
+});
+
+test("video 9.16, obs. 18: a row of the appraiser's own reads the V.R.N. unitario of the other table, also before the age and with its columns hidden", () => {
+  // Invented: US$25,000 at 17.65 = $441,250.00; 5 % of it in a row added under «V.R.N. instalado del bien».
+  const partial = cost({ item: { ...EMPTY_MACHINERY_ITEM, quotedPrice: 25_000, exchangeRate: 17.65, otherFactor: 1, customs: 0.05, freight: 0.05 } });
+  const blocks = machineryCostBlocks(partial, null, { structure: true });
+  const sections: AppSection[] = [{ id: "costos", label: "COSTOS", title: "COSTOS", sourceFile: "", enabled: true, required: false, blocks }];
+  const replace = (id: string, change: (table: TableContent) => TableContent) => {
+    for (const block of blocks) for (const holder of [block, ...block.apartados]) holder.tables = holder.tables.map((table) => (table.id === id ? change(table) : table));
+  };
+  // As in his video: the calculation's columns of the unit table hidden.
+  replace(machineryCostTableId("vrn-unitario"), (table) => {
+    const v2 = ensureTableV2(table);
+    return setColumnHidden(setColumnHidden(v2, v2.columns[6].id, true), v2.columns[8].id, true) as unknown as TableContent;
+  });
+  const index = buildFormulaIndex(sections);
+  for (const text of ["=A1*[V.R.N. unitario del bien]!I1", "=A1*[V.R.N. unitario del bien]!G1"]) {
+    replace(machineryCostTableId("vrn-instalado"), (table) => editGeneratedTable(sourceOfTable(table) as unknown as TableContent, (shown) => {
+      const withRow = insertTableRow(ensureTableV2(shown), 2);
+      const compiled = compileFormula(text, { index, table: withRow });
+      assert.ok(compiled.ok, text);
+      return setCellFormula(withRow, withRow.rows[2].id, withRow.columns[0].id, compiled.formula) as unknown as TableContent;
+    }));
+    const computed = applyValuationFormulas(sections)[0].blocks
+      .flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)])
+      .find((table) => table.id === machineryCostTableId("vrn-instalado"));
+    const v2 = ensureTableV2(computed as TableContent);
+    const result = v2.formulaResults?.[`${v2.rows[2].id}:${v2.columns[0].id}`];
+    assert.deepEqual(result?.ok ? { ok: true, value: result.value } : result, { ok: true, value: 22_062.5 }, `${text}: ${JSON.stringify(result)}`);
+  }
 });

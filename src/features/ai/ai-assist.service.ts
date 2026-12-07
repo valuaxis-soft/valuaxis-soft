@@ -13,7 +13,7 @@ import { consumeAiRateLimit } from "@/security/rate-limit/ai-limit";
 import { AiGatewayError, type AiGateway, type AiUsage } from "./ai-gateway";
 import { getAiGateway } from "./ai-gateway-provider";
 import { DRAFT_TOO_LITTLE_DATA, DraftRejectedError, hasEnoughFacts, tableCells, usableFacts, usableTables, writeDraft, type DraftInput } from "./draft-writing";
-import { countProposed, extractListing, LISTING_TEXT_MIN, type ListingProposal } from "./listing-extraction";
+import { countProposed, extractListing, LISTING_TEXT_MIN, type ListingColumn, type ListingProposal } from "./listing-extraction";
 
 export const AI_NOT_ENABLED = "La asistencia con IA no está habilitada en esta instalación.";
 
@@ -29,17 +29,17 @@ export class AiAssistError extends Error {
   }
 }
 
-export type AiFeature = "LISTING_EXTRACT" | "DRAFT_WRITE";
-type RequestOrigin = { ip: string | null; userAgent: string | null };
+export type AiFeature = "LISTING_EXTRACT" | "LISTING_LINK" | "DRAFT_WRITE";
+export type RequestOrigin = { ip: string | null; userAgent: string | null };
 
 /** Not found for another organization's valuation; a concluded one is not assisted. */
-async function assertEditableValuation(publicId: string, user: Pick<AuthUser, "organizationId">) {
+export async function assertEditableValuation(publicId: string, user: Pick<AuthUser, "organizationId">) {
   const avaluo = await findValuation(prisma, publicId, user.organizationId);
   if (avaluo.BBloqueado) throw new ValuationWorkflowError("El avalúo está concluido; reábrelo para editarlo.", 409);
 }
 
 /** The provider, once the call is allowed: enabled, and within the limits of the user and the firm. */
-async function gatewayFor(user: Pick<AuthUser, "id" | "organizationId">): Promise<AiGateway> {
+export async function gatewayFor(user: Pick<AuthUser, "id" | "organizationId">): Promise<AiGateway> {
   const gateway = await getAiGateway();
   if (!gateway) throw new AiAssistError(AI_NOT_ENABLED, 503);
   const limit = consumeAiRateLimit(user);
@@ -53,7 +53,7 @@ const total = (usage: AiUsage[], key: "inputTokens" | "outputTokens" | "cacheRea
   usage.reduce((sum, item) => sum + item[key], 0);
 
 /** Who used which feature and what it cost. Sizes and counts only: no pasted text, no data, no answer. */
-function recordUsage(input: {
+export function recordUsage(input: {
   feature: AiFeature;
   publicId: string;
   user: Pick<AuthUser, "id" | "organizationId">;
@@ -85,15 +85,30 @@ function recordUsage(input: {
   });
 }
 
-function logFailure(feature: AiFeature, error: unknown) {
+export function logFailure(feature: AiFeature, error: unknown) {
   if (error instanceof AiGatewayError) console.warn(`[AI] ${feature} failed: ${error.kind}`);
 }
 
-/** The facts of a pasted listing, proposed for the comparable form. */
+/**
+ * The facts of a listing as text, read and verified: an answer that came cut
+ * or unreadable is asked once more (pasting the same listing again failed now
+ * and then, V8.12); twice is an error the appraiser can act on.
+ */
+export async function extractListingOnce(gateway: AiGateway, input: { text: string; url: string | null; columns?: readonly ListingColumn[] }) {
+  return extractListing(gateway, input).catch((error: unknown) => {
+    if (!(error instanceof AiGatewayError && error.kind === "invalid_output")) throw error;
+    return extractListing(gateway, input).catch((again: unknown) => {
+      if (again instanceof AiGatewayError && again.kind === "invalid_output") throw new AiAssistError(LISTING_UNREADABLE, 422);
+      throw again;
+    });
+  });
+}
+
+/** The facts of a pasted listing, proposed for the comparable form (and its own columns, when the card has them). */
 export async function proposeComparableFromListing(
   publicId: string,
   user: AuthUser,
-  input: { text: string; url: string | null },
+  input: { text: string; url: string | null; columns?: readonly ListingColumn[] },
   origin: RequestOrigin,
 ): Promise<ListingProposal> {
   await assertEditableValuation(publicId, user);
@@ -102,14 +117,7 @@ export async function proposeComparableFromListing(
   }
   const gateway = await gatewayFor(user);
   try {
-    const { proposal, usage } = await extractListing(gateway, input).catch((error: unknown) => {
-      // An answer that came cut or unreadable is asked once more: pasting the same listing again failed now and then (V8.12).
-      if (!(error instanceof AiGatewayError && error.kind === "invalid_output")) throw error;
-      return extractListing(gateway, input).catch((again: unknown) => {
-        if (again instanceof AiGatewayError && again.kind === "invalid_output") throw new AiAssistError(LISTING_UNREADABLE, 422);
-        throw again;
-      });
-    });
+    const { proposal, usage } = await extractListingOnce(gateway, input);
     await recordUsage({
       feature: "LISTING_EXTRACT", publicId, user, origin, usage: [usage], result: "EXITOSO",
       detail: { characters: input.text.length, proposed: countProposed(proposal), discarded: proposal.discarded.length },

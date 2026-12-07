@@ -183,7 +183,8 @@ function stripClientData(section: Pick<AppSection, "id">, block: Block, options:
 export function stripClientDataFromSections(sections: AppSection[], options: Pick<CopyOptions, "includeImages"> & { valuationTexts?: readonly string[] }): AppSection[] {
   const fromValuation = options.valuationTexts ? new Set(options.valuationTexts) : null;
   const isOwn: OwnText = (section, concept) => !fromValuation?.has(textKey(section, concept));
-  return sections.map((section) => ({
+  // The «Apuntes» are the appraiser's images of one valuation: a template does not carry them.
+  return sections.map(({ workingNotes: _notes, ...section }) => ({
     ...section,
     blocks: withoutCoverData(section).blocks.filter((block) => !isGeneratedBlock(block)).map((block) => stripClientData(section, block, options, isOwn)),
   }));
@@ -253,7 +254,8 @@ function withoutCoverData<T extends Pick<AppSection, "id" | "blocks">>(section: 
 export function buildDocumentTemplate(sections: AppSection[], options: TemplateOptions): DocumentTemplateContent {
   // What a valuation made with another template still has to review is not of this one.
   // Nor the name a valuation gave its document, which may tell its client: only the one written in the template's editor is the template's.
-  const kept = sections.map(({ inheritedTexts: _toReview, documentTitle, ...section }) => ({
+  // Nor its «Apuntes», the appraiser's images of that valuation.
+  const kept = sections.map(({ inheritedTexts: _toReview, workingNotes: _notes, documentTitle, ...section }) => ({
     ...section,
     ...(options.ownTexts && documentTitle !== undefined ? { documentTitle } : {}),
     blocks: withoutCoverData(section).blocks

@@ -101,9 +101,11 @@ export function PhoneVerificationSection({ initial }: { initial: PhoneVerificati
           <p data-phone-disabled>La verificación de teléfono todavía no está habilitada. Cuando lo esté, aquí podrás verificar tu celular.</p>
         ) : (
           <>
-            {view.required && !view.verified ? (
+            {!view.verified ? (
               <Alert data-phone-required>
-                <AlertDescription>Para crear avalúos necesitas tu teléfono verificado.</AlertDescription>
+                <AlertDescription>
+                  {view.required ? "Para crear y concluir avalúos necesitas tu teléfono verificado." : "Para concluir avalúos necesitas tu teléfono verificado."}
+                </AlertDescription>
               </Alert>
             ) : null}
 

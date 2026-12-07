@@ -181,6 +181,13 @@ export function documentPaletteVars(palette?: DocumentPalette | null): Record<st
  * without one. The editor draws the box in it too.
  */
 export const BOX_RULE_COLOR = "var(--doc-rule, #A9BCD6)";
+/**
+ * The shadow of a box with «Con sombra» from print rule 6: the palette's rule
+ * darkened, so it reads beside a box shaded in the palette's strong colour
+ * too (video 9.17, 09:03: the green «VALOR COMPARATIVO DE MERCADO» showed
+ * none, its light shadow lost against the white).
+ */
+export const BOX_SHADOW_COLOR = "color-mix(in srgb, var(--doc-rule, #A9BCD6) 55%, #1a1a1a)";
 /** The soft tone inside a box with «Con fondo tenue» (video 9.11), the palette's zebra, as the dictamen prints it. */
 export const BOX_TONE_COLOR = "var(--doc-zebra, #F1F5F9)";
 

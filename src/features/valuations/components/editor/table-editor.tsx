@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { TableContent } from "@/features/valuations/model";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { systemFormulaText } from "@/features/valuations/services/live-formulas";
+import { systemCellOf } from "@/features/valuations/calculation/generated-table-layout";
 import { CellNotice } from "./cell-notice";
 import { CellLinkStatus } from "./cell-link-status";
 import { withoutCellLink } from "@/features/valuations/services/cell-links";
@@ -50,6 +51,11 @@ import {
   setCellResultFormat,
   setColumnFormat,
   setColumnHidden,
+  setCheckBoxColumn,
+  checkBoxOf,
+  toggledCheckBox,
+  CHECK_BOX_ON,
+  CHECK_BOX_OFF,
   setColumnWidth,
   setRowHidden,
   sortTableRows,
@@ -114,7 +120,6 @@ import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
 import { ContentItemTransferMenu } from "./structure-transfer-actions";
-import { isOwnTable } from "@/features/valuations/calculation/generated-block-layout";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
@@ -447,6 +452,8 @@ type SelectionActions = {
   cut: () => void;
   paste: () => void;
   clearContents: () => void;
+  /** «Casilla ( X ) / ( )»: marks the cells, or unmarks them when all are marked. */
+  checkBox: () => void;
 };
 
 /** The selection of the table, for its cells, headers and row numbers. */
@@ -474,9 +481,17 @@ function withTableItems(groups: TableMenuGroup[], handlers: MenuHandlers, tableF
 /** Why units and decimals wait for a cell with data: headers and the title take only the style. */
 const ONLY_BODY_FORMAT_HINT = "Las unidades y los decimales son de las celdas con datos, no de los encabezados ni del título.";
 
-/** How a selected cell shows: shaded, and the active one framed. */
+/**
+ * How a selected cell shows: tinted and edged in a layer over what it holds,
+ * so the cells chosen read apart even over a field or a cell with a colour of
+ * its own (video 9.17, 03:41: «que se resalten un poquito más»); the active
+ * one framed.
+ */
+const SELECTED_CELL_CLASS =
+  "relative after:pointer-events-none after:absolute after:inset-0 after:z-[1] after:bg-primary/20 after:ring-1 after:ring-inset after:ring-primary/70 after:content-['']";
+
 const selectedCellClass = (selected: boolean, active: boolean) => cn(
-  selected && "bg-primary/10 dark:bg-primary/20",
+  selected && SELECTED_CELL_CLASS,
   active && "outline-2 outline-primary -outline-offset-2",
 );
 
@@ -731,6 +746,7 @@ function SortableColumnHeader({
     hidden,
     canHide: true,
     headerGroup: groupChoice ? { title: groupChoice.group.title, inside: groupChoice.inside } : null,
+    checkBoxes: Boolean(column.checkBox),
     // A table the calculation writes: its columns are hidden, not deleted, and its rows keep the calculation's order.
     reasons: calculatedColumnReasons(calculated, column.id),
   }), {
@@ -891,6 +907,11 @@ function capturedFieldHasFormula(address: { table: string; row: string; column: 
   return Boolean(field?.dataset.formula?.trim().startsWith("=") || (field?.dataset.systemFormula && !field.value));
 }
 
+/** What a figure of the calculation says of being written over (video 9.17): the calculation warns, it never blocks. */
+const TYPE_OVER_HINT = "Puedes escribir encima un valor o una fórmula; vacía la celda para volver a la cifra del sistema.";
+const typedOverHint = (formula: string | null) =>
+  `Escrita por ti sobre la cifra del sistema${formula ? ` (${formula})` : ""}: se imprime la tuya. Vacía la celda, o «Fórmula del sistema» en la barra, para volver a la del sistema.`;
+
 /** Why a figure whose formula is shown is not written in its cell. */
 const lockedFormulaNote = (lock: CalculatedTableLock | null) => (lock?.capture
   ? "Vinculada con Costos: se calcula sola y se cambia en las celdas que lee."
@@ -976,9 +997,23 @@ function EditableTableCell({
   const captured = capturedById || capturedByPlace;
   const captureAddress = capturedById ? addressById : addressByPlace;
   const list = useCellLists()?.of(row.id, column.id) ?? null;
-  const locked = !captured && isCalculatedCell(calculatedTable, row.id, column.id);
+  const calculatedCell = !captured && isCalculatedCell(calculatedTable, row.id, column.id);
+  // A figure of the calculation is typed over as any cell (video 9.17, 00:00: «no dejárselos bloqueados en nada de los
+  // cálculos»): what is written takes its place, marked, and emptied it is the calculation's again. Only a capture table
+  // linked with the cost approach keeps its cells there (it is unlinked to write in it).
+  const systemFigure = calculatedCell && !calculatedTable?.capture;
+  const locked = calculatedCell && !systemFigure;
+  const typedOver = systemFigure && cell?.typedOver === true;
   // A figure the calculation cannot give yet («—») in a table captured in place: marked from the start, in every row (video 8.7, 5:39).
-  const missingData = locked && Boolean(calculatedTable?.inPlace) && cell?.kind === "value" && cell.value.trim() === MISSING_FIGURE;
+  const missingData = calculatedCell && !typedOver && Boolean(calculatedTable?.inPlace) && cell?.kind === "value" && cell.value.trim() === MISSING_FIGURE;
+  // A check box «( X ) / ( )» of a table of his or a copy of the calculation's: marked with a click, as the calculation's
+  // (video 9.16, 21:00); typed in, through the keyboard or a double click, it is text again.
+  const boxText = cell?.kind === "value" ? cell.value : "";
+  const box = !captured && !calculatedCell && !readOnly && !isFormula && (cell === undefined || cell.kind === "value")
+    ? checkBoxOf(boxText) ?? (column.checkBox && !boxText.trim() ? { label: "", checked: false } : null)
+    : null;
+  const [editingBox, setEditingBox] = useState(false);
+  const beforeBoxClick = useRef<string | null>(null);
 
   /* ---- What was already written in the column, offered while typing ---- */
   const [typed, setTyped] = useState<string | null>(null);
@@ -996,10 +1031,21 @@ function EditableTableCell({
       rows: v2.rows.map((r) => {
         if (r.id !== row.id) return r;
         const format = r.cells[column.id]?.format;
-        return { ...r, cells: { ...r.cells, [column.id]: { kind: "value", value, ...(format ? { format } : {}) } } };
+        return { ...r, cells: { ...r.cells, [column.id]: { kind: "value", value, ...(format ? { format } : {}), ...(systemFigure ? { typedOver: true as const } : {}) } } };
       }),
     })));
   };
+  /** A figure of the calculation given back to it: the cell as the calculation writes it. */
+  const restoreSystemFigure = () => onUpdate(tableId, v2Updater((v2) => {
+    const written = systemCellOf(v2, row.id, column.id);
+    return { ...v2, rows: v2.rows.map((r) => (r.id !== row.id || !written ? r : { ...r, cells: { ...r.cells, [column.id]: written } })) };
+  }));
+  // The formula the calculation gives a figure with, to be read, changed or written over in its cell.
+  const lockedFormula = calculatedCell
+    ? calculatedTable?.capture?.formula?.(row.id, column.id) ?? systemFormulaText({ tableId, rowId: row.id, columnId: column.id }, index) ?? calculatedTable?.cellFormula?.(row.id, column.id) ?? null
+    : null;
+  // Only a formula that reads as one is offered to be changed in the cell; one in words is read in the bar.
+  const systemFormula = systemFigure && lockedFormula && compileFormula(lockedFormula, { index, table: tableV2 }).ok ? lockedFormula : null;
   // The reference of a row of a capture table: at each key «1», on the way to «13», was already another row's.
   const isRowRef = calculatedTable?.capture?.refColumn?.(column.id) ?? false;
   const [typedRef, setTypedRef] = useState<string | null>(null);
@@ -1014,7 +1060,12 @@ function EditableTableCell({
   const applyFormulaText = (text: string) => {
     const compiled = compileFormula(text, { index, table: tableV2 });
     if (compiled.ok) {
-      onUpdate(tableId, v2Updater((v2) => setCellFormula(v2, row.id, column.id, compiled.formula)));
+      onUpdate(tableId, v2Updater((v2) => {
+        const next = setCellFormula(v2, row.id, column.id, compiled.formula);
+        if (!systemFigure) return next;
+        // Written over a figure of the calculation: marked as his, so it is kept and the figure can come back.
+        return { ...next, rows: next.rows.map((r) => (r.id !== row.id || !r.cells[column.id] ? r : { ...r, cells: { ...r.cells, [column.id]: { ...r.cells[column.id], typedOver: true as const } } })) };
+      }));
       return;
     }
     toast.error("La fórmula no se aplicó", { description: compiled.message, duration: 12_000 });
@@ -1025,7 +1076,15 @@ function EditableTableCell({
     homeTableId: tableId,
     label: `${columnLetter(columnIndex)}${rowIndex + 1} · ${column.name.trim()}`,
     storedFormulaText: () => formulaText ?? (unreadFormula && cell?.kind === "value" ? cell.value : null),
+    systemFormulaText: systemFormula,
+    overridden: typedOver,
+    valueText: systemFigure ? () => (cell?.kind === "value" ? cell.value : "") : undefined,
     onCommit: (text) => {
+      // Emptied, or its own formula written again, a figure of the calculation is the calculation's.
+      if (systemFigure && !text.trim()) {
+        restoreSystemFigure();
+        return;
+      }
       if (!isFormulaText(text)) {
         setValue(text);
         return;
@@ -1081,10 +1140,6 @@ function EditableTableCell({
       : list?.warning ? list.warning
         : (result && !result.ok) || unreadReason || numericProblem ? title ?? null : null;
   const noticeTone = unreadFormula || numericProblem || missingData ? "error" as const : "warning" as const;
-  // The formula behind a figure the calculation gives, to be read in the bar when its cell is entered.
-  const lockedFormula = locked
-    ? calculatedTable?.capture?.formula?.(row.id, column.id) ?? systemFormulaText({ tableId, rowId: row.id, columnId: column.id }, index) ?? calculatedTable?.cellFormula?.(row.id, column.id) ?? null
-    : null;
   const lockedLabel = `${columnLetter(columnIndex)}${rowIndex + 1} · ${column.name.trim()}`;
   // The color of the reference that names this cell, in the formula being written anywhere.
   const referenceColor = highlights.get(tableId)?.get(formulaCellKey(row.id, column.id));
@@ -1270,6 +1325,7 @@ function EditableTableCell({
       if (action === "cut") return selection.actions.cut();
       if (action === "paste" || action === "paste-values") return selection.actions.paste();
       if (action === "clear") return selection.actions.clearContents();
+      if (action === "check-box") return selection.actions.checkBox();
     }
     switch (action) {
       case "copy":
@@ -1319,6 +1375,10 @@ function EditableTableCell({
         else write();
         return;
       }
+      case "check-box":
+        // A box keeps what it says before its mark («Nuevo igual ( X )»).
+        setValue(checkBoxOf(boxText) ? toggledCheckBox(boxText) : CHECK_BOX_ON);
+        return;
       case "remove-formula":
       case "clear":
         onUpdate(tableId, v2Updater((v2) => setCellFormula(v2, row.id, column.id, null)));
@@ -1392,7 +1452,8 @@ function EditableTableCell({
                 data-column-id={column.id}
                 data-row={rowIndex}
                 data-col={columnIndex}
-                data-calculated={locked ? "" : undefined}
+                data-calculated={calculatedCell && !typedOver ? "" : undefined}
+                data-typed-over={typedOver ? "" : undefined}
                 aria-invalid={numericProblem || noNumber || missingData ? true : undefined}
                 data-missing-data={missingData ? "" : undefined}
                 data-formula-warning={noNumber ? title : undefined}
@@ -1422,8 +1483,11 @@ function EditableTableCell({
                 }}
                 onBlur={(event) => {
                   setFocused(false);
+                  setEditingBox(false);
                   closeSuggestions();
                   commitRef();
+                  // A figure of the calculation typed over and left empty is the calculation's again.
+                  if (typedOver && cell?.kind === "value" && !cell.value.trim() && draftText === null) restoreSystemFigure();
                   if (!locked) onBlur(event);
                   // The bar stays while its text is being read or copied.
                   else if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest("[data-formula-bar]"))) end(fieldKey);
@@ -1445,13 +1509,16 @@ function EditableTableCell({
                   (factor || formatted) && "tabular-nums",
                   // A numeric cell with letters: a red border, and the reason when hovered.
                   numericProblem && draftText === null && "border border-destructive ring-1 ring-destructive/40 text-destructive dark:text-red-400",
-                  locked && "cursor-default rounded-sm bg-muted/70 tabular-nums",
+                  calculatedCell && !typedOver && "rounded-sm bg-muted/70 tabular-nums",
+                  locked && "cursor-default",
+                  // Written over the calculation's figure: in blue, as a figure typed over in the capture panels.
+                  typedOver && draftText === null && "rounded-sm bg-blue-50 text-blue-700 tabular-nums dark:bg-blue-950/40 dark:text-blue-300",
                   missingData && "ring-1 ring-destructive/60 text-destructive dark:text-red-400",
                   notice && "pl-4",
                   list?.warning && cn(LIVE_WARNING_CLASS, "rounded-sm"),
                 )}
                 data-cell-warning={list?.warning ?? undefined}
-                title={notice ? undefined : locked ? (missingData ? MISSING_DATA_HINT : calculatedTable?.capture ? CAPTURE_CELL_HINT : calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT) : title}
+                title={notice ? undefined : locked ? CAPTURE_CELL_HINT : typedOver ? typedOverHint(lockedFormula) : systemFigure ? (missingData ? MISSING_DATA_HINT : `${calculatedTable?.inPlace ? CALCULATED_IN_PLACE_HINT : CALCULATED_CELL_HINT} ${TYPE_OVER_HINT}`) : title}
                 // Bold, italic, underline and alignment chosen on a selection, as the dictamen prints them.
                 style={cellStyleCss(cellStyle)}
               />
@@ -1463,6 +1530,37 @@ function EditableTableCell({
                 </span>
               ) : null}
             </div>
+            {box && !editingBox && !formulaMode && !focused ? (
+              <button
+                type="button"
+                className={cn(
+                  "absolute inset-0 z-10 flex items-center rounded-sm px-1 text-xs whitespace-pre tabular-nums transition-colors motion-reduce:transition-none hover:bg-primary/10",
+                  box.label ? "justify-start" : "justify-center",
+                  box.checked && "font-semibold",
+                )}
+                style={cellStyleCss(cellStyle)}
+                aria-pressed={box.checked}
+                aria-label={`${box.label || column.name}: ${box.checked ? "marcada" : "sin marcar"}`}
+                title="Clic: marcar o desmarcar. Doble clic: escribir en la celda."
+                data-check-box={box.checked ? "on" : "off"}
+                data-row={rowIndex}
+                data-col={columnIndex}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  beforeBoxClick.current = boxText;
+                  setValue(toggledCheckBox(boxText || CHECK_BOX_OFF));
+                }}
+                onDoubleClick={() => {
+                  // The double click writes in the cell: the mark its first click changed stays as it was.
+                  if (beforeBoxClick.current !== null) setValue(beforeBoxClick.current);
+                  beforeBoxClick.current = null;
+                  setEditingBox(true);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+              >
+                {box.label ? `${box.label} ` : ""}{box.checked ? CHECK_BOX_ON : "(   )"}
+              </button>
+            ) : null}
             {list && !formulaMode && !writingFormula ? list.control : null}
             {isFormula && (
               <FunctionSquare className="h-3 w-3 shrink-0 text-blue-500 mr-1" />
@@ -1936,6 +2034,11 @@ export function TableEditorItem({
       case "sort-desc": onUpdate(table.id, v2Updater((v2) => sortTableRows(v2, columnId, action === "sort-asc" ? "asc" : "desc", formulaResults))); return;
       case "hide-column": onUpdate(table.id, v2Updater((v2) => setColumnHidden(v2, columnId, true))); return;
       case "show-column": onUpdate(table.id, v2Updater((v2) => setColumnHidden(v2, columnId, false))); return;
+      case "check-box-column": {
+        const on = !tableV2.columns.find((column) => column.id === columnId)?.checkBox;
+        onUpdate(table.id, v2Updater((v2) => setCheckBoxColumn(v2, columnId, on)));
+        return;
+      }
       case "delete-column": ctxDeleteColumn(columnId); return;
       default:
         return;
@@ -2054,10 +2157,31 @@ export function TableEditorItem({
     const compiled = compileFormula(text, { index: formulaIndex, table: tableV2 });
     return compiled.ok ? compiled.formula : null;
   };
-  // A figure the calculation writes (or that comes linked from it) is not cleared here: it would come back at once (video 8.6, 0:50).
+  // A figure linked from the cost approach is not written nor cleared here: it would come back at once (video 8.6, 0:50).
   const lockedPoint = (point: GridPoint) => {
     const { rowId, columnId } = cellAt(point);
-    return isCalculatedCell(calculated, rowId, columnId);
+    return isCalculatedCell(calculated, rowId, columnId) && Boolean(calculated?.capture);
+  };
+  // A figure the calculation gives is written over (video 9.17): what is pasted is marked as the appraiser's.
+  const systemPoint = (point: GridPoint) => {
+    const { rowId, columnId } = cellAt(point);
+    return isCalculatedCell(calculated, rowId, columnId) && !calculated?.capture;
+  };
+  /** The cells of the calculation written over, marked as the appraiser's; an empty one given back to the calculation. */
+  const markTypedOver = (v2: TableV2, points: GridPoint[]): TableV2 => {
+    const marked = new Map(points.filter(systemPoint).map((point) => [cellStyleKey(cellAt(point).rowId, cellAt(point).columnId), point]));
+    if (!marked.size) return v2;
+    return {
+      ...v2,
+      rows: v2.rows.map((row) => ({
+        ...row,
+        cells: Object.fromEntries(Object.entries(row.cells).map(([columnId, cell]) => {
+          if (!marked.has(cellStyleKey(row.id, columnId))) return [columnId, cell];
+          const empty = cell.kind === "value" && !cell.value.trim();
+          return [columnId, empty ? systemCellOf(v2, row.id, columnId) ?? cell : { ...cell, typedOver: true as const }];
+        })),
+      })),
+    };
   };
   const pasteCells = (plan: Array<{ point: GridPoint; text: string }>) => {
     const targets = plan.filter((item) => item.point.row >= 0 && displayColumns[item.point.col]);
@@ -2082,7 +2206,7 @@ export function TableEditorItem({
       return;
     }
     // One change of the table: one «Deshacer» takes the whole paste back.
-    if (own.length) onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, own, compile)));
+    if (own.length) onUpdate(table.id, v2Updater((v2) => markTypedOver(writeCellTexts(v2, own, compile), own.map((item) => item.point))));
     captured.forEach(({ field, text }) => writeCaptureCell(field, text));
     [...captured, ...own].forEach(({ point }, index) => {
       const element = cellElement(point);
@@ -2109,16 +2233,21 @@ export function TableEditorItem({
   const clearPoints = (points: GridPoint[]) => {
     const captured = points.filter((point) => point.row >= 0).flatMap((point) => captureCleaner(point) ?? []);
     const withContent = points.filter((point) => point.row >= 0 && hasContent(point));
-    const filled = withContent.filter((point) => !lockedPoint(point));
+    // A figure of the calculation is cleared only when it was written over: it goes back to the calculation's.
+    const typedOverPoint = (point: GridPoint) => tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""]?.typedOver === true;
+    const filled = withContent.filter((point) => !lockedPoint(point) && (!systemPoint(point) || typedOverPoint(point)));
     // What the calculation captures in those cells is emptied in its own fields, as typing over it does.
     captured.forEach((clear) => clear());
     if (!filled.length && captured.length) return;
     if (withContent.length > filled.length && !captured.length) {
-      toast.info(filled.length ? "Las cifras en gris no se borraron." : "Esta cifra no se borra aquí.", { description: lockedCellReason(calculated), duration: 10_000 });
+      toast.info(filled.length ? "Las cifras en gris no se borraron." : "Esta cifra no se borra aquí.", {
+        description: calculated?.capture ? lockedCellReason(calculated) : "Las calcula el sistema: escribe encima un valor o una fórmula para sustituirlas; vaciar lo que escribiste regresa la del sistema.",
+        duration: 10_000,
+      });
     }
     if (!filled.length) return;
     const cells = filled.map(cellAt);
-    clearCells({ count: filled.length, onClear: () => onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, cells.map((cell) => ({ ...cell, text: "" }))))) });
+    clearCells({ count: filled.length, onClear: () => onUpdate(table.id, v2Updater((v2) => markTypedOver(writeCellTexts(v2, cells.map((cell) => ({ ...cell, text: "" }))), filled))) });
   };
   const selection = useCellSelection({
     containerRef: sectionRef,
@@ -2172,6 +2301,22 @@ export function TableEditorItem({
         );
       },
       clearContents: () => clearPoints(selection.points),
+      checkBox: () => {
+        const open = selection.points.filter((point) => point.row >= 0 && !lockedPoint(point) && !systemPoint(point));
+        if (!open.length) return;
+        const textOf = (point: GridPoint) => {
+          const cell = tableV2.rows[point.row]?.cells[displayColumns[point.col]?.id ?? ""];
+          return cell?.kind === "value" ? cell.value : "";
+        };
+        const marked = open.every((point) => checkBoxOf(textOf(point))?.checked === true);
+        // Each box keeps what it says before its mark; all go marked, or unmarked when all were.
+        const written = (text: string) => {
+          const box = checkBoxOf(text);
+          const mark = marked ? CHECK_BOX_OFF : CHECK_BOX_ON;
+          return box?.label ? `${box.label} ${mark}` : mark;
+        };
+        onUpdate(table.id, v2Updater((v2) => writeCellTexts(v2, open.map((point) => ({ ...cellAt(point), text: written(textOf(point)) })))));
+      },
     };
   };
   const selectionActions = actionsFor(selectedKeys);
@@ -2284,7 +2429,7 @@ export function TableEditorItem({
         </div>
         <div className="flex items-center gap-1">
           {actions}
-          {isOwnTable(table) ? <ContentItemTransferMenu item={{ type: "table", id: table.id }} /> : null}
+          <ContentItemTransferMenu item={{ type: "table", id: table.id }} />
           {!readOnly ? (
             <ConfigHint label="Cómo se usa la tabla">
               {CELL_SELECTION_HINT} Clic derecho en una celda, en un encabezado o en el número de fila para más opciones. {tableHint}
@@ -2332,7 +2477,18 @@ export function TableEditorItem({
         </div>
       </div>
 
-      {hidden ? <p className="mb-2 text-xs font-medium text-highlight-strong" data-table-hidden="">Oculta: no sale en el dictamen.</p> : null}
+      {/* A hidden table must be seen as hidden at a glance (video 9.17, 02:26: «yo la tenía como mostrar… no sé por qué»). */}
+      {hidden ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-highlight bg-highlight/15 px-3 py-2 text-sm text-highlight-foreground" role="status" data-table-hidden="">
+          <EyeOff className="size-4 shrink-0 text-highlight-strong" aria-hidden="true" />
+          <span className="font-medium">Tabla oculta: no sale en el dictamen.</span>
+          {readOnly ? null : (
+            <Button type="button" size="sm" variant="outline" className="ml-auto h-7 gap-1" onClick={toggleHidden} data-show-table={table.id}>
+              <Eye className="size-3.5" aria-hidden="true" /> Mostrar en el dictamen
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {/* Too wide for the page even at the smallest letter: it suggests the page on its side. */}
       <TablePageFitNotice table={tableV2} formulaResults={formulaResults} readOnly={readOnly} />

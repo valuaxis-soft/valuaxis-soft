@@ -87,3 +87,26 @@ export function searchMapQuery(type: ComparableType, filters: SearchMapFilters |
   });
   return href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
 }
+
+/** A year typed in a filter, when it is one. */
+const typedYear = (value: string) => (/^\d{4}$/.test(value.trim()) ? Number(value.trim()) : null);
+
+/**
+ * The query string of /comparables for the map of «Buscar comparables» of
+ * machinery (QA of 6 dic 2026, video 9.17 obs. 5: «uniformarlo»): the
+ * machinery class only, for sale and for rent unless an operation is chosen,
+ * with the same words, kind, brand and years as its list.
+ */
+export function machineryMapQuery(filters: { q: string; operation: "" | "VENTA" | "RENTA"; kind: string; brand: string; yearMin: string; yearMax: string } | null) {
+  const types: ComparableType[] = filters?.operation === "VENTA" ? ["INMUEBLE_VENTA"] : filters?.operation === "RENTA" ? ["INMUEBLE_RENTA"] : ["INMUEBLE_VENTA", "INMUEBLE_RENTA"];
+  const href = buildComparableListHref({
+    types,
+    assetClass: "MAQUINARIA",
+    q: filters?.q.trim(),
+    kind: filters?.kind.trim() || "",
+    brand: filters?.brand.trim(),
+    yearMin: filters ? typedYear(filters.yearMin) : null,
+    yearMax: filters ? typedYear(filters.yearMax) : null,
+  });
+  return href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+}

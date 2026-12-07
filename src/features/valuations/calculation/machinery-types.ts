@@ -11,12 +11,15 @@ import {
   MACHINERY_CONSERVATION,
   MACHINERY_ROUNDING,
   ageFormulaUsesRating,
+  conservationFactor,
   customAgeFactor,
+  machineryAgeFactor,
   type MachineryAgeFormula,
   type MachineryCostInput,
   type MachineryFactors,
   type MachineryMarketInput,
 } from "../engine/machinery";
+import { effectiveUsefulLife } from "../engine/factors";
 import type { CapturedFormulas } from "./captured-formulas";
 import { MARKET_STATISTICS, printedStatisticsOf, type OfferLevel, type PrintedStatistics } from "./market-types";
 
@@ -117,7 +120,42 @@ export type MachineryItemDto = {
   maintenance: number;
   technological: number;
   economic: number;
+  /** Figures of the cost the calculation gives, typed over (video 9.17, 00:00: «no dejárselos bloqueados»); empty, its formula. */
+  figures?: Partial<Record<MachineryCostFigure, number>>;
 };
+
+/**
+ * The figures of the item the cost calculation gives, each by the key of its
+ * step: a figure typed over one takes its place and what follows is
+ * calculated with it (engine/trace.ts, `typeOver`).
+ */
+export const MACHINERY_COST_FIGURES = {
+  indexFactor: "meh.bien.indexacion.factor",
+  indexPrice: "meh.bien.indexacion.precio",
+  quotedMxn: "meh.bien.cotizacionMxn",
+  newReplacementValue: "meh.bien.vrnUnitario",
+  expensesRate: "meh.bien.gastos",
+  installedValue: "meh.bien.vrnInstalado",
+  ageFactor: "meh.bien.fed",
+  resultantFactor: "meh.bien.fre",
+  value: "meh.bien.vnr",
+} as const;
+export type MachineryCostFigure = keyof typeof MACHINERY_COST_FIGURES;
+
+/** The figures of an attachment the cost calculation gives, by the end of the key of their step. */
+export const MACHINERY_ATTACHMENT_FIGURES = {
+  expensesRate: "gastos",
+  installedValue: "vrnInstalado",
+  remainingLife: "vur",
+  ageFactor: "fed",
+  resultantFactor: "fre",
+  value: "vnr",
+} as const;
+export type MachineryAttachmentFigure = keyof typeof MACHINERY_ATTACHMENT_FIGURES;
+
+/** The totals of the cost typed over: the attachments' sum and the physical value. */
+export const MACHINERY_TOTAL_FIGURES = { attachmentsTotal: "meh.aditamentos.total", physicalValue: "meh.valorFisico" } as const;
+export type MachineryTotalFigure = keyof typeof MACHINERY_TOTAL_FIGURES;
 
 /**
  * «VALOR DE REPOSICIÓN NUEVO POR INDEXACIÓN» of the automobile book (rows
@@ -161,6 +199,8 @@ export type MachineryAttachmentDto = {
   maintenance: number;
   technological: number;
   economic: number;
+  /** Figures of its rows the calculation gives, typed over. */
+  figures?: Partial<Record<MachineryAttachmentFigure, number>>;
 };
 
 export type MachineryCostDto = {
@@ -175,6 +215,8 @@ export type MachineryCostDto = {
   indexation?: MachineryIndexationDto | null;
   /** How the item's FEd is worked out (videos 9.9 and 9.11); absent, the book's Ross-Heidecke. */
   ageFormula?: MachineryAgeFormula | null;
+  /** The attachments' total and the physical value typed over the calculation's. */
+  figures?: Partial<Record<MachineryTotalFigure, number>>;
 };
 
 export type MachineryOfferDto = {
@@ -416,8 +458,77 @@ export function toMachineryCostEngineInput(cost: MachineryCostDto): { ok: true; 
       conservationTwice: cost.conservationTwice,
       rounding: cost.rounding,
       ...(cost.ageFormula && cost.ageFormula.method !== "rossHeidecke" ? { ageFormula: cost.ageFormula } : {}),
+      ...withTypedCostFigures(cost),
     },
   };
+}
+
+/** The figures typed over the cost's, by the key of their step; nothing when none was. */
+function withTypedCostFigures(cost: MachineryCostDto): { typed?: Record<string, number> } {
+  const entries = <K extends string>(figures: Partial<Record<K, number>> | undefined, keyOf: (name: K) => string) =>
+    Object.entries(figures ?? {}).flatMap(([name, value]) => (typeof value === "number" && Number.isFinite(value) ? [[keyOf(name as K), value] as const] : []));
+  const typed = [
+    ...entries(cost.item.figures, (name: MachineryCostFigure) => MACHINERY_COST_FIGURES[name]),
+    ...cost.attachments.filter(isAttachmentComplete).flatMap((row) => entries(row.figures, (name: MachineryAttachmentFigure) => `meh.aditamentos.${row.ref}.${MACHINERY_ATTACHMENT_FIGURES[name]}`)),
+    ...entries(cost.figures, (name: MachineryTotalFigure) => MACHINERY_TOTAL_FIGURES[name]),
+  ];
+  return typed.length ? { typed: Object.fromEntries(typed) } : {};
+}
+
+/**
+ * The figures of the item that its data already give, while the whole cost
+ * cannot be computed yet (video 9.16, 21:40: with the quotation and the
+ * exchange rate captured, «Valor de cotización en MXN» and «V.R.N.
+ * unitario» stayed red because the age was not captured, three tables
+ * below): the quotation in pesos, the V.R.N., the expenses and the installed
+ * V.R.N. follow from the quotation alone; the FEd, the FRe and the V.N.R.
+ * from the age and the useful life. Each is absent until its data are there.
+ */
+export type MachineryCostFigures = Partial<{
+  indexation: { factor: number; adjustedPrice: number };
+  quotedMxn: number;
+  newReplacementValue: number;
+  expensesRate: number;
+  installedValue: number;
+  ageFactor: number;
+  resultantFactor: number;
+  value: number;
+}>;
+
+export function machineryCostFigures(cost: MachineryCostDto): MachineryCostFigures {
+  const { item } = cost;
+  const figures: MachineryCostFigures = {};
+  const rate = appliedExchangeRate(item);
+  const indexation = cost.indexation?.enabled ? cost.indexation : null;
+  if (indexation) {
+    const price = indexation.price ?? item.quotedPrice;
+    if (positive(price) && positive(indexation.originIndex) && indexation.currentIndex !== null && Number.isFinite(indexation.currentIndex)) {
+      const factor = indexation.currentIndex / indexation.originIndex;
+      figures.indexation = { factor, adjustedPrice: price * factor };
+      if (positive(rate)) figures.quotedMxn = price * factor * rate;
+    }
+  } else if (item.quotedPrice !== null && Number.isFinite(item.quotedPrice) && positive(rate)) {
+    figures.quotedMxn = item.quotedPrice * rate;
+  }
+  figures.expensesRate = MACHINERY_EXPENSES.reduce((total, expense) => total + item[expense.key], 0);
+  if (figures.quotedMxn !== undefined) {
+    figures.newReplacementValue = figures.quotedMxn * item.otherFactor;
+    figures.installedValue = figures.newReplacementValue * (1 + figures.expensesRate);
+  }
+  const usesRating = ageFormulaUsesRating(cost.ageFormula);
+  if (item.age !== null && item.age >= 0 && positive(item.usefulLife) && (!usesRating || isRating(item.rating)) && ageFormulaReadable(cost.ageFormula)) {
+    const life = effectiveUsefulLife(item.age, item.usefulLife, true);
+    const ratingFactor = isRating(item.rating) ? conservationFactor(item.rating) : 1;
+    try {
+      figures.ageFactor = machineryAgeFactor(cost.ageFormula && cost.ageFormula.method !== "rossHeidecke" ? cost.ageFormula : undefined, item.age, life, ratingFactor);
+      const conservation = cost.conservationTwice ? item.conservation : 1;
+      figures.resultantFactor = figures.ageFactor * conservation * item.maintenance * item.technological * item.economic;
+      if (figures.installedValue !== undefined) figures.value = figures.resultantFactor * figures.installedValue;
+    } catch {
+      // An own formula that cannot be computed: the FEd waits for it.
+    }
+  }
+  return figures;
 }
 
 export const AGE_FORMULA_UNREADABLE = "Revisa la fórmula propia del factor de edad: usa E (edad), VUT, VUR y Fcal, por ejemplo =1-(E/(E+VUT)).";

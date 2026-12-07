@@ -10,7 +10,7 @@ export async function GET() {
   try {
     const auth = await requireApiUser(AUTH_PERMISSIONS.viewBilling);
     if (!auth.ok) return auth.response;
-    return NextResponse.json({ data: await getBillingOverview(auth.user.organizationId, await getBillingGateway()) });
+    return NextResponse.json({ data: await getBillingOverview(auth.user.organizationId, await getBillingGateway(), new Date(), auth.user.id) });
   } catch (error) {
     return billingErrorResponse("BILLING_GET", error, "No se pudo cargar el plan de la organización.");
   }

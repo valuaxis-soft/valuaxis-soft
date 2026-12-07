@@ -143,7 +143,7 @@ const MASTER_IN_VALUATION: AcademicGrade = { level: "MAESTRIA", valuationProgram
 const read = (name: string | null, validCedula = true, grade: AcademicGrade | null = MASTER_IN_VALUATION): SepCheck =>
   ({ kind: "read", validCedula, cedulaNumber: "1234567", name, grade });
 const decide = (check: SepCheck, extra: Partial<Parameters<typeof decideAccreditation>[0]> = {}) =>
-  decideAccreditation({ userName: "Juan Pérez López", check, curpUsedByAnotherUser: false, previouslyRevoked: false, ...extra });
+  decideAccreditation({ userName: "Juan Pérez López", check, previouslyRevoked: false, ...extra });
 
 test("only a valid cédula whose name matches accredits on its own", () => {
   assert.deepEqual(decide(read("JUAN PEREZ LOPEZ")), { status: "ACREDITADO", automatic: "COINCIDE", reason: null, grade: MASTER_IN_VALUATION });
@@ -177,9 +177,7 @@ test("WA-03: only a specialty, master's or doctorate in valuation accredits; a l
   assert.match(withoutGrade.reason ?? "", /Falta confirmar el grado/);
 });
 
-test("a CURP of another account, or a revoked account, always goes to review", () => {
-  assert.equal(decide(read("JUAN PEREZ LOPEZ"), { curpUsedByAnotherUser: true }).status, "EN_REVISION");
-  assert.match(decide(read("JUAN PEREZ LOPEZ"), { curpUsedByAnotherUser: true }).reason ?? "", /otra cuenta/);
+test("a revoked account always goes to review", () => {
   assert.equal(decide(read("JUAN PEREZ LOPEZ"), { previouslyRevoked: true }).status, "EN_REVISION");
 });
 

@@ -4,9 +4,10 @@
  *   pnpm billing:credits balance <org>
  *   pnpm billing:credits adjust <org> <credits> "<reason>"   (positive grants, negative removes)
  *   pnpm billing:credits enforce <org> on|off                (BCobroPorAvaluo: block creating without balance)
- *   pnpm billing:credits payment <org> <avalúos> transferencia|deposito "<referencia>"
+ *   pnpm billing:credits payment <org> <avalúos> transferencia|deposito "<referencia>" [--usuario <correo>]
  *       (a transfer or cash deposit confirmed in the bank: credits the Avalúos Disponibles at the
- *        current unit price, once per reference, and emails the confirmation with the balance)
+ *        current unit price, once per reference, and emails the confirmation with the balance;
+ *        --usuario names who paid, so a discount the operator gave that person applies)
  * Works against any database: it is the way to grant courtesy credits, record
  * offline payments and turn the per-appraisal charge on in production, one
  * organization at a time.
@@ -16,7 +17,8 @@ import { adjustCredits, getCreditSummary, listCreditMovements, PAYMENT_METHODS, 
 import { prisma } from "../src/infrastructure/database/prisma-client";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const USAGE = 'Comando: balance <org> | adjust <org> <créditos> <motivo> | enforce <org> on|off | payment <org> <avalúos> transferencia|deposito "<referencia>"';
+const USAGE =
+  'Comando: balance <org> | adjust <org> <créditos> <motivo> | enforce <org> on|off | payment <org> <avalúos> transferencia|deposito "<referencia>" [--usuario <correo>]';
 
 async function findOrganization(selector: string | undefined) {
   if (!selector) throw new Error("Falta la organización (slug o id público).");
@@ -65,11 +67,20 @@ async function main() {
       return;
     }
     case "payment": {
-      const credits = Number(rest[0]);
-      const method = rest[1]?.toLowerCase() === "transferencia" ? PAYMENT_METHODS.transfer : rest[1]?.toLowerCase() === "deposito" ? PAYMENT_METHODS.deposit : null;
-      const reference = rest.slice(2).join(" ");
+      const flag = rest.indexOf("--usuario");
+      const buyerEmail = flag >= 0 ? rest[flag + 1] : undefined;
+      const args = flag >= 0 ? rest.slice(0, flag).concat(rest.slice(flag + 2)) : rest;
+      const credits = Number(args[0]);
+      const method = args[1]?.toLowerCase() === "transferencia" ? PAYMENT_METHODS.transfer : args[1]?.toLowerCase() === "deposito" ? PAYMENT_METHODS.deposit : null;
+      const reference = args.slice(2).join(" ");
       if (!method) throw new Error("La forma de pago es transferencia o deposito.");
-      const result = await recordOfflinePayment({ organizationId: organization.IdOrganizacion, credits, method, reference });
+      let buyerUserId: number | null = null;
+      if (flag >= 0) {
+        const buyer = buyerEmail ? await prisma.usuario.findFirst({ where: { SCorreo: { equals: buyerEmail.trim(), mode: "insensitive" } }, select: { IdUsuario: true } }) : null;
+        if (!buyer) throw new Error(`No existe un usuario con el correo ${buyerEmail ?? "(vacío)"}.`);
+        buyerUserId = buyer.IdUsuario;
+      }
+      const result = await recordOfflinePayment({ organizationId: organization.IdOrganizacion, credits, method, reference, buyerUserId });
       console.log(header);
       console.log(
         result.credited

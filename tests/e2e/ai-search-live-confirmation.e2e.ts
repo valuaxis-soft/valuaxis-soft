@@ -87,7 +87,7 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   await page.addInitScript("globalThis.__name = (target) => target");
   await page.goto(`${ORIGIN}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.getByText("ENF. MERCADO VENTA").locator("visible=true").first().click({ timeout: 120_000 });
-  const open = page.locator("[data-machinery-ai-search]").first();
+  const open = page.locator("[data-machinery-search-comparables]").first();
   const shown = await open.waitFor({ timeout: 30_000 }).then(() => true, () => false);
   if (!shown) {
     t.skip("«Buscar con IA» está apagada en este servidor");
@@ -96,6 +96,14 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   }
   await open.click();
   const dialog = page.getByRole("dialog").last();
+  // «Buscar comparables» opens on the firm's base, as in the markets of real estate (video 9.17): the AI search is its other tab.
+  const aiTab = dialog.getByRole("button", { name: "Buscar con IA en la web" });
+  if (!(await aiTab.isVisible().catch(() => false))) {
+    t.skip("«Buscar con IA» está apagada en este servidor");
+    await context.close();
+    return;
+  }
+  await aiTab.click();
   const rows = dialog.locator("tr[data-ai-row-band]");
   const ready = await rows.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   if (!ready) {

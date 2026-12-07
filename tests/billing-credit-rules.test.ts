@@ -11,6 +11,7 @@ import {
   createCreditDecision,
   creditMovementLabel,
   creditSummary,
+  discountedUnitPrice,
   isValidMovement,
   packagePricing,
   preTaxAmountFor,
@@ -18,6 +19,7 @@ import {
   stripePackageLookupKey,
   stripePackageProductId,
 } from "../src/features/billing/credit-rules";
+import { MAX_GIFT_CREDITS, isValidDiscountPercent } from "../src/features/billing/operator-benefit-rules";
 import { bankTransferForDisplay } from "../src/features/billing/payment-instructions";
 import { buildBillingNoticeHtml, buildBillingNoticeText } from "../src/features/notifications/templates/billing-notice";
 
@@ -199,4 +201,19 @@ test("the billing notice email lays out the lines, the details and the link, esc
   const html = buildBillingNoticeHtml(content);
   assert.match(html, /Despacho &lt;Prueba&gt;/);
   assert.match(html, /<strong>\$510\.00 MXN<\/strong>/);
+});
+
+test("A3: the operator's discount takes the percent off the $170.00 with IVA, and subtotal + IVA is exactly what is charged", () => {
+  const unit = { packageId: "x", subtotal: 146.55, tax: 23.45, total: 170, taxPercent: 16 };
+  assert.deepEqual(discountedUnitPrice(unit, 30), { packageId: "x", subtotal: 102.59, tax: 16.41, total: 119, taxPercent: 16 });
+  assert.equal(discountedUnitPrice(unit, 40).total, 102);
+  assert.equal(discountedUnitPrice(unit, 12.5).total, 148.75);
+  for (const percent of [5, 12.5, 33, 50, 99.5]) {
+    const price = discountedUnitPrice(unit, percent);
+    assert.equal(Math.round(price.subtotal * 100) + Math.round(price.tax * 100), Math.round(price.total * 100), `${percent} %`);
+  }
+  for (const valid of [0.5, 1, 30, 99.5]) assert.equal(isValidDiscountPercent(valid), true, String(valid));
+  for (const invalid of [0, -5, 100, 120, 30.3, Number.NaN]) assert.equal(isValidDiscountPercent(invalid), false, String(invalid));
+  assert.equal(MAX_GIFT_CREDITS, 100);
+  assert.equal(creditMovementLabel("AJUSTE", { kind: "OPERATOR_GIFT" }), "Regalo");
 });

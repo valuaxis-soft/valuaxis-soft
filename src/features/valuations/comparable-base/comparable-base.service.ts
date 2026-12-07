@@ -48,6 +48,8 @@ export type ComparableBaseItem = {
   /** «Edad (años)» and, for machinery, «Año». */
   age: number | null;
   year: number | null;
+  /** A machine's brand and model («Caterpillar 420F»), so a list of machines tells them apart; null for a property. */
+  brandModel: string | null;
   /** «USD» for an offer in dollars (its price is the pesos at its rate); null in pesos. */
   currency: "USD" | null;
   priceInCurrency: number | null;
@@ -216,6 +218,13 @@ export async function comparableSuggestions(organizationId: number, type: Compar
   return suggestionsFrom(rows.map((row) => ({ address: asRecord(row.address), property: asRecord(row.property), sameType: row.type === type })));
 }
 
+/** A machine's or vehicle's brand, without accents or case (comparable-machinery). */
+const MACHINE_BRAND = Prisma.sql`unaccent(lower(COALESCE(c."JPropiedadSnapshot"->'machinery'->>'brand', '')))`;
+/** Its model year: the one of its machinery data, else the property's own (as the list shows it). */
+const MACHINE_YEAR = Prisma.sql`COALESCE(
+  CASE WHEN jsonb_typeof(c."JPropiedadSnapshot"->'machinery'->'year') = 'number' THEN (c."JPropiedadSnapshot"->'machinery'->>'year')::numeric END,
+  CASE WHEN jsonb_typeof(c."JPropiedadSnapshot"->'details'->'year') = 'number' THEN (c."JPropiedadSnapshot"->'details'->>'year')::numeric END)`;
+
 /** The filters of the list (and of the map) as conditions over `c`, `p` and `t`; the text is matched word by word. */
 export function comparableBaseConditions(params: ComparableListParams, today: string, firmMonths: number): Prisma.Sql[] {
   const range = rangeCondition;
@@ -237,6 +246,8 @@ export function comparableBaseConditions(params: ComparableListParams, today: st
     ...(params.operation ? [Prisma.sql`${OPERATION} = ${params.operation}`] : []),
     ...classCondition(params.assetClass),
     ...kindCondition(params.kind),
+    ...wordsIn(MACHINE_BRAND, params.brand || undefined),
+    ...range(MACHINE_YEAR, params.yearMin, params.yearMax),
     ...constructionTypeCondition(params.constructionType),
     ...landUseCondition(params.landUse),
     ...wordsIn(Prisma.sql`unaccent(lower(COALESCE(c."JPublicacionSnapshot"->>'sourceName', '')))`, params.source || undefined),
@@ -322,6 +333,7 @@ export async function listComparableBase(
     const operation = text(property.operationType);
     const details = asRecord((property.details ?? null) as Prisma.JsonValue);
     const listing = asRecord((publication.details ?? null) as Prisma.JsonValue);
+    const machinery = asRecord((property.machinery ?? null) as Prisma.JsonValue);
     const kindDetails = { kind: text(details.kind), kindLabel: text(details.kindLabel), assetClass: isComparableClass(details.assetClass) ? details.assetClass : null };
     const usd = listing.currency === "USD";
     return {
@@ -342,7 +354,8 @@ export async function listComparableBase(
       assetClass: comparableClassOf({ assetClass: kindDetails.assetClass, constructionType: text(property.constructionType) }),
       age: finite(details.age),
       // A machine's «Año» is the one of its data (comparable-machinery); a property's, its own.
-      year: finite(asRecord((property.machinery ?? null) as Prisma.JsonValue).year) ?? finite(details.year),
+      year: finite(machinery.year) ?? finite(details.year),
+      brandModel: [text(machinery.brand), text(machinery.model)].filter(Boolean).join(" ") || null,
       currency: usd ? "USD" : null,
       priceInCurrency: usd ? finite(listing.priceInCurrency) : null,
       exchangeRate: usd ? finite(listing.exchangeRate) : null,
