@@ -23,7 +23,7 @@ import { costFormulaPlaces } from "../calculation/cost-document";
 import type { CostCalculationDto } from "../calculation/cost-types";
 import { COST_PERCENT_FIELDS, costEngineConfig, toCostEngineInput } from "../calculation/cost-types";
 import type { ConclusionCalculationDto } from "../calculation/conclusion-types";
-import { CONCLUSION_PERCENT_FIELDS, canConclude, conclusionEngineConfig, conclusionInput } from "../calculation/conclusion-types";
+import { CONCLUSION_PERCENT_FIELDS, canConclude, conclusionEngineConfig, conclusionInput, methodSource, summarySourceLabel } from "../calculation/conclusion-types";
 import { roundDecimal } from "../calculation/free-formula";
 import { INCOME_PERCENT_FIELDS, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "../calculation/income-types";
 import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "../calculation/machinery-types";
@@ -495,7 +495,8 @@ function formulaFieldLabel(path: string, rows: Record<string, (index: number) =>
       parts.push(`Precio de venta del comparable ${next}`);
       index += 1;
     } else if (segment === "weights" && next !== undefined) {
-      parts.push(`Peso del ${(APPROACH_LABELS[next as Approach] ?? next).toLowerCase()}`);
+      // A block of «Métodos alternativos» goes by its name, given in `names`.
+      parts.push(names[next] ? `Peso de ${names[next]}` : `Peso del ${(APPROACH_LABELS[next as Approach] ?? next).toLowerCase()}`);
       index += 1;
     } else if (next === undefined) {
       parts.push(names[segment] ?? FIELD_LABELS[segment] ?? inputName(segment));
@@ -648,7 +649,10 @@ export function engineRuns(calculations: MemoryCalculations, printVersion = CURR
       key: "MOTOR.CONCLUSION",
       title: "Conclusión",
       sectionKey: "CONCLUSIONES",
-      captured: typedFormulas(conclusion.formulas, conclusion, { percent: CONCLUSION_PERCENT_FIELDS }),
+      captured: typedFormulas(conclusion.formulas, conclusion, {
+        percent: CONCLUSION_PERCENT_FIELDS,
+        names: Object.fromEntries((conclusion.methods ?? []).map((method) => [methodSource(method.id), `«${summarySourceLabel(methodSource(method.id), conclusion.methods)}»`])),
+      }),
       ...(canConclude(conclusion)
         ? run((trace) => concludeValue(conclusionInput(conclusion), conclusionEngineConfig(conclusion), trace))
         : { trace: null, pending: "Elige con qué enfoque se concluye, o una ponderación que sume 100 %." }),

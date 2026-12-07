@@ -29,7 +29,7 @@ import {
   type SummarySource,
 } from "@/features/valuations/calculation/conclusion-types";
 import { sameMethodValues } from "@/features/valuations/calculation/alternative-method-values";
-import { APPROACH_LABELS, concludeValue, type Approach } from "@/features/valuations/engine/conclusion";
+import { APPROACH_LABELS, concludeValue, type Approach, type WeightKey } from "@/features/valuations/engine/conclusion";
 import { DEFAULT_ENGINE_CONFIG, type RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { formulaOr, formulasOfFields, type CapturedFormulas } from "@/features/valuations/calculation/captured-formulas";
@@ -44,7 +44,9 @@ import { conclusiveLabelRefusal } from "@/features/valuations/services/intangibl
 import { CONCLUSION_KEYS, conclusionSourceLabels, summaryRowFigure } from "@/features/valuations/calculation/conclusion-document";
 
 const APPROACHES: Approach[] = ["costos", "mercado", "ingresos"];
-const weightPath = (approach: Approach) => `method.weights.${approach}`;
+const weightPath = (key: WeightKey) => `method.weights.${key}`;
+/** The weights as typed, by approach or by block of «Métodos alternativos» (`metodo:<id>`). */
+type WeightTexts = Partial<Record<WeightKey, string>>;
 const MARKET_SOURCE_LABELS: Record<NonNullable<ConclusionCalculationDto["marketSource"]>, string> = {
   INMUEBLE_VENTA: "inmuebles",
   TERRENO_VENTA: "terrenos",
@@ -135,8 +137,8 @@ function ConclusionSummaryEditor({
   calculation: ConclusionCalculationDto;
   readOnly: boolean;
   machinery: boolean;
-  weights: Record<Approach, string>;
-  onWeights: (weights: Record<Approach, string> | null) => void;
+  weights: WeightTexts;
+  onWeights: (weights: WeightTexts | null) => void;
   onRows: (rows: ConclusionSummaryRow[]) => void;
   onConclude: (choice: SummarySource | "ponderado") => void;
 }) {
@@ -179,7 +181,8 @@ function ConclusionSummaryEditor({
     <fieldset disabled={readOnly} className={calcPart(0)} data-conclusion-summary>
       <h4 className={CALC_SECTION_HEADING}>Resumen de valores y con cuál se concluye</h4>
       <FieldDescription>
-        Marca en «Mostrar» los valores que se imprimen en el resumen (con el nombre que escribas) y elige con cuál se concluye, o la ponderación de enfoques.
+        Marca en «Mostrar» los valores que se imprimen en el resumen (con el nombre que escribas) y elige con cuál se concluye, o la ponderación de enfoques
+        (que también puede pesar los métodos alternativos que elijas).
         Cada bloque de «Métodos alternativos» es un método: su valor es la cifra de su recuadro de valor.
       </FieldDescription>
       <div className="overflow-x-auto">
@@ -240,18 +243,36 @@ function ConclusionSummaryEditor({
               <td className="py-1.5 pr-2 font-medium" colSpan={2}>
                 Ponderación de enfoques
                 {choice === "ponderado" ? (
-                  <div className="mt-2 grid max-w-md grid-cols-3 gap-2" onBlur={() => onWeights(null)}>
+                  <div className="mt-2 grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3" onBlur={() => onWeights(null)} data-conclusion-weights>
                     {APPROACHES.map((approach) => (
                       <Field key={approach}>
                         <FieldLabel htmlFor={`conclusion-weight-${approach}`} className="text-xs font-normal">Peso {approach} (%)</FieldLabel>
                         <FormulaInput
                           id={`conclusion-weight-${approach}`}
-                          value={weights[approach]}
+                          value={weights[approach] ?? ""}
                           disabled={calculation.values[approach] === null}
                           onChange={(event) => onWeights({ ...weights, [approach]: event.target.value })}
                         />
                       </Field>
                     ))}
+                    {/* Each block of «Métodos alternativos» may be weighted too (7 Dec 2026), under the name of its block. */}
+                    {methods.map((method, index) => {
+                      const key = methodSource(method.id);
+                      return (
+                        <Field key={key} data-weight-source={key}>
+                          <FieldLabel htmlFor={`conclusion-weight-method-${index}`} className="text-xs font-normal">
+                            <span className="line-clamp-2 break-words" title={summarySourceLabel(key, methods)}>Peso {summarySourceLabel(key, methods)} (%)</span>
+                          </FieldLabel>
+                          <FormulaInput
+                            id={`conclusion-weight-method-${index}`}
+                            value={weights[key] ?? ""}
+                            // A weight given before the block lost its figure can still be cleared.
+                            disabled={method.value === null && !weights[key]}
+                            onChange={(event) => onWeights({ ...weights, [key]: event.target.value })}
+                          />
+                        </Field>
+                      );
+                    })}
                   </div>
                 ) : null}
               </td>
@@ -321,7 +342,7 @@ export function ConclusionPanel(props: {
   const { valuationId } = props;
   const [calculation, setCalculation] = useState<ConclusionCalculationDto | null>(null);
   const [justification, setJustification] = useState("");
-  const [weights, setWeights] = useState<Record<Approach, string>>({ costos: "", mercado: "", ingresos: "" });
+  const [weights, setWeights] = useState<WeightTexts>({ costos: "", mercado: "", ingresos: "" });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -333,8 +354,9 @@ export function ConclusionPanel(props: {
     if (next.method.kind === "weighted") {
       const saved = next.method.weights;
       // A weight typed as a formula reads back as typed.
-      const weight = (approach: Approach) => formulaOr(next.formulas, weightPath(approach), String((saved[approach] ?? 0) * 100));
-      setWeights({ costos: weight("costos"), mercado: weight("mercado"), ingresos: weight("ingresos") });
+      const weight = (key: WeightKey) => formulaOr(next.formulas, weightPath(key), String((saved[key] ?? 0) * 100));
+      const methodKeys = (Object.keys(saved) as WeightKey[]).filter(isMethodSource);
+      setWeights({ costos: weight("costos"), mercado: weight("mercado"), ingresos: weight("ingresos"), ...Object.fromEntries(methodKeys.map((key) => [key, weight(key)])) });
     }
   };
   const enqueueSave = useSerializedSave(async (settings: {
@@ -398,9 +420,11 @@ export function ConclusionPanel(props: {
     );
   }
 
+  // The approaches always carry their weight, as before; a method only once one is typed, so a weighting of approaches stores as it did.
+  const weightKeys: WeightKey[] = [...APPROACHES, ...(Object.keys(weights) as WeightKey[]).filter((key) => isMethodSource(key) && (weights[key] ?? "").trim() !== "")];
   const weightedMethod: ConclusionMethod = {
     kind: "weighted",
-    weights: Object.fromEntries(APPROACHES.map((approach) => [approach, (parseDecimal(weights[approach]) ?? 0) / 100])),
+    weights: Object.fromEntries(weightKeys.map((key) => [key, (parseDecimal(weights[key] ?? "") ?? 0) / 100])),
   };
   const method = calculation.method.kind === "weighted" ? weightedMethod : calculation.method;
   const current = { ...calculation, method };
@@ -427,7 +451,7 @@ export function ConclusionPanel(props: {
       concludedNameFromRow: next.concludedNameFromRow ?? calculation.concludedNameFromRow === true,
       valueChart: next.valueChart ?? calculation.valueChart === true,
       // The weights' formulas go with the weights; concluding with one approach has none.
-      formulas: sent.kind === "weighted" ? formulasOfFields(APPROACHES.map((approach) => [weightPath(approach), weights[approach]] as const)) : {},
+      formulas: sent.kind === "weighted" ? formulasOfFields(weightKeys.map((key) => [weightPath(key), weights[key] ?? ""] as const)) : {},
       ...(next.concludeWith !== undefined ? { concludeWith: next.concludeWith } : {}),
       ...(next.methods ? { methods: next.methods } : {}),
     });
@@ -532,7 +556,7 @@ export function ConclusionPanel(props: {
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {choice === "ponderado" ? "Los pesos de los enfoques con valor deben sumar 100 %." : "El valor elegido para concluir todavía no está calculado."}
+          {choice === "ponderado" ? "Los pesos de los enfoques y métodos con valor deben sumar 100 %." : "El valor elegido para concluir todavía no está calculado."}
         </p>
       )}
       </div>
