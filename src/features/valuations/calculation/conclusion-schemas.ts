@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { capturedFormulasSchema } from "./captured-formulas";
-import { MAX_SUMMARY_METHODS, METHOD_SOURCE_PREFIX, SUMMARY_SOURCES, type SummarySource } from "./conclusion-types";
+import { MAX_SUMMARY_METHODS, METHOD_SOURCE_PREFIX, SUMMARY_SOURCES, type MethodSummarySource, type SummarySource } from "./conclusion-types";
 import { roundingSchema } from "./market-schemas";
 import { INTANGIBLE_REFUSAL_MESSAGE, mentionsIntangibles } from "../services/intangible-labels";
 
@@ -11,6 +11,13 @@ const summarySource = z.union([
   z.enum(SUMMARY_SOURCES),
   z.string().trim().max(160).regex(new RegExp(`^${METHOD_SOURCE_PREFIX}[\\w:.-]+$`)).transform((value) => value as SummarySource),
 ]);
+const methodKey = z.string().trim().max(160).regex(new RegExp(`^${METHOD_SOURCE_PREFIX}[\\w:-]+$`)).transform((value) => value as MethodSummarySource);
+/**
+ * A weight: of an approach, or of a block of «Métodos alternativos» by its id
+ * (7 Dec 2026). Weights by approach only, as stored before, read as always.
+ */
+const weights = z.partialRecord(z.union([approach, methodKey]), z.number().finite().min(0).max(1))
+  .refine((given) => Object.keys(given).length <= 3 + MAX_SUMMARY_METHODS, "Demasiados pesos.");
 const methodValue = z.object({
   id: z.string().trim().min(1).max(150),
   label: z.string().trim().max(200),
@@ -24,7 +31,7 @@ const summaryRow = z.object({
 export const conclusionSettingsSchema = z.object({
   method: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("single"), approach }),
-    z.object({ kind: z.literal("weighted"), weights: z.partialRecord(approach, z.number().finite().min(0).max(1)) }),
+    z.object({ kind: z.literal("weighted"), weights }),
   ]),
   justification: z.string().trim().max(4000).nullable().transform((value) => value || null),
   rounding: roundingSchema.optional(),

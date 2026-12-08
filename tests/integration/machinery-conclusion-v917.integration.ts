@@ -69,6 +69,33 @@ test("obs. 14 and 17: a method of «Métodos alternativos» is a value the valua
   assert.equal(await concludedValue(fixture), 960_000);
 });
 
+test("7 Dec 2026: the weighting weighs a block of «Métodos alternativos» with the approaches", async () => {
+  const fixture = await machineryFixture();
+  await saveMachineryCalculation(fixture.publicId, fixture.user, machineryInputSchema.parse({ cost: workbookCost, market: workbookMarket }));
+  const helio = methodSource("bloque-helio");
+  // 933,000 × 40 % + 980,000 × 30 % + 850,000 × 30 % = 922,200 → 920,000 with the conclusion's rounding; the method's weight typed as a formula.
+  await saveConclusionSettings(fixture.publicId, fixture.user, {
+    method: { kind: "weighted", weights: { costos: 0.4, mercado: 0.3, ingresos: 0, [helio]: 0.3 } },
+    justification: null,
+    formulas: { [`method.weights.${helio}`]: "=10+20" },
+    methods: [{ id: "bloque-helio", label: "Helio de Caires", value: 850_000 }],
+  });
+  const back = await getConclusionCalculation(fixture.publicId, fixture.organizationId);
+  assert.deepEqual(back.method, { kind: "weighted", weights: { costos: 0.4, mercado: 0.3, ingresos: 0, [helio]: 0.3 } });
+  assert.equal(back.formulas?.[`method.weights.${helio}`], "=10+20");
+  assert.equal(await concludedValue(fixture), 920_000);
+
+  // The block loses its figure: its weight no longer counts and 70 % does not conclude, as an approach without a value.
+  await saveConclusionSettings(fixture.publicId, fixture.user, {
+    method: back.method,
+    justification: null,
+    methods: [{ id: "bloque-helio", label: "Helio de Caires", value: null }],
+  });
+  const valuation = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
+  const row = await prisma.resumenValor.findUniqueOrThrow({ where: { IdVersionAvaluo: (valuation.IdVersionTrabajo ?? valuation.IdVersionFinal)! } });
+  assert.equal(row.NValorConcluido, null);
+});
+
 test("R1: a machinery market value adopted outside ±30 % holds back concluding; within the range it concludes", async () => {
   const fixture = await machineryFixture();
   // The workbook's mean is 1,004,837.78 and its median 978,738.73: 2,000,000 is far above both.

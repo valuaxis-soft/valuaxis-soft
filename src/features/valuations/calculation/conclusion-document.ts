@@ -11,14 +11,14 @@
  * as the calculation's on every sync).
  */
 import { amountInWords } from "../engine/amount-in-words";
-import { APPROACH_LABELS, type Approach, type ConclusionResult } from "../engine/conclusion";
+import { APPROACH_LABELS, type ConclusionResult, type WeightKey } from "../engine/conclusion";
 import { roundIfSet } from "../engine/rounding";
 import type { AppSection, Block, Concept, ConceptValueFormat } from "../model";
 import { appraisedGoodWording } from "../services/appraised-good-wording";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { followsSigners, withSignerValues } from "../services/document-signers";
 import type { ValuationSignature } from "../services/valuation-signatures";
-import { conclusionEngineConfig, summaryRowValues, summarySourceLabel, type ConclusionCalculationDto } from "./conclusion-types";
+import { conclusionEngineConfig, isMethodSource, summaryRowValues, summarySourceLabel, type ConclusionCalculationDto } from "./conclusion-types";
 import { MACHINERY_PROPERTY_TYPE } from "./machinery-types";
 
 const NOT_APPLICABLE = "NO APLICA";
@@ -330,9 +330,10 @@ export function conclusionSourceLabels(calculation: ConclusionCalculationDto): R
     : rows.length === 1
     ? summarySourceLabel(rows[0].source, calculation.methods)
     : method.kind === "weighted"
-      ? `Ponderación de enfoques (${(Object.entries(method.weights) as Array<[Approach, number | undefined]>)
+      ? `Ponderación de enfoques (${(Object.entries(method.weights) as Array<[WeightKey, number | undefined]>)
           .filter(([, weight]) => (weight ?? 0) > 0)
-          .map(([approach, weight]) => `${APPROACH_LABELS[approach].toLowerCase()} ${Math.round((weight ?? 0) * 100)} %`).join(", ")})`
+          // A block of «Métodos alternativos» goes by the name of its block (7 Dec 2026).
+          .map(([key, weight]) => `${isMethodSource(key) ? summarySourceLabel(key, calculation.methods) : APPROACH_LABELS[key].toLowerCase()} ${Math.round((weight ?? 0) * 100)} %`).join(", ")})`
       : APPROACH_LABELS[method.approach];
   return {
     ...Object.fromEntries(rows.map((row, index) => [summaryConceptId(index), summarySourceLabel(row.source, calculation.methods)])),

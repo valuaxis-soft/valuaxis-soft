@@ -2,7 +2,7 @@
  * Conclusion of the valuation as the editor and the API exchange it: the value
  * each approach stored, how the appraiser concludes, and the concluded value.
  */
-import type { Approach, ConclusionInput } from "../engine/conclusion";
+import { weightedTerms, type Approach, type ConclusionInput, type WeightKey, type WeightedValue } from "../engine/conclusion";
 import { DEFAULT_ENGINE_CONFIG, withRounding, type EngineConfig } from "../engine/config";
 import type { CapturedFormulas, PercentFields } from "./captured-formulas";
 import type { ReportApproach } from "../services/report-approaches";
@@ -74,7 +74,7 @@ export type ConclusionSettingsDto = {
   valueChart?: boolean;
   /** Excel ROUND digits of the concluded value, the appraiser's choice; undefined keeps the default, null is no rounding. */
   rounding?: number | null;
-  /** Formulas typed in the weights ("method.weights.costos"); absent keeps the stored ones whose value did not change. */
+  /** Formulas typed in the weights ("method.weights.costos", "method.weights.metodo:<id>"); absent keeps the stored ones whose value did not change. */
   formulas?: CapturedFormulas;
   /**
    * The value the valuation concludes with, chosen among all of them (video
@@ -155,9 +155,25 @@ export function summaryRowsWith(
 }
 
 /**
+ * The blocks of «Métodos alternativos» a weighting weighs, with the value and
+ * the name each prints with in the resumen; none when it weighs approaches
+ * only, so the weighting of before computes as always.
+ */
+function weightedMethods(calculation: Pick<ConclusionCalculationDto, "method" | "methods">): Partial<Record<WeightKey, WeightedValue>> | undefined {
+  if (calculation.method.kind !== "weighted") return undefined;
+  const keys = (Object.keys(calculation.method.weights) as WeightKey[]).filter(isMethodSource);
+  if (!keys.length) return undefined;
+  return Object.fromEntries(keys.map((key) => [key, {
+    label: summarySourceLabel(key, calculation.methods),
+    value: summarySourceValue({ methods: calculation.methods }, key),
+  }]));
+}
+
+/**
  * What the engine concludes with: the method over the approach values as
  * always, except when the resumen lists one value only: then that value is
- * the concluded one, through the approach slot it belongs to.
+ * the concluded one, through the approach slot it belongs to. A weighting
+ * takes the blocks of «Métodos alternativos» it weighs too (7 Dec 2026).
  */
 export function conclusionInput(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available" | "methods" | "concludeWith">): ConclusionInput {
   // The value chosen to conclude with, wherever it is (video 9.17, 14:08).
@@ -167,7 +183,10 @@ export function conclusionInput(calculation: Pick<ConclusionCalculationDto, "val
     return { values: { costos: null, mercado: null, ingresos: null, [approach]: value }, method: { kind: "single", approach } };
   }
   const rows = summaryRowValues(calculation);
-  if (rows.length !== 1 || rows[0].value === null) return { values: calculation.values, method: calculation.method };
+  if (rows.length !== 1 || rows[0].value === null) {
+    const others = weightedMethods(calculation);
+    return { values: calculation.values, method: calculation.method, ...(others ? { others } : {}) };
+  }
   const approach = summarySourceApproach(rows[0].source);
   return { values: { costos: null, mercado: null, ingresos: null, [approach]: rows[0].value }, method: { kind: "single", approach } };
 }
@@ -179,9 +198,8 @@ export function defaultMethod(values: Record<Approach, number | null>): Conclusi
 }
 
 export function canConclude(calculation: Pick<ConclusionCalculationDto, "values" | "method" | "summaryRows" | "available" | "methods" | "concludeWith">) {
-  const { values, method } = conclusionInput(calculation);
+  const { values, method, others } = conclusionInput(calculation);
   if (method.kind === "single") return values[method.approach] !== null;
-  const weights = method.weights;
-  const used = (Object.keys(weights) as Approach[]).filter((key) => (weights[key] ?? 0) > 0 && values[key] !== null);
-  return used.length > 0 && Math.abs(used.reduce((sum, key) => sum + (weights[key] ?? 0), 0) - 1) < 1e-9;
+  const used = weightedTerms(values, method.weights, others);
+  return used.length > 0 && Math.abs(used.reduce((sum, term) => sum + term.weight, 0) - 1) < 1e-9;
 }
