@@ -21,6 +21,7 @@ import {
   pasteApartado,
   removeContent,
   pasteBlock,
+  type ApartadoBeside,
   type ContainerAddress,
   type ContentItem,
   type ContentRef,
@@ -55,7 +56,7 @@ type StructureTransfer = {
   duplicateBlock: (sectionId: string, blockId: string) => void;
   duplicateApartado: (sectionId: string, blockId: string, apartadoId: string) => void;
   moveBlock: (sectionId: string, blockId: string, destinationSectionId: string) => void;
-  moveApartado: (source: Required<ContainerAddress>, destination: BlockAddress, position?: TransferPosition) => void;
+  moveApartado: (source: Required<ContainerAddress>, destination: BlockAddress, position?: TransferPosition, beside?: ApartadoBeside) => void;
   moveConcepts: (source: ContainerAddress, conceptIds: string[], destination: ContainerAddress, position?: TransferPosition) => boolean;
   /** Concepts, images and tables chosen together: moved, copied, duplicated or deleted in one step (video 9.9, 01:31). */
   moveContent: (source: ContainerAddress, refs: ContentRef[], destination: ContainerAddress, position?: TransferPosition) => boolean;
@@ -154,8 +155,8 @@ export function StructureTransferProvider({
     moveBlock: (sectionId, blockId, destinationSectionId) => {
       apply((current) => moveBlockToSection(current, sectionId, blockId, destinationSectionId), "Bloque movido.");
     },
-    moveApartado: (source, destination, position) => {
-      apply((current) => moveApartadoTo(current, source, destination, position), "Apartado movido.");
+    moveApartado: (source, destination, position, beside) => {
+      apply((current) => moveApartadoTo(current, source, destination, position, beside), "Apartado movido.");
     },
     moveConcepts: (source, conceptIds, destination, position) =>
       apply((current) => moveConceptsTo(current, source, conceptIds, destination, position), conceptIds.length === 1 ? "Concepto movido." : "Conceptos movidos."),

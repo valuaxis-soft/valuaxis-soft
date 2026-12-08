@@ -192,6 +192,8 @@ const isMarkedCell = (text: string) => /^\(\s*x\s*\)$/i.test(text.trim());
 const ALIGN_ORDER = { start: 0, center: 1, end: 2 } as const;
 const LONG_LABEL = 60;
 const BOX_ALIGN = { start: "mr-auto", center: "mx-auto", end: "ml-auto" } as const;
+/** Where a line of boxes, each as wide as what it holds, sits (print rules, entry 7). */
+const LINE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
 
 /** Boxes of one position, grouped in lines: a box joins the line while it sits further right than the one before. */
 function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["position"]) {
@@ -251,7 +253,9 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   const documentFrame = usePagePresentation().tableFrame;
   const style = framedOnly ? boxStyleOf(tableV2) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
-  const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
+  // Print rules, entry 7: the lines as the editor shows them, each label measured on one line (video 10.2, 11:21).
+  const asEditor = printsWith(version, 7);
+  const lines = printedBoxLines(arrangeBoxes(tableV2, undefined, undefined, { oneLineLabels: asEditor }), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
@@ -271,14 +275,16 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
         </div>
       ) : (
         <div
-          className={fitted ? "flex flex-wrap items-start gap-x-2.5 gap-y-1.5" : "grid items-start gap-x-2.5"}
+          className={fitted
+            ? (asEditor ? cn("flex flex-nowrap items-start gap-x-2.5 gap-y-1.5", style.fit && LINE_SIDE[line.align]) : "flex flex-wrap items-start gap-x-2.5 gap-y-1.5")
+            : "grid items-start gap-x-2.5"}
           style={fitted ? undefined : { gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }}
           data-box-line={line.boxes.length}
           data-box-line-fit={fitted ? "" : undefined}
           key={line.id}
         >
           {line.boxes.map((box) => (
-            <ConclusionBox box={box} className={fitted ? (style.fit ? FIT_CONTENT_BOX : FITTED_BOX) : "min-w-0"} textOf={textOf} look={look} key={box.id} />
+            <ConclusionBox box={box} className={fitted ? cn(style.fit ? FIT_CONTENT_BOX : FITTED_BOX, asEditor && "min-w-0") : "min-w-0"} textOf={textOf} look={look} key={box.id} />
           ))}
         </div>
       )))}

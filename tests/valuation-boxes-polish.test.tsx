@@ -46,10 +46,26 @@ test("rule 4: the boxes of a line share it by what each holds and the one that d
   assert.doesNotMatch(before, /data-box-line-fit|flex-\[1_1_auto\]/);
 });
 
+const pairOf = (html: string) => html.match(/<div[^>]*data-box-line="2"[^>]*>/)?.[0] ?? "";
+const linesIn = (html: string, attribute: string) => [...html.matchAll(new RegExp(`${attribute}="(\\d)"`, "g"))].map((match) => Number(match[1]));
+
+test("rule 7: the boxes are measured with each label on one line and a line prints whole, as the editor shows it", () => {
+  // Video 10.2, 11:21: «según están en el mismo nivel… y me aparecen diferente». The three labels read whole
+  // on one line: two share the line and the third goes under them, in the editor and in the dictamen alike.
+  const now = print(7);
+  assert.deepEqual(linesIn(now, "data-box-line"), [2, 1]);
+  assert.match(pairOf(now), /flex-nowrap/);
+  assert.doesNotMatch(pairOf(now), /flex-wrap/);
+  // A dictamen concluded before keeps its line of three, which the page wrapped.
+  assert.deepEqual(linesIn(print(6), "data-box-line"), [3]);
+  assert.match(lineOf(print(6)), /flex-wrap/);
+});
+
 test("the editor lays the line out as the dictamen does and draws the frame in the colour it prints in", () => {
   const editor = renderToStaticMarkup(createElement(GeneratedTableEditor, { table: table as unknown as TableContent, readOnly: false, onUpdate: () => undefined }));
-  assert.match(lineOf(editor), /class="[^"]*flex flex-wrap[^"]*"/);
-  assert.equal([...editor.matchAll(/class="[^"]*flex-\[1_1_auto\][^"]*"[^>]*style="border-color:var\(--doc-rule, #A9BCD6\)"/g)].length, 3);
+  assert.deepEqual(linesIn(editor, "data-box-line"), linesIn(print(7), "data-box-line"), "the same lines as the dictamen");
+  assert.match(pairOf(editor), /class="[^"]*flex flex-nowrap[^"]*"/);
+  assert.equal([...editor.matchAll(/class="[^"]*flex-\[1_1_auto\][^"]*"[^>]*style="border-color:var\(--doc-rule, #A9BCD6\)"/g)].length, 2);
   assert.equal(BOX_RULE_COLOR, "var(--doc-rule, #A9BCD6)");
   // The dictamen's frame: the same variable and the same colour of always.
   assert.match(print(4), /border-\[var\(--doc-rule,#A9BCD6\)\][^"]*"[^>]*data-conclusion-box="sujeto"/);

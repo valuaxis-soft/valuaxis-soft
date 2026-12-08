@@ -470,8 +470,12 @@ export function ValuationEditorPanel(props: {
     const apartado = section.blocks.find((block) => block.id === blockId)?.apartados.find((item) => item.id === apartadoId);
     return apartado ? apartadoCrossBlockReason(section, apartado) : null;
   };
-  const handleApartadoBlockMove = ({ apartadoId, fromBlockId, toBlockId, boundary }: ApartadoBlockMove) => {
+  const handleApartadoBlockMove = ({ apartadoId, fromBlockId, toBlockId, boundary, beside }: ApartadoBlockMove) => {
     if (!transfer) return;
+    if (beside) {
+      transfer.moveApartado({ sectionId: section.id, blockId: fromBlockId, apartadoId }, { sectionId: section.id, blockId: toBlockId }, { placement: "end" }, beside);
+      return;
+    }
     const destination = section.blocks.find((block) => block.id === toBlockId);
     const flowRow = boundary && destination ? resolveBlockFlowV2(destination)?.rows.find((row) => row.id === boundary.structuralRowId) : undefined;
     const first = flowRow?.items[0];

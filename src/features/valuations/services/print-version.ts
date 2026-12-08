@@ -152,8 +152,20 @@
  *    with a note that the V.R.N. unitario comes from the indexation, and the
  *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
  *    2026; machinery-document.ts).
+ * 7. Videos 10.2 and 10.3 (8 Dec 2026), things side by side print as the
+ *    editor shows them:
+ *    - The boxes of a line are measured with each label on one line, as
+ *      they print, and a line prints whole, as the editor shows it, never
+ *      moved down by the page (video 10.2, 11:21: «según están en el mismo
+ *      nivel… y me aparecen diferente»; conclusion-boxes.ts,
+ *      `oneLineLabels`). A line of boxes «Ajustar al contenido» keeps the
+ *      side it was put on (left, centre or right).
+ *    - The table of «Medidas y colindancias» prints in its place, beside
+ *      another table too, with «Linderos y colindancias según» under it;
+ *      before, it printed first and the rest of the subbloque after it
+ *      (video 10.2, 15:21; terreno-preview-modules.tsx).
  */
-export const CURRENT_PRINT_VERSION = 6;
+export const CURRENT_PRINT_VERSION = 7;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

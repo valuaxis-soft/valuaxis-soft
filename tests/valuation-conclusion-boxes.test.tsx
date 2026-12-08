@@ -62,7 +62,7 @@ const amount = (label: string, value = "$ 1,000.00", extra: object = {}) => ({ l
 const CONSTRUCTIONS = [
   box("subtotal", "end", [amount("Subtotal:")]),
   box("superficie", "start", [amount("Superficie valuada:", "236.00 m²")]),
-  box("medio", "center", [amount("Valor Unitario Medio ($/m²):")]),
+  box("medio", "center", [amount("Valor Unitario Medio ($/m²):", "$ 1.00")]),
   box("valor", "end", [amount("B) Valor de las Construcciones:", "$ 4,290,000.00", { emphasis: "strong" })]),
 ];
 const tableWith = (summaryBoxes: TableSummaryBox[], id = "motor-x-tabla") =>
@@ -86,7 +86,9 @@ test("without an arrangement the boxes fill lines of up to three in their places
     box("valores", "end", [amount("Renta Prom. Homologada ($/m²/mes):", "$ 130.22")]),
     box("valor", "end", [amount("RENTA MENSUAL ESTIMADA:", "$ 31,000.00", { emphasis: "total" })]),
   ];
-  assert.deepEqual(shape(arrangeBoxes(v2(tableWith(market)))), ["bottom:sujeto+dispersion+valores", "bottom:valor"]);
+  // Print rules 7: «Renta Prom. Homologada» reads on one line, so it does not fit in a third beside two others.
+  assert.deepEqual(shape(arrangeBoxes(v2(tableWith(market)))), ["bottom:sujeto+dispersion", "bottom:valores", "bottom:valor"]);
+  assert.deepEqual(shape(arrangeBoxes(v2(tableWith(market)), undefined, undefined, { oneLineLabels: false })), ["bottom:sujeto+dispersion+valores", "bottom:valor"]);
   const top = [box("lote", "start", [amount("Lote:")], "top"), box("mercado", "end", [amount("Valor:")], "top")];
   assert.deepEqual(shape(arrangeBoxes(v2(tableWith(top)))), ["top:lote+mercado"]);
 });
@@ -94,7 +96,11 @@ test("without an arrangement the boxes fill lines of up to three in their places
 test("a wide box takes half of the line or all of it: nothing is cut", () => {
   const view = (label: string, value = "$ 1.00") => ({ title: "", rows: [{ label, value, hidden: false }] }) as never;
   assert.equal(boxUnits(view("Subtotal:")), 2);
-  assert.equal(boxUnits(view("VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA):", "$ 3,780,000.00")), 3);
+  assert.equal(boxUnits(view("VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA):", "$ 3,780,000.00")), 6, "print rules 7: its label on one line, as it prints");
+  assert.equal(boxUnits(view("Renta homologada a utilizar ($/m²/mes):", "$ 150.00")), 3);
+  // Before print rules 7 a label counted in two lines (a dictamen concluded with them keeps its lines).
+  assert.equal(boxUnits(view("VALOR COMPARATIVO DE MERCADO (TERRENOS EN VENTA):", "$ 3,780,000.00"), false), 3);
+  assert.equal(boxUnits(view("Renta homologada a utilizar ($/m²/mes):", "$ 150.00"), false), 2);
   assert.equal(boxUnits(view("x".repeat(120), "$ 3,780,000.00")), 6);
   const wide = [box("a", "start", [amount("Uno:")]), box("b", "center", [amount("Dos:")]), box("c", "end", [amount(`${"palabra ".repeat(14)}:`)])];
   assert.deepEqual(shape(arrangeBoxes(v2(tableWith(wide)))), ["bottom:a+b", "bottom:c"]);
@@ -188,8 +194,10 @@ test("a closing table given more columns or a hidden one stays the table the app
 test("a box goes to another line, beside another, over the table or to a side of its own line, and it prints there", () => {
   const table = tableWith(CONSTRUCTIONS);
   let layout: GeneratedTableLayout = {};
-  const now = () => arrangeBoxes(laid(table, layout));
-  const move = (id: string, target: Parameters<typeof withBoxMoved>[3]) => { layout = withBoxMoved(layout, arrangeBoxes(laid(table, layout)), id, target); };
+  // Printed with rules 3 (`print`), a label measured in two lines, as they were.
+  const old = { oneLineLabels: false };
+  const now = () => arrangeBoxes(laid(table, layout), undefined, undefined, old);
+  const move = (id: string, target: Parameters<typeof withBoxMoved>[3]) => { layout = withBoxMoved(layout, now(), id, target); };
   move("superficie", { kind: "new", position: "top", before: null, align: "center" });
   assert.deepEqual(shape(now()), ["top:superficie", "bottom:medio+subtotal", "bottom:valor"]);
   assert.equal(now().lines[0].align, "center");
