@@ -10,7 +10,7 @@ import {
   type ValuationSectionDefinition,
 } from "@/features/valuations/sections/section-registry";
 import { getInitialSectionTemplate } from "@/features/valuations/sections";
-import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, Apartado, OwnTitles, TableContent, ValueChartStyle } from "@/features/valuations/model";
+import type { Block, BlockFlowV2, ConceptType, ConceptValueFormat, ContentLayout, HeaderDataSettings, HeaderExtraField, Apartado, OwnTitles, TableContent, ValueChartStyle } from "@/features/valuations/model";
 import { isBoundaryDistanceValueFormat } from "@/features/valuations/services/concept-value-format";
 import {
   hydrateBlockMetadata,
@@ -36,6 +36,7 @@ import { statusView, type StatusCatalog } from "@/features/firm/valuation-status
 import { DOCUMENT_SAVE_KEY } from "@/features/valuations/services/save-marks";
 import { readSaveMark } from "@/features/valuations/services/save-marks.service";
 import { printVersionOf, printsWith } from "@/features/valuations/services/print-version";
+import { issuedLetterheadOf, type IssuedLetterhead } from "@/features/valuations/services/issued-letterhead";
 
 export type ValuationListItem = {
   id: string;
@@ -70,6 +71,8 @@ export type ValuationDetail = ValuationListItem & {
   locked: boolean;
   /** The print rules its dictamen follows: a concluded one keeps those it was concluded with (services/print-version.ts). */
   printVersion: number;
+  /** The firm's data a concluded one was issued with (services/issued-letterhead.ts); absent, the firm's of today. */
+  issuedLetterhead?: IssuedLetterhead;
   /** The mark of its document, which the next save is based on (save-marks.ts); null when it cannot be known. */
   saveMark: number | null;
   /** The reviewer approved it «En revisión» (migration 059); null otherwise. */
@@ -162,6 +165,8 @@ export type ValuationBlockDto = {
   conceptPresentation?: import("@/features/valuations/services/concept-presentation").ConceptPresentation;
   /** The carátula's company header block: the extra header data. */
   headerFields?: HeaderExtraField[];
+  /** The carátula's company header block: the firm's data hidden or written here. */
+  headerData?: HeaderDataSettings;
   /** The carátula's company header block: the size of the principal cover image. */
   coverImageSize?: CoverImageSize;
   photoGrid?: BlockMetadata["photoGrid"];
@@ -515,6 +520,7 @@ async function mapValuationDetail(
     ownStatus: valuation.SEstadoPropio,
     locked: valuation.BBloqueado,
     printVersion,
+    ...(issuedLetterheadOf(content?.JConfiguracionCalculo, concluded) ? { issuedLetterhead: issuedLetterheadOf(content?.JConfiguracionCalculo, concluded) } : {}),
     saveMark,
     reviewApprovedAt: valuation.DFechaRevisionAprobada,
     createdAt: valuation.DFechaCreacion,
@@ -893,6 +899,7 @@ function mapNodeToBlock(node: DbNode, label: string, read: TextReader): Valuatio
     conceptPresentation: blockMetadata.conceptPresentation,
     flowSpacingBeforePx: blockMetadata.flowSpacingBeforePx,
     ...(blockMetadata.headerFields ? { headerFields: blockMetadata.headerFields } : {}),
+    ...(blockMetadata.headerData ? { headerData: blockMetadata.headerData } : {}),
     ...(blockMetadata.coverImageSize ? { coverImageSize: blockMetadata.coverImageSize } : {}),
     ...(blockMetadata.coverImageRemoved ? { coverImageRemoved: blockMetadata.coverImageRemoved } : {}),
     ...(blockMetadata.coverImageCaptions ? { coverImageCaptions: blockMetadata.coverImageCaptions } : {}),

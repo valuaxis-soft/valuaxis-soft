@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CaratulaCoverModule } from "../src/features/valuations/components/caratula-preview-modules";
 import { ImageCaptionLine } from "../src/features/valuations/components/document-image";
-import { headerFieldShown } from "../src/features/valuations/components/editor/caratula-editor";
+import { headerDatum } from "../src/features/valuations/services/document-header-data";
 import { ImageFramingControl, framingNote } from "../src/features/valuations/components/editor/image-framing-control";
 import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { firmFormChanged } from "../src/features/firm/components/firm-settings-form";
@@ -65,9 +65,17 @@ test("9.7.2: the zoom comes before the sliders and the note keeps its room, so n
 });
 
 test("9.7.19: the header shows the firm's datum where the valuation has none, and its own when it has one", () => {
-  assert.deepEqual(headerFieldShown("", "Calle Inventada 10, Guadalajara"), { value: "Calle Inventada 10, Guadalajara", inherited: true });
-  assert.deepEqual(headerFieldShown("  ", null), { value: "", inherited: false });
-  assert.deepEqual(headerFieldShown("Otra dirección", "Calle Inventada 10"), { value: "Otra dirección", inherited: false });
+  const firm = { name: "Equipo", legalName: null, rfc: null, address: "Calle Inventada 10, Guadalajara", phone: null, email: null, logoUrl: null };
+  const caratula = (direccionEmpresa: string) => ({ direccionEmpresa, telefonoEmpresa: "", correoEmpresa: "" });
+  assert.deepEqual(
+    { value: headerDatum(caratula(""), firm, "direccion").value, source: headerDatum(caratula(""), firm, "direccion").source },
+    { value: "Calle Inventada 10, Guadalajara", source: "firm" },
+  );
+  assert.equal(headerDatum(caratula("  "), { ...firm, address: null }, "direccion").value, "");
+  assert.deepEqual(
+    { value: headerDatum(caratula("Otra dirección"), firm, "direccion").value, source: headerDatum(caratula("Otra dirección"), firm, "direccion").source },
+    { value: "Otra dirección", source: "own" },
+  );
 });
 
 test("9.7.4: the firm's form knows when it holds changes not saved", () => {

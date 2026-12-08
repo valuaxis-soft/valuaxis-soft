@@ -3,6 +3,7 @@
 import React, { type ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
   FieldDescription,
@@ -45,7 +46,16 @@ import {
   HEADER_EXTRA_VALUE_MAX,
   MAX_HEADER_EXTRA_FIELDS,
 } from "@/features/valuations/services/caratula-company-header";
-import type { HeaderExtraField } from "@/features/valuations/model";
+import type { HeaderDatumKey, HeaderExtraField } from "@/features/valuations/model";
+import {
+  followFirmHeaderDatum,
+  HEADER_NAME_MAX,
+  HEADER_RFC_MAX,
+  headerDatum,
+  type HeaderDatum,
+  showHeaderDatum,
+  writeHeaderDatum,
+} from "@/features/valuations/services/document-header-data";
 import { VALUE_TITLE_MAX } from "@/features/valuations/metadata";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { UploadButton } from "./image-upload-control";
@@ -73,16 +83,22 @@ function headerProblems(errors: CaratulaValidationErrors) {
 /** What the firm's data fill in when the valuation has none of its own, and the note that says so. */
 const INHERITED_NOTE = "Del despacho («Datos del despacho»). Si lo cambias aquí, cambia solo en este avalúo.";
 
-/**
- * A datum of the header as it prints: the valuation's own, or else the
- * firm's (video 9.7, 11:48: the fields read empty while the header printed
- * the firm's address, phone and email). `inherited` when it is the firm's.
- */
-export function headerFieldShown(own: string, firm: string | null | undefined): { value: string; inherited: boolean } {
-  if (own.trim()) return { value: own, inherited: false };
-  const fallback = firm?.trim() ?? "";
-  return { value: fallback, inherited: Boolean(fallback) };
-}
+/** How each datum of the firm is named in «Encabezado del documento». */
+const HEADER_DATUM_FIELDS: Record<HeaderDatumKey, {
+  label: string;
+  /** «el RFC», «la dirección»: the datum in a sentence. */
+  noun: string;
+  feminine?: boolean;
+  maxLength?: number;
+  type?: string;
+  inputMode?: React.ComponentProps<"input">["inputMode"];
+}> = {
+  nombre: { label: "Nombre o razón social", noun: "el nombre", maxLength: HEADER_NAME_MAX },
+  rfc: { label: "RFC", noun: "el RFC", maxLength: HEADER_RFC_MAX },
+  direccion: { label: "Dirección del encabezado", noun: "la dirección", feminine: true, maxLength: 500 },
+  telefono: { label: "Teléfono", noun: "el teléfono", type: "tel", inputMode: "numeric" },
+  correo: { label: "Correo", noun: "el correo", type: "email" },
+};
 
 /**
  * «Encabezado del documento»: the data of the header of every page (address,
@@ -112,9 +128,17 @@ export function CaratulaHeaderSettings({
   onHeaderImageUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const errors = validateCaratula(caratula, meta);
-  const address = headerFieldShown(caratula.direccionEmpresa, letterhead?.address);
-  const phone = headerFieldShown(caratula.telefonoEmpresa, letterhead?.phone);
-  const email = headerFieldShown(caratula.correoEmpresa, letterhead?.email);
+  // The firm's data shown where the valuation wrote none (video 9.7, 11:48), each with its «Imprimir» (video 10.1).
+  const datum = (key: HeaderDatumKey, error?: string) => (
+    <HeaderDatumField
+      datum={headerDatum(caratula, letterhead, key)}
+      error={error}
+      readOnly={readOnly}
+      onWrite={(value) => onUpdate(writeHeaderDatum(caratula, key, key === "telefono" ? formatMexicanPhone(value) : key === "rfc" ? value.toUpperCase() : value))}
+      onFollowFirm={() => onUpdate(followFirmHeaderDatum(caratula, key))}
+      onShow={(shown) => onUpdate(showHeaderDatum(caratula, key, shown))}
+    />
+  );
   const validUntil = validUntilDate(caratula.fechaAvaluo, caratula.mesesVigencia);
   const summary = [
     caratula.folio ? `Folio ${caratula.folio}` : "Sin folio",
@@ -126,40 +150,11 @@ export function CaratulaHeaderSettings({
   return (
     <ConfigFold id="encabezado" title="Encabezado del documento" summary={summary} problems={headerProblems(errors)}>
       <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-12">
-        <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">
-          <CaratulaField
-            label="Dirección del encabezado"
-            value={address.value}
-            description={address.inherited ? INHERITED_NOTE : undefined}
-            readOnly={readOnly}
-            onChange={(direccionEmpresa) => onUpdate({ direccionEmpresa })}
-          />
-        </div>
-        <div className="min-w-0 @3xl:col-span-2">
-          <CaratulaField
-            error={errors.telefonoEmpresa}
-            inputMode="numeric"
-            label="Teléfono"
-            type="tel"
-            value={phone.inherited ? phone.value : formatMexicanPhone(caratula.telefonoEmpresa)}
-            description={phone.inherited ? INHERITED_NOTE : undefined}
-            readOnly={readOnly}
-            onChange={(telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
-            // The firm's own stays the firm's until it is changed here.
-            onBlur={phone.inherited ? undefined : (telefonoEmpresa) => onUpdate({ telefonoEmpresa: formatMexicanPhone(telefonoEmpresa) })}
-          />
-        </div>
-        <div className="min-w-0 @3xl:col-span-4">
-          <CaratulaField
-            error={errors.correoEmpresa}
-            label="Correo"
-            type="email"
-            value={email.value}
-            description={email.inherited ? INHERITED_NOTE : undefined}
-            readOnly={readOnly}
-            onChange={(correoEmpresa) => onUpdate({ correoEmpresa })}
-          />
-        </div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-8">{datum("nombre")}</div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-4">{datum("rfc")}</div>
+        <div className="min-w-0 @md:col-span-2 @3xl:col-span-6">{datum("direccion")}</div>
+        <div className="min-w-0 @3xl:col-span-2">{datum("telefono", errors.telefonoEmpresa)}</div>
+        <div className="min-w-0 @3xl:col-span-4">{datum("correo", errors.correoEmpresa)}</div>
         <div className="min-w-0 @3xl:col-span-4">
           <ValuationDateField
             label="Fecha del avalúo"
@@ -217,6 +212,92 @@ export function CaratulaHeaderSettings({
         </div>
       </div>
     </ConfigFold>
+  );
+}
+
+/**
+ * One datum of the firm in the header (video 10.1): what prints, whether it
+ * follows «Datos del despacho» or is written here, and whether it prints in
+ * this valuation. Emptied, it stays empty (it refilled with the firm's at
+ * once): it prints nothing, and the firm's comes back only when asked.
+ */
+function HeaderDatumField({
+  datum,
+  error,
+  readOnly,
+  onWrite,
+  onFollowFirm,
+  onShow,
+}: {
+  datum: HeaderDatum;
+  error?: string;
+  readOnly: boolean;
+  onWrite: (value: string) => void;
+  onFollowFirm: () => void;
+  onShow: (shown: boolean) => void;
+}) {
+  const id = React.useId();
+  const field = HEADER_DATUM_FIELDS[datum.key];
+  const own = datum.source === "own";
+  const empty = !datum.value.trim();
+  const value = datum.key === "telefono" && own ? formatMexicanPhone(datum.value) : datum.value;
+  // The firm's back, offered while this valuation writes something else (or nothing) in its place.
+  const offerFirm = own && Boolean(datum.firmValue) && datum.value.trim() !== datum.firmValue && !readOnly;
+  const note = !datum.shown
+    ? "No se imprime en este avalúo."
+    : own && empty
+      ? `${field.feminine ? "Vacía" : "Vacío"}: no se imprime en el encabezado.`
+      : !own && datum.value
+        ? INHERITED_NOTE
+        : !own
+          ? "«Datos del despacho» no lo tiene; si lo escribes aquí, se imprime solo en este avalúo."
+          : null;
+  return (
+    <Field data-invalid={Boolean(error)} data-header-datum={datum.key} data-header-datum-source={datum.source}>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+          <Checkbox
+            aria-label={`Imprimir ${field.noun}`}
+            checked={datum.shown}
+            disabled={readOnly}
+            onCheckedChange={(next) => onShow(next === true)}
+          />
+          Imprimir
+        </label>
+      </div>
+      <Input
+        id={id}
+        aria-invalid={Boolean(error)}
+        autoComplete="off"
+        className={datum.shown ? undefined : "text-muted-foreground"}
+        disabled={readOnly}
+        inputMode={field.inputMode}
+        maxLength={field.maxLength}
+        type={field.type ?? "text"}
+        value={value}
+        onChange={(event) => onWrite(event.target.value)}
+      />
+      {note || offerFirm ? (
+        <FieldDescription className={own && empty && datum.shown ? "text-highlight-strong" : undefined} data-header-datum-note="">
+          {note}
+          {offerFirm ? (
+            <>
+              {note ? " " : null}
+              <button
+                type="button"
+                className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                title={`«Datos del despacho»: ${datum.firmValue}`}
+                onClick={onFollowFirm}
+              >
+                {`Usar ${field.feminine ? "la" : "el"} del despacho`}
+              </button>
+            </>
+          ) : null}
+        </FieldDescription>
+      ) : null}
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
   );
 }
 

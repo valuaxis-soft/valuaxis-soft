@@ -14,6 +14,7 @@ import { getValuationByPublicId } from "@/features/valuations/repositories/valua
 import { getValuationDisplay } from "@/features/firm/valuation-display.service";
 import { valuationIdentity } from "@/features/firm/valuation-identity";
 import { getCustomUnits, getFirmLists, getLetterhead } from "@/features/firm/firm.service";
+import { letterheadOfValuation } from "@/features/valuations/services/issued-letterhead";
 import { isAiEnabled } from "@/features/ai/ai-gateway-provider";
 import { getValuationCreationCatalogs } from "@/features/valuations/services/valuation-catalogs.service";
 import { getUserPreferences } from "@/features/account/user-preferences.service";
@@ -74,7 +75,7 @@ export default async function WorkspacePage({
     >
       <ValuationWorkspace
         currentUser={user}
-        letterhead={letterhead}
+        letterhead={letterheadOfValuation(letterhead, initialValuation)}
         customUnits={customUnits}
         firmLists={firmLists}
         display={display}

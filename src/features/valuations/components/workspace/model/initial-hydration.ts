@@ -259,6 +259,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
       concepts: block.concepts,
       flowSpacingBeforePx: block.flowSpacingBeforePx,
       ...(block.headerFields ? { headerFields: block.headerFields } : {}),
+      ...(block.headerData ? { headerData: block.headerData } : {}),
       ...(block.coverImageSize ? { coverImageSize: block.coverImageSize } : {}),
       ...(block.coverImageRemoved ? { coverImageRemoved: block.coverImageRemoved } : {}),
       ...(block.coverImageCaptions ? { coverImageCaptions: block.coverImageCaptions } : {}),

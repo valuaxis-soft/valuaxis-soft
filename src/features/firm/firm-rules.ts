@@ -29,3 +29,16 @@ export function addMonthsToIsoDate(isoDate: string, months: number) {
 /** Today in Mexico City as YYYY-MM-DD, whatever the server's time zone. */
 export const todayInMexico = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(now);
+
+/**
+ * The RFC as kept: capitals, without the spaces, dashes and dots it is often
+ * written with («ABC-010101-XY1»). Optional (video 10.1): empty is none.
+ */
+export const normalizeRfc = (value: string) => value.toUpperCase().replace(/[\s.-]/g, "");
+
+/**
+ * Whether it has the form of an RFC: 3 letters (moral) or 4 (física), 6
+ * digits and 3 of homoclave; the generic ones (XAXX010101000, XEXX010101000)
+ * too. Only a warning: a firm may write the one it prints, or none.
+ */
+export const looksLikeRfc = (value: string) => /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(normalizeRfc(value));
