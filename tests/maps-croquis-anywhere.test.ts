@@ -67,15 +67,11 @@ test("V5.7-01: «Agregar → Croquis» puts macro and micro side by side in any 
   assert.deepEqual(findCroquisById(third.sections, sub.images[0].id)?.apartadoId, "sub-croquis");
 });
 
-test("V5.7-01: not in the carátula (concepts and subbloques only), in Datos generales (files of their own) or in a generated block", () => {
+test("V5.7-01: not in the carátula (concepts and subbloques only) or in a generated block; Datos generales takes one since video 10.2", () => {
   assert.match(croquisInsertLock("caratula")!, /carátula solo lleva conceptos/);
-  assert.match(croquisInsertLock("datos")!, /Datos generales/);
+  assert.equal(croquisInsertLock("datos"), null);
   assert.equal(croquisInsertLock("terreno"), null);
   const start = sections();
-  const datos = start.find((section) => section.id === "datos")!;
-  const refused = withInsertedCroquis(start, { sectionId: "datos", blockId: datos.blocks[0].id }, generated("macro"));
-  assert.deepEqual(refused.imageIds, []);
-  assert.deepEqual(refused.sections, start);
   assert.deepEqual(withInsertedCroquis(start, { sectionId: "terreno", blockId: "no-existe" }, generated("macro")).imageIds, []);
 });
 

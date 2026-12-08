@@ -17,7 +17,9 @@ import {
   documentCroquis,
   findCroquisById,
   findCroquisImage,
+  isLocationOpening,
   placeGeneratedCroquis,
+  withChosenCroquis,
   type CroquisLocation,
   type CroquisTarget,
   type GeneratedCroquis,
@@ -167,7 +169,12 @@ export function CroquisGeneratorProvider({
               googleMaps={googleMaps}
               address={address}
               captures={resolved.captures}
-              onCapturesChange={target.mode === "insert" ? (captures) => setTarget({ ...target, captures }) : undefined}
+              onCapturesChange={
+                isLocationOpening(resolved.captures) || target.mode === "insert"
+                  ? (captures) => setTarget(isLocationOpening(captures) ? withChosenCroquis(sections, target, captures) : target.mode === "insert" ? { ...target, captures } : target)
+                  : undefined
+              }
+              offersComparables={target.mode === "insert"}
               canAddAsNew={target.mode === "image" || target.mode === "inserted" || (target.mode === "section" && Object.keys(resolved.imageIds).length > 0)}
               markers={resolved.markers}
               imageIds={resolved.imageIds}
