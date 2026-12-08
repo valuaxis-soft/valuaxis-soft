@@ -53,7 +53,7 @@ import {
   type CroquisLabelPlacements,
   type CroquisSettings,
 } from "../croquis";
-import type { GeneratedCroquis } from "../croquis-document";
+import { LOCATION_CROQUIS, isLocationOpening, type GeneratedCroquis } from "../croquis-document";
 import { drawnParts, isOwnItem, pendingItems, pendingText, type CroquisState } from "../croquis-pending";
 import type { CroquisImageMarker } from "../croquis-marker";
 import { croquisStreets } from "../croquis-streets";
@@ -184,13 +184,23 @@ export interface GoogleMapsPageConfig {
   nonce?: string;
 }
 
-/** What «Agregar → Croquis de localización» lets the appraiser choose. */
-export const CROQUIS_CHOICES: readonly { key: string; title: string; kinds: readonly CroquisKind[] }[] = [
-  { key: "macro-micro", title: "Macro y microlocalización (lado a lado)", kinds: ["macro", "micro"] },
-  { key: "macro", title: "Macrolocalización", kinds: ["macro"] },
-  { key: "micro", title: "Microlocalización", kinds: ["micro"] },
+/**
+ * What «Agregar → Croquis de localización» lets the appraiser choose: the
+ * croquis of the location (which of macro and micro, he marks in
+ * «Encuadres», video 10.2) or the map of comparables.
+ */
+const CROQUIS_CHOICES: readonly { key: string; title: string; kinds: readonly CroquisKind[] }[] = [
+  { key: "location", title: "Croquis de localización (macro y micro)", kinds: LOCATION_CROQUIS },
   { key: "comparables", title: "Mapa de comparables", kinds: ["comparables"] },
 ];
+
+/** «Generar …», naming the croquis it generates (video 10.2, 00:40: which one comes out must be clear). */
+export function generateCroquisLabel(kinds: readonly CroquisKind[]) {
+  if (kinds.length === 1 && kinds[0] === "comparables") return "Generar mapa de comparables";
+  if (kinds.length === 1 && kinds[0] === "macro") return "Generar croquis de macrolocalización";
+  if (kinds.length === 1 && kinds[0] === "micro") return "Generar croquis de microlocalización";
+  return "Generar croquis de localización";
+}
 
 export interface CroquisGeneratorBodyProps {
   valuationId: string;
@@ -200,8 +210,10 @@ export interface CroquisGeneratorBodyProps {
   address: string;
   /** The croquis this opening generates. */
   captures: readonly CroquisKind[];
-  /** «Agregar → Croquis»: the appraiser chooses which croquis go in. */
+  /** The appraiser chooses which croquis «Generar» makes: macro, micro or both (video 10.2), and from «Agregar», the map of comparables instead. */
   onCapturesChange?: (kinds: readonly CroquisKind[]) => void;
+  /** «Agregar → Croquis», before the first one: the map of comparables can be chosen instead of the location croquis. */
+  offersComparables?: boolean;
   /** The markers of the croquis being generated again: their frame and street names. */
   markers: Partial<Record<CroquisKind, CroquisImageMarker>>;
   /** The images of the document those markers are of: each keeps the boxes of its comparables. */
@@ -244,6 +256,7 @@ export function CroquisGeneratorBody({
   address,
   captures,
   onCapturesChange,
+  offersComparables = false,
   markers,
   imageIds,
   destination,
@@ -297,7 +310,13 @@ export function CroquisGeneratorBody({
    * mapa» on the other one switches to it.
    */
   const [activeKind, setActiveKind] = useState<CroquisKind>(captures[0]);
-  const active = captures.includes(activeKind) ? activeKind : captures[0];
+  /**
+   * Video 10.2, 00:40: the croquis of the location always shows both
+   * proposals, macro and micro, each with its frame; the appraiser marks
+   * which «Generar» makes. `captures` are the ones marked.
+   */
+  const shown = onCapturesChange && isLocationOpening(captures) ? LOCATION_CROQUIS : captures;
+  const active = shown.includes(activeKind) ? activeKind : captures[0];
   /** A move of the map the generator asked for: its report is not the appraiser framing. */
   const pendingMove = useRef<{ center: LatLon; zoom: number; at: number } | null>(null);
   /** The first frame was shown: from then on the map's moves are the active croquis' frame. */
@@ -430,7 +449,7 @@ export function CroquisGeneratorBody({
     setData((current) => (current ? { ...current, location: { point, address: foundAddress, source, updatedAt: new Date().toISOString() } } : current));
     if (recenter) {
       // A new place: every croquis of this opening centers on it, at the zoom it had, and the map shows the one it frames.
-      const centered = Object.fromEntries(captures.map((kind) => [kind, { offset: [0, 0] as LatLon, zoom: frameOf(kind).zoom }])) as Partial<Record<CroquisKind, CroquisFrame>>;
+      const centered = Object.fromEntries(shown.map((kind) => [kind, { offset: [0, 0] as LatLon, zoom: frameOf(kind).zoom }])) as Partial<Record<CroquisKind, CroquisFrame>>;
       setFrames((current) => ({ ...current, ...centered }));
       updateSettings(withFrames(settingsRef.current, centered));
       framing.current = true;
@@ -894,7 +913,7 @@ export function CroquisGeneratorBody({
   /** Video 9.6, 14:28: macro at 13.25 and micro at 15 on the subject, from where he adjusts; «Deshacer» returns the frames he had. */
   const proposeFrames = () => {
     if (!subject || !canEdit) return;
-    const proposal = proposedFrames(captures);
+    const proposal = proposedFrames(shown);
     const kinds = Object.keys(proposal) as CroquisKind[];
     if (!kinds.length) return;
     const before = Object.fromEntries(kinds.map((kind) => [kind, frameOf(kind)])) as Partial<Record<CroquisKind, CroquisFrame>>;
@@ -1134,7 +1153,13 @@ export function CroquisGeneratorBody({
    * puts another beside it and keeps it. The notices only say what happened.
    */
   const addAsNew = canAddAsNew || done !== null;
-  const generatesComparables = captures.length === 1 && captures[0] === "comparables";
+  /** Marks or unmarks one proposal; the one marked shows on the map. At least one stays marked. */
+  const chooseCroquis = (kind: CroquisKind, on: boolean) => {
+    const next = on ? [...captures, kind] : captures.filter((item) => item !== kind);
+    if (!next.length || !onCapturesChange) return;
+    onCapturesChange(next);
+    if (on) frameOnMap(kind);
+  };
 
   if (!googleMaps.apiKey) {
     return (
@@ -1150,7 +1175,7 @@ export function CroquisGeneratorBody({
   const replaceTitles = pendingReplace
     ? (Object.entries(pendingReplace) as [CroquisKind, ImageContent][]).map(([kind, image]) => `${croquisKind(kind).title} en lugar de «${image.title?.trim() || "la imagen subida"}»`)
     : [];
-  const choice = CROQUIS_CHOICES.find((item) => item.kinds.join() === captures.join())?.key ?? CROQUIS_CHOICES[0].key;
+  const choice = isLocationOpening(captures) ? "location" : "comparables";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row" data-croquis-generator="">
@@ -1256,7 +1281,7 @@ export function CroquisGeneratorBody({
           </p>
           {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
 
-          {onCapturesChange ? (
+          {onCapturesChange && offersComparables ? (
             <div className="grid gap-1">
               <Label htmlFor={`${valuationId}-croquis-choice`} className="text-xs text-muted-foreground">
                 Qué croquis
@@ -1265,7 +1290,7 @@ export function CroquisGeneratorBody({
                 id={`${valuationId}-croquis-choice`}
                 value={choice}
                 disabled={applying}
-                onChange={(event) => onCapturesChange(CROQUIS_CHOICES.find((item) => item.key === event.target.value)?.kinds ?? ["macro", "micro"])}
+                onChange={(event) => onCapturesChange(CROQUIS_CHOICES.find((item) => item.key === event.target.value)?.kinds ?? LOCATION_CROQUIS)}
               >
                 {CROQUIS_CHOICES.map((item) => (
                   <NativeSelectOption key={item.key} value={item.key}>
@@ -1385,7 +1410,7 @@ export function CroquisGeneratorBody({
           </div>
 
           <CroquisFramesSection
-            rows={captures.map((kind) => {
+            rows={shown.map((kind) => {
               const frame = frameOf(kind);
               // FAL-10: the comparables this frame leaves out, said before generating.
               const pins = pinsOf(kind);
@@ -1401,6 +1426,8 @@ export function CroquisGeneratorBody({
             onFitComparables={fitComparables}
             onNudgeZoom={nudgeZoom}
             onPropose={proposeFrames}
+            chosen={shown.length > 1 ? captures : undefined}
+            onChoose={shown.length > 1 && !applying ? chooseCroquis : undefined}
           />
 
           {withStreets ? (
@@ -1489,7 +1516,7 @@ export function CroquisGeneratorBody({
         </div>
         <div className="sticky bottom-0 grid shrink-0 gap-2 bg-background px-4 pt-2 pb-3 lg:static" data-croquis-actions="">
           <Button type="button" disabled={!canEdit || !subject || applying} onClick={applyToCroquis}>
-            {applying ? "Generando…" : generatesComparables ? "Generar mapa de comparables" : "Generar croquis de localización"}
+            {applying ? "Generando…" : generateCroquisLabel(captures)}
           </Button>
           {/* Always in its place, so nothing under the mouse moves; until there is a croquis to keep it says so. */}
           <Button
@@ -1550,7 +1577,7 @@ export function CroquisGeneratorBody({
       <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{generatesComparables ? "¿Reemplazar el mapa de comparables actual?" : "¿Reemplazar el croquis actual?"}</AlertDialogTitle>
+            <AlertDialogTitle>{captures[0] === "comparables" ? "¿Reemplazar el mapa de comparables actual?" : "¿Reemplazar el croquis actual?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {regenerated.map((kind) => croquisKind(kind).title).join(" y ")} ya está en {destination}. El nuevo toma su lugar con el mismo pie y tamaño; «Deshacer» (o
               Ctrl+Z) devuelve el anterior antes de guardar.

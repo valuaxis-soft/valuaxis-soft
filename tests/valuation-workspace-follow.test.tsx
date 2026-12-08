@@ -151,6 +151,7 @@ test("from a laptop up the section tabs wrap into rows on a row of their own, so
 
 test("the croquis button reads «Generar croquis de localización»", () => {
   const panel = readFileSync("src/features/maps/components/location-panel.tsx", "utf8");
-  assert.match(panel, /: "Generar croquis de localización"\}/);
+  assert.match(panel, /return "Generar croquis de localización";/);
+  assert.match(panel, /generateCroquisLabel\(captures\)/);
   assert.doesNotMatch(panel, /Aplicar al croquis/);
 });
