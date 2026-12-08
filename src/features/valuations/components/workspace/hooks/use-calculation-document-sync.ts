@@ -20,7 +20,8 @@ import { COST_TEMPLATE_BLOCK_IDS, costDocumentBlocks } from "@/features/valuatio
 import { FACTOR_ANNEX_PREFIX, FACTOR_ANNEX_TEMPLATE_BLOCK_IDS, factorJustificationBlocks, marketsInReport } from "@/features/valuations/calculation/factor-justification-document";
 import { costEngineConfig, toCostEngineInput, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
 import { incomeDocumentBlocks, incomeTemplateShown, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
-import { incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
+import { OWN_RATE_METHOD, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
+import { withOwnRateStarter, withoutUntouchedOwnRateStarter } from "@/features/valuations/calculation/own-rate-blocks";
 import { findMachinerySubjectLife, subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { isMachineryCostBlock, isMachineryMarketBlock, machineryCostBlocks, machineryMarketBlocks } from "@/features/valuations/calculation/machinery-document";
 import { MACHINERY_PROPERTY_TYPE, toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "@/features/valuations/calculation/machinery-types";
@@ -57,6 +58,7 @@ import { getCanonicalSectionKey } from "@/features/valuations/sections/section-r
 import { REPORT_APPROACHES, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
 import { EACH_SIGNATURE, signatureKey as signatureKeyOf } from "@/features/valuations/services/document-signers";
 import { comparablesChanged } from "../model/save-status";
+import { withCaptureSections } from "@/features/valuations/calculation/construction-capture";
 import { useConstructionCapture } from "./use-construction-capture";
 import type { EditorState } from "./use-editor-state";
 
@@ -102,7 +104,7 @@ export function useCalculationDocumentSync({
     }, { groupKey, follows: true, ...options });
   };
 
-  // The construction types and the installations are captured in their tables of the construction section.
+  // The construction types and the installations are captured in their tables, in whatever section they are (video 10.2, 09:41).
   const constructionCapture = useConstructionCapture({
     canEdit,
     machinery,
@@ -110,8 +112,8 @@ export function useCalculationDocumentSync({
     valuationId,
     onCostsSaved: (calculation) => onCostCalculation(calculation),
     refreshCosts: () => refresh({ costs: true, conclusion: true }),
-    updateConstructionSection: (change) =>
-      updateBySection("vincular-costos", (key, section) => (key === "CONSTRUCCION" ? change(section) : section)),
+    updateCaptureSections: (change) =>
+      updateSections((current) => withCaptureSections(current, change), { groupKey: "vincular-costos", follows: true }),
   });
 
   // The last calculation of each market, for the annex that sums up their justifications.
@@ -164,19 +166,31 @@ export function useCalculationDocumentSync({
           : section);
   };
 
-  // The construction tables follow the types even before the cost approach is configured.
+  /**
+   * The cost page keeps its structure while data are missing (video 10.2,
+   * 05:16 and 12:39: «los cálculos no me los oculten… aunque no tengan
+   * datos»): A, B and C with their tables and the physical value, at $0.00
+   * where nothing is captured yet. Written on opening for an approach never
+   * saved, that first writing is not the appraiser's change (`baseline`). The
+   * capture tables follow the types even before the cost approach is configured.
+   */
   const applyCosts = (calculation: CostCalculationDto) => {
     if (!canEdit || calculation.locked) return;
     const input = calculation.configured ? toCostEngineInput(calculation) : null;
     const trace = new Trace();
     const result = input?.ok ? computeCostApproach(input.input, costEngineConfig(calculation), trace) : null;
-    const blocks = costDocumentBlocks(calculation, result, input?.ok ? trace : null);
-    updateBySection("motor-costos", (key, section) =>
-      key === "COSTOS" && calculation.configured
-        ? replaceGeneratedBlocks(section, (block) => block.id.startsWith(COST_PREFIX), blocks, { placeholderIds: COST_TEMPLATE_BLOCK_IDS })
-        : key === "CONSTRUCCION"
-          ? constructionCapture.withCostCapture(section, calculation)
-          : section);
+    const blocks = costDocumentBlocks(calculation, result, input?.ok ? trace : null, { structure: true });
+    updateSections((current) => {
+      let changed = false;
+      const written = current.map((section) => {
+        // A machinery valuation writes its own cost pages (applyMachinery).
+        if (machinery || getCanonicalSectionKey(section.id) !== "COSTOS") return section;
+        const next = replaceGeneratedBlocks(section, (block) => block.id.startsWith(COST_PREFIX), blocks, { placeholderIds: COST_TEMPLATE_BLOCK_IDS });
+        if (next !== section) changed = true;
+        return next;
+      });
+      return constructionCapture.withCostCapture(changed ? written : current, calculation);
+    }, { groupKey: "motor-costos", follows: true, baseline: !calculation.configured });
   };
 
   /**
@@ -188,8 +202,15 @@ export function useCalculationDocumentSync({
    * appraiser's change: the editor starts from it (`baseline`) instead of
    * saying «Cambios pendientes» on a first visit.
    */
+  // The method the income approach had: choosing «Construye tu propia tasa» puts its starting blocks once (own-rate-blocks.ts).
+  const lastIncomeMethod = useRef<string | null>(null);
   const applyIncome = (calculation: IncomeCalculationDto, options: { shown?: boolean } = {}) => {
+    const previous = lastIncomeMethod.current;
+    lastIncomeMethod.current = calculation.method;
     if (!canEdit || calculation.locked) return;
+    const chose = previous !== null && previous !== calculation.method;
+    const own = (section: AppSection) =>
+      chose && calculation.method === OWN_RATE_METHOD ? withOwnRateStarter(section) : chose && previous === OWN_RATE_METHOD ? withoutUntouchedOwnRateStarter(section) : section;
     if (!calculation.configured && (!options.shown || machinery)) return;
     const input = toIncomeEngineInput(calculation);
     // Without a result the blocks print what was captured and why the value is not there yet, instead of a dash in every line.
@@ -199,7 +220,7 @@ export function useCalculationDocumentSync({
     const incomeSection = sections.find((section) => getCanonicalSectionKey(section.id) === "INGRESOS");
     updateBySection("motor-ingresos", (key, section) =>
       key === "INGRESOS" && (calculation.configured || incomeTemplateUntouched(section))
-        ? withIncomeBlocks(section, blocks)
+        ? own(withIncomeBlocks(section, blocks))
         : section, { baseline: !calculation.configured && incomeSection !== undefined && incomeTemplateShown(incomeSection) });
   };
 
@@ -266,8 +287,8 @@ export function useCalculationDocumentSync({
     applyMarket(calculation, result);
     const type = calculation.settings.comparableType;
     // The server recomputed what depends on this market: costs for land for sale, income (and so the
-    // conclusion) for buildings for rent. The land rent market feeds no other approach.
-    void refresh({ costs: type === "TERRENO_VENTA", income: type === "INMUEBLE_RENTA", conclusion: type !== "TERRENO_RENTA" });
+    // conclusion) for the rents: of buildings, or of land in a land valuation (video 10.2, 20:42).
+    void refresh({ costs: type === "TERRENO_VENTA", income: isRentComparableType(type), conclusion: true });
   };
   const onCostCalculation = (calculation: CostCalculationDto) => {
     applyCosts(calculation);
@@ -418,6 +439,8 @@ export function useCalculationDocumentSync({
     onMarketCalculation,
     onCostCalculation,
     constructionCapture: constructionCapture.context,
+    /** Changes when the installations were linked on their own: the cost panel reads its approach again. */
+    costsRevision: constructionCapture.linkedRevision,
     onIncomeCalculation,
     onMachineryCalculation,
     onStatisticalCalculation: applyStatistical,

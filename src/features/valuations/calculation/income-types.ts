@@ -1,8 +1,10 @@
 /**
  * Income approach data as the editor and the API exchange it, and its
  * conversion to the engine input. The rent comes from the rent market
- * (comparables of type INMUEBLE_RENTA). Three methods, as the firm's books:
- * the rate table (TCH), the annuity (TU) and the market rate (TR).
+ * (comparables of type INMUEBLE_RENTA, or TERRENO_RENTA in a land valuation).
+ * Three methods, as the firm's books: the rate table (TCH), the annuity (TU)
+ * and the market rate (TR); and the appraiser's own rate («Construye tu propia
+ * tasa»), built in blocks of his own.
  */
 import { RATE_TABLE_CRITERIA, RATE_TABLE_RATES, type IncomeApproachInput, type IncomeMethod } from "../engine/income";
 import type { HomologationInput } from "../engine/market";
@@ -10,12 +12,33 @@ import type { CapturedFormulas, PercentFields } from "./captured-formulas";
 import { withPrecision, type CalculationPrecision } from "./calculation-precision";
 import { DEFAULT_ENGINE_CONFIG, type EngineConfig, type RoundingDigits } from "../engine/config";
 
-export const INCOME_METHOD_LABELS: Record<IncomeMethod, string> = {
+/**
+ * «Construye tu propia tasa» (video 10.2, 23:03): the appraiser builds the
+ * rate and the value with tables, deductions and value boxes of his own,
+ * normal blocks he edits and deletes as any; the calculation writes nothing.
+ */
+export const OWN_RATE_METHOD = "propia";
+export type IncomeCalculationMethod = IncomeMethod | typeof OWN_RATE_METHOD;
+
+export const INCOME_METHOD_LABELS: Record<IncomeCalculationMethod, string> = {
   // The name of each way of getting the rate, never the code of a book of the firm (video 8.12, 32:40; 8.10, 26:50).
   tabla: "Cálculo de tasa por Bravo Armejo",
   anualidad: "Anualidad con TIIE",
   mercado: "Tasa de mercado (venta / renta)",
+  propia: "Construye tu propia tasa",
 };
+
+/**
+ * The methods offered (video 10.2, 21:32: «de momento, solo vamos a dejar con
+ * tasa de Bravo Armejo… o construye tu propia tasa»). The annuity and the
+ * market rate are turned off, not deleted («no me los borren del software…
+ * solamente deshabiliten estos dos»): a valuation that uses one keeps it, and
+ * prints the same.
+ */
+export const OFFERED_INCOME_METHODS: readonly IncomeCalculationMethod[] = ["tabla", OWN_RATE_METHOD];
+
+/** Why the income approach has no value of the calculation with the appraiser's own rate. */
+export const OWN_RATE_REASON = "Tasa propia: el valor se calcula en tus bloques de esta sección.";
 
 /** Deductions of the TCH book with their default rates. */
 export const DEFAULT_DEDUCTIONS: IncomeDeductionDto[] = [
@@ -34,10 +57,11 @@ export const MARKET_RATE_EXPENSES: IncomeDeductionDto[] = [
   ["Impuesto predial", 0.05], ["Conservación y mantenimiento", 0.03], ["Servicios", 0.03], ["Seguros", 0.01], ["Otros", 0],
 ].map(([concept, rate]) => ({ concept: concept as string, rate: rate as number }));
 
-export const DEDUCTIONS_BY_METHOD: Record<IncomeMethod, IncomeDeductionDto[]> = {
+export const DEDUCTIONS_BY_METHOD: Record<IncomeCalculationMethod, IncomeDeductionDto[]> = {
   tabla: [],
   anualidad: ANNUITY_DEDUCTIONS,
   mercado: MARKET_RATE_EXPENSES,
+  propia: [],
 };
 
 export type AnnuityDto = {
@@ -148,7 +172,7 @@ export function ratingColumnsFor(rows: ReadonlyArray<RateTableRowDto>, ratingCol
 }
 
 export type IncomeInputDto = {
-  method: IncomeMethod;
+  method: IncomeCalculationMethod;
   annuity: AnnuityDto;
   marketRate: MarketRateDto;
   rentableUnits: RentableUnitDto[];
@@ -344,6 +368,8 @@ export function toIncomeEngineInput(
   calculation: Pick<IncomeCalculationDto, "method" | "annuity" | "marketRate" | "rentableUnits" | "deductions" | "ratingColumns" | "appliedRate" | "rentMarket">
     & Partial<Pick<IncomeCalculationDto, "rounding" | "rateTable">>,
 ): EngineInputResult {
+  // His own rate is worked out in his blocks: the calculation has no value of its own.
+  if (calculation.method === OWN_RATE_METHOD) return { ok: false, reason: OWN_RATE_REASON };
   const rounding = calculation.rounding === undefined || calculation.rounding === null ? {} : { rounding: calculation.rounding };
   const deductions = calculation.deductions.map((deduction) => ({ concept: deduction.concept, rate: deduction.rate ?? 0 }));
   if (calculation.method === "mercado") {

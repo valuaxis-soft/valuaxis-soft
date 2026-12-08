@@ -199,8 +199,33 @@ function settingsFrom(base: MarketSettingsDto, draft: SettingsDraft): MarketSett
   return { ...settings, formulas: { ...Object.fromEntries(others), ...collectFormulas(draft, settings) } };
 }
 
-/** "Agregar mercado de terrenos en renta". */
-const addMarketLabel = (type: ComparableType, goods?: ValuedGoods) => `Agregar mercado de ${comparableTypeLabel(type, goods).toLowerCase()}`;
+/**
+ * «Agregar mercado de venta de terrenos»: in the words of the section's switch
+ * «Agregar al informe valuatorio» (video 10.3, 07:21: the switch and the
+ * button named the same market in two ways); machinery keeps its goods' name.
+ */
+const MARKET_ADD_LABELS: Record<ComparableType, string> = {
+  TERRENO_VENTA: "Agregar mercado de venta de terrenos",
+  INMUEBLE_VENTA: "Agregar mercado de venta de inmuebles",
+  INMUEBLE_RENTA: "Agregar mercado de renta de inmuebles",
+  TERRENO_RENTA: "Agregar mercado de renta de terrenos",
+};
+export const addMarketLabel = (type: ComparableType, goods?: ValuedGoods) =>
+  (goods && goods !== "inmueble" ? `Agregar mercado de ${comparableTypeLabel(type, goods).toLowerCase()}` : MARKET_ADD_LABELS[type]);
+
+/**
+ * The markets a section shows once its calculations are read: the ones with
+ * comparables or settings; with none, the first, to start from (video 10.3,
+ * 07:21). And the switches of «Agregar al informe valuatorio» that are on for
+ * a market not shown, which no other market shown shares: put off, so the
+ * switch and the buttons say the same.
+ */
+export function settledMarkets(types: readonly ComparableType[], found: readonly ComparableType[], included: (type: ComparableType) => boolean) {
+  const shown = found.length ? types.filter((item) => found.includes(item)) : types.slice(0, 1);
+  const off = types.filter((item) => !shown.includes(item) && included(item)
+    && !shown.some((other) => marketReportApproach(other) === marketReportApproach(item)));
+  return { shown, off };
+}
 
 /**
  * The markets of a section, one tab each: land and buildings for sale in the
@@ -235,7 +260,12 @@ export function MarketCalculationPanel(props: {
    * «Quitar este mercado» turns it off and adding the market turns it on
    * (video 8.7, 06:40: «si se quita, debe estar vinculado con esto»).
    */
-  report?: { included: (type: ComparableType) => boolean; onIncludedChange: (type: ComparableType, included: boolean) => void };
+  report?: {
+    included: (type: ComparableType) => boolean;
+    onIncludedChange: (type: ComparableType, included: boolean) => void;
+    /** Puts off the switch of a market not added, as the document was (no «Cambios pendientes»). */
+    settle?: (type: ComparableType) => void;
+  };
   /** What the valuation values: a machine or a vehicle names its market and rents units (video 9.11, 16:53). */
   goods?: ValuedGoods;
 }) {
@@ -268,7 +298,16 @@ export function MarketCalculationPanel(props: {
     reportActive(type);
   }, [type]);
 
-  // A market with comparables or stored settings has its tab from the start.
+  // A market with comparables or stored settings has its tab from the start; one without them is not added (video 10.3, 07:21),
+  // unless it was added here meanwhile.
+  const addedHere = useRef<Set<ComparableType>>(new Set());
+  const settleSwitches = useEffectEvent((found: ComparableType[]) => {
+    const all = typesKey.split(",") as ComparableType[];
+    const settled = settledMarkets(all, [...found, ...addedHere.current], (item) => props.report?.included(item) ?? false);
+    setShown(new Set(settled.shown));
+    setType((current) => (settled.shown.includes(current) ? current : settled.shown[0] ?? current));
+    if (!props.readOnly && props.report?.settle) for (const item of settled.off) props.report.settle(item);
+  });
   useEffect(() => {
     let active = true;
     const all = typesKey.split(",") as ComparableType[];
@@ -276,7 +315,7 @@ export function MarketCalculationPanel(props: {
       .then((calculation) => (calculation.configured || calculation.comparables.length ? item : null))
       .catch(() => null)))
       .then((found) => {
-        if (active) setShown((current) => new Set([...current, ...found.filter((item): item is ComparableType => item !== null)]));
+        if (active) settleSwitches(found.filter((item): item is ComparableType => item !== null));
       });
     return () => { active = false; };
   }, [typesKey, valuationId]);
@@ -324,11 +363,22 @@ export function MarketCalculationPanel(props: {
       toast.error(error instanceof Error ? error.message : "No se pudo deshacer.");
     }
   };
-  /** Shows a market not captured yet, and puts it in the report. */
+  /**
+   * Shows a market not captured yet, and puts it in the report. Its settings
+   * are saved as they start, so the market is added for good: its tables and
+   * value print with «—» until it has comparables (video 10.2, 05:00: «no me
+   * oculten nada»), and it is there again on reloading.
+   */
   const addMarket = (item: ComparableType) => {
+    addedHere.current.add(item);
     setShown((current) => new Set([...current, item]));
     setType(item);
     includeInReport(item, true);
+    if (props.readOnly) return;
+    void api.market.get(valuationId, item)
+      .then((calculation) => (calculation.configured ? calculation : api.market.saveSettings(valuationId, calculation.settings)))
+      .then((saved) => props.onCalculation(saved, null))
+      .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo agregar el mercado."));
   };
   // The section's «Agregar al informe valuatorio» turned on for a market not shown here: it asks first (video 8.7, 07:20).
   const [asking, setAsking] = useState<ComparableType | null>(null);
@@ -448,7 +498,7 @@ export function MarketCalculationPanel(props: {
       ) : null}
       {/* Its fields belong to this market: what is circular for them depends on it, not on the section. */}
       <LiveFormulaOwnerProvider owner={`MERCADO:${type}`}>
-        <MarketTypePanel key={type} {...props} type={type} onRemoveMarket={visible.length > 1 && !props.readOnly ? removeMarket : undefined} />
+        <MarketTypePanel key={type} {...props} type={type} onRemoveMarket={!props.readOnly ? removeMarket : undefined} removeLocked={visible.length <= 1} />
       </LiveFormulaOwnerProvider>
     </div>
   );
@@ -471,6 +521,8 @@ function MarketTypePanel(props: {
   onCalculation: (calculation: MarketCalculationDto, result: MarketApproachResult | null) => void;
   /** Takes this market out (it can be undone); absent while it is the only market, or for a reader. */
   onRemoveMarket?: (type: ComparableType, snapshot: MarketCalculationDto) => void;
+  /** The only market added: «Quitar este mercado» shows, disabled (video 10.3, 07:21: the buttons say what the switch says). */
+  removeLocked?: boolean;
   subjectFacts?: SubjectFacts;
   advertiserData?: boolean;
   goods?: ValuedGoods;
@@ -1186,7 +1238,16 @@ function MarketTypePanel(props: {
                 <Redo2 data-icon="inline-start" /> {CALCULATION_REDO_LABEL}
               </Button>
               {props.onRemoveMarket ? (
-                <Button type="button" size="xs" variant="ghost" className="text-destructive" onClick={() => props.onRemoveMarket?.(type, calculation)}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="text-destructive"
+                  disabled={props.removeLocked}
+                  title={props.removeLocked ? "Es el único mercado de la sección: agrega otro para poder quitar este, o apaga «Agregar al informe valuatorio»." : undefined}
+                  data-remove-market=""
+                  onClick={() => props.onRemoveMarket?.(type, calculation)}
+                >
                   <Trash2 data-icon="inline-start" /> Quitar este mercado
                 </Button>
               ) : null}

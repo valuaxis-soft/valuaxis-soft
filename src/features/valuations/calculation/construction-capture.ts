@@ -20,6 +20,7 @@
 import type { AppSection, TableContent } from "../model";
 import { gridColumn } from "./generated-content";
 import { construccionSection } from "../sections/construccion";
+import { getCanonicalSectionKey } from "../sections/section-registry";
 import {
   ensureTableV2,
   getDisplayColumns,
@@ -624,8 +625,8 @@ function conservationCellText(cost: { conservation: number | null; conservationR
 }
 
 /** The tables whose conservation is one with the cost approach's, by id: its captures, and the appraiser's own that list the same types or installations. */
-export function conservationTablesOf(section: AppSection): Map<string, CaptureKind> {
-  const captures = captureTablesOf(section);
+export function conservationTablesOf(section: AppSection, scope?: CaptureScope): Map<string, CaptureKind> {
+  const captures = captureTablesOf(section, scope);
   const found = new Map<string, CaptureKind>();
   for (const table of tablesIn(section)) {
     const kind = captures.get(table.id) ?? ownTableKind(table);
@@ -715,9 +716,10 @@ export function withCostConservation(
   costs: ConservationCosts,
   previous: ConservationCosts | null,
   pending: (cell: ConservationCell) => boolean,
+  scope?: CaptureScope,
 ): AppSection {
-  const captures = captureTablesOf(section);
-  const texts = [...conservationTablesOf(section)].flatMap(([tableId, kind]) => {
+  const captures = captureTablesOf(section, scope);
+  const texts = [...conservationTablesOf(section, scope)].flatMap(([tableId, kind]) => {
     const table = tablesIn(section).find((item) => item.id === tableId)!;
     // Unlinked by the appraiser, a capture table is his and nothing is written in it.
     if (isCaptureUnlinked(table)) return [];
@@ -834,7 +836,8 @@ const tablesIn = (section: AppSection) => section.blocks.flatMap((block) => [blo
  * (one the appraiser linked with «Vincular con Costos»), else the first one
  * (another one of the same kind is a table of the appraiser's).
  */
-export function captureTablesOf(section: AppSection): Map<string, CaptureKind> {
+export function captureTablesOf(section: AppSection, scope?: CaptureScope): Map<string, CaptureKind> {
+  if (scope) return new Map(tablesIn(section).flatMap((table) => (scope.has(table.id) ? [[table.id, scope.get(table.id) as CaptureKind] as const] : [])));
   const found = new Map<string, CaptureKind>();
   const tables = tablesIn(section);
   for (const kind of ["types", "installations"] as const) {
@@ -917,8 +920,10 @@ export function asLinkedCaptureTable(tableContent: TableContent, kind: CaptureKi
  * a kind: the capture table it had of that kind stays as the appraiser's,
  * unlinked (it keeps what it shows).
  */
-export function withLinkedCaptureTable(section: AppSection, tableId: string, kind: CaptureKind, costs: Pick<CostCalculationDto, "constructions" | "installations"> | null): AppSection {
-  const previous = [...captureTablesOf(section)].find(([, found]) => found === kind)?.[0];
+export function withLinkedCaptureTable(
+  section: AppSection, tableId: string, kind: CaptureKind, costs: Pick<CostCalculationDto, "constructions" | "installations"> | null, scope?: CaptureScope,
+): AppSection {
+  const previous = [...captureTablesOf(section, scope)].find(([, found]) => found === kind)?.[0];
   const change = (table: TableContent): TableContent => {
     if (table.id === tableId) return asLinkedCaptureTable(table, kind, costs);
     if (table.id !== previous) return table;
@@ -935,15 +940,9 @@ export function withLinkedCaptureTable(section: AppSection, tableId: string, kin
   };
 }
 
-/** The tables of the construction section that can be linked with the cost approach: those that are not its capture. */
-export function linkableTablesOf(section: AppSection): Set<string> {
-  const captures = captureTablesOf(section);
-  return new Set(tablesIn(section).flatMap((table) => (captures.has(table.id) ? [] : [table.id])));
-}
-
 /** The section with each of its capture tables changed by `change`; the same section when none changes. */
-export function withCaptureTables(section: AppSection, change: (table: TableContent, kind: CaptureKind) => TableContent): AppSection {
-  const captures = captureTablesOf(section);
+export function withCaptureTables(section: AppSection, change: (table: TableContent, kind: CaptureKind) => TableContent, scope?: CaptureScope): AppSection {
+  const captures = captureTablesOf(section, scope);
   if (!captures.size) return section;
   let changed = false;
   const tablesOf = (tables: TableContent[]) => {
@@ -990,8 +989,8 @@ export function withTemplateCaptureTable(section: AppSection, kind: CaptureKind)
 }
 
 /** The capture table of a kind in the section, if it has one. */
-export function findCaptureTable(section: AppSection, kind: CaptureKind): TableContent | null {
-  const captures = captureTablesOf(section);
+export function findCaptureTable(section: AppSection, kind: CaptureKind, scope?: CaptureScope): TableContent | null {
+  const captures = captureTablesOf(section, scope);
   for (const block of section.blocks) {
     for (const container of [block, ...block.apartados]) {
       const table = container.tables.find((item) => captures.get(item.id) === kind);
@@ -1011,10 +1010,105 @@ export function withConstructionTables(
   section: AppSection,
   calculation: CostCalculationDto,
   synced: Partial<Record<CaptureKind, SyncedItem[] | null>> = {},
+  scope?: CaptureScope,
 ): AppSection {
   return withCaptureTables(section, (table, kind) => {
     const converted = asCaptureTable(table, calculation);
     if (converted !== table) return converted;
     return mergeCapture(table, serverItems(kind, calculation), synced[kind] ?? null, calculation);
+  }, scope);
+}
+
+/* ------------------------------------------------------------------ */
+/*  The capture wherever its table is (video 10.2, 09:41)              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The capture tables of the whole valuation, by id: of each kind, one. The
+ * table is what counts, not the section it is in (video 10.2, 09:41: «no se
+ * tiene que regir por la pestaña, tiene que regirse por la tabla»): a land
+ * valuation without the construction section keeps its installations in
+ * INFO. TERRENO, and moving or deleting a section does not break the cost
+ * approach. Of each kind, the table marked and linked first, else the first
+ * one, in the order of the document; the sections of the calculations are
+ * not searched (their tables are the calculation's).
+ */
+export type CaptureScope = ReadonlyMap<string, CaptureKind>;
+
+const CALCULATION_SECTIONS = new Set(["COSTOS", "MERCADO_VENTA", "MERCADO_RENTAS", "INGRESOS", "METODOS_ALTERNATIVOS", "HOMOLOGACION", "INDIRECTOS", "CONCLUSIONES", "CROQUIS_COMPARABLES"]);
+
+/**
+ * The sections whose tables may be the capture of the cost approach: every
+ * one but the calculations' and the ones deleted (video 10.2, 06:22: he
+ * deleted INF. CONSTRUCCIÓN and its tables still were the capture).
+ */
+export const captureSectionsOf = (sections: readonly AppSection[]) =>
+  sections.filter((section) => !section.removed && !CALCULATION_SECTIONS.has(getCanonicalSectionKey(section.id)));
+
+export function captureScopeOf(sections: readonly AppSection[]): CaptureScope {
+  const tables = captureSectionsOf(sections).flatMap(tablesIn);
+  const scope = new Map<string, CaptureKind>();
+  for (const kind of ["types", "installations"] as const) {
+    const ofKind = tables.filter((table) => captureKindOf(table) === kind);
+    const chosen = ofKind.find((table) => isCaptureMarked(table) && !isCaptureUnlinked(table)) ?? ofKind[0];
+    if (chosen) scope.set(chosen.id, kind);
+  }
+  return scope;
+}
+
+/** The section that holds the capture table of a kind; none when the valuation has no such table. */
+export function captureSectionOf(sections: readonly AppSection[], kind: CaptureKind, scope: CaptureScope = captureScopeOf(sections)): AppSection | undefined {
+  return captureSectionsOf(sections).find((section) => findCaptureTable(section, kind, scope) !== null);
+}
+
+const plainTitle = (text: string | undefined) => (text ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const INSTALLATIONS_TITLE = /instalaciones especiales|elementos accesorios|obras complementarias/;
+
+/**
+ * A table of the appraiser's that lists the special installations (#,
+ * Descripción, Unidad, Cant.…) under a title that says so (his «Tabla
+ * configurable» in the subbloque «INSTALACIONES ESPECIALES, ELEMENTOS
+ * ACCESORIOS Y OBRAS COMPLEMENTARIAS» of INFO. TERRENO, video 10.2, 08:36):
+ * the cost approach takes it as its capture while the valuation has no other
+ * (the workspace links it as «Vincular con Costos» does). Null while there is
+ * a capture of the installations, or no such table.
+ */
+export function installationsTableToLink(sections: readonly AppSection[], scope: CaptureScope = captureScopeOf(sections)): string | null {
+  if ([...scope.values()].includes("installations")) return null;
+  for (const section of captureSectionsOf(sections)) {
+    for (const block of section.blocks) {
+      for (const container of [block, ...block.apartados]) {
+        const titled = INSTALLATIONS_TITLE.test(plainTitle(block.title)) || INSTALLATIONS_TITLE.test(plainTitle(container.title));
+        const table = container.tables.find((item) => !isCaptureUnlinked(item) && ownTableKind(item) === "installations"
+          && (titled || INSTALLATIONS_TITLE.test(plainTitle(item.title))));
+        if (table) return table.id;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The tables that can be linked with the cost approach («Vincular con
+ * Costos»): any other table of the construction section, as always, and in
+ * any other section one that lists types or installations by its headers.
+ */
+export function linkableTablesAcross(sections: readonly AppSection[], scope: CaptureScope = captureScopeOf(sections)): Set<string> {
+  return new Set(captureSectionsOf(sections).flatMap((section) => {
+    const construction = getCanonicalSectionKey(section.id) === "CONSTRUCCION";
+    return tablesIn(section).flatMap((table) => (scope.has(table.id) || (!construction && !ownTableKind(table)) ? [] : [table.id]));
+  }));
+}
+
+/** The sections that may hold the capture, each changed by `change`: the same list when none changes. */
+export function withCaptureSections(sections: AppSection[], change: (section: AppSection) => AppSection): AppSection[] {
+  const eligible = new Set(captureSectionsOf(sections));
+  let changed = false;
+  const next = sections.map((section) => {
+    if (!eligible.has(section)) return section;
+    const updated = change(section);
+    if (updated !== section) changed = true;
+    return updated;
   });
+  return changed ? next : sections;
 }

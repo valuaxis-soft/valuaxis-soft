@@ -5,25 +5,29 @@ import { api, SessionExpiredError } from "@/lib/api-client";
 import {
   asCaptureTable,
   captureReadable,
-  captureTablesOf,
+  captureScopeOf,
+  captureSectionsOf,
   conservationCells,
   conservationCostOf,
   conservationTablesOf,
   findCaptureTable,
+  installationsTableToLink,
   isCaptureMarked,
   isCaptureUnlinked,
-  linkableTablesOf,
+  linkableTablesAcross,
   normalizeCapture,
   readCapture,
   sameItems,
   serverItems,
   syncedFromTable,
+  withCaptureSections,
   withCaptureTables,
   withConservationTexts,
   withConstructionTables,
   withCostConservation,
   withLinkedCaptureTable,
   type CaptureKind,
+  type CaptureScope,
   type ConservationCell,
   type InstallationItem,
   type SyncedItem,
@@ -42,16 +46,25 @@ import {
   type CostCalculationDto,
   type InstallationDto,
 } from "@/features/valuations/calculation/cost-types";
-import type { AppSection } from "@/features/valuations/model";
-import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
+import type { AppSection, TableContent } from "@/features/valuations/model";
 import type { ConstructionCaptureContextValue } from "../../editor/construction-capture-table";
 
 const refKey = (ref: string) => ref.trim().toLowerCase();
 const KINDS: CaptureKind[] = ["types", "installations"];
-const constructionSection = (sections: AppSection[]) => sections.find((section) => getCanonicalSectionKey(section.id) === "CONSTRUCCION");
+
+/** The capture table of a kind wherever it is in the valuation (video 10.2, 09:41: by the table, not by the section). */
+function captureTableIn(sections: AppSection[], kind: CaptureKind, scope: CaptureScope = captureScopeOf(sections)): TableContent | null {
+  for (const section of captureSectionsOf(sections)) {
+    const table = findCaptureTable(section, kind, scope);
+    if (table) return table;
+  }
+  return null;
+}
 
 /**
- * The capture tables of the construction section (video 5.3): the
+ * The capture tables of the valuation (video 5.3), in whatever section the
+ * appraiser keeps them (video 10.2: a land valuation without the
+ * construction section has its installations in INFO. TERRENO): the
  * construction types and the special installations are written in their
  * table of the dictamen, and that is what the cost approach takes. What the
  * appraiser writes there is saved a moment later (the types with
@@ -67,7 +80,7 @@ export function useConstructionCapture({
   valuationId,
   onCostsSaved,
   refreshCosts,
-  updateConstructionSection,
+  updateCaptureSections,
 }: {
   canEdit: boolean;
   machinery: boolean;
@@ -77,8 +90,8 @@ export function useConstructionCapture({
   onCostsSaved: (calculation: CostCalculationDto) => void;
   /** Reads the cost approach again and writes it in the document (after a type is saved). */
   refreshCosts: () => Promise<void>;
-  /** Changes the construction section of the document, as one step of its history. */
-  updateConstructionSection: (change: (section: AppSection) => AppSection) => void;
+  /** Changes the sections that may hold the capture tables (each with `change`), as one step of the document's history. */
+  updateCaptureSections: (change: (section: AppSection) => AppSection) => void;
 }) {
   const active = canEdit && !machinery && Boolean(valuationId);
   // What the server held the last time each table and the server agreed; null until the first reading.
@@ -113,37 +126,37 @@ export function useConstructionCapture({
   }, [valuationId]);
 
   /**
-   * The construction section following the cost calculation the server
-   * holds: called while the document takes it. A table saved before becomes
-   * the capture; while a save is on its way only the figures of the system
-   * are written.
+   * The sections following the cost calculation the server holds: called
+   * while the document takes it. A table saved before becomes the capture;
+   * while a save is on its way only the figures of the system are written.
    */
-  const withCostCapture = (section: AppSection, calculation: CostCalculationDto): AppSection => {
+  const withCostCapture = (sections: AppSection[], calculation: CostCalculationDto): AppSection[] => {
     const previous = costsRef.current;
     costsRef.current = calculation;
     setCosts(calculation);
-    if (!active) return section;
-    const tables = withCaptureTablesOf(section, calculation);
+    if (!active) return sections;
+    const scope = captureScopeOf(sections);
+    const tables = withCaptureTablesOf(sections, calculation, scope);
     // The conservation, by its name, one with the cost approach in every table that lists the types or the installations.
     const pending = (cell: ConservationCell) => {
       const seen = conservationSeen.current.get(conservationKey(cell));
       return seen !== undefined && seen !== cell.text;
     };
-    const next = withCostConservation(tables, calculation, previous, pending);
+    const next = withCaptureSections(tables, (section) => withCostConservation(section, calculation, previous, pending, scope));
     for (const cell of conservationCellsOf(next)) if (!pending(cell)) conservationSeen.current.set(conservationKey(cell), cell.text);
     return next;
   };
 
-  const withCaptureTablesOf = (section: AppSection, calculation: CostCalculationDto): AppSection => {
+  const withCaptureTablesOf = (sections: AppSection[], calculation: CostCalculationDto, scope: CaptureScope): AppSection[] => {
     if (saving.current > 0) {
-      return withCaptureTables(section, (table) => {
+      return withCaptureSections(sections, (section) => withCaptureTables(section, (table) => {
         const converted = asCaptureTable(table, calculation);
         return converted !== table ? converted : normalizeCapture(table, calculation);
-      });
+      }, scope));
     }
-    const next = withConstructionTables(section, calculation, synced.current);
+    const next = withCaptureSections(sections, (section) => withConstructionTables(section, calculation, synced.current, scope));
     for (const kind of KINDS) {
-      const table = findCaptureTable(next, kind);
+      const table = captureTableIn(next, kind, scope);
       synced.current[kind] = table && !isCaptureUnlinked(table) ? syncedFromTable(table, serverItems(kind, calculation), synced.current[kind]) : null;
     }
     return next;
@@ -155,8 +168,8 @@ export function useConstructionCapture({
       : `${error instanceof Error ? error.message : "Error desconocido."} No se guardaron ${what}: corrige lo escrito en la tabla.`);
   };
 
-  const saveTypes = async (id: string, section: AppSection) => {
-    const table = findCaptureTable(section, "types");
+  const saveTypes = async (id: string, sections: AppSection[]) => {
+    const table = captureTableIn(sections, "types");
     const previous = synced.current.types;
     if (!table || !isCaptureMarked(table) || !previous) return;
     // A table whose reference column can no longer be found is not read as empty: that would delete every type.
@@ -208,8 +221,8 @@ export function useConstructionCapture({
     }
   };
 
-  const saveInstallations = async (id: string, section: AppSection) => {
-    const table = findCaptureTable(section, "installations");
+  const saveInstallations = async (id: string, sections: AppSection[]) => {
+    const table = captureTableIn(sections, "installations");
     const previous = synced.current.installations;
     const current = costsRef.current;
     if (!table || !isCaptureMarked(table) || isCaptureUnlinked(table) || !previous || !current) return;
@@ -277,12 +290,12 @@ export function useConstructionCapture({
   };
 
   /** What was written (or undone) in the conservation of the tables since they were one with the cost approach. */
-  const saveWrittenConservation = async (id: string, section: AppSection) => {
+  const saveWrittenConservation = async (id: string, sections: AppSection[]) => {
     const current = costsRef.current;
     if (!current) return;
     const columns = costColumnsOf(current.columns);
-    const linked = captureTablesOf(section);
-    const picks = conservationCellsOf(section).flatMap((cell) => {
+    const linked = captureScopeOf(sections);
+    const picks = conservationCellsOf(sections).flatMap((cell) => {
       const key = conservationKey(cell);
       const seen = conservationSeen.current.get(key);
       const cost = conservationCostOf(cell.kind, cell.ref, current);
@@ -305,7 +318,7 @@ export function useConstructionCapture({
     const id = valuationId;
     const text = pick.conservationState ?? "";
     conservationSeen.current.set(conservationKey(cell), text);
-    updateConstructionSection((section) => withConservationTexts(section, [{ tableId: cell.tableId, rowId: cell.rowId, columnId: cell.columnId, text }]));
+    updateCaptureSections((section) => withConservationTexts(section, [{ tableId: cell.tableId, rowId: cell.rowId, columnId: cell.columnId, text }]));
     queue.current = queue.current.then(() => saveConservation(id, [{ kind: cell.kind, ref: cell.ref, pick }])).catch(() => undefined);
   };
 
@@ -313,26 +326,20 @@ export function useConstructionCapture({
     if (!active || !valuationId) return;
     const id = valuationId;
     queue.current = queue.current.then(async () => {
-      // What the table holds when its turn comes: the last thing written.
-      const section = constructionSection(sectionsRef.current);
-      if (!section) return;
-      await saveTypes(id, section);
-      const latest = constructionSection(sectionsRef.current);
-      if (latest) await saveInstallations(id, latest);
-      const written = constructionSection(sectionsRef.current);
-      if (written) await saveWrittenConservation(id, written);
+      // What the tables hold when its turn comes: the last thing written.
+      await saveTypes(id, sectionsRef.current);
+      await saveInstallations(id, sectionsRef.current);
+      await saveWrittenConservation(id, sectionsRef.current);
     }).catch(() => undefined);
   });
 
   // A moment after the appraiser writes in a capture table, it is saved.
-  const section = constructionSection(sections);
+  const scope = useMemo(() => captureScopeOf(sections), [sections]);
   const captureKey = useMemo(() => {
-    if (!section) return "";
-    return [
-      ...KINDS.map((kind) => JSON.stringify(findCaptureTable(section, kind) ?? null)),
-      JSON.stringify(conservationCellsOf(section)),
-    ].join("|");
-  }, [section]);
+    const tables = KINDS.map((kind) => captureTableIn(sections, kind, scope));
+    if (!tables.some(Boolean)) return "";
+    return [...tables.map((table) => JSON.stringify(table)), JSON.stringify(conservationCellsOf(sections))].join("|");
+  }, [sections, scope]);
   useEffect(() => {
     if (!captureKey) return;
     const timer = window.setTimeout(save, 400);
@@ -359,10 +366,11 @@ export function useConstructionCapture({
    */
   const linkInstallations = async (tableId: string) => {
     const current = costsRef.current;
-    const latest = constructionSection(sectionsRef.current);
-    if (!active || !valuationId || !current || !latest) return;
-    const linked = withLinkedCaptureTable(latest, tableId, "installations", current);
-    const table = findCaptureTable(linked, "installations");
+    const latest = sectionsRef.current;
+    const latestScope = captureScopeOf(latest);
+    if (!active || !valuationId || !current) return;
+    const linked = withCaptureSections(latest, (section) => withLinkedCaptureTable(section, tableId, "installations", current, latestScope));
+    const table = captureTableIn(linked, "installations");
     if (!table || table.id !== tableId) return;
     const items = readCapture(table, "installations", null);
     const byRef = new Map(current.installations.map((row, index) => [refKey(row.ref), { row, index }]));
@@ -372,7 +380,7 @@ export function useConstructionCapture({
     // What the table holds is what both will hold: the save a moment after the edit finds nothing to send.
     synced.current.installations = items.map((entry) => ({ rowId: entry.rowId, item: entry.item }));
     saving.current += 1;
-    updateConstructionSection((section) => withLinkedCaptureTable(section, tableId, "installations", current));
+    updateCaptureSections((section) => withLinkedCaptureTable(section, tableId, "installations", current, latestScope));
     try {
       const next = await api.costs.save(valuationId, {
         ...input,
@@ -396,22 +404,41 @@ export function useConstructionCapture({
    */
   const linkTypes = (tableId: string) => {
     const current = costsRef.current;
-    const latest = constructionSection(sectionsRef.current);
-    if (!active || !current || !latest) return;
-    const linked = withLinkedCaptureTable(latest, tableId, "types", current);
-    const table = findCaptureTable(linked, "types");
+    const latest = sectionsRef.current;
+    const latestScope = captureScopeOf(latest);
+    if (!active || !current) return;
+    const linked = withCaptureSections(latest, (section) => withLinkedCaptureTable(section, tableId, "types", current, latestScope));
+    const table = captureTableIn(linked, "types");
     if (!table || table.id !== tableId) return;
     synced.current.types = syncedFromTable(table, serverItems("types", current));
-    updateConstructionSection((section) => withLinkedCaptureTable(section, tableId, "types", current));
+    updateCaptureSections((section) => withLinkedCaptureTable(section, tableId, "types", current, latestScope));
     toast.success("Tabla vinculada con Costos: es la captura de los tipos de construcción.");
   };
 
+  /**
+   * His own table of installations in any section (video 10.2, 08:36: a
+   * «Tabla configurable» under «INSTALACIONES ESPECIALES…» in INFO. TERRENO,
+   * with the construction section deleted): with no other capture of the
+   * installations, the cost approach takes it as «Vincular con Costos»
+   * would, once; what he wrote in it is what the cost approach takes.
+   */
+  const toLink = active ? installationsTableToLink(sections, scope) : null;
+  const autoLinked = useRef(new Set<string>());
+  // Linked while the cost panel is open: it reads the approach again (its key in the workspace).
+  const [linkedRevision, setLinkedRevision] = useState(0);
+  const linkFound = useEffectEvent((tableId: string) => void linkInstallations(tableId).then(() => setLinkedRevision((count) => count + 1)));
+  useEffect(() => {
+    if (!toLink || !costs || autoLinked.current.has(toLink)) return;
+    autoLinked.current.add(toLink);
+    linkFound(toLink);
+  }, [toLink, costs]);
+
   const context: ConstructionCaptureContextValue = {
-    tables: section && active ? captureTablesOf(section) : new Map(),
-    linkable: section && active ? linkableTablesOf(section) : new Set(),
+    tables: active ? new Map(scope) : new Map(),
+    linkable: active ? linkableTablesAcross(sections, scope) : new Set(),
     linkInstallations: (tableId) => void linkInstallations(tableId),
     linkTypes,
-    conservation: section && active ? conservationTablesOf(section) : new Map(),
+    conservation: active ? new Map(captureSectionsOf(sections).flatMap((section) => [...conservationTablesOf(section, scope)])) : new Map(),
     pickConservation,
     costs,
     setExcludedTypes,
@@ -421,17 +448,20 @@ export function useConstructionCapture({
     },
   };
 
-  return { withCostCapture, context };
+  return { withCostCapture, context, linkedRevision };
 }
 
 const conservationKey = (cell: Pick<ConservationCell, "tableId" | "rowId">) => `${cell.tableId}|${cell.rowId}`;
 
-/** The conservation of every row of the section one with the cost approach. */
-function conservationCellsOf(section: AppSection): ConservationCell[] {
-  const tables = section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]);
-  return [...conservationTablesOf(section)].flatMap(([tableId, kind]) => {
-    const table = tables.find((item) => item.id === tableId);
-    return table && !isCaptureUnlinked(table) ? conservationCells(table, kind) : [];
+/** The conservation of every row of the valuation one with the cost approach. */
+function conservationCellsOf(sections: AppSection[]): ConservationCell[] {
+  const scope = captureScopeOf(sections);
+  return captureSectionsOf(sections).flatMap((section) => {
+    const tables = section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]);
+    return [...conservationTablesOf(section, scope)].flatMap(([tableId, kind]) => {
+      const table = tables.find((item) => item.id === tableId);
+      return table && !isCaptureUnlinked(table) ? conservationCells(table, kind) : [];
+    });
   });
 }
 

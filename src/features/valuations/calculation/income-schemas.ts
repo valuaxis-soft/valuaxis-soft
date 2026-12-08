@@ -5,7 +5,7 @@ import { capturedFormulasSchema } from "./captured-formulas";
 const optionalNumber = (max: number) => z.number().finite().min(0).max(max).nullable();
 
 export const incomeInputSchema = z.object({
-  method: z.enum(["tabla", "anualidad", "mercado"]),
+  method: z.enum(["tabla", "anualidad", "mercado", "propia"]),
   annuity: z.object({
     vacancyDays: optionalNumber(3650),
     contractYears: optionalNumber(100),

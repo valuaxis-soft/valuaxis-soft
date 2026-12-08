@@ -84,7 +84,7 @@ import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
-import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename, type CaptureInsertedRow } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, withUnfinishedFormulaUndone, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
@@ -143,6 +143,24 @@ type Draft = {
   columns: CostColumnsDto;
 };
 type IndirectTexts = Omit<Texts<IndirectDto>, "figures"> & { figures: FigureTexts };
+
+/**
+ * What was typed in a row added with the table's own «+ fila», read by the
+ * place of the table's columns (`costCaptureColumns`), written in the last
+ * row of its list: the row is the calculation's, with its Cons. list and its
+ * factors, as one added with the panel's button (video 10.3, 11:20). An empty
+ * cell leaves what the row had.
+ */
+export function withTypedRow<T extends Pick<Draft, "constructions" | "installations" | "indirects">>(draft: T, list: "constructions" | "installations" | "indirects", cells: string[]): T {
+  const typed = (fields: Record<number, string>) =>
+    Object.fromEntries(Object.entries(fields).flatMap(([place, key]) => ((cells[Number(place)] ?? "").trim() ? [[key, cells[Number(place)].trim()]] : [])));
+  const patchLast = <R,>(rows: R[], patch: Record<string, string>): R[] => (rows.length ? [...rows.slice(0, -1), { ...rows[rows.length - 1], ...patch }] : rows);
+  if (list === "constructions") return { ...draft, constructions: patchLast(draft.constructions, typed({ 1: "description", 2: "area", 3: "age", 4: "usefulLife" })) };
+  if (list === "indirects") return { ...draft, indirects: patchLast(draft.indirects, typed({ 0: "concept", 1: "percentage", 2: "base" })) };
+  const patch = typed({ 2: "description", 3: "unit", 4: "quantity", 5: "age", 6: "usefulLife" });
+  const share = (cells[0] ?? "").trim().toUpperCase();
+  return { ...draft, installations: patchLast(draft.installations, share === "P" || share === "C" ? { ...patch, share } : patch) };
+}
 
 /** D) out of the calculation: its rows are kept as written, to be brought back. */
 export function withoutIndirects<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
@@ -325,6 +343,8 @@ type CostTableRows = {
   removeDemerit: (list: DemeritList, position: number) => void;
   rowsOf: (list: RowList, values: boolean) => string[];
   remove: (list: RowList, index: number) => void;
+  /** Rows added with the table's own «+ fila»: rows of the calculation, as «+ Instalación» adds them (video 10.3, 11:20). */
+  insert: (list: RowList, rows: CaptureInsertedRow[]) => void;
   clearIndirects: () => void;
   /** Rows of the box of the physical value: the values it adds, and D) when the approach has none yet. */
   boxOptions: () => BoxRowOption[];
@@ -367,6 +387,8 @@ function costTableManagers(current: () => CostTableRows | null) {
       return id ? current()?.removeValue(id) ?? null : null;
     },
   };
+  // React may run the edit of the table twice; its rows are added once.
+  let lastInserted = "";
   const rowsOf = (list: RowList, values = false): CaptureHeaderRename => ({
     ...base,
     rowRemovable: (rowId) => current()?.rowsOf(list, values).includes(rowId) ?? false,
@@ -376,6 +398,16 @@ function costTableManagers(current: () => CostTableRows | null) {
       const index = rows?.rowsOf(list, values).indexOf(rowId) ?? -1;
       if (index !== -1) rows?.remove(list, index);
     },
+    ...(values ? {} : {
+      takesRowInsert: () => Boolean(current()),
+      insertRows: (inserted: CaptureInsertedRow[]) => {
+        const key = JSON.stringify([list, inserted.map(({ after, cells }) => [after, cells])]);
+        if (!inserted.length || key === lastInserted) return;
+        lastInserted = key;
+        window.setTimeout(() => { lastInserted = ""; }, 0);
+        current()?.insert(list, inserted);
+      },
+    }),
   });
   /**
    * The factors of demerit are columns of the table (video 9.3, 04:25 and
@@ -1094,6 +1126,15 @@ export function CostCalculationPanel(props: {
    * here stays described in its section; the installations numbered 1, 2,
    * 3… are numbered again, here and in the table of the construction section.
    */
+  /** Rows typed in the table with its own «+ fila»: each one is a row of the calculation, with what was typed in its cells. */
+  function insertTableRows(list: RowList, inserted: CaptureInsertedRow[]) {
+    const before = draftRef.current;
+    if (!before || readOnly) return;
+    const next = inserted.reduce((current, row) => withTypedRow(rowAdded(current, list), list, row.cells), before);
+    history.record(before, null);
+    setDraft(next);
+    saveDraft(next);
+  }
   function removeRow(list: "constructions" | "installations" | "indirects", index: number) {
     if (!draft) return;
     const before = draft;
@@ -1221,6 +1262,7 @@ export function CostCalculationPanel(props: {
         return draft.indirects.map((_, index) => ids[places.indexOf(index)] ?? "");
       },
       remove: removeRow,
+      insert: insertTableRows,
       clearIndirects,
       boxOptions: () => [
         {
@@ -1434,8 +1476,8 @@ export function CostCalculationPanel(props: {
     record(null);
     insertRow(list);
   };
-  const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => {
-    if (!current) return current;
+  const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => (current ? rowAdded(current, list) : current));
+  const rowAdded = (current: Draft, list: "constructions" | "installations" | "indirects"): Draft => {
     // A new construction row picks the first type not valued yet, and takes it back into the cost approach.
     // With every type valued (or none at all), it is a new type, T-1, T-2…: its data is written in this same
     // table and the type is created with it, in INF. CONSTRUCCIÓN too (video 8.14, 43:20: B could not be captured).
@@ -1459,7 +1501,7 @@ export function CostCalculationPanel(props: {
       return { ...current, installations: [...current.installations, { ...percentRow(emptyInstallation(current.installations.length)), ref }] };
     }
     return { ...current, indirects: [...current.indirects, { concept: "", percentage: "", base: "", figures: {} }] };
-  });
+  };
 
   /** `grouping`: amounts and areas show their thousands separator; factors, ages and percentages do not. */
   const textInput = (
@@ -1753,7 +1795,7 @@ export function CostCalculationPanel(props: {
                 B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción».
               </span>
               <span data-testid="cost-installations-legend">
-                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con su tabla de la sección INF. CONSTRUCCIÓN: lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
+                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté (INF. CONSTRUCCIÓN, INFO TERRENO u otra): lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Un renglón agregado con «+ fila» de esta tabla cuenta en el cálculo igual que uno de «Agregar apartado…». Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
               </span>
               <span>D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</span>
               <span>Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Renglón» de su recuadro agregas otro valor con su importe, y el valor físico lo suma; ahí mismo se agregan los costos indirectos (D).</span>
@@ -1840,7 +1882,7 @@ export function CostCalculationPanel(props: {
             })} />
           </CaptureSlot>
           <CaptureSlot at={{ table: at.installations.table, part: "footer" }} fallback>
-            {addRowButton("installations", "Instalación")}
+            {addRowButton("installations", "Agregar apartado de instalaciones especiales, elementos accesorios y obras complementarias")}
             <ExhaustedLifeNote rows={input.installations} />
           </CaptureSlot>
           {/* Without indirects, they are added at the end of the approach, where D) goes; here only while there is no such place. */}
@@ -2094,7 +2136,7 @@ export function CostCalculationPanel(props: {
                     aria-label={ownName ? `Vincular el nombre de la instalación ${row.ref}` : `Desvincular el nombre de la instalación ${row.ref}`}
                     title={ownName
                       ? "Nombre propio de Costos. Vincúlalo para volver a la descripción de INF. CONSTRUCCIÓN."
-                      : "Nombre vinculado con la descripción de INF. CONSTRUCCIÓN. Desvincúlalo para escribir aquí uno más breve; edad, vida útil y cantidad siguen vinculadas."}
+                      : "Nombre vinculado con la descripción de la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté. Desvincúlalo para escribir aquí uno más breve; edad, vida útil y cantidad siguen vinculadas."}
                     onClick={() => toggleNameLink(index)}
                   >
                     {ownName ? <Link2Off /> : <Link2 />}

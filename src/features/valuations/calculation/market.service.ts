@@ -450,9 +450,21 @@ export async function loadVersionMarkets(tx: Tx, versionId: number) {
 }
 
 /** The rent market of a version as the income approach needs it (no photo URLs). */
+/**
+ * The rent market the income approach takes: the buildings' one, or in a land
+ * valuation the land's (video 10.2, 20:42: his rents were «Terrenos en
+ * renta» and the income approach said «Completa el mercado de rentas» while
+ * it looked only at the buildings'). The buildings' rent market wins while it
+ * has comparables, as in the conclusion (`market("INMUEBLE_RENTA") ??
+ * market("TERRENO_RENTA")`).
+ */
 export async function loadRentMarket(tx: Tx, versionId: number) {
-  const { settings, comparables } = await loadCalculation(tx, versionId, "INMUEBLE_RENTA", false);
-  return { settings, comparables };
+  const buildings = await loadCalculation(tx, versionId, "INMUEBLE_RENTA", false);
+  if (buildings.comparables.length) return { type: "INMUEBLE_RENTA" as const, settings: buildings.settings, comparables: buildings.comparables };
+  const land = await loadCalculation(tx, versionId, "TERRENO_RENTA", false);
+  return land.comparables.length
+    ? { type: "TERRENO_RENTA" as const, settings: land.settings, comparables: land.comparables }
+    : { type: "INMUEBLE_RENTA" as const, settings: buildings.settings, comparables: buildings.comparables };
 }
 
 export async function getMarketCalculation(publicId: string, organizationId: number, type: ComparableType): Promise<MarketCalculationDto> {
@@ -556,12 +568,12 @@ export async function recomputeMarkets(tx: Tx, versionId: number) {
 
 /**
  * The cost approach values the land with the land sale market, and the income
- * approach the rent with the buildings' rent market; the conclusion takes the
- * sale market value. The land rent market feeds no other approach.
+ * approach the rent with a rent market (the buildings', or the land's in a
+ * land valuation: `loadRentMarket`); the conclusion takes the sale market value.
  */
 async function recomputeDependents(tx: Tx, versionId: number, type: ComparableType) {
   if (type === "TERRENO_VENTA") await recomputeCosts(tx, versionId);
-  if (type === "INMUEBLE_RENTA") await recomputeIncome(tx, versionId);
+  if (isRentComparableType(type)) await recomputeIncome(tx, versionId);
   // A sale market value is one of the approaches of the conclusion.
   if (!isRentComparableType(type)) await recomputeConclusion(tx, versionId);
 }

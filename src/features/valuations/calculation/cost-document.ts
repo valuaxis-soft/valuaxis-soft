@@ -88,22 +88,30 @@ const remainingLife = (usefulLife: number | null, age: number | null) =>
 export const installationName = (row: { description: string; costName?: string | null }) => row.costName?.trim() || row.description;
 
 /**
- * The block of the cost section. None while nothing is captured; from then
- * on the land, every construction and every installation print as they are,
- * at $0.00 while their value is empty or zero (video 8.16, 06:50: «no porque
- * tengan cero me deben de ocultar esto… es parte de calcularlo y
- * evidenciarlo»): only what the appraiser hides is left out.
+ * The block of the cost section. None while nothing is captured, unless the
+ * structure is asked for; from then on the land, every construction and
+ * every installation print as they are, at $0.00 while their value is empty
+ * or zero (video 8.16, 06:50: «no porque tengan cero me deben de ocultar
+ * esto… es parte de calcularlo y evidenciarlo»): only what the appraiser
+ * hides is left out.
+ *
+ * `structure`: the page as the dictamen prints an approach that is in the
+ * report, with its tables though data are missing (video 10.2, 12:39: «así
+ * me falten datos… no quiero que me oculten las tablas»): A, B and C with
+ * their rows, empty where nothing is captured yet, and the physical value.
  */
 export function costDocumentBlocks(
   calculation: CostCalculationDto,
   result: CostApproachResult | null,
   trace: Trace | null,
   /** `capture`: the page as the editor captures in it, with the land and every construction though they have no value yet; never saved. */
-  options: { capture?: boolean } = {},
+  options: { capture?: boolean; structure?: boolean } = {},
 ): Block[] {
   const capture = Boolean(options.capture);
+  // Captured or printed as structure, A, B and C are always on the page: where each is captured, and what it adds.
+  const shape = capture || Boolean(options.structure);
   const capturedInstallations = calculation.installations;
-  if ((!result || !trace) && !costHasCapture(calculation) && !capture) return [];
+  if ((!result || !trace) && !costHasCapture(calculation) && !shape) return [];
   const value = (key: string) => trace?.find(key)?.value;
   const input = (key: string, name: string) => {
     const found = trace?.find(key)?.inputs[name];
@@ -186,7 +194,7 @@ export function costDocumentBlocks(
   const land = calculation.land;
   const area = land.subjectArea ?? calculation.market.subjectArea ?? 0;
   // The land prints with its surface or its unit value, the other at zero while it is not there.
-  if (area > 0 || (land.unitValue ?? 0) > 0 || capture) {
+  if (area > 0 || (land.unitValue ?? 0) > 0 || shape) {
     const referenceArea = input("costos.terreno.factorSuperficie", "loteTipo") ?? area;
     const againstSubject = landReferenceArea(calculation).source === "subject";
     const group = "Factores de Homologación";
@@ -232,7 +240,7 @@ export function costDocumentBlocks(
   // Being captured, B) is always on the page, with no row yet: it is where a construction is added (video 8.14, 42:27:
   // «me desaparecieron… B», the page showed only A and C while the valuation had no construction type). Its rows print
   // with or without their unit value (video 8.16, 06:48: B vanished while it was empty).
-  if (constructions.length || capture) {
+  if (constructions.length || shape) {
     const builtArea = constructions.reduce((sum, row) => sum + (row.area ?? 0), 0);
     const type = [figureColumn("Ref."), textColumn("Tipo de Construcción"), figureColumn("Superficie Construida (m²)")];
     apartados.push(generatedApartado(`${PREFIX}-construcciones`, "B) CONSTRUCCIONES", {
@@ -282,7 +290,8 @@ export function costDocumentBlocks(
   // An installation that does not enter the calculation yet prints what it has: its Edad and FRe as the calculation would give them, and its values at zero.
   const installations = capturedInstallations;
   const valued = installations.filter((row) => value(`costos.instalaciones.${row.ref}.vnrParcial`) !== undefined);
-  if (installations.length) {
+  // C) too, empty: a land valuation without constructions still has its bardas, mallas or pozos (video 10.2, 07:16).
+  if (installations.length || shape) {
     const demerit = (row: (typeof installations)[number]) => demeritOf(`costos.instalaciones.${row.ref}`, row, columns.installations);
     const extraCount = columns.installations.extra.length;
     const totalNewValue = valued.reduce((sum, row) => sum + (value(`costos.instalaciones.${row.ref}.vrnParcial`) ?? 0), 0);
