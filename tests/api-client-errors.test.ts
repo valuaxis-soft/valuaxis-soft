@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { ApiError, api, failedRequestMessage } from "../src/lib/api-client";
+import { ApiError, NETWORK_FAILURE_MESSAGE, api, failedRequestMessage } from "../src/lib/api-client";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -30,4 +30,26 @@ test("our own JSON message still wins", async () => {
 
 test("every status gets a sentence in Spanish", () => {
   for (const status of [400, 404, 413, 429, 500, 502, 503, 504]) assert.match(failedRequestMessage(status), /[áéíóúñ]|inténtalo|grandes/);
+});
+
+/** 7 dic 2026: «Pegar anuncio» showed the browser's "Failed to fetch" when no answer arrived. */
+test("no answer at all reads in Spanish, with the likely cause and what to do", async () => {
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch");
+  }) as typeof fetch;
+  await assert.rejects(api.ai.extractListing("v1", { text: "Casa en venta", url: null }), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, NETWORK_FAILURE_MESSAGE);
+    assert.doesNotMatch(error.message, /Failed to fetch/);
+    assert.match(error.message, /conexión/);
+    assert.match(error.message, /inténtalo de nuevo/);
+    return true;
+  });
+});
+
+test("a request the page cancelled is not reported as a connection failure", async () => {
+  globalThis.fetch = (async () => {
+    throw new DOMException("The user aborted a request.", "AbortError");
+  }) as typeof fetch;
+  await assert.rejects(api.maps.streets([20.63, -103.4]), (error: unknown) => error instanceof DOMException && error.name === "AbortError");
 });

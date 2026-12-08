@@ -247,6 +247,25 @@ export function failedRequestMessage(status: number) {
   return `No se pudo completar la solicitud (error ${status}); inténtalo de nuevo.`;
 }
 
+/**
+ * What the user reads when no answer arrived at all: the browser's own
+ * "Failed to fetch" (no internet, the connection dropped, or the server was
+ * restarting during an update). Before 7 dic 2026 that English text reached
+ * the screen as is.
+ */
+export const NETWORK_FAILURE_MESSAGE =
+  "No hubo respuesta del servidor: puede ser tu conexión a internet o que Valuaxis se esté actualizando. Lo que capturaste se conserva; revisa tu conexión, espera un minuto e inténtalo de nuevo.";
+
+/** The request sent, with a failure to reach the server told in Spanish; a request the page cancelled is left as it is. */
+async function reach(send: () => Promise<Response>): Promise<Response> {
+  try {
+    return await send();
+  } catch (error) {
+    if (error instanceof TypeError) throw new ApiError(NETWORK_FAILURE_MESSAGE);
+    throw error;
+  }
+}
+
 /** Not saved: another tab or person saved it since, and the appraiser did not choose to write over it. */
 export class SaveConflictError extends ApiError {
   constructor(message: string, readonly conflict: SaveConflict) {
@@ -287,7 +306,7 @@ async function request<T>(url: string, options?: RequestInit, marked?: MarkedPar
   const send = async (): Promise<T> => {
     const tab = tabHeaders(url, options?.method);
     const base = marked && saves ? saveMark(marked.id, marked.part) : null;
-    const res = await trackMutation(options?.method, () => fetch(`${BASE}${url}`, {
+    const res = await trackMutation(options?.method, () => reach(() => fetch(`${BASE}${url}`, {
       ...(keepsAlive(options?.body) ? { keepalive: true } : {}),
       ...options,
       headers: {
@@ -296,7 +315,7 @@ async function request<T>(url: string, options?: RequestInit, marked?: MarkedPar
         ...tab,
         ...(saves && base !== null ? { [SAVE_BASE_HEADER]: String(base) } : {}),
       },
-    }), url);
+    })), url);
 
     if (res.status === 401) throw new SessionExpiredError();
     if (!res.ok) {
@@ -328,7 +347,7 @@ async function uploadForm<T>(url: string, fields: Record<string, string | Blob |
     if (value !== undefined) formData.append(key, value);
   }
   const headers = tabHeaders(url, "POST");
-  const res = await trackMutation("POST", () => fetch(`${BASE}${url}`, { method: "POST", headers, body: formData }), url);
+  const res = await trackMutation("POST", () => reach(() => fetch(`${BASE}${url}`, { method: "POST", headers, body: formData })), url);
   if (res.status === 401) throw new SessionExpiredError();
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
