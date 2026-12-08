@@ -6,6 +6,7 @@ import {
   BlockEditorContent,
   BlockEditorHeader,
 } from "./section-editor";
+import type { SurfaceTone } from "./surface-tone";
 import { StructuralActions, type StructuralActionLocks } from "./structural-actions";
 import { BlockPageOrientationProvider } from "./table-page-fit-notice";
 import type { ConceptPresentation } from "@/features/valuations/services/concept-presentation";
@@ -17,6 +18,8 @@ type BlockCardProps = {
   cardRef: (node: HTMLElement | null) => void;
   style?: CSSProperties;
   className?: string;
+  /** Its tone among the alternating surfaces: white or soft blue by its place in the section. */
+  tone?: SurfaceTone;
 
   // Header
   badge?: ReactNode;
@@ -70,6 +73,7 @@ export function BlockCard({
   cardRef,
   style,
   className,
+  tone,
   badge,
   dragHandle,
   title,
@@ -85,6 +89,7 @@ export function BlockCard({
       cardRef={cardRef}
       style={style}
       className={className}
+      tone={tone}
     >
       <BlockEditorHeader
         badge={badge}
