@@ -119,8 +119,8 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
 
   const credits = pkg.ICreditos * quantity;
   const listPricing = { ...packagePricing(synced), taxPercent: synced.NImpuestoPorcentaje.toNumber() };
-  // The buyer's discount (operator): this session charges less; the published price stays.
-  const discount = await getActiveDiscount(user.id);
+  // The buyer's discount (operator), only in their own space: this session charges less; the published price stays.
+  const discount = await getActiveDiscount(user.id, organization.IdOrganizacion);
   const charged = discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing;
   const unitTotal = charged.total;
   const page = buildPublicAppUrl(BILLING_PAGE_PATH).toString();
@@ -329,7 +329,7 @@ export async function recordOfflinePayment(input: {
   method: Exclude<PaymentMethod, "TARJETA">;
   reference: string;
   userId?: number | null;
-  /** Who paid, when it was a user with the operator's discount: the price is the discounted one, as their page showed it. */
+  /** Who paid, when it was a user with the operator's discount: in their own space the price is the discounted one, as their page showed it. */
   buyerUserId?: number | null;
 }) {
   if (!Number.isInteger(input.credits) || input.credits < 1) throw new Error("Los avalúos deben ser un entero positivo.");
@@ -338,7 +338,7 @@ export async function recordOfflinePayment(input: {
   if (input.method !== PAYMENT_METHODS.transfer && input.method !== PAYMENT_METHODS.deposit) throw new Error("La forma de pago es TRANSFERENCIA o DEPOSITO.");
   const unit = await getUnitPrice();
   if (!unit) throw new Error("No hay precio por avalúo publicado (pnpm billing:set-unit-price).");
-  const discount = input.buyerUserId ? await getActiveDiscount(input.buyerUserId) : null;
+  const discount = input.buyerUserId ? await getActiveDiscount(input.buyerUserId, input.organizationId) : null;
   const listPricing = { ...packagePricing(unit), taxPercent: unit.NImpuestoPorcentaje.toNumber() };
   const totals = purchaseTotals(discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing, input.credits);
   const purchase: PurchaseRecord = { quantity: input.credits, unitPrice: totals.unitTotal, amount: totals.total, method: input.method };

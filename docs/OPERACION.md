@@ -434,7 +434,7 @@ from devpware_auditorias a join devpware_usuarios u on u."IdUsuario" = a."IdUsua
 where a."SAccion" like 'OPERATOR_%' order by a."DFechaEvento" desc limit 50;
 ```
 
-Los regalos y descuentos que da el operador (`OPERATOR_CREDITS_GIFTED`, `OPERATOR_DISCOUNT_SET`, `OPERATOR_DISCOUNT_REMOVED`) salen en esa misma consulta, con el correo del beneficiario, la cantidad o el porcentaje y el motivo; la página de cada persona (`/operador/usuarios/<id>`) los muestra también. Ver [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador).
+Los regalos y descuentos que da el operador (solo aplican en el espacio propio de la persona; `OPERATOR_CREDITS_GIFTED`, `OPERATOR_DISCOUNT_SET`, `OPERATOR_DISCOUNT_REMOVED`) salen en esa misma consulta, con el correo del beneficiario, la cantidad o el porcentaje y el motivo; la página de cada persona (`/operador/usuarios/<id>`) los muestra también. Ver [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador).
 
 ## 15. Verificación del teléfono (Twilio Verify)
 

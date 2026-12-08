@@ -21,15 +21,16 @@ const DEFAULT_GIFT_DESCRIPTION = "Regalo de Valuaxis Soft";
 
 /**
  * The operator's gifts and discount for one user (docs/COBRO.md): gift
- * Avalúos Disponibles to one of the spaces where the user works, and give or
- * remove a discount on every avalúo the user buys. The histories below keep
- * every gift and every discount with who gave it.
+ * Avalúos Disponibles to the user's own space, and give or remove a discount
+ * on every avalúo the user buys there. Neither applies in a firm where the
+ * user is only a member (Álvaro, 7 Dec 2026). The histories below keep every
+ * gift and every discount with who gave it.
  */
 export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const firstSpace = benefits.spaces.find((space) => space.kind === "PERSONAL") ?? benefits.spaces[0];
-  const [gift, setGift] = useState({ organizationId: firstSpace?.publicId ?? "", credits: "3", description: DEFAULT_GIFT_DESCRIPTION });
+  const ownSpaces = benefits.spaces.filter((space) => space.own);
+  const [gift, setGift] = useState({ organizationId: ownSpaces[0]?.publicId ?? "", credits: "3", description: DEFAULT_GIFT_DESCRIPTION });
   const [discount, setDiscount] = useState({ percent: benefits.discount ? String(benefits.discount.percent) : "", reason: benefits.discount?.reason ?? "" });
 
   const giftCredits = Number(gift.credits);
@@ -55,7 +56,7 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
   const submitGift = async (event: FormEvent) => {
     event.preventDefault();
     if (!giftValid) return;
-    const space = benefits.spaces.find((item) => item.publicId === gift.organizationId);
+    const space = ownSpaces.find((item) => item.publicId === gift.organizationId);
     const sent = await act(
       "gift",
       { action: "regalo", organizationId: gift.organizationId, credits: giftCredits, description: gift.description.trim() },
@@ -100,6 +101,11 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
                   <TableCell>
                     {space.name}
                     <span className="text-muted-foreground">{space.kind === "PERSONAL" ? " (personal)" : " (despacho)"}</span>
+                    {space.own ? (
+                      <Badge variant="secondary" className="ml-2">
+                        Propio
+                      </Badge>
+                    ) : null}
                   </TableCell>
                   <TableCell>{space.role}</TableCell>
                   <TableCell className="text-right tabular-nums" data-space-balance={space.publicId}>
@@ -122,17 +128,23 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
             Regalar avalúos
           </h2>
           <p className="text-sm text-muted-foreground">
-            Se suman a su saldo como un movimiento «Regalo» con la descripción que escribas; la ve en «Plan y facturación». No vencen.
+            Se suman al saldo de su espacio propio (su cuenta personal, o el despacho en que la convirtió) como un movimiento «Regalo» con la
+            descripción que escribas; la ve en «Plan y facturación». No vencen. Los despachos donde solo es miembro no reciben regalos.
           </p>
+          {ownSpaces.length ? null : (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm" data-no-own-space="">
+              No tiene espacio propio activo (solo trabaja en despachos de otras personas), así que no se le pueden regalar avalúos.
+            </p>
+          )}
           <label className="grid gap-1.5 text-sm font-medium">
             Espacio que los recibe
             <NativeSelect
               value={gift.organizationId}
               onChange={(event) => setGift({ ...gift, organizationId: event.target.value })}
               className="w-full"
-              disabled={!benefits.spaces.length}
+              disabled={!ownSpaces.length}
             >
-              {benefits.spaces.map((space) => (
+              {ownSpaces.map((space) => (
                 <NativeSelectOption key={space.publicId} value={space.publicId}>
                   {space.name} {space.kind === "PERSONAL" ? "(personal)" : "(despacho)"}
                 </NativeSelectOption>
@@ -155,7 +167,7 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
             Descripción que verá el usuario
             <Input autoComplete="off" maxLength={300} value={gift.description} onChange={(event) => setGift({ ...gift, description: event.target.value })} />
           </label>
-          <Button type="submit" disabled={busy !== null || !giftValid} className="justify-self-start">
+          <Button type="submit" disabled={busy !== null || !giftValid || !ownSpaces.length} className="justify-self-start">
             Regalar {giftValid ? `${giftCredits} ${plural(giftCredits)}` : "avalúos"}
           </Button>
         </form>
@@ -166,8 +178,9 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
             Descuento en cada avalúo
           </h2>
           <p className="text-sm text-muted-foreground">
-            Se aplica al precio por avalúo cada vez que esta persona compra (con tarjeta, y por transferencia si se registra a su nombre), hasta que lo
-            quites. El precio publicado y la configuración de Stripe no cambian.
+            Se aplica al precio por avalúo cada vez que esta persona compra para su espacio propio (con tarjeta, y por transferencia si se registra a
+            su nombre), hasta que lo quites. Si compra para un despacho donde solo es miembro, paga el precio publicado. El precio publicado y la
+            configuración de Stripe no cambian.
           </p>
           {benefits.discount ? (
             <p className="rounded-lg bg-primary/5 px-3 py-2 text-sm" data-active-discount={benefits.discount.percent}>
