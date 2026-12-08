@@ -3,6 +3,7 @@ import { capturedFormulasSchema } from "./captured-formulas";
 import { MAX_SUMMARY_METHODS, METHOD_SOURCE_PREFIX, SUMMARY_SOURCES, type MethodSummarySource, type SummarySource } from "./conclusion-types";
 import { roundingSchema } from "./market-schemas";
 import { INTANGIBLE_REFUSAL_MESSAGE, mentionsIntangibles } from "../services/intangible-labels";
+import { REPORT_APPROACHES } from "../services/report-approaches";
 
 const approach = z.enum(["costos", "mercado", "ingresos"]);
 /** The name of a value of the resumen never concludes on intangibles (24 Nov 2026). */
@@ -45,6 +46,23 @@ export const conclusionSettingsSchema = z.object({
   /** Absent keeps what is stored. */
   concludedNameFromRow: z.boolean().optional(),
   valueChart: z.boolean().optional(),
+  /** The approaches the editor leaves out of the dictamen now, saved or not: the answer reads with them. Nothing is stored. */
+  excluded: z.array(z.enum(REPORT_APPROACHES)).max(REPORT_APPROACHES.length).optional(),
+});
+
+/**
+ * `?excluidos=costos,mercado-terrenos` of GET: the approaches the editor
+ * leaves out now (empty: none); absent, the saved document's.
+ */
+export const conclusionViewQuerySchema = z.string().max(200).nullable().transform((value, context) => {
+  if (value === null) return undefined;
+  const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+  const parsed = z.array(z.enum(REPORT_APPROACHES)).max(REPORT_APPROACHES.length).safeParse(items);
+  if (!parsed.success) {
+    context.addIssue({ code: "custom", message: "Enfoques excluidos inválidos." });
+    return z.NEVER;
+  }
+  return parsed.data;
 });
 
 export type ConclusionSettingsPayload = z.infer<typeof conclusionSettingsSchema>;

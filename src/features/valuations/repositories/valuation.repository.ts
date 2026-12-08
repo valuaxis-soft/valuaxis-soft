@@ -209,6 +209,7 @@ export type ValuationConceptDto = {
   generatedLabel?: string;
   calculationUnlinked?: boolean;
   calculationKey?: string;
+  ownLabel?: string;
   headerDate?: "valuation" | "validity";
   coverLine?: boolean;
   /** A formula shown: how it prints. */

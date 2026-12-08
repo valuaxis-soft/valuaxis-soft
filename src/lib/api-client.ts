@@ -691,9 +691,11 @@ export const api = {
       request<StatisticalCalculationDto>(`/avaluos/${id}/estadistico`, { method: "PUT", body: JSON.stringify(input) }, { id, part: `ESTADISTICO:${input.settings.comparableType}` }),
   },
   conclusion: {
-    get: (id: ApiId, read: MarkedPart["read"] = "first") => request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, undefined, { id, part: "CONCLUSION", read }),
+    /** `excluded`: the approaches the editor leaves out now, saved or not; absent, the saved document's. */
+    get: (id: ApiId, read: MarkedPart["read"] = "first", excluded?: readonly string[]) =>
+      request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion${excluded ? `?excluidos=${encodeURIComponent(excluded.join(","))}` : ""}`, undefined, { id, part: "CONCLUSION", read }),
     /** `concludeWith: null` goes back to concluding by the method. */
-    save: (id: ApiId, settings: Omit<ConclusionSettingsDto, "concludeWith"> & { concludeWith?: ConclusionSettingsDto["concludeWith"] | null }) =>
+    save: (id: ApiId, settings: Omit<ConclusionSettingsDto, "concludeWith"> & { concludeWith?: ConclusionSettingsDto["concludeWith"] | null; excluded?: readonly string[] }) =>
       request<ConclusionCalculationDto>(`/avaluos/${id}/conclusion`, { method: "PUT", body: JSON.stringify(settings) }, { id, part: "CONCLUSION" }),
   },
   session: {

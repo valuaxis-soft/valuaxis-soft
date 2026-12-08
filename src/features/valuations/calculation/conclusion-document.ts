@@ -125,7 +125,9 @@ export function withManualConclusionEdit(sectionKey: string, concept: Concept, p
   if (!isConclusionCalculatedConcept(sectionKey, concept)) return patch;
   const key = conceptCalculationKey(concept);
   const renamed = patch.label !== undefined && patch.label !== concept.label;
-  const keyed = renamed && key && !concept.calculationKey && !concept.id.startsWith(SUMMARY_CONCEPT_PREFIX) ? { ...patch, calculationKey: key } : patch;
+  // Renamed while it takes its row's name, the name he writes is his own: the one it takes back.
+  const own = renamed && concept.ownLabel !== undefined ? { ownLabel: patch.label } : {};
+  const keyed = { ...(renamed && key && !concept.calculationKey && !concept.id.startsWith(SUMMARY_CONCEPT_PREFIX) ? { ...patch, calculationKey: key } : patch), ...own };
   if (keyed.value === undefined || keyed.value === concept.value) return keyed;
   if (concept.calculationUnlinked || "calculationUnlinked" in keyed) return keyed;
   return { ...keyed, calculationUnlinked: true };
@@ -250,15 +252,21 @@ function summaryInsertionPoint(concepts: Concept[], kept: Concept[]) {
  * The concepts of the resumen de valores: the rows the appraiser chose, under
  * the names he wrote, in place of the three approaches, in the block or
  * subbloque of the resumen. Without rows it keeps its approach concepts. With
- * one row and "the concluded value takes its name" (V7.3-28), the concluded
- * value prints under that row's name, wherever it is.
+ * "the concluded value takes its name" (V7.3-28), the concluded value prints
+ * under the name of the row it concludes with, wherever it is; turned off, it
+ * prints under its own name again (`ownName`: the template's, for one renamed
+ * so before its own name was kept).
  */
-export function withSummaryRowConcepts(section: AppSection, calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "concludedNameFromRow" | "methods" | "concludeWith">): AppSection {
+export function withSummaryRowConcepts(
+  section: AppSection,
+  calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "concludedNameFromRow" | "methods" | "concludeWith">,
+  ownName: string = CONCLUDED_VALUE_LABELS[0],
+): AppSection {
   const rows = summaryRowValues(calculation);
-  if (!rows.length) return withApproachConcepts(section);
+  if (!rows.length) return withConcludedName(withApproachConcepts(section), { name: null });
   const target = summaryContainerId(section);
   if (!target) return section;
-  let next = withContainerConcepts(section, target, (concepts) => {
+  const next = withContainerConcepts(section, target, (concepts) => {
     const current = concepts.filter(isSummaryConcept);
     const wanted = rows.map((row, index): Concept => {
       const existing = current[index];
@@ -270,16 +278,47 @@ export function withSummaryRowConcepts(section: AppSection, calculation: Pick<Co
     const at = summaryInsertionPoint(concepts, kept);
     return [...kept.slice(0, at), ...wanted, ...kept.slice(at)];
   });
-  // The row it concludes with, or the only one.
-  const concludedRow = calculation.concludeWith ? rows.find((row) => row.source === calculation.concludeWith) : rows.length === 1 ? rows[0] : undefined;
-  const concludedName = concludedRow && calculation.concludedNameFromRow ? concludedRow.label : null;
-  if (concludedName !== null) {
-    for (const container of containersOf(next)) {
-      if (!container.concepts.some((concept) => isConcludedConcept(concept) && concept.label !== concludedName)) continue;
-      next = withContainerConcepts(next, container.id, (concepts) => concepts.map((concept) => (
-        isConcludedConcept(concept) && concept.label !== concludedName ? { ...concept, label: concludedName, calculationKey: CONCLUSION_KEYS.value } : concept
-      )));
+  const row = concludedRowOf(calculation);
+  return withConcludedName(next, { name: concludedNameOf(calculation), rowName: row?.label, ownName });
+}
+
+/** The row of the resumen the conclusion concludes with: the one chosen, or the only one. */
+function concludedRowOf(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "methods" | "concludeWith">) {
+  const rows = summaryRowValues(calculation);
+  return calculation.concludeWith ? rows.find((row) => row.source === calculation.concludeWith) : rows.length === 1 ? rows[0] : undefined;
+}
+
+/** The name the concluded value takes from its row of the resumen («lleva el nombre de la fila»); null when it keeps its own. */
+function concludedNameOf(calculation: Pick<ConclusionCalculationDto, "summaryRows" | "available" | "methods" | "concludeWith" | "concludedNameFromRow">): string | null {
+  const row = concludedRowOf(calculation);
+  return row && calculation.concludedNameFromRow ? row.label : null;
+}
+
+/**
+ * The concluded value under the row's name (`name`), its own name kept aside
+ * (`ownLabel`); with the option off, or no row to name it, it takes its own
+ * name back (7 Dec 2026: «no veo ningún cambio»: turned off, it kept the
+ * row's name). One that took the row's name before its own was kept
+ * (`rowName`, no `ownLabel`) goes back to the template's (`ownName`).
+ */
+function withConcludedName(section: AppSection, naming: { name: string | null; rowName?: string; ownName?: string }): AppSection {
+  const { name, rowName, ownName } = naming;
+  const named = (concept: Concept): Concept => {
+    if (!isConcludedConcept(concept)) return concept;
+    if (name !== null) {
+      if (concept.label === name) return concept;
+      return { ...concept, label: name, ownLabel: concept.ownLabel ?? concept.label, calculationKey: CONCLUSION_KEYS.value };
     }
+    if (concept.ownLabel === undefined) {
+      return ownName !== undefined && rowName !== undefined && concept.label === rowName && rowName !== ownName ? { ...concept, label: ownName } : concept;
+    }
+    const { ownLabel, ...rest } = concept;
+    return { ...rest, label: ownLabel };
+  };
+  let next = section;
+  for (const container of containersOf(section)) {
+    if (!container.concepts.some((concept) => named(concept) !== concept)) continue;
+    next = withContainerConcepts(next, container.id, (concepts) => concepts.map(named));
   }
   return next;
 }
@@ -325,10 +364,12 @@ function withApproachConcepts(section: AppSection): AppSection {
 export function conclusionSourceLabels(calculation: ConclusionCalculationDto): Record<string, string> {
   const rows = summaryRowValues(calculation);
   const method = calculation.method;
-  const concluded = calculation.concludeWith
+  // The row it concludes with goes by the name the appraiser wrote in the resumen (7 Dec 2026), not the calculation's.
+  const concludedRow = concludedRowOf(calculation);
+  const concluded = concludedRow
+    ? concludedRow.label
+    : calculation.concludeWith
     ? summarySourceLabel(calculation.concludeWith, calculation.methods)
-    : rows.length === 1
-    ? summarySourceLabel(rows[0].source, calculation.methods)
     : method.kind === "weighted"
       ? `Ponderación de enfoques (${(Object.entries(method.weights) as Array<[WeightKey, number | undefined]>)
           .filter(([, weight]) => (weight ?? 0) > 0)
@@ -509,6 +550,12 @@ export function withValueChart(section: AppSection, on: boolean): AppSection {
 /** Whether the section still has the concept the concluded value is written in. */
 export function hasConcludedValueConcept(section: Pick<AppSection, "blocks">): boolean {
   return section.blocks.some((block) => isConcludedValueBlock(block) || block.apartados.some((apartado) => apartado.concepts.some(isConcludedConcept)));
+}
+
+/** The concluded value's name in the block: the one it prints with and, while it takes its row's, the one of its own. */
+export function concludedValueNames(section: Pick<AppSection, "blocks">): { label: string; ownLabel?: string } | null {
+  const concept = section.blocks.flatMap((block) => [block, ...block.apartados]).flatMap((container) => container.concepts).find(isConcludedConcept);
+  return concept ? { label: concept.label, ...(concept.ownLabel !== undefined ? { ownLabel: concept.ownLabel } : {}) } : null;
 }
 
 /**

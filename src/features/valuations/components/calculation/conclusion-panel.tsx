@@ -37,7 +37,7 @@ import { FormulaInput } from "./formula-input";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_SECTION_HEADING, calcPart } from "./calculation-table-style";
 import { useSerializedSave } from "./use-serialized-save";
-import { marketLeftOut } from "@/features/valuations/services/report-approaches";
+import { marketLeftOut, type ReportApproach } from "@/features/valuations/services/report-approaches";
 import { formatMoneyForDocument } from "@/features/valuations/services/concept-value-format";
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
 import { conclusiveLabelRefusal } from "@/features/valuations/services/intangible-labels";
@@ -173,7 +173,9 @@ function ConclusionSummaryEditor({
     if (isMethodSource(source)) return "Sin calcular: el bloque todavía no tiene un recuadro de valor con cifra.";
     if (source === "costos" && excluded.has("costos")) return "No incluido en el informe";
     if (source === "ingresos" && excluded.has("ingresos")) return "No incluido en el informe";
-    if (source.startsWith("mercado") && source !== "mercado-rentas" && marketLeftOut(excluded)) return "No incluido en el informe";
+    // Each market for sale by its own switch: a calculated market turned off read «Sin calcular» (7 Dec 2026).
+    if ((source === "mercado-inmuebles" || source === "mercado-terrenos") && (excluded.has(source) || marketLeftOut(excluded))) return "No incluido en el informe";
+    if (source === "mercado-rentas" && excluded.has(source)) return "No incluido en el informe";
     return "Sin calcular";
   };
 
@@ -338,8 +340,17 @@ export function ConclusionPanel(props: {
   methods?: AlternativeMethodValue[];
   /** Given when the document lost the concluded value's box: puts it back. */
   onRestoreConcludedValue?: () => void;
+  /**
+   * The approaches the editor leaves out of the dictamen now, saved or not
+   * («Agregar al informe valuatorio»): the resumen reads with them.
+   */
+  excluded?: readonly ReportApproach[];
+  /** The concluded value's names in the block (`concludedValueNames`). */
+  concludedNames?: { label: string; ownLabel?: string } | null;
 }) {
   const { valuationId } = props;
+  // A change of the switches reads the conclusion again; each save sends them too.
+  const excludedKey = props.excluded?.join(",");
   const [calculation, setCalculation] = useState<ConclusionCalculationDto | null>(null);
   const [justification, setJustification] = useState("");
   const [weights, setWeights] = useState<WeightTexts>({ costos: "", mercado: "", ingresos: "" });
@@ -369,6 +380,7 @@ export function ConclusionPanel(props: {
     valueChart: boolean;
     concludeWith?: SummarySource | null;
     methods?: AlternativeMethodValue[];
+    excluded?: readonly ReportApproach[];
   }) => {
     setSaving(true);
     try {
@@ -388,11 +400,12 @@ export function ConclusionPanel(props: {
 
   useEffect(() => {
     let active = true;
-    api.conclusion.get(valuationId, "panel")
+    const excluded = excludedKey === undefined ? undefined : excludedKey.split(",").filter(Boolean);
+    api.conclusion.get(valuationId, "panel", excluded)
       .then((next) => { if (active) applyServerState(next); })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "No se pudo cargar la conclusión."); });
     return () => { active = false; };
-  }, [valuationId]);
+  }, [valuationId, excludedKey]);
 
   useEffect(() => {
     if (calculation) report(calculation);
@@ -454,10 +467,14 @@ export function ConclusionPanel(props: {
       formulas: sent.kind === "weighted" ? formulasOfFields(weightKeys.map((key) => [weightPath(key), weights[key] ?? ""] as const)) : {},
       ...(next.concludeWith !== undefined ? { concludeWith: next.concludeWith } : {}),
       ...(next.methods ? { methods: next.methods } : {}),
+      ...(props.excluded ? { excluded: props.excluded } : {}),
     });
   }
   const choice = concludedChoice(calculation);
   const chosenRow = choice === "ponderado" ? undefined : summaryRows.find((row) => row.source === choice);
+  // The name the concluded value prints with: its row's with the option on, its own otherwise (7 Dec 2026: «no veo ningún cambio»).
+  const ownName = props.concludedNames ? (props.concludedNames.ownLabel ?? props.concludedNames.label).trim() : "";
+  const printedName = chosenRow && calculation.concludedNameFromRow === true ? chosenRow.label : ownName;
 
   return (
     <section className="grid gap-4 rounded-lg border bg-muted/20 p-3 sm:p-4" aria-labelledby="conclusion-title">
@@ -514,7 +531,9 @@ export function ConclusionPanel(props: {
             />
             <span>
               El valor concluido lleva el nombre de la fila del resumen («{chosenRow.label}»)
-              <span className="block text-xs text-muted-foreground">Apagado, conserva el nombre que le diste en el bloque (por ejemplo «Valor de mercado»).</span>
+              <span className="block text-xs text-muted-foreground" data-concluded-own-name>
+                {ownName ? `Apagado, lleva el nombre que le diste en el bloque («${ownName}»).` : "Apagado, conserva el nombre que le diste en el bloque (por ejemplo «Valor de mercado»)."}
+              </span>
             </span>
           </label>
         ) : null}
@@ -538,7 +557,9 @@ export function ConclusionPanel(props: {
       {result ? (
         // Which value the concluded value is linked to, in one line: the figure itself is in its subbloque (video 8.14, 49:02).
         <p className="text-sm" data-concluded-value-link>
-          <span className="text-muted-foreground">El valor concluido está vinculado con </span>
+          <span className="text-muted-foreground">El valor concluido</span>
+          {printedName ? <span className="text-muted-foreground"> («<span className="font-medium text-foreground" data-concluded-value-name>{printedName}</span>»)</span> : null}
+          <span className="text-muted-foreground"> está vinculado con </span>
           <span className="font-medium">{conclusionSourceLabels(current)[CONCLUSION_KEYS.value]}</span>
           <span className="text-muted-foreground">: </span>
           {/* Its rounding is an option of the figure itself (video 8.14, 05:20): «⋯» or right click, no box apart. */}

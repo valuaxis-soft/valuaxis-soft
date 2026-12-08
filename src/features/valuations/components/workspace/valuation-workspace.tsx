@@ -2,7 +2,7 @@
 
 import { MACHINERY_RENT_TYPES, valuedGoodsOf } from "@/features/valuations/calculation/goods-wording";
 import { alternativeMethodValues } from "@/features/valuations/calculation/alternative-method-values";
-import { hasConcludedValueConcept, withConcludedValueRestored } from "@/features/valuations/calculation/conclusion-document";
+import { concludedValueNames, hasConcludedValueConcept, withConcludedValueRestored } from "@/features/valuations/calculation/conclusion-document";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { applyValuationFormulas } from "@/features/valuations/services/valuation-formulas";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactNode } from "react";
@@ -78,7 +78,7 @@ import { COMPARABLE_TYPES, RENT_COMPARABLE_TYPES, SALE_COMPARABLE_TYPES } from "
 import { findSubjectFacts } from "@/features/valuations/calculation/market-subject-facts";
 import { hiddenMarketBlocks, withMarketBlocksShown, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
 import { getCanonicalSectionKey, type ValuationSectionKey } from "@/features/valuations/sections/section-registry";
-import { approachIncluded, excludedReportApproaches, marketReportApproach, previewSectionForReport, withApproachIncluded, type ReportApproach } from "@/features/valuations/services/report-approaches";
+import { REPORT_APPROACHES, approachIncluded, excludedReportApproaches, marketReportApproach, previewSectionForReport, withApproachIncluded, type ReportApproach } from "@/features/valuations/services/report-approaches";
 import type { SectionCaptureHeaders } from "@/features/valuations/services/capture-headers";
 import {
   canRemoveSection,
@@ -342,6 +342,9 @@ export function ValuationWorkspace({
   const enabledSections = useMemo(() => listedSections(sections), [sections]);
   // The markets left out of the dictamen do not hold back concluding.
   const excludedApproaches = useMemo(() => excludedReportApproaches(sections), [sections]);
+  // The same, in a stable order and the same list while they do not change: the conclusion reads with them before the document is saved.
+  const excludedKey = REPORT_APPROACHES.filter((approach) => excludedApproaches.has(approach)).join(",");
+  const excludedList = useMemo(() => (excludedKey ? (excludedKey.split(",") as ReportApproach[]) : []), [excludedKey]);
   const removedSections = useMemo(() => sections.filter((section) => section.removed), [sections]);
   // Each block of «Métodos alternativos» is a value of the resumen (video 9.17, 12:50), read as the editor computes it.
   const methodValues = useMemo(() => alternativeMethodValues(applyValuationFormulas(sections)), [sections]);
@@ -818,6 +821,8 @@ export function ValuationWorkspace({
                   onCalculation={calculationSync.onConclusionCalculation}
                   machinery={machinery}
                   methods={methodValues}
+                  excluded={excludedList}
+                  concludedNames={concludedValueNames(section)}
                   // Deleted, the concluded value's box comes back with a click (video 9.17, 17:40).
                   onRestoreConcludedValue={hasConcludedValueConcept(section) ? undefined : () => updateSection(section.id, {
                     blocks: withConcludedValueRestored(section, appraisedGoodWording(initialValuation?.propertyKind, meta.essence).concludedValueLabel).blocks,
