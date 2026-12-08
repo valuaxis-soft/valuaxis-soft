@@ -88,7 +88,8 @@ test("se concluye con el valor elegido, también con un método alternativo", ()
   assert.deepEqual(summaryRowValues(calculation).map((row) => row.value), [641_000, 930_000]);
   assert.ok(canConclude(calculation));
   assert.equal(concludeValue(conclusionInput(calculation), DEFAULT_ENGINE_CONFIG).value, 930_000);
-  assert.equal(conclusionSourceLabels(calculation)[CONCLUSION_KEYS.value], "Helio de Caires");
+  // Under the name written in its row of the resumen (7 Dec 2026).
+  assert.equal(conclusionSourceLabels(calculation)[CONCLUSION_KEYS.value], "Valor por Helio de Caires");
   assert.equal(concludedChoice(calculation), methodSource("helio"));
   // Without a choice, the method decides as always; the weighting is a choice of its own.
   assert.equal(concludedChoice({ ...calculation, concludeWith: undefined }), "costos");

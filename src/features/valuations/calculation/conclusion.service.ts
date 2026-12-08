@@ -144,8 +144,8 @@ function storedSummaryRows(value: unknown): ConclusionSummaryRow[] | undefined {
   });
 }
 
-async function approachValues(tx: Tx, versionId: number): Promise<Pick<ConclusionCalculationDto, "values" | "marketSource" | "excluded">> {
-  const excluded = await reportExclusionsOf(tx, versionId);
+async function approachValues(tx: Tx, versionId: number, shown?: ReadonlySet<ReportApproach>): Promise<Pick<ConclusionCalculationDto, "values" | "marketSource" | "excluded">> {
+  const excluded = shown ?? await reportExclusionsOf(tx, versionId);
   const excludedList = REPORT_APPROACHES.filter((approach) => excluded.has(approach));
   // A machinery valuation concludes with its own cost and market approaches, and the income approach when it has one.
   const version = await tx.versionAvaluo.findUnique({
@@ -184,10 +184,14 @@ async function approachValues(tx: Tx, versionId: number): Promise<Pick<Conclusio
   return { values, marketSource, excluded: excludedList };
 }
 
-async function load(tx: Tx, versionId: number) {
+/**
+ * What the conclusion reads, with the approaches the saved document leaves
+ * out or, for the editor, the ones it leaves out now (`shownExclusions`), saved or not.
+ */
+async function load(tx: Tx, versionId: number, shownExclusions?: ReadonlySet<ReportApproach>) {
   const [summary, { values, marketSource, excluded }, issuedIncomeRounding] = await Promise.all([
     tx.resumenValor.findUnique({ where: { IdVersionAvaluo: versionId } }),
-    approachValues(tx, versionId),
+    approachValues(tx, versionId, shownExclusions),
     issuedWithEarlierIncomeRounding(tx, versionId),
   ]);
   const available = await availableValues(tx, versionId, new Set(excluded));
@@ -217,7 +221,14 @@ async function load(tx: Tx, versionId: number) {
   };
 }
 
-export async function getConclusionCalculation(publicId: string, organizationId: number): Promise<ConclusionCalculationDto> {
+/**
+ * The conclusion as the editor shows it. `view.excluded`: the approaches the
+ * editor leaves out of the dictamen now, before the document is saved (7 Dec
+ * 2026: «Agregar al informe valuatorio» turned on and the resumen still said
+ * «Sin calcular» for the market until the document was saved again). What is
+ * stored always follows the saved document.
+ */
+export async function getConclusionCalculation(publicId: string, organizationId: number, view: { excluded?: readonly ReportApproach[] } = {}): Promise<ConclusionCalculationDto> {
   return prisma.$transaction(async (tx) => {
     const avaluo = await findValuation(tx, publicId, organizationId);
     const versionId = avaluo.IdVersionTrabajo ?? avaluo.IdVersionFinal;
@@ -225,7 +236,7 @@ export async function getConclusionCalculation(publicId: string, organizationId:
       const values = { costos: null, mercado: null, ingresos: null };
       return { values, marketSource: null, excluded: [], method: defaultMethod(values), justification: null, configured: false, locked: avaluo.BBloqueado };
     }
-    return { ...(await load(tx, versionId)), locked: avaluo.BBloqueado };
+    return { ...(await load(tx, versionId, view.excluded ? new Set(view.excluded) : undefined)), locked: avaluo.BBloqueado };
   });
 }
 

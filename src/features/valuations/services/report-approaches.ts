@@ -11,7 +11,7 @@ import { getCanonicalSectionKey } from "@/features/valuations/sections/section-r
 
 export type ReportApproach = "costos" | "mercado-inmuebles" | "mercado-terrenos" | "mercado-rentas" | "ingresos";
 
-export const REPORT_APPROACHES: readonly ReportApproach[] = ["costos", "mercado-inmuebles", "mercado-terrenos", "mercado-rentas", "ingresos"];
+export const REPORT_APPROACHES = ["costos", "mercado-inmuebles", "mercado-terrenos", "mercado-rentas", "ingresos"] as const satisfies readonly ReportApproach[];
 
 export const REPORT_APPROACH_LABELS: Record<ReportApproach, string> = {
   costos: "Enfoque de costos",

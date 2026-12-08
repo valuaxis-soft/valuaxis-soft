@@ -59,6 +59,7 @@ export type ConceptPayload = {
   generatedLabel?: string;
   calculationUnlinked?: boolean;
   calculationKey?: string;
+  ownLabel?: string;
 };
 
 export type ApartadoPayload = {

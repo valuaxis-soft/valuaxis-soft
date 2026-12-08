@@ -320,7 +320,9 @@ test("video 8.14, 49:02: the badge of a linked value says which value it is link
   const weighted = conclusionSourceLabels({ ...calculation, method: { kind: "weighted", weights: { costos: 0.3, mercado: 0.7 } } });
   assert.equal(weighted[CONCLUSION_KEYS.value], "Ponderación de enfoques (enfoque de costos 30 %, enfoque de mercado 70 %)");
   const single = conclusionSourceLabels({ ...calculation, summaryRows: [{ source: "mercado-terrenos", label: "Terreno" }], available: { "mercado-terrenos": 1 } });
-  assert.equal(single[CONCLUSION_KEYS.value], "Valor de terreno por enfoque de mercado");
+  // The row it concludes with, under the name the appraiser wrote in the resumen (7 Dec 2026).
+  assert.equal(single[CONCLUSION_KEYS.value], "Terreno");
+  assert.equal(single["conclusion-resumen-1"], "Valor de terreno por enfoque de mercado");
 });
 
 /* ── Valuations of before: the refresh arranges their conclusion ──── */

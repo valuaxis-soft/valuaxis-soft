@@ -68,6 +68,8 @@ export type ConceptMetadata = {
   calculationUnlinked?: boolean;
   /** What the calculation writes in the concept ("conclusion:value"…), whatever its label reads. */
   calculationKey?: string;
+  /** The concluded value's own name while it prints under its row's of the resumen. */
+  ownLabel?: string;
   /** A date linked to the header's: the valuation date or the validity. */
   headerDate?: "valuation" | "validity";
   /** A line of the appraiser's own of «Dictamen valuatorio» (caratula-company-header.ts). */
@@ -262,6 +264,7 @@ export function conceptMetadataFromContent(content: ConceptMetadataContent): Con
     generatedLabel: content.generatedLabel,
     calculationUnlinked: content.calculationUnlinked || undefined,
     calculationKey: content.calculationKey || undefined,
+    ...(content.ownLabel !== undefined ? { ownLabel: content.ownLabel } : {}),
     ...(content.headerDate ? { headerDate: content.headerDate } : {}),
     ...(content.coverLine ? { coverLine: true } : {}),
     ...(readFormulaDisplay(content.formulaDisplay) ? { formulaDisplay: readFormulaDisplay(content.formulaDisplay) } : {}),
@@ -289,10 +292,17 @@ export function hydrateConceptMetadata(config: unknown): ConceptMetadata {
     generatedLabel: conceptStringMetadata(config, "generatedLabel"),
     calculationUnlinked: readConfigMetadata(config, (value) => readBooleanMetadata(value, "calculationUnlinked")) || undefined,
     calculationKey: conceptStringMetadata(config, "calculationKey"),
+    ...readOwnLabel(config),
     ...readHeaderDate(config),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "coverLine")) ? { coverLine: true } : {}),
     ...readStoredFormulaDisplay(config),
   };
+}
+
+/** The concluded value's own name, also an empty one. */
+function readOwnLabel(config: unknown): { ownLabel?: string } {
+  const ownLabel = readConfigMetadata(config, (value) => (isRecord(value) && typeof value.ownLabel === "string" ? value.ownLabel : undefined));
+  return ownLabel === undefined ? {} : { ownLabel };
 }
 
 function readStoredFormulaDisplay(config: unknown): { formulaDisplay?: FormulaDisplay } {

@@ -165,6 +165,13 @@ export type Concept = {
    * the appraiser may rename it and it still receives the value.
    */
   calculationKey?: string;
+  /**
+   * Only in the concept of the concluded value while it prints under the name
+   * of its row of the resumen («El valor concluido lleva el nombre de la fila
+   * del resumen»): the name the appraiser gave it, which it takes back when
+   * the option is turned off.
+   */
+  ownLabel?: string;
   /** A date of the body linked to the header's (video 7.3): it follows the valuation date or the validity. */
   headerDate?: "valuation" | "validity";
   /**

@@ -23,7 +23,8 @@ import { incomeDocumentBlocks, incomeTemplateShown, incomeTemplateUntouched, wit
 import { incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
 import { findMachinerySubjectLife, subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { isMachineryCostBlock, isMachineryMarketBlock, machineryCostBlocks, machineryMarketBlocks } from "@/features/valuations/calculation/machinery-document";
-import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "@/features/valuations/calculation/machinery-types";
+import { MACHINERY_PROPERTY_TYPE, toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "@/features/valuations/calculation/machinery-types";
+import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import {
   GENERATED_BLOCK_PREFIX,
   MARKET_TEMPLATE_BLOCK_IDS,
@@ -236,7 +237,7 @@ export function useCalculationDocumentSync({
     const sectionValues = conclusionValues(calculation, result);
     const caratulaValues = caratulaConclusionValues(result);
     updateBySection("motor-conclusion", (key, section) =>
-      key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation), sectionValues), calculation.valueChart === true)
+      key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation, appraisedGoodWording(machinery ? MACHINERY_PROPERTY_TYPE : null).concludedValueLabel), sectionValues), calculation.valueChart === true)
         : key === "CARATULA" ? withConceptValues(section, caratulaValues)
           : section);
     updateSections((current) => withSharedValuesSettled(current, (section, concept) =>
@@ -253,7 +254,8 @@ export function useCalculationDocumentSync({
     const [costs, income, conclusion] = await Promise.all([
       parts.costs ? api.costs.get(valuationId).catch(() => null) : null,
       parts.income ? api.income.get(valuationId).catch(() => null) : null,
-      parts.conclusion ? api.conclusion.get(valuationId).catch(() => null) : null,
+      // With the approaches the editor leaves out now, as the conclusion's panel reads them, saved or not.
+      parts.conclusion ? api.conclusion.get(valuationId, "first", REPORT_APPROACHES.filter((approach) => excludedReportApproaches(sections).has(approach))).catch(() => null) : null,
     ]);
     if (costs) applyCosts(costs);
     if (income) applyIncome(income);
