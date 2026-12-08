@@ -138,6 +138,7 @@ test("10.2: varias filas de una tabla del cálculo se eliminan a la vez: más de
   await four.click();
   const dialog = page.getByRole("alertdialog");
   await dialog.getByText("¿Eliminar 4 filas?").waitFor({ timeout: 15_000 });
+  await dialog.getByText(/Se quitan del cálculo/).waitFor({ timeout: 5_000 });
   await page.waitForTimeout(600);
   await shoot(page, "calculo-eliminar-filas-confirmacion");
   await dialog.getByRole("button", { name: "Eliminar filas" }).click();

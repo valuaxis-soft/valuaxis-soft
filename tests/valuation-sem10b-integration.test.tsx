@@ -14,7 +14,7 @@ import { withCostRowsBack, withoutCostRows } from "../src/features/valuations/co
 import { COST_TEMPLATE_BLOCK_IDS, costDocumentBlocks } from "../src/features/valuations/calculation/cost-document";
 import { DEFAULT_LAND, type CostCalculationDto } from "../src/features/valuations/calculation/cost-types";
 import { GENERATED_BLOCK_PREFIX, replaceGeneratedBlocks } from "../src/features/valuations/calculation/market-document";
-import { capturedRowsDeletion, rowsDeletionAsks } from "../src/features/valuations/components/editor/delete-confirm";
+import { calculatedRowsDeletion, capturedRowsDeletion, rowsDeletionAsks } from "../src/features/valuations/components/editor/delete-confirm";
 import { resequenceSections } from "../src/features/valuations/components/workspace/model/section-numbering";
 import type { AppSection } from "../src/features/valuations/model";
 import { createInitialSections } from "../src/features/valuations/sections";
@@ -58,6 +58,11 @@ test("several rows deleted at once ask first only past three, as the concepts", 
   assert.equal(rowsDeletionAsks(2, asks), asks);
   assert.match(asks.description, /también del enfoque de costos/);
   assert.match(asks.description, /Deshacer/);
+  // Rows the calculation takes: the dialog says they leave the calculation, and the notice of its panel undoes it.
+  const taken = calculatedRowsDeletion(5);
+  assert.equal(rowsDeletionAsks(5, null, taken), taken);
+  assert.equal(rowsDeletionAsks(2, null, taken), null);
+  assert.match(taken.description, /Se quitan del cálculo/);
 });
 
 test("a capture table of a panel takes several rows out at once and «Deshacer» gives them back", () => {

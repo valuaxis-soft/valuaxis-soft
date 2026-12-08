@@ -196,7 +196,7 @@ test("subbloques, boxes and tables side by side in Info terreno print as the edi
   assert.ok(printedOwn.y < printedMeasures.y + printedMeasures.height && printedMeasures.y < printedOwn.y + printedOwn.height, "beside it, not under it");
   const source = (await page.getByText(/Linderos y colindancias según/).locator("visible=true").first().boundingBox())!;
   assert.ok(source.y > printedMeasures.y, "its source prints under the table");
-  await shoot(boundary.locator("xpath=ancestor::*[@data-flow-item or @data-page][1]").first().or(boundary), "04-despues-dictamen-medidas-al-lado");
+  await shoot(page, "04-despues-dictamen-medidas-al-lado");
   const printedAcceso = (await page.getByText("VÍAS DE ACCESO").locator("visible=true").first().boundingBox())!;
   const printedVisita = (await page.getByText(/VISITA/).locator("visible=true").first().boundingBox())!;
   assert.ok(Math.abs(printedAcceso.y - printedVisita.y) < 6 && printedVisita.x > printedAcceso.x, "the subbloques print side by side");

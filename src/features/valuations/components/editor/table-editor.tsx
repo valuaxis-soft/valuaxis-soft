@@ -124,7 +124,7 @@ import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
 import { ContentItemTransferMenu } from "./structure-transfer-actions";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
-import { capturedRowsDeletion, deleteConfirmation, useClearCells, useConfirmDelete, useDeleteRows, type DeleteConfirmation } from "./delete-confirm";
+import { calculatedRowsDeletion, capturedRowsDeletion, deleteConfirmation, useClearCells, useConfirmDelete, useDeleteRows, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
 import { useCellLists } from "./cell-list-context";
 import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-selection-bar";
@@ -2402,10 +2402,12 @@ export function TableEditorItem({
     // A construction type or an installation already saved leaves the cost approach too: asked first, as one alone is.
     const capture = calculated?.capture;
     const asks = capture && ids.some((rowId) => capture.rowRemoval(rowId)) ? capturedRowsDeletion(ids.length) : null;
+    const taken = ids.every((rowId) => calculated?.rowTaken?.(rowId) === true);
     deleteRows({
       count: ids.length,
       asks,
-      quiet: ids.every((rowId) => calculated?.rowTaken?.(rowId) === true),
+      quiet: taken,
+      ...(taken ? { wording: calculatedRowsDeletion(ids.length) } : {}),
       onDelete: () => {
         onUpdate(table.id, v2Updater((v2) => removeTableRows(v2, ids)));
         selection.clear();

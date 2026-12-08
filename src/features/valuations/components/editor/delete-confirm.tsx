@@ -185,6 +185,15 @@ export function capturedRowsDeletion(count: number): DeleteConfirmation {
   };
 }
 
+/** What deleting several rows the calculation takes asks: they leave the calculation, and its notice brings them back. */
+export function calculatedRowsDeletion(count: number): DeleteConfirmation {
+  return {
+    title: `¿Eliminar ${count} filas?`,
+    description: "Se quitan del cálculo con lo que tienen capturado y dejan de salir en el dictamen. Puedes deshacerlo con «Deshacer» en el aviso o con Ctrl+Z (⌘Z en Mac).",
+    confirmLabel: "Eliminar filas",
+  };
+}
+
 /**
  * What deleting `count` rows of a table at once asks first, under the rule of
  * the concepts (video 10.2, 01:35: «solo me elimina una… tengo que hacerla uno
@@ -192,9 +201,9 @@ export function capturedRowsDeletion(count: number): DeleteConfirmation {
  * leaves the cost approach). Null: they go at once, with a notice that offers
  * «Deshacer».
  */
-export function rowsDeletionAsks(count: number, asks?: DeleteConfirmation | null): DeleteConfirmation | null {
+export function rowsDeletionAsks(count: number, asks?: DeleteConfirmation | null, wording?: DeleteConfirmation): DeleteConfirmation | null {
   if (asks) return asks;
-  return conceptDeletionAsksFirst(count) ? deleteConfirmation("rows", undefined, count) : null;
+  return conceptDeletionAsksFirst(count) ? wording ?? deleteConfirmation("rows", undefined, count) : null;
 }
 
 type DeleteRows = (request: {
@@ -206,6 +215,8 @@ type DeleteRows = (request: {
   asks?: DeleteConfirmation | null;
   /** The calculation tells it itself, with its own «Deshacer»: no notice here. */
   quiet?: boolean;
+  /** What the dialog says when it asks for the count (`calculatedRowsDeletion`); the rows' of always otherwise. */
+  wording?: DeleteConfirmation;
 }) => void;
 
 /**
@@ -216,7 +227,7 @@ type DeleteRows = (request: {
  */
 export function useDeleteRows(): DeleteRows {
   const context = useContext(DeleteConfirmContext);
-  return ({ count, onDelete, undo, asks, quiet }) => {
+  return ({ count, onDelete, undo, asks, quiet, wording }) => {
     if (count < 1) return;
     const notice = () => {
       if (quiet || !context) return;
@@ -226,7 +237,7 @@ export function useDeleteRows(): DeleteRows {
         action: action ? { label: "Deshacer", onClick: action } : undefined,
       });
     };
-    const asked = rowsDeletionAsks(count, asks);
+    const asked = rowsDeletionAsks(count, asks, wording);
     if (asked) {
       const confirm = context?.confirm ?? ((request: DeleteRequest) => request.onConfirm());
       confirm({
