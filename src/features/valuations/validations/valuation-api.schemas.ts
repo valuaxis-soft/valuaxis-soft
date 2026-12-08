@@ -139,6 +139,13 @@ export const saveFullValuationSchema = z.object({
     camposEncabezado: z.array(z.object({ label: z.string().max(250), value: z.string().max(1_000) })).max(10).optional(),
     // The size of the cover image too; it is clamped when read back.
     tamanoImagenPrincipal: z.object({ fit: z.enum(["cover", "contain"]), scale: z.number() }).optional(),
+    // The firm's data hidden or written here (video 10.1); it is normalized with the header block.
+    datosEncabezado: z.object({
+      hidden: z.array(z.string().max(20)).max(10).optional(),
+      own: z.array(z.string().max(20)).max(10).optional(),
+      nombre: z.string().max(1_000).optional(),
+      rfc: z.string().max(100).optional(),
+    }).optional(),
   })
     .catchall(z.union([z.string().max(5_000), z.number(), z.null()]))
     .optional(),

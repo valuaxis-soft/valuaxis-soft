@@ -1,7 +1,7 @@
 import type { GeneratedVisibility, PendingBlocks, PendingBlockSettings } from "./calculation/generated-visibility";
 import { readInheritedTexts } from "@/features/valuations/services/inherited-texts";
 import { VALUE_CHART_WIDTH, readPhotoGrid, type PhotoGridSettings } from "@/features/valuations/model";
-import type { BlockFlowV2, ConceptAlign, ConceptCellStyle, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
+import type { BlockFlowV2, ConceptAlign, ConceptCellStyle, ConceptDateFormat, ConceptType, ConceptValueFormat, ContentLayout, HeaderDataSettings, HeaderExtraField, ImageCaption, ImageLayoutWidth, ImageRotation, OwnTitles, ApartadoPresentationMode, ValueChartStyle } from "@/features/valuations/model";
 import { readStoredCaptions, readStoredRotation } from "@/features/valuations/services/image-captions";
 import { isDefaultImageFraming, readStoredImageFraming, type ImageFraming } from "@/features/valuations/services/image-framing";
 import { readCroquisMarker, type CroquisImageMarker } from "@/features/maps/croquis-marker";
@@ -12,6 +12,7 @@ import { readDocumentTypography, type DocumentTypography } from "@/features/valu
 import { readPageNumbering, type PageNumbering } from "@/features/valuations/services/page-numbering";
 import { readDocumentPalette, type DocumentPalette } from "@/features/valuations/services/document-palette";
 import { normalizeHeaderExtraFields } from "@/features/valuations/services/caratula-company-header";
+import { normalizeHeaderData } from "@/features/valuations/services/document-header-data";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "@/features/valuations/services/cover-image-focus";
 import {
   isBindingMargin,
@@ -164,6 +165,8 @@ export type BlockMetadata = {
   flowSpacingBeforePx?: number;
   /** The carátula's company header block only: the extra header data. */
   headerFields?: HeaderExtraField[];
+  /** The carátula's company header block only: the firm's data hidden or written here (document-header-data.ts). */
+  headerData?: HeaderDataSettings;
   /** Video 8.14: a block of photographs, its photos a row and their size. */
   photoGrid?: PhotoGridSettings;
   /** A block of the calculation taken into the document before its first result (model.ts). */
@@ -451,6 +454,7 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     conceptPresentation: content.conceptPresentation,
     flowSpacingBeforePx: content.flowSpacingBeforePx,
     headerFields: content.headerFields,
+    ...(normalizeHeaderData(content.headerData) ? { headerData: normalizeHeaderData(content.headerData) } : {}),
     coverImageSize: content.coverImageSize,
     ...(readStoredFileId(content.coverImageRemoved) ? { coverImageRemoved: content.coverImageRemoved } : {}),
     ...(content.coverImageCaptions?.length ? { coverImageCaptions: content.coverImageCaptions } : {}),
@@ -519,6 +523,7 @@ function readIdList(value: unknown): string[] | undefined {
 
 export function hydrateBlockMetadata(config: unknown): BlockMetadata {
   const headerFields = readConfigMetadata(config, (value) => (isRecord(value) && Array.isArray(value.headerFields) ? normalizeHeaderExtraFields(value.headerFields) : undefined));
+  const headerData = readConfigMetadata(config, (value) => (isRecord(value) ? normalizeHeaderData(value.headerData) : undefined));
   const coverImageSize = readConfigMetadata(config, (value) => (isRecord(value) && isRecord(value.coverImageSize) ? normalizeCoverImageSize(value.coverImageSize) : undefined));
   const pageBreak = readPageBreak(config);
   const pageOrientation = readConfigMetadata(config, (value) => (isRecord(value) && isPageOrientation(value.pageOrientation) ? value.pageOrientation : undefined));
@@ -543,6 +548,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     conceptPresentation: parseConceptPresentation(config),
     flowSpacingBeforePx: readFlowSpacingBeforePx(config),
     ...(headerFields?.length ? { headerFields } : {}),
+    ...(headerData ? { headerData } : {}),
     ...(coverImageSize && !isDefaultCoverImageSize(coverImageSize) ? { coverImageSize } : {}),
     ...(readConfigMetadata(config, (value) => readBooleanMetadata(value, "valueChart")) ? { valueChart: true } : {}),
     ...(valueTitle ? { valueTitle } : {}),

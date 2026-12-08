@@ -18,7 +18,7 @@ import {
   type ValuationSignature,
 } from "@/features/valuations/services/valuation-signatures";
 import { api, SessionExpiredError } from "@/lib/api-client";
-import { formatValuationFolio, normalizeFolioPrefix } from "../firm-rules";
+import { formatValuationFolio, looksLikeRfc, normalizeFolioPrefix } from "../firm-rules";
 import { CustomUnitsCard } from "./custom-units-card";
 import type { FirmSettingsDto } from "../firm.service";
 
@@ -204,8 +204,13 @@ export function FirmSettingsForm() {
               <Input id="firm-legal-name" value={form.legalName} maxLength={220} onChange={set("legalName")} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="firm-rfc">RFC</FieldLabel>
-              <Input id="firm-rfc" value={form.rfc} maxLength={13} onChange={set("rfc")} className="uppercase" />
+              <FieldLabel htmlFor="firm-rfc">RFC <span className="font-normal text-muted-foreground">(opcional)</span></FieldLabel>
+              <Input id="firm-rfc" value={form.rfc} maxLength={20} autoComplete="off" onChange={set("rfc")} className="uppercase" />
+              <FieldDescription data-firm-rfc-note="">
+                {form.rfc.trim() && !looksLikeRfc(form.rfc)
+                  ? "No tiene la forma de un RFC (3 o 4 letras, 6 números y 3 de homoclave); se guarda como lo escribiste."
+                  : "En cada avalúo eliges si se imprime en el encabezado."}
+              </FieldDescription>
             </Field>
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor="firm-address">Dirección</FieldLabel>

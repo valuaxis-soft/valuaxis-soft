@@ -9,7 +9,7 @@ import {
 import { comparableReviewChecklistSchema } from "@/features/valuations/calculation/comparable-review-checklist";
 import { documentTypographySchema } from "@/features/valuations/services/document-typography";
 import { documentPaletteSchema } from "@/features/valuations/services/document-palette";
-import { normalizeFolioPrefix } from "./firm-rules";
+import { normalizeFolioPrefix, normalizeRfc } from "./firm-rules";
 
 const COMPARABLE_MONTHS_ERROR = "La vigencia de los comparables va de 1 a 12 meses.";
 
@@ -19,9 +19,10 @@ const optionalText = (max: number) =>
 
 export const firmSettingsSchema = z.object({
   legalName: optionalText(220),
-  rfc: z.string().trim().toUpperCase().max(20).transform((value) => (value.length ? value : null)).nullable().optional()
-    .transform((value) => value ?? null)
-    .refine((value) => value === null || /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(value), "Escribe un RFC válido."),
+  // Optional and never a reason not to save (video 10.1: a made-up one stopped the address from saving); the form warns.
+  rfc: z.string().transform(normalizeRfc).pipe(z.string().max(20, "El RFC tiene máximo 20 caracteres."))
+    .transform((value) => (value.length ? value : null)).nullable().optional()
+    .transform((value) => value ?? null),
   address: optionalText(500),
   phone: optionalText(30),
   email: z.string().trim().toLowerCase().max(180).transform((value) => (value.length ? value : null)).nullable().optional()

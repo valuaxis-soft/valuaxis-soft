@@ -10,6 +10,7 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import type { AuthUser } from "@/features/auth/model";
 import { copyVersionContent } from "@/features/valuations/services/valuation-version-copy.service";
 import { isRequiredSectionKey } from "@/features/valuations/sections/section-registry";
+import { withIssuedLetterhead } from "@/features/valuations/services/issued-letterhead";
 import { withPrintVersion } from "@/features/valuations/services/print-version";
 import { ValuationWorkflowError } from "./errors";
 
@@ -103,6 +104,12 @@ export async function concludeValuation(input: {
     });
     if (credit.action === "blocked") throw new ValuationWorkflowError(credit.message, 409, { link: credit.link });
 
+    // The firm's data it is issued with: later changes in «Datos del despacho» do not reach it (issued-letterhead.ts).
+    const firm = await tx.organizacion.findUniqueOrThrow({
+      where: { IdOrganizacion: input.organizationId },
+      select: { SNombre: true, SRazonSocial: true, SRFC: true, SDireccion: true, STelefono: true, SCorreo: true },
+    });
+
     const contentHash = createHash("sha256")
       .update(JSON.stringify(avaluo.versionTrabajo.seccionesDocumentos))
       .digest("hex");
@@ -115,7 +122,14 @@ export async function concludeValuation(input: {
         DFechaFinalizacion: new Date(),
         SHashContenido: contentHash,
         // It prints with today's rules from now on, whatever later updates change (print-version.ts).
-        JConfiguracionCalculo: withPrintVersion(avaluo.versionTrabajo.JConfiguracionCalculo) as Prisma.InputJsonValue,
+        JConfiguracionCalculo: withIssuedLetterhead(withPrintVersion(avaluo.versionTrabajo.JConfiguracionCalculo), {
+          name: firm.SNombre,
+          legalName: firm.SRazonSocial,
+          rfc: firm.SRFC,
+          address: firm.SDireccion,
+          phone: firm.STelefono,
+          email: firm.SCorreo,
+        }) as Prisma.InputJsonValue,
       },
     });
 

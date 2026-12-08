@@ -16,6 +16,7 @@ import { getFirmDocumentPalette, withFirmDocumentPalette } from "@/features/firm
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { removedCoverImage } from "@/features/valuations/services/cover-lines";
 import { principalCoverFileId } from "@/features/files/services/valuation-cover-image";
+import { withoutFirmHeaderData } from "@/features/valuations/services/caratula-company-header";
 import { initialSectionsFor, personalNamesOf } from "@/features/valuations/components/workspace/model/initial-hydration";
 import { getValuationByPublicId, newValuationSections } from "@/features/valuations/repositories/valuation.repository";
 import type { AppSection } from "@/features/valuations/model";
@@ -215,7 +216,8 @@ export async function createValuationTemplate(input: {
   ]);
   if (!valuation || !detail) throw new ValuationWorkflowError("Avaluo no encontrado", 404);
 
-  const sections = initialSectionsFor(detail);
+  // The firm's data follow «Datos del despacho» in every valuation the template starts.
+  const sections = withoutFirmHeaderData(initialSectionsFor(detail));
   // «Incluir imágenes» takes the carátula's principal image too, by its stored file.
   const coverFileId = input.includeImages ? await principalCoverFileId(prisma, input.valuationId, organizationId) : null;
   const content: DocumentTemplateContent = {
@@ -493,7 +495,8 @@ export async function templateDocumentForCreation(
     include: { versiones: latestVersion },
   });
   const content = readDocumentTemplate(row?.versiones[0]?.JConfiguracionGeneral);
-  return content ? { sections: content.sections, valuationTexts: content.valuationTexts, coverImage: content.coverImage ?? null } : null;
+  // A template saved before keeps the firm's data of the valuation it came from: the new one follows the firm's.
+  return content ? { sections: withoutFirmHeaderData(content.sections), valuationTexts: content.valuationTexts, coverImage: content.coverImage ?? null } : null;
 }
 
 export type TemplateCopyResult =
