@@ -123,7 +123,8 @@ export function linkedToSource(concept: Concept, source: Concept & { valueKey: s
   return {
     ...rest,
     value: source.value,
-    type: source.type ?? concept.type ?? "text",
+    // Without a type the source is a text: the datum comes as one (concept-links.ts, `linkConceptValueTo`).
+    type: source.type ?? "text",
     valueFormat: source.valueFormat,
     sourceUnit: source.sourceUnit,
     customUnit: source.customUnit,

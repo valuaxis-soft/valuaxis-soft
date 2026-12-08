@@ -305,11 +305,14 @@ export function linkConceptValueTo(concepts: Concept[], targetId: string, source
   const found = concepts.find((concept) => concept.id === sourceId);
   if (!target || !found || targetId === sourceId) return concepts;
   const source = ensureSourceKeysForLink(found, "value");
-  const { formula: _own, ...rest } = target;
+  // Its own formula and its link to the header's date give way to the datum it takes.
+  const { formula: _own, headerDate: _date, ...rest } = target;
   const linked: Concept = {
     ...rest,
     value: source.value,
-    type: source.type ?? target.type ?? "text",
+    // A concept without a type is a text (the template's «Solicitante»): the datum comes as one, never read as
+    // the date or the number the new concept was made as, where it showed nothing (Álvaro, 7 Dec 2026).
+    type: source.type ?? "text",
     valueFormat: source.valueFormat,
     sourceUnit: source.sourceUnit,
     customUnit: source.customUnit,
@@ -347,7 +350,7 @@ export function changeExistingConceptRelation(
             ...target,
             label: normalizeConceptTitle(sourceWithKeys.label),
             value: sourceWithKeys.value,
-            type: sourceWithKeys.type ?? target.type ?? "text",
+            type: sourceWithKeys.type ?? "text",
             valueFormat: sourceWithKeys.valueFormat,
             sourceUnit: sourceWithKeys.sourceUnit,
             customUnit: sourceWithKeys.customUnit,
@@ -355,7 +358,7 @@ export function changeExistingConceptRelation(
         : unlinkConcept({
             ...target,
             value: sourceWithKeys.value,
-            type: sourceWithKeys.type ?? target.type ?? "text",
+            type: sourceWithKeys.type ?? "text",
             valueFormat: sourceWithKeys.valueFormat,
             sourceUnit: sourceWithKeys.sourceUnit,
             customUnit: sourceWithKeys.customUnit,
