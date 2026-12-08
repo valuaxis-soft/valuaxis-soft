@@ -17,7 +17,7 @@ const asContent = (table: TableV2) => table as unknown as TableContent;
 /**
  * A table of the appraiser's own with its boxes of concluded values, the same
  * ones the calculation's tables have (video 9.2, 08:55), or the boxes alone
- * («Agregar → Recuadro de conclusión»).
+ * («Agregar → Recuadro de valores»).
  */
 export function OwnTableEditor(props: ComponentProps<typeof TableEditorItem>) {
   const { table, readOnly, onUpdate, onRemove } = props;

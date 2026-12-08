@@ -46,6 +46,8 @@ import {
   renameTableColumn,
   insertTableRow,
   removeTableRow,
+  removeTableRows,
+  selectedRowsOf,
   duplicateTableRow,
   setCellFormula,
   setCellResultFormat,
@@ -84,6 +86,7 @@ import {
   type HeaderGroup,
 } from "../../services/table";
 import {
+  LAST_ROW_HINT,
   fillReplaceConfirmation,
   pasteValuesText,
   tableContextMenu,
@@ -412,7 +415,8 @@ export function MenuGroups({ groups, parts, handlers }: { groups: TableMenuGroup
         disabled={item.disabled}
         aria-description={item.disabled ? item.hint : undefined}
         onClick={() => handlers.onAction(item.action)}
-        role={item.checked !== undefined ? "menuitemcheckbox" : undefined}
+        // Only a choice that is on or off changes its role: «undefined» took the «menuitem» of every other item away.
+        role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
         aria-checked={item.checked}
         data-menu-checked={item.checked === undefined ? undefined : String(item.checked)}
       >
@@ -465,6 +469,10 @@ const TableSelectionContext = createContext<{
   actionsFor: (keys: string[]) => SelectionActions;
   /** The table's own items of every right click: "Formato de la tabla…" and its title in the dictamen (video 7.3). */
   tableFormat: TableFormatMenu;
+  /** The rows the selection reaches, in the table's order (video 10.2, 01:35). */
+  selectedRowIds: string[];
+  /** «Eliminar filas»: every row of the selection, asked first and undone with «Deshacer». */
+  deleteSelectedRows: () => void;
 } | null>(null);
 
 /** Whether the table's title prints, and what its own items of the right click do; `run` tells whether the action was one of them. */
@@ -701,6 +709,8 @@ function SortableColumnHeader({
   const selection = useContext(TableSelectionContext);
   const selected = selection?.api.isSelected({ row: -1, col: columnIndex }) ?? false;
   const active = selection?.api.isActive({ row: -1, col: columnIndex }) ?? false;
+  // Selected with other cells or headers: its right click acts on all of them.
+  const inSelection = selected && (selection?.api.count ?? 0) > 1;
 
   // Local draft state — typing is free, normalization happens only on commit
   const [draftName, setDraftName] = useState(column.name);
@@ -752,6 +762,16 @@ function SortableColumnHeader({
     reasons: calculatedColumnReasons(calculated, column.id),
   }), {
     onAction: (action) => {
+      // On a selection the header is part of, the format goes to all of it, headers and cells, as on a selected cell
+      // (video 10.2, 18:05: «si doy clic derecho sobre los títulos no me hace caso… debería de ser con ambos»).
+      if (inSelection && selection && (action === "bold" || action === "italic" || action === "underline")) {
+        selection.actions.mark(action);
+        return;
+      }
+      if (inSelection && selection && action === "clear-format") {
+        selection.actions.clearFormat();
+        return;
+      }
       // The title of the column, as it prints (video 9.6, 03:00); bold by default, so N takes it off.
       const key = headerStyleKey(column.id);
       if (action === "bold" || action === "italic" || action === "underline") {
@@ -764,8 +784,8 @@ function SortableColumnHeader({
       }
       onColumnAction(column.id, action);
     },
-    onAlign: (align) => onUpdate(tableId, v2Updater((v2) => setTableCellStyles(v2, [headerStyleKey(column.id)], { align }))),
-    currentAlign: tableCellStyle(tableV2, headerStyleKey(column.id)).align,
+    onAlign: (align) => (inSelection && selection ? selection.actions.alignTo(align) : onUpdate(tableId, v2Updater((v2) => setTableCellStyles(v2, [headerStyleKey(column.id)], { align })))),
+    currentAlign: inSelection && selection ? selection.actions.align : tableCellStyle(tableV2, headerStyleKey(column.id)).align,
     onFormat: (format) => onColumnAction(column.id, "column-format", format),
     currentFormat: column.format,
   }, selection?.tableFormat);
@@ -1183,6 +1203,8 @@ function EditableTableCell({
 
   /* ---- The right-click menu ---- */
   const confirmDelete = useConfirmDelete();
+  // A selection over several rows: «Eliminar filas (n)» takes all of them (video 10.2, 01:35).
+  const severalRows = several && selection && selection.selectedRowIds.length > 1 ? selection.selectedRowIds.length : 0;
   const cellGroups = tableContextMenu("editable", {
     kind: "cell",
     editable: !locked,
@@ -1193,8 +1215,9 @@ function EditableTableCell({
     canInsertRow: true,
     canInsertColumn: canInsertBesideColumn(tableV2, column.id),
     canDeleteColumn: canRemoveTableColumn(tableV2, column.id),
-    canDeleteRow: tableV2.rows.length > 1,
+    canDeleteRow: tableV2.rows.length > Math.max(severalRows, 1),
     selected: several ? selection?.api.count : undefined,
+    rows: severalRows || undefined,
     reasons: calculatedCellReasons(calculatedTable, row.id, column.id),
   });
   // The menu gives the focus back when it closes; the cell is entered after that.
@@ -1310,7 +1333,10 @@ function EditableTableCell({
     switch (action) {
       case "insert-row-above": structure.insertRowAbove(row.id); return;
       case "insert-row-below": structure.insertRowBelow(row.id); return;
-      case "delete-row": structure.deleteRow(row.id); return;
+      case "delete-row":
+        if (severalRows && selection) selection.deleteSelectedRows();
+        else structure.deleteRow(row.id);
+        return;
       case "insert-column-left": structure.insertColumnLeft(column.id); return;
       case "insert-column-right": structure.insertColumnRight(column.id); return;
       case "delete-column": structure.deleteColumn(column.id); return;
@@ -1674,6 +1700,8 @@ function SortableRow({
   const rowCaptured = useCaptureDeclared({ table: tableId, row: row.id });
   // The same menu from the row's number and from its handle.
   const selection = useContext(TableSelectionContext);
+  // Its number in a selection of several rows: «Eliminar filas (n)» takes all of them (video 10.2, 01:35).
+  const severalRows = selection && selection.selectedRowIds.length > 1 && selection.selectedRowIds.includes(row.id) ? selection.selectedRowIds.length : 0;
   const { groups, handlers } = withTableItems(tableContextMenu("editable", {
     kind: "row",
     canInsert: true,
@@ -1681,10 +1709,11 @@ function SortableRow({
     canMoveDown: rowIndex < rowCount - 1,
     hidden,
     canHide: true,
-    canDelete: rowCount > 1,
+    canDelete: rowCount > Math.max(severalRows, 1),
+    rows: severalRows || undefined,
     // A row the calculation writes keeps its place: it is hidden, not deleted, duplicated or moved.
     reasons: calculatedRowReasons(calculated, row.id),
-  }), { onAction: (action) => onRowAction(row.id, action) }, selection?.tableFormat);
+  }), { onAction: (action) => (action === "delete-row" && severalRows && selection ? selection.deleteSelectedRows() : onRowAction(row.id, action)) }, selection?.tableFormat);
   const menu = !readOnly ? (
     <ContextMenuContent className="w-56">
       <MenuGroups groups={groups} parts={CONTEXT_PARTS} handlers={handlers} />
@@ -2102,11 +2131,13 @@ export function TableEditorItem({
   const selectionHint = formulaMode ? SELECTION_OPERATIONS.find((item) => item.operation === formulaMode.operation)?.hint : undefined;
 
   // Columns share the width as the printed table shares it, after what they hold; a table of many columns scrolls.
+  // A cell of the editor is one line that never wraps: its column is as wide as its whole text, so «Ajustar al contenido»
+  // never cuts a long name (video 10.2, 00:12: «esta tabla sale mochada… el nombre es más largo y me sale cortado»).
   const presentation = useNumberPresentation();
   const columnChars = useMemo(() => estimateColumnChars(displayColumns.map((column) => ({
     header: column.name,
     cells: tableV2.rows.map((row) => getCellDisplayValue(tableV2, row.id, column.id, formulaResults, presentation)),
-    noWrap: tableV2.schema?.columnPresentation?.[column.id]?.noWrap,
+    noWrap: true,
   }))), [displayColumns, formulaResults, presentation, tableV2]);
   // Each column also holds its handle, its letter and its menu beside the header; a width given by hand wins.
   // What a calculation captures in a column (a field with its list, a percentage with its sign) always has its room.
@@ -2329,6 +2360,11 @@ export function TableEditorItem({
   const tableFormat: TableFormatMenu = {
     captionShown: tableV2.schema?.hideCaption !== true,
     run: (action) => {
+      // «Seleccionar todo» of any right click of the table: cells, headers and title (video 10.2, 16:19).
+      if (action === "select-all") {
+        selection.selectAll();
+        return true;
+      }
       if (action === "table-format") {
         window.setTimeout(() => setFormatOpen(true), 80);
         return true;
@@ -2347,7 +2383,30 @@ export function TableEditorItem({
   const hidden = table.enabled === false;
   const toggleHidden = () => (calculated?.onHiddenChange ? calculated.onHiddenChange(!hidden) : onUpdate(table.id, (current) => ({ ...current, enabled: hidden })));
   const lockedTable = Boolean(calculated) && !removal;
-  const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat };
+  // The rows a selection reaches, and «Eliminar filas» on all of them at once (video 10.2, 01:35: «solo me elimina una… tengo que
+  // hacerla uno por uno»). More than one item: asked first, as every deletion of several; «Deshacer» brings them back.
+  const selectedRowIds = selectedRowsOf(tableV2, selection.points);
+  const deleteSelectedRows = () => {
+    const ids = selectedRowIds.filter((rowId) => !calculatedRowReasons(calculated, rowId)?.["delete-row"]);
+    const kept = selectedRowIds.length - ids.length;
+    if (!ids.length) {
+      toast.info("Estas filas las escribe el cálculo: se ocultan en el dictamen, no se eliminan.");
+      return;
+    }
+    if (ids.length >= tableV2.rows.length) {
+      toast.info(LAST_ROW_HINT);
+      return;
+    }
+    confirmDelete({
+      ...deleteConfirmation("rows", undefined, ids.length),
+      onConfirm: () => {
+        onUpdate(table.id, v2Updater((v2) => removeTableRows(v2, ids)));
+        selection.clear();
+        if (kept) toast.info(`${kept === 1 ? "1 fila la escribe" : `${kept} filas las escribe`} el cálculo: se ${kept === 1 ? "quedó" : "quedaron"}; ocúlta${kept === 1 ? "la" : "las"} si no ${kept === 1 ? "la" : "las"} quieres en el dictamen.`);
+      },
+    });
+  };
+  const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat, selectedRowIds, deleteSelectedRows };
   const frameTone = useNestedTone();
   const titleStyle = tableCellStyle(tableV2, TITLE_STYLE_KEY);
 
@@ -2389,6 +2448,7 @@ export function TableEditorItem({
               onClearFormat={selectionActions.clearFormat}
               onCopy={selectionActions.copy}
               onClearContents={selection.points.some((point) => point.row >= 0 && hasContent(point)) ? selectionActions.clearContents : undefined}
+              onSelectAll={selection.selectAll}
               onDone={selection.clear}
             />
           </div>

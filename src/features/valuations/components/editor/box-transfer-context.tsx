@@ -19,7 +19,7 @@ const BoxTransferContext = createContext<BoxTransferEditing | null>(null);
 export const useBoxTransfer = () => useContext(BoxTransferContext);
 
 /**
- * The groups of «Recuadros de conclusión de valores» of a section, so a row of
+ * The groups of «Recuadros de valores» of a section, so a row of
  * the appraiser's passes from one to another (video 9.15, 03:02) as one change,
  * which «Deshacer» takes back whole.
  */

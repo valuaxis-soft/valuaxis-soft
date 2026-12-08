@@ -238,6 +238,9 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
     }
     const input = takesTyping(hit.input, readOnly) ? hit.input : null;
     switch (action) {
+      case "select-all":
+        selection.selectAll();
+        return;
       case "copy":
         await copyCell(copiedOf(hit));
         return;
@@ -328,6 +331,7 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
             onClearFormat={() => undefined}
             onCopy={() => void selection.copy()}
             onClearContents={readOnly ? undefined : selection.clearSelected}
+            onSelectAll={selection.selectAll}
             onDone={selection.clear}
           />
         </div>

@@ -19,6 +19,7 @@ import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 export type TableMenuKind = "editable" | "capture" | "generated";
 
 export type TableMenuAction =
+  | "select-all"
   | "cut" | "copy" | "paste" | "paste-values"
   | "insert-row-above" | "insert-row-below" | "insert-column-left" | "insert-column-right" | "delete-row" | "delete-column"
   | "edit-formula" | "fill-column" | "fill-row" | "fill-column-empty" | "fill-row-empty" | "remove-formula"
@@ -88,6 +89,12 @@ export type CellMenuTarget = {
    * items say so and act on all of them: copy, cut, paste, clear and format.
    */
   selected?: number;
+  /**
+   * Rows the selection reaches, the clicked cell's among them (video 10.2,
+   * 01:35: «selecciono varias filas, le doy eliminar filas y solo me elimina
+   * una»): more than one, «Eliminar filas» takes all of them.
+   */
+  rows?: number;
   /** Items disabled for a reason of their own (a row or a column the calculation writes), by action. */
   reasons?: MenuReasons;
 };
@@ -124,6 +131,8 @@ export type RowMenuTarget = {
   hidden: boolean;
   canHide: boolean;
   canDelete: boolean;
+  /** Rows selected with this one; more than one, «Eliminar filas» takes all of them. */
+  rows?: number;
   reasons?: MenuReasons;
 };
 
@@ -150,6 +159,17 @@ export type TableMenuTarget = CellMenuTarget | ColumnMenuTarget | RowMenuTarget 
 const disabledWhen = (item: TableMenuItem, disabled: boolean, hint: string): TableMenuItem =>
   disabled ? { ...item, disabled: true, hint } : item;
 
+/**
+ * «Seleccionar todo»: every cell of the table, its headers and its title, as
+ * Ctrl/⌘+A (video 10.2, 16:19: «la opción de seleccionar todos, celdas y
+ * títulos, y ya que ellos vean, a estos no los quiero»). In every menu of a
+ * table: a cell's, a header's and a row's.
+ */
+export const SELECT_ALL_ITEM: TableMenuItem = { action: "select-all", label: "Seleccionar todo (Ctrl+A)" };
+
+/** «Eliminar fila», or «Eliminar filas (n)» on a selection that reaches several rows. */
+const deleteRowLabel = (rows: number | undefined) => ((rows ?? 0) > 1 ? `Eliminar filas (${rows})` : "Eliminar fila");
+
 /** Structure items: a generated table has none; the others follow what the table allows. */
 const structural = (kind: TableMenuKind) => (item: TableMenuItem, allowed: boolean, hint: string) =>
   disabledWhen(item, kind === "generated" || !allowed, kind === "generated" ? GENERATED_STRUCTURE_HINT : hint);
@@ -173,13 +193,14 @@ function cellMenu(kind: TableMenuKind, target: CellMenuTarget): TableMenuGroup[]
       { action: "copy", label: onSelection("Copiar") },
       typing({ action: "paste", label: "Pegar" }, target.canPaste, NO_PASTE_HINT),
       typing({ action: "paste-values", label: "Pegar solo valores" }, target.canPaste, NO_PASTE_HINT),
+      SELECT_ALL_ITEM,
     ],
     [
       structure({ action: "insert-row-above", label: "Insertar fila arriba" }, target.canInsertRow, NO_NEW_ROWS_HINT),
       structure({ action: "insert-row-below", label: "Insertar fila abajo" }, target.canInsertRow, NO_NEW_ROWS_HINT),
       structure({ action: "insert-column-left", label: "Insertar columna a la izquierda" }, target.canInsertColumn, FIXED_COLUMN_HINT),
       structure({ action: "insert-column-right", label: "Insertar columna a la derecha" }, target.canInsertColumn, FIXED_COLUMN_HINT),
-      structure({ action: "delete-row", label: "Eliminar fila", destructive: true }, target.canDeleteRow, LAST_ROW_HINT),
+      structure({ action: "delete-row", label: deleteRowLabel(target.rows), destructive: true }, target.canDeleteRow, LAST_ROW_HINT),
       structure({ action: "delete-column", label: "Eliminar columna", destructive: true }, target.canDeleteColumn, LAST_COLUMN_HINT),
     ],
     [
@@ -223,6 +244,7 @@ function columnMenu(kind: TableMenuKind, target: ColumnMenuTarget): TableMenuGro
   const own = (item: TableMenuItem, allowed: boolean, hint: string) =>
     disabledWhen(item, kind !== "editable" || !allowed, kind === "editable" ? hint : GENERATED_STRUCTURE_HINT);
   return [
+    [SELECT_ALL_ITEM],
     [
       structure({ action: "insert-column-left", label: "Insertar columna a la izquierda" }, target.canInsertBeside, FIXED_COLUMN_HINT),
       structure({ action: "insert-column-right", label: "Insertar columna a la derecha" }, target.canInsertBeside, FIXED_COLUMN_HINT),
@@ -263,6 +285,7 @@ function columnMenu(kind: TableMenuKind, target: ColumnMenuTarget): TableMenuGro
 function rowMenu(kind: TableMenuKind, target: RowMenuTarget): TableMenuGroup[] {
   const structure = structural(kind);
   return [
+    [SELECT_ALL_ITEM],
     [
       structure({ action: "insert-row-above", label: "Insertar fila arriba" }, target.canInsert, NO_NEW_ROWS_HINT),
       structure({ action: "insert-row-below", label: "Insertar fila abajo" }, target.canInsert, NO_NEW_ROWS_HINT),
@@ -275,7 +298,7 @@ function rowMenu(kind: TableMenuKind, target: RowMenuTarget): TableMenuGroup[] {
         "Las filas de esta tabla las fija el cálculo.",
       ),
     ],
-    [structure({ action: "delete-row", label: "Eliminar fila", destructive: true }, target.canDelete, LAST_ROW_HINT)],
+    [structure({ action: "delete-row", label: deleteRowLabel(target.rows), destructive: true }, target.canDelete, LAST_ROW_HINT)],
   ];
 }
 

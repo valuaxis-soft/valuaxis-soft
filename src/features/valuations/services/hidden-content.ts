@@ -63,7 +63,7 @@ const arrangedBoxesPrint = (table: TableV2) => {
 export function tablePrints(table: TableContent): boolean {
   if (table.enabled === false) return false;
   const v2 = tableOf(table);
-  // Its boxes are all it prints («Recuadro de conclusión», the closing tables of the income approach): with every one hidden, nothing.
+  // Its boxes are all it prints («Recuadro de valores», the closing tables of the income approach): with every one hidden, nothing.
   if (printsOnlyBoxes(v2) && (v2.schema?.boxesOnly || usesArrangement(boxLayoutOf(v2)) || boxLayoutOf(v2).boxRows?.[TABLE_ROWS_BOX])) {
     return Boolean(v2.schema?.notes?.length) || arrangedBoxesPrint(v2);
   }
