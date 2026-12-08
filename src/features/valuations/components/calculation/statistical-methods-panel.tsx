@@ -163,7 +163,7 @@ export function StatisticalMethodsPanel(props: {
           data-methods-here={method}
         >
           <ConfigHint label="Los métodos alternativos">
-            Cada método en su pestaña, con sus propios comparables, criterios, tablas y recuadro de conclusión por mercado. Abajo ves solo las páginas del
+            Cada método en su pestaña, con sus propios comparables, criterios, tablas y recuadros de valores por mercado. Abajo ves solo las páginas del
             método abierto; el dictamen imprime primero la regresión lineal de cada mercado y después la programación por metas.
           </ConfigHint>
         </HereTabs>

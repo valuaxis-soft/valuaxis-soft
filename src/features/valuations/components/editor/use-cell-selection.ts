@@ -302,6 +302,11 @@ export function useCellSelection({ containerRef, shape, paused = false, withTitl
     count,
     dragging,
     clear,
+    /** «Seleccionar todo» of the menus and the bar: as Ctrl/⌘+A, every cell, the headers and the title (video 10.2, 16:19). */
+    selectAll: () => {
+      takeFocus();
+      setSelection(selectAll(shape, withTitle));
+    },
     isSelected: (point: GridPoint) => isCellSelected(selection, point),
     isActive: (point: GridPoint) => active !== null && active.row === point.row && active.col === point.col && count > 1,
     titleSelected: selection.title,

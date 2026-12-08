@@ -384,7 +384,7 @@ test("each row with its format: bold, italic, underline and shade of the palette
   assert.match(html, /<tr class="[^"]*bg-\[var\(--caratula-dark-blue\)\] text-\[color:var\(--doc-on-strong,#fff\)\] italic underline[^"]*" data-box-shade="solid"><th[^>]*>Subtotal:/);
   assert.match(html, /<tr class="[^"]*"><th class="[^"]*font-normal[^"]*"[^>]*>B\) Valor de las Construcciones:/);
   const editor = renderToStaticMarkup(createElement(GeneratedTableEditor, { table: laid(tableWith(CONSTRUCTIONS), layout) as unknown as TableContent, readOnly: false, onUpdate: () => undefined }));
-  assert.match(editor, /Recuadros de conclusión de valores/);
+  assert.match(editor, /Recuadros de valores/);
   assert.match(editor, /data-box-row="subtotal\.0" data-box-shade="solid"/, "painted in the editor too");
   // The editor shows the same lines, in the same order, as the dictamen prints.
   const lines = (markup: string, attribute: string) => [...markup.matchAll(new RegExp(`${attribute}="([^"]+)"`, "g"))].map((match) => match[1]);

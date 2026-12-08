@@ -152,8 +152,21 @@
  *    with a note that the V.R.N. unitario comes from the indexation, and the
  *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
  *    2026; machinery-document.ts).
+ * 7. Video 10.2 (8 Dec 2026), the «Recuadros de valores»:
+ *    - No rule under the title of a box, only its frame (01:55: «no tengo una
+ *      configuración de las líneas para los recuadros, y aquí aparece esta
+ *      línea»).
+ *    - In a line of two or three boxes each one sits where it was placed
+ *      (left, center or right) and is as wide as what it holds when chosen
+ *      for it; one not placed sits by its order, the first at the left and
+ *      the last at the right (10:07: «si quiero un dato a la izquierda y un
+ *      dato a la derecha, ajustado al contenido, debería dejarme»). Before,
+ *      «Ajustar al contenido» packed them all to the left
+ *      (conclusion-boxes.ts, placeBoxes).
+ *    - A box prints the frame chosen for it alone (18:44), over the one of
+ *      every box of the table. A dictamen concluded before cannot hold one.
  */
-export const CURRENT_PRINT_VERSION = 6;
+export const CURRENT_PRINT_VERSION = 7;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

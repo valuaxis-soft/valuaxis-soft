@@ -73,12 +73,12 @@ export function createApartado(): Apartado {
 /** What «+ Agregar» adds as a table: one with its grid, or boxes of concluded values alone. */
 export type NewTableKind = "table" | "boxes";
 
-/** «Recuadro de conclusión»: a box with its first row to write, and no grid (video 9.2, 08:55). */
+/** «Recuadro de valores» (named «de conclusión» until video 10.2, 05:42): a box with its first row to write, and no grid (video 9.2, 08:55). */
 export function createConclusionBoxes(): TableContent {
   const table = createTable() as unknown as TableV2;
   return {
     ...table,
-    title: "Recuadro de conclusión",
+    title: "Recuadro de valores",
     schema: {
       zones: [],
       hideCaption: true,

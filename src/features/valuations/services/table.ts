@@ -268,10 +268,10 @@ export type BoxLine = {
 };
 
 /**
- * How the appraiser arranged the boxes of a table («recuadros de conclusión
- * de valor», videos 9.2 and 9.3); absent, the arrangement of the calculation
+ * How the appraiser arranged the boxes of a table («recuadros de valores»,
+ * videos 9.2, 9.3 and 10.2); absent, the arrangement of the calculation
  * (`defaultBoxLines`). See docs/VALUATION_SECTIONS.md, «Recuadros de
- * conclusión de valores».
+ * valores».
  */
 export type BoxArrangement = {
   lines?: BoxLine[];
@@ -293,7 +293,18 @@ export type BoxArrangement = {
    * emptied, the calculation's figure is back.
    */
   typed?: Record<string, string>;
+  /** How each box looks on its own, by box id, over what the table sets for all (`BoxLook`). */
+  looks?: Record<string, BoxLook>;
 };
+
+/**
+ * The options of one box, as a concept has them (video 10.2, 18:44 and 10:07:
+ * «todos los recuadritos de valores, arriba o abajo de la tabla, deben traer
+ * sus marcos… ajustar al contenido… y si lo quiero en la izquierda, centrarlo,
+ * a la derecha»): its frame, as wide as what it holds, and its place in a
+ * line it shares. Absent, what the table sets for all its boxes.
+ */
+export type BoxLook = { frame?: TableFrame; fit?: boolean; align?: "start" | "center" | "end" };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
 export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame" | "boxStyle">;
@@ -496,7 +507,7 @@ export type TableSchema = {
    * keeps them as it keeps the formulas (structure-transfer.ts).
    */
   settingColumns?: string[];
-  /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
+  /** Nothing but its boxes («Recuadro de valores» added to a block): no grid in the editor nor in the dictamen. */
   boxesOnly?: boolean;
   /**
    * A table of the goal programming of «Método» (video 9.15): its comparables
@@ -1275,6 +1286,23 @@ export function insertTableRow(table: TableV2, index: number): TableV2 {
 /** Remove a row by index. */
 export function removeTableRow(table: TableV2, rowIndex: number): TableV2 {
   return { ...table, rows: table.rows.filter((_, i) => i !== rowIndex) };
+}
+
+/**
+ * «Eliminar filas» on a selection (video 10.2, 01:35): every row named, in one
+ * change, so one «Deshacer» brings them all back. A table never stays without
+ * rows: asked to remove them all, it is left as it was.
+ */
+export function removeTableRows(table: TableV2, rowIds: Iterable<string>): TableV2 {
+  const gone = new Set(rowIds);
+  const rows = table.rows.filter((row) => !gone.has(row.id));
+  return rows.length && rows.length !== table.rows.length ? { ...table, rows } : table;
+}
+
+/** The rows a selection of cells reaches (grid points; the header row is -1), once each, in the table's order. */
+export function selectedRowsOf(table: Pick<TableV2, "rows">, points: Array<{ row: number }>): string[] {
+  const reached = new Set(points.map((point) => point.row));
+  return table.rows.filter((_, index) => reached.has(index)).map((row) => row.id);
 }
 
 /**

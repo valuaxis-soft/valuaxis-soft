@@ -22,7 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-export type DeleteSubject = "concept" | "concepts" | "subblock" | "block" | "image" | "table" | "headerField" | "constructionType" | "installation";
+export type DeleteSubject = "concept" | "concepts" | "rows" | "subblock" | "block" | "image" | "table" | "headerField" | "constructionType" | "installation";
 
 export type DeleteConfirmation = {
   title: string;
@@ -36,6 +36,8 @@ const UNDO_BEFORE_SAVE = "Puedes deshacerlo con «Deshacer» antes de guardar.";
 const SUBJECT_WORDING: Record<DeleteSubject, { what: string; holds: string; confirm: string; undo?: string }> = {
   concept: { what: "el concepto", holds: "Se quita con su dato", confirm: "Eliminar concepto" },
   concepts: { what: "los conceptos", holds: "Se quitan con sus datos", confirm: "Eliminar conceptos" },
+  // Several rows of a table selected at once (video 10.2, 01:35).
+  rows: { what: "las filas", holds: "Se quitan con lo que tienen escrito", confirm: "Eliminar filas" },
   subblock: { what: "el subbloque", holds: "Se quita con sus conceptos, tablas e imágenes", confirm: "Eliminar subbloque" },
   block: { what: "el bloque", holds: "Se quita con sus subbloques, conceptos, tablas e imágenes", confirm: "Eliminar bloque" },
   image: { what: "la imagen", holds: "Se quita del documento", confirm: "Eliminar imagen" },
@@ -59,7 +61,7 @@ const SUBJECT_WORDING: Record<DeleteSubject, { what: string; holds: string; conf
 /** What the dialog says for a subject: its title names the item when it has a name. */
 export function deleteConfirmation(subject: DeleteSubject, name?: string, count?: number): DeleteConfirmation {
   const wording = SUBJECT_WORDING[subject];
-  const subjectText = subject === "concepts" && count ? `${count} conceptos` : wording.what;
+  const subjectText = subject === "concepts" && count ? `${count} conceptos` : subject === "rows" && count ? `${count} filas` : wording.what;
   const title = name?.trim() ? `¿Eliminar ${subjectText} «${name.trim()}»?` : `¿Eliminar ${subjectText}?`;
   return {
     title,

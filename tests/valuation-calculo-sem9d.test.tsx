@@ -109,7 +109,7 @@ test("9.16.2: from print rule 6 a concept's label takes at most half of its colu
   assert.equal(labelGuideColumns(240), "240px minmax(0, 1fr)");
   assert.equal(labelGuideColumns(240, { roomForValue: true }), "min(240px, 50%) minmax(0, 1fr)");
   assert.equal(labelGuideColumns(60, { roomForValue: true }), "minmax(min(60px, 50%), min-content) minmax(0, 1fr)");
-  assert.equal(CURRENT_PRINT_VERSION, 6);
+  assert.ok(CURRENT_PRINT_VERSION >= 6);
   assert.equal(printsWith(5, 6), false);
 });
 

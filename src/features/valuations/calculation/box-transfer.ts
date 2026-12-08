@@ -2,7 +2,7 @@
  * A row of the appraiser's own passed from the boxes of one table to the
  * boxes of another of the same section (video 9.15, 03:02: «ahorita puedo
  * dentro del mismo recuadro, pero no me permite a otro… que se pueda pasar
- * entre los recuadros»). Each «Recuadros de conclusión de valores» is its own
+ * entre los recuadros»). Each «Recuadros de valores» is its own
  * table; the row leaves one and is written in the other with its name, its
  * figure or formula, its format and how its figure prints, and every formula
  * of the valuation that read it reads it in its new place.
@@ -62,7 +62,7 @@ export function boxGroupsOf(section: AppSection): BoxGroup[] {
     const only = printsOnlyBoxes(table);
     unnamed += only ? 1 : 0;
     const first = boxes.find((box) => box.title)?.title;
-    const title = only ? `Recuadros de conclusión ${unnamed}${first ? ` · ${first}` : ""}` : `Recuadros de «${table.title.trim() || "tabla"}»`;
+    const title = only ? `Recuadros de valores ${unnamed}${first ? ` · ${first}` : ""}` : `Recuadros de «${table.title.trim() || "tabla"}»`;
     return [{ tableId: table.id, title, boxes: boxes.map((box) => ({ id: box.id, label: box.title || box.rows[0]?.label || "Recuadro vacío" })) }];
   }));
 }

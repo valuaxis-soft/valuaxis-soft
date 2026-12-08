@@ -247,7 +247,7 @@ test("a column or a row hidden in the editor is left out of the printed table an
 test("the cell menu of an editable table offers every item of the model, and copies to the row or column once there is a formula or a value", () => {
   const without = tableContextMenu("editable", { kind: "cell", editable: true, hasFormula: false, canPaste: true, canInsertRow: true, canInsertColumn: true, canDeleteColumn: true, canDeleteRow: true });
   assert.deepEqual(without.map((group) => group.map((entry) => entry.label)), [
-    ["Cortar", "Copiar", "Pegar", "Pegar solo valores"],
+    ["Cortar", "Copiar", "Pegar", "Pegar solo valores", "Seleccionar todo (Ctrl+A)"],
     ["Insertar fila arriba", "Insertar fila abajo", "Insertar columna a la izquierda", "Insertar columna a la derecha", "Eliminar fila", "Eliminar columna"],
     ["Insertar fórmula…", "Copiar valor a toda la columna", "Copiar valor a toda la fila", "Copiar valor solo a las vacías de la columna", "Copiar valor solo a las vacías de la fila", "Operaciones"],
     ["Unidades de valor", "Decimales", "Limpiar contenido", "Casilla ( X ) / ( )"],
@@ -302,6 +302,7 @@ test("a capture table of the calculation keeps the same menu, with what it canno
 test("the column, row and block menus follow the model and the state of what was clicked", () => {
   const column = tableContextMenu("editable", { kind: "column", canInsertBeside: true, canRename: true, canMoveLeft: false, canMoveRight: true, canDelete: true, hidden: true, canHide: true });
   assert.deepEqual(column.map((group) => group.map((entry) => entry.label)), [
+    ["Seleccionar todo (Ctrl+A)"],
     ["Insertar columna a la izquierda", "Insertar columna a la derecha", "Renombrar", "Mover a la izquierda", "Mover a la derecha", "Ancho de columna…", "Unidades de valor de la columna", "Decimales de la columna", "Ordenar A→Z", "Ordenar Z→A", "Mostrar en el dictamen"],
     ["Negrita", "Cursiva", "Subrayado", "Alineación", "Limpiar formato"],
     ["Eliminar columna"],
@@ -311,6 +312,7 @@ test("the column, row and block menus follow the model and the state of what was
 
   const row = tableContextMenu("editable", { kind: "row", canInsert: true, canMoveUp: true, canMoveDown: false, hidden: false, canHide: true, canDelete: false });
   assert.deepEqual(row.map((group) => group.map((entry) => entry.label)), [
+    ["Seleccionar todo (Ctrl+A)"],
     ["Insertar fila arriba", "Insertar fila abajo", "Duplicar fila", "Mover arriba", "Mover abajo", "Ocultar fila en el dictamen"],
     ["Eliminar fila"],
   ]);

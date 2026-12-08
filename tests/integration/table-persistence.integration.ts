@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import { figureColumn, generatedTable, moneyColumn, printedTable, textColumn } from "../../src/features/valuations/calculation/generated-content";
 import type { TableContent } from "../../src/features/valuations/model";
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
-import type { TableFormula, TableV2 } from "../../src/features/valuations/services/table";
+import { removeTableRows, selectedRowsOf, type TableFormula, type TableV2 } from "../../src/features/valuations/services/table";
 import { serializeTableForSave } from "../../src/features/valuations/services/table-persistence";
 import { saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
@@ -189,4 +189,34 @@ test("a cell linked to a datum of the valuation is saved and reloaded linked, wi
   assert.deepEqual(stored.table.rows[1].cells["col-area"], { kind: "value", value: "Ing. Laura Inventada", link: "signer:f1:name", format: { type: "text" } });
   // A plain cell beside them reads as before.
   assert.deepEqual(stored.table.rows[0].cells["col-price"], { kind: "value", value: "$8,500.00" });
+});
+
+test("the options of each value box and several rows deleted at once are saved and reloaded (video 10.2)", async () => {
+  const fixture = await createValuationFixture();
+  const original = editedTable();
+  original.rows.push({ ...original.rows[0], id: "row-3" }, { ...original.rows[1], id: "row-4" });
+  original.schema = {
+    zones: [],
+    ownBoxes: {
+      boxFrame: "thin",
+      boxStyle: { fit: true },
+      boxes: {
+        own: [{ id: "recuadro-1" }, { id: "recuadro-2" }],
+        looks: { "recuadro-2": { frame: "none", fit: true, align: "end" } },
+        hidden: ["recuadro-1"],
+      },
+      boxRows: { "recuadro-1": { extra: [{ id: "propio-1", label: "Superficie:", value: "120.00 m²" }] }, "recuadro-2": { extra: [{ id: "propio-1", label: "Valor:", value: "$ 1.00" }] } },
+    },
+  };
+  // «Eliminar filas (2)» on rows 2 and 3: one change.
+  await save(fixture, [removeTableRows(original, selectedRowsOf(original, [{ row: 1 }, { row: 2 }]))]);
+
+  const [stored] = await loadTables(fixture);
+  assert.ok(stored.table);
+  assert.deepEqual(stored.table.rows.map((row) => row.id), ["row-1", "row-4"]);
+  const boxes = stored.table.schema?.ownBoxes;
+  assert.deepEqual(boxes?.boxes?.looks, { "recuadro-2": { frame: "none", fit: true, align: "end" } });
+  assert.deepEqual(boxes?.boxes?.hidden, ["recuadro-1"], "the eye of the group hides each of its boxes");
+  assert.equal(boxes?.boxFrame, "thin");
+  assert.deepEqual(boxes?.boxStyle, { fit: true });
 });

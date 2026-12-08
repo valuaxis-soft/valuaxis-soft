@@ -173,7 +173,7 @@ export function ContentCreationControl({
                 variant="ghost"
                 className="h-10 justify-start text-sm"
                 disabled={readOnly}
-                title="Recuadro de conclusión de valores: renglones con su dato, fórmula o vínculo, con marco y sombreado"
+                title="Recuadro de valores: renglones con su dato, fórmula o vínculo, con marco y sombreado"
                 onClick={() => {
                   setOpen(false);
                   onAddTable("boxes");
@@ -181,7 +181,7 @@ export function ContentCreationControl({
                 data-content-creation-boxes=""
               >
                 <SquareCheckBig data-icon="inline-start" />
-                Recuadro de conclusión
+                Recuadro de valores
               </Button>
             </>
           ) : null}

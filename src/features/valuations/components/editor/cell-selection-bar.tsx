@@ -9,7 +9,7 @@
  * cannot do stays in the bar, disabled, with the reason.
  */
 import { useRef } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ClipboardCopy, Eraser, Trash2, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, BoxSelect, ChevronDown, ClipboardCopy, Eraser, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -60,6 +60,8 @@ export type CellSelectionBarProps = {
   onCopy: () => void;
   /** Clears what is written; absent when nothing selected takes typing. */
   onClearContents?: () => void;
+  /** «Seleccionar todo»: every cell, the headers and the title, to take out after what is not wanted (video 10.2, 16:19). */
+  onSelectAll?: () => void;
   onDone: () => void;
 };
 
@@ -91,6 +93,12 @@ function SelectionBar(props: CellSelectionBarProps & { styleDisabled: boolean })
     >
       <BarHandle handle={drag.handle} label="la barra de las celdas seleccionadas" className="-ml-1 h-6" />
       <span className="tabular-nums font-medium" data-cell-selection-count={props.count}>{props.label}</span>
+      {props.onSelectAll ? (
+        <Button type="button" size="xs" variant="ghost" title="Seleccionar todas las celdas, los títulos de las columnas y el título de la tabla (Ctrl+A / ⌘A); Ctrl+clic quita una" onClick={props.onSelectAll} data-cell-select-all="">
+          <BoxSelect data-icon="inline-start" />
+          Seleccionar todo
+        </Button>
+      ) : null}
       {separator}
       <span className="flex items-center gap-0.5" role="group" aria-label="Formato del texto de las celdas seleccionadas">
         {MARKS.map((item) => (

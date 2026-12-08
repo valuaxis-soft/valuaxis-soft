@@ -1,5 +1,5 @@
 /**
- * «Recuadros de conclusión de valores» (videos 9.2 and 9.3 of 1 Dec 2026):
+ * «Recuadros de valores» (videos 9.2 and 9.3 of 1 Dec 2026; named so in video 10.2):
  * the boxes over and under a table, all of them one same thing whatever wrote
  * them — the calculation (subtotals, statistics, the concluded value), the
  * rows of a closing table of the income approach, or the appraiser.
@@ -17,6 +17,7 @@ import {
   printableColumns,
   type BoxArrangement,
   type BoxLine,
+  type BoxLook,
   type BoxOwnRow,
   type BoxRowStyle,
   type BoxShade,
@@ -30,6 +31,7 @@ import {
   type TableCellV2,
   type TableSummaryBox,
   type TableSummaryRow,
+  type TableFrame,
   type TableV2,
 } from "../services/table";
 import { cellStyleKey, tableCellStyle } from "../services/table-cell-style";
@@ -107,6 +109,78 @@ export function withBoxStyle<L extends TableBoxes>(layout: L, patch: { fit?: boo
 export function withBoxFrame<L extends TableBoxes>(layout: L, frame: TableBoxes["boxFrame"] | null): L {
   const { boxFrame: _frame, ...rest } = layout;
   return (frame ? { ...rest, boxFrame: frame } : rest) as L;
+}
+
+const FRAMES: readonly TableFrame[] = ["none", "thin", "medium", "thick"];
+const ALIGNS: readonly Align[] = ["start", "center", "end"];
+
+/** What was chosen for one box, read safely: an unknown value is as if nothing was chosen. */
+export function boxLookOf(look: BoxLook | undefined): BoxLook {
+  return {
+    ...(look?.frame && FRAMES.includes(look.frame) ? { frame: look.frame } : {}),
+    ...(typeof look?.fit === "boolean" ? { fit: look.fit } : {}),
+    ...(look?.align && ALIGNS.includes(look.align) ? { align: look.align } : {}),
+  };
+}
+
+/** The frame a box prints with: its own, or the one chosen for every box of the table; null, the one of always. */
+export const boxFrameFor = (table: TableV2, box: Pick<BoxView, "look">): TableFrame | null => box.look.frame ?? boxFrameOf(table);
+
+/** Where a box sits in its line and whether it is as wide as what it holds. */
+export type BoxPlace = { align: Align; fit: boolean; margin: "left" | "both" | null };
+
+/**
+ * How the boxes of a line sit, in the editor and in the dictamen alike (video
+ * 10.2, 10:07: «si quiero un dato a la izquierda y un dato a la derecha,
+ * ajustado al contenido, debería dejarme»). Alone in its line a box is as wide
+ * as what it holds, where the line says. Sharing it, each one fits what it
+ * holds when chosen for it (or for all the boxes of the table) and sits where
+ * chosen; one that was not placed sits by its order: the first at the left,
+ * the last at the right and one between them in the middle, as the boxes of
+ * the despacho's Excel. `positional` false keeps the boxes packed to the left,
+ * as a dictamen concluded before printed them (print rules, entry 7).
+ * `margin`: the automatic margin that places it in a flex line.
+ */
+export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit: boolean, positional = true): BoxPlace[] {
+  if (line.boxes.length === 1) return [{ align: line.align, fit: true, margin: line.align === "center" ? "both" : line.align === "end" ? "left" : null }];
+  const last = line.boxes.length - 1;
+  const places = line.boxes.map((box, index) => {
+    const fit = box.look.fit ?? tableFit;
+    const byOrder: Align = !positional ? "start" : index === 0 ? "start" : index === last ? "end" : "center";
+    return { align: box.look.align ?? byOrder, fit };
+  });
+  return places.map((place, index) => {
+    // A box that stretches to share the line takes the room itself: no margin moves it.
+    if (!place.fit) return { ...place, margin: null };
+    const before = places[index - 1];
+    if (place.align === "center") return { ...place, margin: "both" };
+    // The first of the boxes to the right pushes them all there; a box at the left after one in the middle starts after it.
+    if (place.align === "end") return { ...place, margin: before?.align === "end" ? null : "left" };
+    return { ...place, margin: null };
+  });
+}
+
+/** One box with its own frame, width or place chosen; null gives back the table's. */
+export function withBoxLook<L extends TableBoxes>(layout: L, boxId: string, patch: { frame?: TableFrame | null; fit?: boolean | null; align?: Align | null }): L {
+  return withArrangement(layout, (boxes) => {
+    const current = boxLookOf(boxes.looks?.[boxId]);
+    const next: BoxLook = { ...current };
+    for (const key of ["frame", "fit", "align"] as const) {
+      if (patch[key] === undefined) continue;
+      if (patch[key] === null) delete next[key];
+      else (next as Record<string, unknown>)[key] = patch[key];
+    }
+    const { [boxId]: _previous, ...others } = boxes.looks ?? {};
+    const looks = Object.keys(boxLookOf(next)).length ? { ...others, [boxId]: boxLookOf(next) } : others;
+    const { looks: _looks, ...rest } = boxes;
+    return Object.keys(looks).length ? { ...rest, looks } : rest;
+  });
+}
+
+/** Every box over the table, or under it, shown or left out of the dictamen at once (video 10.3, 10:16: «falta el ojito… para cada recuadro de valor»). */
+export function withBoxGroupHidden<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, position: Position, hidden: boolean): L {
+  const ids = arranged.lines.filter((line) => line.position === position).flatMap((line) => line.boxes.map((box) => box.id));
+  return ids.reduce<L>((next, id) => withBoxHidden(next, id, hidden), layout);
 }
 
 /** Nothing of the grid of the table is shown: only its boxes. */
@@ -221,6 +295,8 @@ export type BoxView = {
   own: boolean;
   hidden: boolean;
   rows: BoxRowView[];
+  /** What was chosen for this box alone: its frame, its width and its place in a line it shares. */
+  look: BoxLook;
 };
 
 export type BoxLineView = { id: string; position: Position; align: Align; boxes: BoxView[] };
@@ -335,6 +411,7 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
         own: seed.own,
         hidden: hiddenBoxes.has(seed.id),
         rows: rows.filter((row) => !removed.has(row.key)).map(rowView),
+        look: boxLookOf(arrangement.looks?.[seed.id]),
       },
     });
   }
