@@ -15,7 +15,7 @@ import { useClearCells } from "@/features/valuations/components/editor/delete-co
 import { useCellSelection, type GridTarget } from "@/features/valuations/components/editor/use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint, type GridShape } from "@/features/valuations/services/cell-selection";
 import { cn } from "@/lib/utils";
-import { useConfirmDelete } from "@/features/valuations/components/editor/delete-confirm";
+import { useConfirmDelete, useDeleteRows } from "@/features/valuations/components/editor/delete-confirm";
 import {
   CAPTURE_FORMAT_HINT,
   captureFillPlan,
@@ -50,6 +50,12 @@ export type CalcTableRowActions = {
   moveUp?: (rowIndex: number) => void;
   moveDown?: (rowIndex: number) => void;
   delete?: (rowIndex: number) => void;
+  /**
+   * Several rows taken out at once («Eliminar filas (n)» on a selection, video
+   * 10.2, 01:35); gives back how they come back. Missing, `delete` runs on each
+   * one, from the last.
+   */
+  deleteMany?: (rowIndexes: number[]) => (() => void) | void;
   /** The rows the actions apply to; the others (totals, the subject's row) only copy. */
   count: number;
 };
@@ -193,6 +199,13 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const selection = useCaptureSelection(frameRef, readOnly);
   const confirm = useConfirmDelete();
+  const deleteRows = useDeleteRows();
+  // The rows of the table's own a selection reaches, when it reaches several and the right click is on it: «Eliminar filas (n)».
+  const selectedRows = (rowIndex: number) => {
+    if (!rows || selection.count < 2) return [];
+    const reached = [...new Set(selection.points.map((point) => point.row))].filter((row) => row >= 0 && row < rows.count).sort((a, b) => a - b);
+    return reached.length > 1 && reached.includes(rowIndex) ? reached : [];
+  };
   // Part of a text the appraiser had selected in a field before the right click. Chrome for Mac
   // selects the word under the pointer on the right press itself, and a field entered with Tab has
   // all its text selected: neither is a selection of his, and the menu is the table's.
@@ -218,7 +231,9 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
     if (!several && input instanceof HTMLInputElement && selectedBeforeRef.current && input.selectionStart !== input.selectionEnd && document.activeElement === input) return;
     event.preventDefault();
     const hit: CalcTableHit = { cell, input, rowIndex, columnIndex: cell.cellIndex, header };
-    const target = targetOf(hit, readOnly, rows);
+    const base = targetOf(hit, readOnly, rows);
+    const severalRows = selectedRows(rowIndex).length;
+    const target = severalRows && base.kind !== "column" ? { ...base, rows: severalRows } : base;
     setMenu({
       anchor: pointAnchor(event.clientX, event.clientY),
       hit,
@@ -307,7 +322,26 @@ export function CalcTableContextMenu({ children, readOnly, rows, className }: {
       case "duplicate-row": rows?.duplicate?.(hit.rowIndex); return;
       case "move-row-up": rows?.moveUp?.(hit.rowIndex); return;
       case "move-row-down": rows?.moveDown?.(hit.rowIndex); return;
-      case "delete-row": rows?.delete?.(hit.rowIndex); return;
+      case "delete-row": {
+        const several = selectedRows(hit.rowIndex);
+        if (!several.length || !rows?.delete) {
+          rows?.delete?.(hit.rowIndex);
+          return;
+        }
+        // As in the editor's tables: up to three go at once with «Deshacer», more ask first (delete-confirm.tsx).
+        let undo: (() => void) | void;
+        const many = rows.deleteMany;
+        const remove = rows.delete;
+        deleteRows({
+          count: several.length,
+          onDelete: () => {
+            undo = many ? many(several) : [...several].reverse().forEach((index) => remove(index));
+            selection.clear();
+          },
+          undo: many ? () => undo?.() : undefined,
+        });
+        return;
+      }
       default:
         return;
     }

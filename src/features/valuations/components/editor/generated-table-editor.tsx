@@ -114,6 +114,7 @@ export function GeneratedTableEditor(props: {
       ...(props.capture ? { inPlace: true, columnPlace: (id: string) => places.get(id) ?? -1 } : {}),
       ...(managed?.removable ? { removable: managed.removable } : {}),
       ...(managed?.rowRemovable ? { rowRemovable: managed.rowRemovable } : {}),
+      ...(managed?.takesRowRemoval ? { rowTaken: managed.takesRowRemoval } : {}),
       ...(managed?.cellFormula ? { cellFormula: managed.cellFormula } : {}),
       onHiddenChange: props.onHiddenChange,
       tableRemoval: () => managed?.tableRemoval?.() ?? (props.onRemove ? { ...calculatedTableDeletion(props.table.title), run: props.onRemove } : null),

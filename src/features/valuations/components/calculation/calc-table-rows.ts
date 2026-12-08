@@ -37,6 +37,13 @@ export function editRows<T>(rows: readonly T[], edit: RowEdit, index: number, bl
   }
 }
 
+/** The rows without the ones at `indexes`, taken out at once; at least `minRows` stay (the first of them are kept). */
+export function withoutRowsAt<T>(rows: readonly T[], indexes: readonly number[], minRows = 0): T[] {
+  const room = Math.max(0, rows.length - minRows);
+  const gone = new Set([...new Set(indexes)].filter((index) => index >= 0 && index < rows.length).sort((a, b) => b - a).slice(0, room));
+  return rows.filter((_, index) => !gone.has(index));
+}
+
 /**
  * The row actions of the right-click menu of a table whose body rows are
  * `rows`: each edit hands the new rows to `commit`. Deleting is offered while
@@ -51,6 +58,14 @@ export function rowActionsOf<T>(rows: readonly T[], blank: () => T, commit: (row
     duplicate: run("duplicate"),
     moveUp: run("move-up"),
     moveDown: run("move-down"),
-    ...(rows.length > minRows ? { delete: run("delete") } : {}),
+    ...(rows.length > minRows ? {
+      delete: run("delete"),
+      // Several at once («Eliminar filas (n)», video 10.2, 01:35); «Deshacer» gives the rows back as they were.
+      deleteMany: (indexes: number[]) => {
+        const before = [...rows];
+        commit(withoutRowsAt(rows, indexes, minRows));
+        return () => commit(before);
+      },
+    } : {}),
   };
 }

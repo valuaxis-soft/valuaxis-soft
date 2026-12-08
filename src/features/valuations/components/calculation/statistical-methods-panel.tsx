@@ -45,6 +45,7 @@ import {
   withMethodView,
   withOwnGoalCapture,
   type StatisticalCalculationDto,
+  type StatisticalComparableDto,
   type GoalExtraTable,
   type RegressionExtraTable,
   type StatisticalDependent,
@@ -634,6 +635,20 @@ function StatisticalTypePanel(props: {
                 comparables: [...current.comparables, { id: newId(), reference: current.comparables.length + 1, price: null, values: {} }],
               }))}
               onRemove={(id) => update((current) => ({ ...current, comparables: renumbered(current.comparables.filter((item) => item.id !== id)) }))}
+              onRemoveMany={(ids) => {
+                // Several at once (video 10.2, 01:35); «Deshacer» puts them back in their places, the rest as they are now.
+                let before: StatisticalComparableDto[] = [];
+                update((current) => {
+                  before = current.comparables;
+                  return { ...current, comparables: renumbered(current.comparables.filter((item) => !ids.includes(item.id))) };
+                });
+                return () => update((current) => {
+                  const now = new Map(current.comparables.map((item) => [item.id, item]));
+                  const back = before.filter((item) => ids.includes(item.id) || now.has(item.id)).map((item) => now.get(item.id) ?? item);
+                  const added = current.comparables.filter((item) => !before.some((old) => old.id === item.id));
+                  return { ...current, comparables: renumbered([...back, ...added]) };
+                });
+              }}
             />
             <p className="text-xs text-muted-foreground">
               Entran {included} de {comparables.length} comparables. Son solo de {methodLabel.toLowerCase()}: los de la otra pestaña pueden ser los mismos u otros.

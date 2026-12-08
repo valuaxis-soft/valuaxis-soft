@@ -36,6 +36,8 @@ export type CalculatedTableLock = {
   removable?: (columnId: string) => boolean;
   /** A row of the calculation the appraiser may take out («Eliminar fila», video 8.16); the rest are hidden, not deleted. */
   rowRemovable?: (rowId: string) => boolean;
+  /** A row the calculation drops itself when it is taken out (its panel tells it, with its own «Deshacer»); the rest only leave the table. */
+  rowTaken?: (rowId: string) => boolean;
   /** A text of the calculation the appraiser may rewrite or clear; its figures are not. */
   editableText?: (columnId: string) => boolean;
   /** Hiding the table in the dictamen: kept with its block, as the calculation writes the table again. */

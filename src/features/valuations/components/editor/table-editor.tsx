@@ -124,7 +124,7 @@ import { TablePageFitNotice } from "./table-page-fit-notice";
 import { TableFormatControl } from "./table-format-control";
 import { ContentItemTransferMenu } from "./structure-transfer-actions";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
-import { deleteConfirmation, useClearCells, useConfirmDelete, type DeleteConfirmation } from "./delete-confirm";
+import { capturedRowsDeletion, deleteConfirmation, useClearCells, useConfirmDelete, useDeleteRows, type DeleteConfirmation } from "./delete-confirm";
 import { AlignItems, CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
 import { useCellLists } from "./cell-list-context";
 import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-selection-bar";
@@ -2384,8 +2384,10 @@ export function TableEditorItem({
   const toggleHidden = () => (calculated?.onHiddenChange ? calculated.onHiddenChange(!hidden) : onUpdate(table.id, (current) => ({ ...current, enabled: hidden })));
   const lockedTable = Boolean(calculated) && !removal;
   // The rows a selection reaches, and «Eliminar filas» on all of them at once (video 10.2, 01:35: «solo me elimina una… tengo que
-  // hacerla uno por uno»). More than one item: asked first, as every deletion of several; «Deshacer» brings them back.
+  // hacerla uno por uno»). As the concepts: up to three go at once with «Deshacer», more ask first (delete-confirm.tsx). In a
+  // table of the calculation, its rows it lets go leave the calculation through its panel, which tells it with its own «Deshacer».
   const selectedRowIds = selectedRowsOf(tableV2, selection.points);
+  const deleteRows = useDeleteRows();
   const deleteSelectedRows = () => {
     const ids = selectedRowIds.filter((rowId) => !calculatedRowReasons(calculated, rowId)?.["delete-row"]);
     const kept = selectedRowIds.length - ids.length;
@@ -2397,9 +2399,14 @@ export function TableEditorItem({
       toast.info(LAST_ROW_HINT);
       return;
     }
-    confirmDelete({
-      ...deleteConfirmation("rows", undefined, ids.length),
-      onConfirm: () => {
+    // A construction type or an installation already saved leaves the cost approach too: asked first, as one alone is.
+    const capture = calculated?.capture;
+    const asks = capture && ids.some((rowId) => capture.rowRemoval(rowId)) ? capturedRowsDeletion(ids.length) : null;
+    deleteRows({
+      count: ids.length,
+      asks,
+      quiet: ids.every((rowId) => calculated?.rowTaken?.(rowId) === true),
+      onDelete: () => {
         onUpdate(table.id, v2Updater((v2) => removeTableRows(v2, ids)));
         selection.clear();
         if (kept) toast.info(`${kept === 1 ? "1 fila la escribe" : `${kept} filas las escribe`} el cálculo: se ${kept === 1 ? "quedó" : "quedaron"}; ocúlta${kept === 1 ? "la" : "las"} si no ${kept === 1 ? "la" : "las"} quieres en el dictamen.`);

@@ -230,18 +230,18 @@ test("10.2: select all, the format of the whole selection from a header, several
   await shoot(grid.locator(".."), "despues-06-formato-desde-un-titulo");
   await page.keyboard.press("Escape");
 
-  // 01:35: rows 2 to 4 selected by their numbers: «Eliminar filas (3)», asked first, all three go.
+  // 01:35: rows 2 to 5 selected by their numbers: «Eliminar filas (4)», asked first (more than three, as the concepts), all four go.
   await grid.locator('[data-row-number="2"]').click();
-  await grid.locator('[data-row-number="4"]').click({ modifiers: ["Shift"] });
+  await grid.locator('[data-row-number="5"]').click({ modifiers: ["Shift"] });
   await page.locator(`input[data-table-cell="${TABLE}"][data-row-id="r2"][data-column-id="c-via"]`).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Eliminar filas (3)" }).waitFor();
+  await page.getByRole("menuitem", { name: "Eliminar filas (4)" }).waitFor();
   await shoot(page, "despues-07-menu-eliminar-filas");
-  await page.getByRole("menuitem", { name: "Eliminar filas (3)" }).click();
-  await page.getByRole("alertdialog").getByText("¿Eliminar 3 filas?").waitFor();
+  await page.getByRole("menuitem", { name: "Eliminar filas (4)" }).click();
+  await page.getByRole("alertdialog").getByText("¿Eliminar 4 filas?").waitFor();
   await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar filas" }).click();
   await page.waitForTimeout(600);
   const left = await grid.locator("input[data-table-cell]").evaluateAll((fields) => [...new Set(fields.map((field) => field.getAttribute("data-row-id")))]);
-  assert.deepEqual(left, ["r0", "r4"]);
+  assert.deepEqual(left, ["r0"]);
   await shoot(grid.locator(".."), "despues-08-filas-eliminadas");
   await page.context().close();
 });

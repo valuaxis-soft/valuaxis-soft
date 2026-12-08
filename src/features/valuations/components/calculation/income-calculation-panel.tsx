@@ -304,9 +304,14 @@ function incomeTableManagers(current: () => IncomeTableRows | null) {
       return Boolean(rows && rowsOf(rows).length > 1 && rowsOf(rows).includes(rowId));
     },
     takesRowRemoval: () => true,
+    // Several rows selected go at once (video 10.2, 01:35), and the last one of the list stays all the same.
     removeRows: (rowIds) => {
       const rows = current();
-      if (rows) remove(rows, rowIds);
+      if (!rows) return;
+      const all = rowsOf(rows);
+      const ids = rowIds.filter((rowId) => all.includes(rowId));
+      if (ids.length >= all.length) ids.pop();
+      if (ids.length) remove(rows, ids);
     },
   });
   let lastInserted = "";

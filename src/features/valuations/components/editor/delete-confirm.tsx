@@ -172,6 +172,78 @@ export function useClearCells(): (request: { count: number; onClear: () => void;
   };
 }
 
+/**
+ * What deleting several rows of a capture table at once asks when some of
+ * them are construction types or special installations the cost approach
+ * counts: they leave it too.
+ */
+export function capturedRowsDeletion(count: number): DeleteConfirmation {
+  return {
+    title: `¿Eliminar ${count} filas?`,
+    description: "Se quitan con lo que tienen escrito; los tipos de construcción y las instalaciones especiales, también del enfoque de costos, y dejan de salir en el dictamen. Puedes deshacerlo con «Deshacer» o Ctrl+Z (⌘Z en Mac).",
+    confirmLabel: "Eliminar filas",
+  };
+}
+
+/**
+ * What deleting `count` rows of a table at once asks first, under the rule of
+ * the concepts (video 10.2, 01:35: «solo me elimina una… tengo que hacerla uno
+ * por uno»): more than three, or any `asks` gives (a construction type that
+ * leaves the cost approach). Null: they go at once, with a notice that offers
+ * «Deshacer».
+ */
+export function rowsDeletionAsks(count: number, asks?: DeleteConfirmation | null): DeleteConfirmation | null {
+  if (asks) return asks;
+  return conceptDeletionAsksFirst(count) ? deleteConfirmation("rows", undefined, count) : null;
+}
+
+type DeleteRows = (request: {
+  count: number;
+  onDelete: () => void;
+  /** How they come back where the editor's «Deshacer» does not reach (the capture tables of the panels, which save on their own). */
+  undo?: () => void;
+  /** A reason to ask even for a few (`capturedRowsDeletion`). */
+  asks?: DeleteConfirmation | null;
+  /** The calculation tells it itself, with its own «Deshacer»: no notice here. */
+  quiet?: boolean;
+}) => void;
+
+/**
+ * Deletes several rows of a table at once, in the editor's tables and in the
+ * capture tables of the calculation alike: up to three go at once with a
+ * notice that offers «Deshacer»; more ask first with the same dialog as the
+ * other deletions. Always undoable.
+ */
+export function useDeleteRows(): DeleteRows {
+  const context = useContext(DeleteConfirmContext);
+  return ({ count, onDelete, undo, asks, quiet }) => {
+    if (count < 1) return;
+    const notice = () => {
+      if (quiet || !context) return;
+      const action = undo ?? context.undo;
+      toast(count === 1 ? "Se eliminó 1 fila" : `Se eliminaron ${count} filas`, {
+        description: undo ? "Se puede deshacer con «Deshacer»." : "Se puede deshacer con «Deshacer» o Ctrl+Z (⌘Z en Mac).",
+        action: action ? { label: "Deshacer", onClick: action } : undefined,
+      });
+    };
+    const asked = rowsDeletionAsks(count, asks);
+    if (asked) {
+      const confirm = context?.confirm ?? ((request: DeleteRequest) => request.onConfirm());
+      confirm({
+        ...asked,
+        onConfirm: () => {
+          onDelete();
+          // The dialog said how to undo it in the editor; a panel's capture table says it in the notice.
+          if (undo) notice();
+        },
+      });
+      return;
+    }
+    onDelete();
+    notice();
+  };
+}
+
 export function DeleteConfirmProvider({ children, onUndo }: { children: ReactNode; /** The editor's "Deshacer", offered by the notice of a concept deleted without asking. */ onUndo?: () => void }) {
   const [request, setRequest] = useState<DeleteRequest | null>(null);
   return (

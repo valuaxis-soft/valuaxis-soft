@@ -342,7 +342,8 @@ type CostTableRows = {
   insertDemerit: (list: DemeritList, after: DemeritColumn, name: string, columnId: string) => void;
   removeDemerit: (list: DemeritList, position: number) => void;
   rowsOf: (list: RowList, values: boolean) => string[];
-  remove: (list: RowList, index: number) => void;
+  /** Rows taken out at once, by their places in the list. */
+  remove: (list: RowList, indexes: number[]) => void;
   /** Rows added with the table's own «+ fila»: rows of the calculation, as «+ Instalación» adds them (video 10.3, 11:20). */
   insert: (list: RowList, rows: CaptureInsertedRow[]) => void;
   clearIndirects: () => void;
@@ -393,10 +394,12 @@ function costTableManagers(current: () => CostTableRows | null) {
     ...base,
     rowRemovable: (rowId) => current()?.rowsOf(list, values).includes(rowId) ?? false,
     takesRowRemoval: () => true,
-    removeRows: ([rowId]) => {
+    // Several rows selected go at once (video 10.2, 01:35); before, only the first of them left the calculation.
+    removeRows: (rowIds) => {
       const rows = current();
-      const index = rows?.rowsOf(list, values).indexOf(rowId) ?? -1;
-      if (index !== -1) rows?.remove(list, index);
+      const ids = rows?.rowsOf(list, values) ?? [];
+      const indexes = rowIds.map((rowId) => ids.indexOf(rowId)).filter((index) => index !== -1);
+      if (indexes.length) rows?.remove(list, indexes);
     },
     ...(values ? {} : {
       takesRowInsert: () => Boolean(current()),
@@ -556,6 +559,34 @@ export function withoutInstallation<T extends { ref: string }>(rows: T[], index:
  * changed after it went: a construction enters the calculation again, and
  * installations numbered 1, 2, 3… are numbered again.
  */
+/**
+ * The draft without the rows at `indexes` of a list, taken out at once
+ * («Eliminar filas» on several rows of the table, video 10.2, 01:35): a
+ * construction type taken out stays out, and the installations after one
+ * taken out are numbered again, the formulas that read them following them.
+ */
+export function withoutCostRows(draft: Draft, list: RowList, indexes: number[]): Draft {
+  const gone = [...new Set(indexes)].filter((index) => index >= 0 && index < draft[list].length).sort((a, b) => b - a);
+  return gone.reduce<Draft>((current, index) => {
+    // A type taken out stays out: the others of the construction section keep entering on their own.
+    const removedRef = list === "constructions" ? current.constructions[index]?.ref.trim() : "";
+    const columns = removedRef
+      ? { ...current.columns, excludedTypes: [...new Set([...(current.columns.excludedTypes ?? []), removedRef])] }
+      : current.columns;
+    const rows = list === "installations" ? withoutInstallation(current.installations, index) : current[list].filter((_, rowIndex) => rowIndex !== index);
+    const moved: Draft = { ...current, columns, [list]: rows };
+    // Numbered again, the formulas that read the rows after it follow them.
+    return list === "installations"
+      ? withRowsRenamed(moved, "installations", current.installations.filter((_, position) => position !== index).map((row) => row.ref), moved.installations.map((row) => row.ref))
+      : moved;
+  }, draft);
+}
+
+/** The rows taken out at `indexes` back in their places, over what there is now. */
+export function withCostRowsBack(current: Draft, list: RowList, indexes: number[], before: Draft): Draft {
+  return [...new Set(indexes)].sort((a, b) => a - b).reduce((draft, index) => withRowBack(draft, list, index, before), current);
+}
+
 function withRowBack(current: Draft, list: "constructions" | "installations" | "indirects", index: number, before: Draft): Draft {
   const row = before[list][index];
   if (!row) return current;
@@ -1135,27 +1166,23 @@ export function CostCalculationPanel(props: {
     setDraft(next);
     saveDraft(next);
   }
-  function removeRow(list: "constructions" | "installations" | "indirects", index: number) {
+  /** Rows of a list taken out of the calculation, one or several at once (video 10.2, 01:35); one step of the panel's undo. */
+  function removeRows(list: RowList, indexes: number[]) {
     if (!draft) return;
     const before = draft;
-    // A type taken out stays out: the others of the construction section keep entering on their own.
-    const removedRef = list === "constructions" ? draft.constructions[index]?.ref.trim() : "";
-    const columns = removedRef
-      ? { ...draft.columns, excludedTypes: [...new Set([...(draft.columns.excludedTypes ?? []), removedRef])] }
-      : draft.columns;
-    const rows = list === "installations" ? withoutInstallation(draft.installations, index) : draft[list].filter((_, rowIndex) => rowIndex !== index);
-    const moved: Draft = { ...draft, columns, [list]: rows };
-    // Numbered again, the formulas that read the rows after it follow them.
-    const next = list === "installations"
-      ? withRowsRenamed(moved, "installations", draft.installations.filter((_, position) => position !== index).map((row) => row.ref), moved.installations.map((row) => row.ref))
-      : moved;
+    const gone = [...new Set(indexes)].filter((index) => index >= 0 && index < draft[list].length);
+    if (!gone.length) return;
+    const next = withoutCostRows(draft, list, gone);
     history.record(draft, null);
     setDraft(next);
     saveDraft(next);
-    const removed = before[list][index];
-    const name = list === "constructions"
-      ? `Se quitó ${removedRef || "la construcción"} del cálculo`
-      : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
+    const removed = before[list][gone[0]];
+    const removedRef = list === "constructions" ? (removed as Draft["constructions"][number] | undefined)?.ref.trim() ?? "" : "";
+    const name = gone.length > 1
+      ? `Se quitaron ${gone.length} ${list === "constructions" ? "construcciones" : list === "installations" ? "instalaciones" : "indirectos"} del cálculo`
+      : list === "constructions"
+        ? `Se quitó ${removedRef || "la construcción"} del cálculo`
+        : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
     toast.success(name, {
       description: "Ctrl+Z también lo deshace.",
       action: {
@@ -1163,12 +1190,12 @@ export function CostCalculationPanel(props: {
         onClick: () => {
           const current = draftRef.current;
           if (!current) return;
-          // Nothing changed since: the step back. Otherwise the row goes back to its place in what there is now.
+          // Nothing changed since: the step back. Otherwise the rows go back to their places in what there is now.
           if (current === next) {
             history.undo(current);
             return;
           }
-          const restored = withRowBack(current, list, index, before);
+          const restored = withCostRowsBack(current, list, gone, before);
           history.record(current, null);
           setDraft(restored);
           saveDraft(restored);
@@ -1261,7 +1288,7 @@ export function CostCalculationPanel(props: {
         const places = costIndirectOrder(inputOf(draft).indirects);
         return draft.indirects.map((_, index) => ids[places.indexOf(index)] ?? "");
       },
-      remove: removeRow,
+      remove: removeRows,
       insert: insertTableRows,
       clearIndirects,
       boxOptions: () => [
@@ -2060,7 +2087,7 @@ export function CostCalculationPanel(props: {
             {rowFigures("constructions", index, row.figures, `costos.construcciones.${row.ref}`, at.constructionValues, constructionValueRowIds[index])}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.constructions.table, row: rowId }}>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref} del cálculo`} title={`Quitar ${row.ref} del cálculo (el tipo sigue en INF. CONSTRUCCIÓN)`} onClick={() => removeRow("constructions", index)}><Trash2 /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref} del cálculo`} title={`Quitar ${row.ref} del cálculo (el tipo sigue en INF. CONSTRUCCIÓN)`} onClick={() => removeRows("constructions", [index])}><Trash2 /></Button>
               </CaptureSlot>
             ) : null}
           </Fragment>
@@ -2141,7 +2168,7 @@ export function CostCalculationPanel(props: {
                   >
                     {ownName ? <Link2Off /> : <Link2 />}
                   </Button>
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la instalación ${row.ref}`} onClick={() => removeRow("installations", index)}><Trash2 /></Button>
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la instalación ${row.ref}`} onClick={() => removeRows("installations", [index])}><Trash2 /></Button>
                 </span>
               </CaptureSlot>
             ) : null}
@@ -2176,7 +2203,7 @@ export function CostCalculationPanel(props: {
             {figureCell(`indirects.${index}.figures.amount`, row.figures.amount ?? "", cellAt(at.indirects.amount), `costos.indirectos.${indirectPlaces.indexOf(index) + 1}`, "Importe del indirecto", setRowFigure("indirects", index, "amount"))}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.indirects.table, row: rowId }}>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Quitar el indirecto" onClick={() => removeRow("indirects", index)}><Trash2 /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label="Quitar el indirecto" onClick={() => removeRows("indirects", [index])}><Trash2 /></Button>
               </CaptureSlot>
             ) : null}
           </Fragment>
