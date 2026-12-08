@@ -122,7 +122,8 @@ export function ValuationDateField({
               type="button"
               variant="outline"
               className={cn(
-                "w-full justify-start text-left font-normal overflow-hidden min-w-0",
+                // A field like the others: white on the blue surfaces (`field`).
+                "w-full justify-start text-left font-normal overflow-hidden min-w-0 bg-field",
                 !selectedDate && "text-muted-foreground",
                 className,
               )}

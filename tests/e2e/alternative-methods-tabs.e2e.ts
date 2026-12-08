@@ -116,6 +116,10 @@ test("métodos alternativos: una pestaña por método, los mercados en orden, co
   assert.equal(await goalTab.getByText("Regresión lineal múltiple (RLM)").count(), 0);
   await waitFor(async () => JSON.stringify(await generatedBlocks(page)) === JSON.stringify(["motor-estadistico-terreno_venta-metodo-metas", "motor-estadistico-inmueble_venta-metodo-metas"]), "las páginas de la programación por metas", page);
   await page.evaluate(() => window.scrollTo(0, 0));
+  // The bar sticks over the section while it scrolls and is opaque: the tables' headers under it never show through.
+  const layers = await page.locator("[data-here-bar]").evaluate((node) => [node, node.firstElementChild as Element].map((layer) => getComputedStyle(layer).backgroundColor));
+  // A colour with an alpha below 1 («/ 0.15», «rgba(…, 0.15)») or «transparent» would let them show.
+  for (const color of layers) assert.doesNotMatch(color, /transparent|\/\s*0?\.\d|,\s*0?\.\d+\)$/, `la barra «Estás en» es opaca: ${layers.join(" · ")}`);
   if (SHOTS) {
     await goalTab.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/4-pestana-programacion-por-metas.png` });

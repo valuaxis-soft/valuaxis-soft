@@ -83,7 +83,7 @@ const newId = () => globalThis.crypto.randomUUID();
  */
 const METHOD_ACCENT: Record<StatisticalMethod, { border: string; dot: string; here: string }> = {
   regression: { border: "border-status-turquesa", dot: "bg-status-turquesa", here: "bg-approach-methods text-foreground" },
-  goal: { border: "border-status-rosa", dot: "bg-status-rosa", here: "bg-status-rosa/15 text-foreground" },
+  goal: { border: "border-status-rosa", dot: "bg-status-rosa", here: "bg-approach-goal text-foreground" },
 };
 
 /** «Calcular por …» of a whole tab: every market of the method turned on (and shown in the dictamen) or off at once. */
@@ -263,7 +263,7 @@ function MethodControls(props: {
           <input
             key={method.title ?? ""}
             aria-label={`Título de ${props.label}`}
-            className="h-7 flex-1 rounded-md border bg-background px-2 text-xs"
+            className="h-7 flex-1 rounded-md border border-input bg-field px-2 text-xs"
             disabled={readOnly}
             defaultValue={method.title ?? ""}
             placeholder={props.defaultTitle}

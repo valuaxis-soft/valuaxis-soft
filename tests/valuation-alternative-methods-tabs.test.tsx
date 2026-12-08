@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -186,11 +187,25 @@ test("the methods' bar is the markets' bar: «Estás en» with a tab per method,
     active: "goal",
     onSelect: () => undefined,
     border: "border-status-rosa",
-    here: "bg-status-rosa/15",
+    here: "bg-approach-goal",
     "data-methods-here": "goal",
   }));
   assert.match(html, /Estás en:/);
+  // It sticks over the section: on a solid card, so the tables' headers never show through it.
+  assert.match(html, /^<div class="rounded-md bg-card" data-here-bar="">/);
   assert.match(html, /data-methods-here="goal"/);
   assert.equal([...html.matchAll(/role="tab"/g)].length, 2);
   assert.match(html, /aria-selected="true"[^>]*class="[^"]*border-status-rosa[^"]*"[^>]*><span class="[^"]*bg-status-rosa/);
+});
+
+test("the «Estás en» bars are opaque: every tab's pastel is a solid token, never a transparency", () => {
+  const sources = [
+    "src/features/valuations/components/calculation/statistical-methods-panel.tsx",
+    "src/features/valuations/components/calculation/market-accent.ts",
+    "src/features/valuations/components/calculation/approach-here.tsx",
+  ].map((file) => readFileSync(file, "utf8"));
+  const heres = sources.flatMap((source) => [...source.matchAll(/here: "([^"]+)"/g)].map((match) => match[1]));
+  assert.ok(heres.length >= 8, "the methods', the markets' and the approaches' bars");
+  for (const here of heres) assert.doesNotMatch(here, /\bbg-[\w-]+\/\d+/, here);
+  assert.match(readFileSync("src/app/globals.css", "utf8"), /--approach-goal: oklch\(/);
 });
