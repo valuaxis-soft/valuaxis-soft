@@ -152,7 +152,8 @@
  *    with a note that the V.R.N. unitario comes from the indexation, and the
  *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
  *    2026; machinery-document.ts).
- * 7. Video 10.2 (8 Dec 2026), the «Recuadros de valores»:
+ * 7. Videos 10.2 and 10.3 (8 Dec 2026). One version for the whole round:
+ *    Video 10.2, the «Recuadros de valores»:
  *    - No rule under the title of a box, only its frame (01:55: «no tengo una
  *      configuración de las líneas para los recuadros, y aquí aparece esta
  *      línea»).
@@ -165,6 +166,16 @@
  *      (conclusion-boxes.ts, placeBoxes).
  *    - A box prints the frame chosen for it alone (18:44), over the one of
  *      every box of the table. A dictamen concluded before cannot hold one.
+ *    Video 10.3, hectares: surfaces (m², ha, km²) and unit
+ *    values per surface ($/m², $/ha) carry their unit through the formulas
+ *    of concepts and cells (valuation-formulas.ts, table-formula-engine.ts,
+ *    `units`): «=Superficie» of 3,857.50 m² shown in hectares is 0.38575 ha
+ *    (it printed 3,857.5 ha), m² times $/ha is computed in hectares, an
+ *    amount over a surface is a unit value per it. Before, every figure was
+ *    a bare number. The ficha of a land comparable in the calculation memory
+ *    adds its surface in hectares and its $/ha (comparable-card-view.tsx).
+ *    The formats «$/m²», «$/ha» and «ha (00-00-00.00)» are new, so a
+ *    dictamen concluded before cannot hold them and they need no gate.
  */
 export const CURRENT_PRINT_VERSION = 7;
 

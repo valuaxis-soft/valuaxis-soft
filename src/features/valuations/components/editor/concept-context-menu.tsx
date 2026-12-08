@@ -27,7 +27,7 @@ import { CONCEPT_CREATION_OPTIONS, conceptDataTypePatch, conceptDataTypeValue } 
 import {
   conceptValueFormatOptions,
   resolveConceptValueFormat,
-  resolveEffectiveSourceUnit,
+  sourceUnitOnFormatChange,
 } from "@/features/valuations/services/concept-value-format";
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { TEXT_MARK_EVENT, type TextMark, type TextMarkEventDetail } from "@/features/valuations/services/text-marks";
@@ -50,8 +50,8 @@ const DATE_FORMATS: Array<{ value: ConceptDateFormat; label: string }> = [
 /** The patch "Formato del valor" writes, as the ⋮ menu writes it. */
 function valueFormatPatch(concept: Concept, format: ConceptValueFormat, customUnit?: string): Partial<Concept> {
   const patch: Partial<Concept> = { valueFormat: format, customUnit: format === "custom" ? customUnit ?? concept.customUnit : undefined };
-  const current = resolveConceptValueFormat(concept);
-  if (concept.sourceUnit === undefined && resolveEffectiveSourceUnit(concept) === current) patch.sourceUnit = current;
+  const sourceUnit = sourceUnitOnFormatChange(concept);
+  if (sourceUnit !== undefined) patch.sourceUnit = sourceUnit;
   return patch;
 }
 

@@ -106,6 +106,9 @@ export type ConceptValueFormat =
   | "mxn"
   /** Pesos with the legal tender mark the dictamen prints: "$2,200,000.00 M.N.". */
   | "mxn-mn"
+  /** A unit value in pesos per square meter, "$700.00/m²", and per hectare, "$7,000,000.00/ha" (1 ha = 10,000 m²). */
+  | "mxn-m2"
+  | "mxn-ha"
   | "m"
   | "m2"
   | "m3"
@@ -114,6 +117,8 @@ export type ConceptValueFormat =
   | "cm"
   | "mm"
   | "ha"
+  /** Hectares as the agrarian surveys write them, hectares-áreas-centiáreas: 3,857.50 m² is "00-38-57.50 ha". */
+  | "ha-a-ca"
   | "in"
   | "ft"
   | "percent"

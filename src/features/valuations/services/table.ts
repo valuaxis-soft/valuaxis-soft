@@ -7,6 +7,7 @@
 
 import type { CellAnchors } from "../calculation/free-formula";
 import type { ConceptValueFormat } from "../model";
+import { parseAgrarianHectares } from "./concept-value-format";
 
 /* ================================================================== */
 /*  TABLE V2 CANONICAL TYPES                                           */
@@ -710,7 +711,8 @@ export function readStoredFormula(value: unknown): TableFormula | undefined {
 export type FormulaResult =
   /** `money`: the value is an amount of money, as far as its sources tell. */
   /** `blank`: every cell and concept it reads is empty; it prints nothing where an empty value prints nothing (print rule 3). */
-  | { ok: true; value: number; money?: boolean; blank?: boolean }
+  /** `unit`: a surface (m², ha) or a unit value ($/m², $/ha) the value is in, as far as its sources tell (print rule 7). */
+  | { ok: true; value: number; money?: boolean; blank?: boolean; unit?: ConceptValueFormat }
   | {
       ok: false;
       /** Only because what it reads is empty. */
@@ -1390,6 +1392,8 @@ const UNIT_FORMAT_TYPES: Partial<Record<ConceptValueFormat, TableCellColumnType>
   plain: "number",
   mxn: "currency",
   "mxn-mn": "currency",
+  "mxn-m2": "currency",
+  "mxn-ha": "currency",
   percent: "percent",
 };
 
@@ -1402,7 +1406,7 @@ export function tableValueUnit(format: TableCellFormat | undefined): TableValueU
     case "number":
       return { kind: "unit", unit: "plain" };
     case "currency":
-      return { kind: "unit", unit: format.unit === "mxn-mn" ? "mxn-mn" : "mxn" };
+      return { kind: "unit", unit: format.unit === "mxn-mn" || format.unit === "mxn-m2" || format.unit === "mxn-ha" ? format.unit : "mxn" };
     case "percent":
       return { kind: "unit", unit: "percent" };
     case "measurement":
@@ -1432,7 +1436,7 @@ export function tableValueFormat(unit: TableValueUnit, decimals: number | undefi
       return { type: "measurement", unit: "custom", customUnit: unit.unit, ...precision };
     case "unit": {
       const type = UNIT_FORMAT_TYPES[unit.unit] ?? "measurement";
-      return { type, ...(type === "measurement" || unit.unit === "mxn-mn" ? { unit: unit.unit } : {}), ...precision };
+      return { type, ...(type === "measurement" || (type === "currency" && unit.unit !== "mxn") ? { unit: unit.unit } : {}), ...precision };
     }
   }
 }
@@ -1548,7 +1552,8 @@ export function numericCellProblem(table: TableV2, columnId: string, cell: Table
   if (!isNumericCell(table, columnId, cell) && (cell.format || !isInferredNumericColumn(table, columnId))) return null;
   const written = cell.value.trim();
   if (!written || written.startsWith("=")) return null;
-  return readTypedNumber(written) === null && !isNumberRange(written) ? NUMERIC_CELL_MESSAGE : null;
+  // Hectares as the agrarian surveys write them («00-47-80.00») are a figure too.
+  return readTypedNumber(written) === null && !isNumberRange(written) && parseAgrarianHectares(written) === null ? NUMERIC_CELL_MESSAGE : null;
 }
 
 /**

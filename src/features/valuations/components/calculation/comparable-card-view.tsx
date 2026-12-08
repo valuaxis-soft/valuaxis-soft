@@ -31,6 +31,7 @@ import {
   type ComparableDto,
   type ComparableType,
 } from "@/features/valuations/calculation/market-types";
+import { formatAgrarianHectares } from "@/features/valuations/services/concept-value-format";
 import { cn } from "@/lib/utils";
 import { ComparableValidityLine } from "./comparable-validity-badge";
 import { SheetSection, SheetTable, type Printable, type SheetItem } from "./comparable-sheet";
@@ -41,6 +42,14 @@ const money = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 const number = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { maximumFractionDigits: 4 });
+/**
+ * A surface in m² in hectares, both ways the firm reads them (video 10.3):
+ * 4,780 m² is "0.478 ha (00-47-80.00)".
+ */
+const hectaresText = (squareMeters: number | null | undefined) =>
+  squareMeters === null || squareMeters === undefined || squareMeters <= 0
+    ? "—"
+    : `${(squareMeters / 10_000).toLocaleString("es-MX", { maximumFractionDigits: 4 })} ha (${formatAgrarianHectares(squareMeters / 10_000)})`;
 /** "2026-10-07" → "07/10/2026". */
 export const dayText = (value: string | null | undefined) => (value ? value.split("-").reverse().join("/") : "—");
 const orDash = (value: string | null | undefined) => (value?.trim() ? value : "—");
@@ -103,6 +112,13 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
   const vehicle = machinery && isVehicleKind(kind?.key);
   // An offer in dollars shows the dollars, the rate and the pesos the calculation uses.
   const exchange = exchangeNote(comparable);
+  // The land's area also in "Terreno" (V5.4-12): the area of a land comparable, the land of a built one.
+  const landArea = built ? comparable.landArea : comparable.area;
+  // Rural land is managed in hectares (video 10.3): a land comparable gives its surface and its unit value
+  // per hectare too, and a built one whose land reaches a hectare its surface. Not in a memory concluded before.
+  const hectares = card.hectares !== false && !machinery;
+  const landInHectares = hectares && (!built || (landArea ?? 0) >= 10_000);
+  const perHectare = hectares && !built && !rent;
 
   const offer: SheetItem[] = [
     { label: machinery ? "Tipo de bien" : "Tipo de inmueble", value: kind?.label ?? "—" },
@@ -111,6 +127,7 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
     ...(exchange ? [{ label: "Precio en dólares", value: <span className="tabular-nums" data-exchange-note="">{exchange}</span>, wide: true }] : []),
     ...(machinery ? [] : [
       { label: rent ? "$/m²/mes" : "$/m²", value: <span className="tabular-nums">{money(unitValue)}</span> },
+      ...(perHectare ? [{ label: "$/ha", value: <span className="tabular-nums" data-card-per-hectare="">{money(unitValue === null ? null : unitValue * 10_000)}</span> }] : []),
       { label: AREA_LABELS[type], value: <span className="tabular-nums">{number(comparable.area)}</span> },
     ]),
     { label: "Operación", value: OPERATION_TYPE_LABELS[operation] },
@@ -145,10 +162,9 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
     { label: named("publicationId", "ID de publicación"), value: orDash(comparable.listingDetails?.publicationId) },
     { label: named("url", "Liga del anuncio"), value: comparable.url ? <ListingLink href={comparable.url} printable={Boolean(printable)} /> : "—", wide: true },
   ];
-  // The land's area also in "Terreno" (V5.4-12): the area of a land comparable, the land of a built one.
-  const landArea = built ? comparable.landArea : comparable.area;
   const land: SheetItem[] = [
     { label: named("landArea", "Superficie de terreno (m²)"), value: <span className="tabular-nums">{number(landArea)}</span> },
+    ...(landInHectares ? [{ label: "Superficie de terreno (ha)", value: <span className="tabular-nums" data-card-hectares="">{hectaresText(landArea)}</span> }] : []),
     { label: named("landUse", "Uso de suelo"), value: orDash(comparable.landUse) },
     ...builtins.filter((field) => !["area", "price", "notes", "conservation", "quality"].includes(field.key)).map((field) => {
       const value = comparable[field.key as keyof typeof comparable];

@@ -713,6 +713,8 @@ function readConceptValueFormat(value: unknown): ConceptValueFormat | undefined 
   return valueFormat === "plain" ||
     valueFormat === "mxn" ||
     valueFormat === "mxn-mn" ||
+    valueFormat === "mxn-m2" ||
+    valueFormat === "mxn-ha" ||
     valueFormat === "m" ||
     valueFormat === "m2" ||
     valueFormat === "m3" ||
@@ -721,6 +723,7 @@ function readConceptValueFormat(value: unknown): ConceptValueFormat | undefined 
     valueFormat === "cm" ||
     valueFormat === "mm" ||
     valueFormat === "ha" ||
+    valueFormat === "ha-a-ca" ||
     valueFormat === "in" ||
     valueFormat === "ft" ||
     valueFormat === "percent" ||
@@ -739,6 +742,8 @@ function readConceptSourceUnit(value: unknown): ConceptValueFormat | undefined {
   return sourceUnit === "plain" ||
     sourceUnit === "mxn" ||
     sourceUnit === "mxn-mn" ||
+    sourceUnit === "mxn-m2" ||
+    sourceUnit === "mxn-ha" ||
     sourceUnit === "m" ||
     sourceUnit === "m2" ||
     sourceUnit === "m3" ||
@@ -747,6 +752,7 @@ function readConceptSourceUnit(value: unknown): ConceptValueFormat | undefined {
     sourceUnit === "cm" ||
     sourceUnit === "mm" ||
     sourceUnit === "ha" ||
+    sourceUnit === "ha-a-ca" ||
     sourceUnit === "in" ||
     sourceUnit === "ft" ||
     sourceUnit === "percent" ||
