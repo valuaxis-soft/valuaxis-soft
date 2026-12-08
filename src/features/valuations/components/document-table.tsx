@@ -192,6 +192,8 @@ const isMarkedCell = (text: string) => /^\(\s*x\s*\)$/i.test(text.trim());
 const ALIGN_ORDER = { start: 0, center: 1, end: 2 } as const;
 const LONG_LABEL = 60;
 const BOX_ALIGN = { start: "mr-auto", center: "mx-auto", end: "ml-auto" } as const;
+/** Where a line of boxes, each as wide as what it holds, sits (print rules, entry 7). */
+const LINE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
 
 /** Boxes of one position, grouped in lines: a box joins the line while it sits further right than the one before. */
 function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["position"]) {
@@ -251,7 +253,9 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   const documentFrame = usePagePresentation().tableFrame;
   const style = framedOnly ? boxStyleOf(tableV2) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
-  const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
+  // Print rules, entry 7: the lines as the editor shows them, each label measured on one line (video 10.2, 11:21).
+  const asEditor = printsWith(version, 7);
+  const lines = printedBoxLines(arrangeBoxes(tableV2, undefined, undefined, { oneLineLabels: asEditor }), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
@@ -259,7 +263,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   // «Marco de las tablas» once it has one (print rules, entry 5; video 9.10, 01:02: «un solo recuadro que sí tenga esos marcos»).
   const automaticFrame = framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null;
   // Print rules, entry 7: a box with a frame of its own prints it (video 10.2, 18:44); none was chosen before.
-  const ownLooks = printsWith(version, 7);
+  const ownLooks = asEditor;
   const lookOf = (box: BoxView): BoxLook => {
     const chosenFrame = (ownLooks ? boxFrameFor(tableV2, box) : boxFrameOf(tableV2)) ?? automaticFrame;
     const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
@@ -284,7 +288,10 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
         const places = ownLooks ? placeBoxes(line, style.fit === true) : null;
         return (
           <div
-            className={fitted ? "flex flex-wrap items-start gap-x-2.5 gap-y-1.5" : "grid items-start gap-x-2.5"}
+            className={fitted
+              // Print rules, entry 7: a line prints whole, as the editor shows it, on the side it was put on (video 10.2, 03:40 and 11:21).
+              ? (asEditor ? cn("flex flex-nowrap items-start gap-x-2.5 gap-y-1.5", LINE_SIDE[line.align]) : "flex flex-wrap items-start gap-x-2.5 gap-y-1.5")
+              : "grid items-start gap-x-2.5"}
             style={fitted ? undefined : { gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }}
             data-box-line={line.boxes.length}
             data-box-line-fit={fitted ? "" : undefined}
@@ -294,7 +301,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
               const place = places?.[index];
               const width = !fitted ? "min-w-0" : place ? (place.fit ? FIT_CONTENT_BOX : FITTED_BOX) : style.fit ? FIT_CONTENT_BOX : FITTED_BOX;
               const margin = place?.margin === "both" ? "mx-auto" : place?.margin === "left" ? "ml-auto" : "";
-              return <ConclusionBox box={box} className={cn(width, fitted && margin)} textOf={textOf} look={lookOf(box)} align={place?.align} key={box.id} />;
+              return <ConclusionBox box={box} className={cn(width, fitted && margin, fitted && asEditor && "min-w-0")} textOf={textOf} look={lookOf(box)} align={place?.align} key={box.id} />;
             })}
           </div>
         );

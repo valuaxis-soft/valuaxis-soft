@@ -26,7 +26,7 @@ import { resolveEffectiveConcept } from "../concept-links";
 import type { Apartado, AppSection, Block, Concept } from "../model";
 import { autoLinkConcepts } from "./concept-link-suggestions";
 import { importableBlocks } from "./document-template";
-import { insertSectionByRole } from "./document-structure";
+import { insertSectionByRole, pageBreakPatch, resolvePageBreak } from "./document-structure";
 import { CUSTOM_SECTION_ID_PREFIX } from "../sections/section-registry";
 import { pasteBlock, structureLockReason, type CopyOptions, type TransferResult } from "./structure-transfer";
 
@@ -311,6 +311,16 @@ function newSectionFrom(source: AppSection): AppSection {
 }
 
 /**
+ * A Block added after the appraiser's own does not bring the source's «Iniciar
+ * en nueva página»: it follows what is above it, as a Block he adds (video
+ * 10.3, 06:10: «importé un bloque… algo se quedó fijo y me obliga… iniciar en
+ * una página nueva»). He sets it again where he wants it; «Continuar» stays.
+ */
+function withoutForcedPage(block: Block): Block {
+  return resolvePageBreak(block) === "new-page" ? { ...block, ...pageBreakPatch("auto") } : block;
+}
+
+/**
  * Brings the plan into the valuation in one change: the Blocks at the end of
  * `currentSectionId`, the whole sections to theirs (see the module). With
  * `autoLink`, the imported concepts called like one of the valuation take its
@@ -324,20 +334,21 @@ export function importStructure(sections: AppSection[], currentSectionId: string
   let focusSectionId: string | undefined;
   let newSections = 0;
 
-  const paste = (sectionId: string, blocks: Block[]): string | null => {
+  const paste = (sectionId: string, blocks: Block[], after: "own" | "none"): string | null => {
     for (const block of blocks) {
-      const result = pasteBlock(next, sectionId, block, copyOptions);
+      const result = pasteBlock(next, sectionId, after === "own" ? withoutForcedPage(block) : block, copyOptions);
       if (!result.changed) return result.reason ?? "No se pudo importar.";
       next = result.sections;
     }
     return null;
   };
 
-  const blocksFailed = paste(currentSectionId, plan.blocks);
+  const blocksFailed = paste(currentSectionId, plan.blocks, "own");
   if (blocksFailed) return { changed: false, sections, reason: blocksFailed };
 
   for (const item of plan.sections) {
     let target = item.destination ? next.find((section) => section.id === item.destination?.id) ?? null : null;
+    let after: "own" | "none" = "none";
     if (!target) {
       const created = newSectionFrom(item.source);
       next = insertSectionByRole(next, created, item.source.documentRole === "annex" ? "annex" : "chapter");
@@ -347,9 +358,11 @@ export function importStructure(sections: AppSection[], currentSectionId: string
       // An empty section is replaced; one with content only when the appraiser chose to.
       const replaced = target;
       next = next.map((section) => (section.id === replaced.id ? { ...section, blocks: section.blocks.filter((block) => !replaceable(section, block)) } : section));
+    } else {
+      after = "own";
     }
     focusSectionId ??= target.id === currentSectionId ? undefined : target.id;
-    const failed = paste(target.id, item.blocks);
+    const failed = paste(target.id, item.blocks, after);
     if (failed) return { changed: false, sections, reason: failed };
   }
 

@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { TerrenoPreview } from "../src/features/valuations/components/terreno-preview";
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { ValuationNavigation } from "../src/features/valuations/components/workspace/valuation-navigation";
 import {
   resequenceSections,
@@ -213,15 +214,38 @@ test("la normalización conserva lo que el valuador agrega a Medidas y colindanc
   assert.equal(kept.tables[0].boundaryDistanceFormats?.length, 4);
   assert.equal(kept.tables[1].boundaryDistanceFormats, undefined);
 
-  // The dictamen prints the fixed format first and then what was added, in the appraiser's order.
+  // Print rules 7: the table of measures prints in its place, with its source under it, as any table (video 10.2, 15:21).
   const html = renderToStaticMarkup(createElement(TerrenoPreview, { header: null, section: normalized }));
   assert.match(html, /12\.5 m/);
   assert.equal(html.match(/Al Norte:/g)?.length, 1, "the table of measures prints once");
   assert.equal(html.match(/Linderos y colindancias según/g)?.length, 1, "the source of the boundaries prints once");
   // The image is also named in a preload hint ahead of the document: its <img> is the last mention.
-  const positions = ["Al Norte:", "Linderos y colindancias según", "/croquis.jpg", "Barda", "250 m²"].map((text) => html.lastIndexOf(text));
-  assert.ok(positions.every((position) => position >= 0), "everything added prints");
-  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  const order = (markup: string, texts: string[]) => {
+    const positions = texts.map((text) => markup.lastIndexOf(text));
+    assert.ok(positions.every((position) => position >= 0), "everything added prints");
+    assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  };
+  order(html, ["/croquis.jpg", "Al Norte:", "Linderos y colindancias según", "Barda", "250 m²"]);
+  // A dictamen concluded with rules 6 prints the fixed format first and then what was added, as before.
+  const before = renderToStaticMarkup(createElement(PrintVersionProvider, { version: 6 }, createElement(TerrenoPreview, { header: null, section: normalized })));
+  assert.equal(before.match(/Al Norte:/g)?.length, 1);
+  order(before, ["Al Norte:", "Linderos y colindancias según", "/croquis.jpg", "Barda", "250 m²"]);
+});
+
+test("print rules 7: the table of measures beside another prints beside it, with its source under it", () => {
+  const section = ensureTerrenoSection({ ...structuredClone(terrenoSection), label: "III" });
+  const boundaries = section.blocks[0].apartados[0];
+  const measures = boundaries.tables[0];
+  boundaries.tables = [measures, { id: "tbl-own", title: "Tabla configurable", columns: ["Lado", "Nota"], rows: [["A", "Barda"]] }];
+  boundaries.contentLayout = {
+    version: 2,
+    rows: [{ id: "r1", columns: [{ id: "c1", items: [{ type: "table", id: "tbl-own" }] }, { id: "c2", items: [{ type: "table", id: measures.id }] }] }],
+  };
+  const html = renderToStaticMarkup(createElement(TerrenoPreview, { header: null, section: ensureTerrenoSection(section) }));
+  const boundary = html.indexOf("data-boundary-table");
+  assert.ok(boundary > 0, "the table of measures keeps its own wrapper");
+  assert.ok(html.indexOf("Barda") < boundary, "the appraiser's table, put first on the left, prints first");
+  assert.ok(boundary < html.indexOf("Linderos y colindancias según"), "the source goes under the table of measures");
 });
 
 test("la normalización repone la tabla de medidas cuando falta, sin tocar las demás", () => {

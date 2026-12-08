@@ -35,7 +35,7 @@ import type {
   ImageContent,
   TableContent,
 } from "../model";
-import { contentRowStructuralId, normalizeBlockFlowV2, resolveBlockFlowV2, isBlockFlowV2 } from "./block-flow";
+import { contentRowStructuralId, moveBlockFlowV2Apartado, normalizeBlockFlowV2, resolveBlockFlowV2, isBlockFlowV2 } from "./block-flow";
 import { resolveContentLayout } from "./content-layout";
 import {
   applyContentDropToBlocks,
@@ -1176,13 +1176,19 @@ export function duplicateApartado(sections: AppSection[], sectionId: string, blo
   return { changed: true, sections: mapBlock(sections, sectionId, blockId, (block) => insertApartado(block, copy, apartadoId)) };
 }
 
-/** The Apartado's pinned tables (the measures of the Terreno, the cost captures) keep it where it is. */
+/**
+ * The Apartado's pinned tables (the measures of the Terreno, the cost
+ * captures) are found in their section, whatever block holds them: the
+ * Apartado goes with them to any block of its section, beside another one
+ * too (video 10.3, 03:55: «¿por qué no puedo poner un subbloque al lado de
+ * otro?»), but not to another section.
+ */
 function hasPinnedContent(section: AppSection, apartado: Apartado) {
   const { pinnedItems } = contentMoveRulesForSection(section);
   return apartado.tables.some((table) => pinnedItems.has(contentItemKey("table", table.id)));
 }
 
-const PINNED_APARTADO_REASON = "Este apartado tiene una tabla que se llena desde su lugar: no se mueve.";
+const PINNED_APARTADO_REASON = "Este apartado tiene una tabla que se llena en esta sección: se mueve dentro de ella, no a otra.";
 
 /**
  * The Blocks of the section an Apartado is dragged between, as with "Mover
@@ -1196,21 +1202,27 @@ export function apartadoDragBlockIds(section: AppSection): Set<string> {
 /**
  * Why the Apartado cannot be dragged to another Block of its section, or
  * null: in the carátula, one with tables or images (the carátula takes
- * concepts and subbloques only); anywhere, one with a pinned table.
+ * concepts and subbloques only). One with a pinned table goes to any Block
+ * of its section, as any other.
  */
 export function apartadoCrossBlockReason(section: AppSection, apartado: Apartado): string | null {
-  return destinationContentReason(section, apartado) ?? (hasPinnedContent(section, apartado) ? PINNED_APARTADO_REASON : null);
+  return destinationContentReason(section, apartado);
 }
+
+/** Beside a subbloque of the destination Block: on its left or right, or over or under it in its column. */
+export type ApartadoBeside = { apartadoId: string; placement: "left" | "right" | "above" | "below" };
 
 /**
  * Moves the Apartado, with its ids, to another Block of this or another
- * section: at its end, or at `position` (also inside its own Block).
+ * section: at its end, or at `position` (also inside its own Block); with
+ * `beside`, next to a subbloque of the destination as in its own Block.
  */
 export function moveApartadoTo(
   sections: AppSection[],
   source: Required<ContainerAddress>,
   destination: Omit<ContainerAddress, "apartadoId">,
   position?: TransferPosition,
+  beside?: ApartadoBeside,
 ): TransferResult {
   const sameBlock = source.sectionId === destination.sectionId && source.blockId === destination.blockId;
   if (sameBlock && !position) return unchanged(sections, "El apartado ya está en ese bloque.");
@@ -1222,12 +1234,19 @@ export function moveApartadoTo(
   const apartado = from.container as Apartado;
   const contentLock = destinationContentReason(to.section, apartado);
   if (contentLock) return unchanged(sections, contentLock);
-  if (!sameBlock && hasPinnedContent(from.section, apartado)) return unchanged(sections, PINNED_APARTADO_REASON);
+  if (source.sectionId !== destination.sectionId && hasPinnedContent(from.section, apartado)) return unchanged(sections, PINNED_APARTADO_REASON);
   if (isRelationManagedImageSection(destination.sectionId) && apartado.images.length && !sameBlock) {
     return unchanged(sections, "Las imágenes de Datos generales se suben en esa sección: quita las imágenes del apartado antes de moverlo ahí.");
   }
   const removed = mapBlock(sections, source.sectionId, source.blockId, (block) => removeApartado(block, apartado.id));
-  return { changed: true, sections: mapBlock(removed, destination.sectionId, destination.blockId, (block) => placeApartado(block, apartado, position ?? AT_END)) };
+  const placed = (block: Block) => {
+    const at = placeApartado(block, apartado, position ?? AT_END);
+    const flow = beside ? resolveBlockFlowV2(at) : null;
+    if (!beside || !flow) return at;
+    const result = moveBlockFlowV2Apartado(flow, { apartadoId: apartado.id, target: { type: "apartado", apartadoId: beside.apartadoId, placement: beside.placement } });
+    return result.changed ? withReconciledBlock({ ...at, blockFlow: result.flow }) : at;
+  };
+  return { changed: true, sections: mapBlock(removed, destination.sectionId, destination.blockId, placed) };
 }
 
 /** The Block with `apartado` at `position` in its flow. */

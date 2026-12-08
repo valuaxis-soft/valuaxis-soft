@@ -136,7 +136,7 @@ export function documentBlockFlowItems(
       return (
         <section>
           {head.node}
-          <ApartadoContentRows subBlock={subBlock} rows={head.rows} firstRowIndex={1} applyConceptLayout={applyConceptLayout} />
+          <ApartadoContentRows subBlock={subBlock} rows={head.rows} firstRowIndex={1} applyConceptLayout={applyConceptLayout} tableNodes={head.tableNodes} />
         </section>
       );
     }
@@ -273,8 +273,11 @@ export function documentBlockFlowItems(
             applyConceptLayout={applyConceptLayout}
             tableFragment={tableFragment}
             afterTableRoom={afterRoomOf(head.rows, rowIndex - 1)}
+            tableNodes={head.tableNodes}
           />
         );
+        // A table the head prints in a format of its own prints whole.
+        const ownFormat = (layoutRow: ContentLayoutRowV2) => layoutRow.columns.some((column) => column.items.some((item) => item.type === "table" && head.tableNodes?.has(item.id)));
         const headBreak = resolvePageBreak(subBlock);
         items.push({
           id: apId,
@@ -288,7 +291,7 @@ export function documentBlockFlowItems(
             id: `${apId}:${layoutRow.id}`,
             continuesPrevious: true,
             node: renderHeadRow(layoutRow, index + 1),
-            renderTableFragment: holdsOnlyATable(layoutRow, subBlock)
+            renderTableFragment: holdsOnlyATable(layoutRow, subBlock) && !ownFormat(layoutRow)
               ? (tableFragment) => renderHeadRow(layoutRow, index + 1, tableFragment)
               : undefined,
             continuation: continuation(layoutRow),
@@ -475,6 +478,8 @@ export type ApartadoHead = {
   rows: ContentLayoutRowV2[];
   /** It goes to the next page with what follows it rather than leave that alone at the top of the next one. */
   keepWithNext?: boolean;
+  /** Tables of its rows printed in a format of their own, in their place of the row (by table id). */
+  tableNodes?: ReadonlyMap<string, React.ReactNode>;
 };
 
 /**
@@ -587,6 +592,7 @@ function DocumentContentRow({
   containerPresentation,
   tableFragment,
   afterTableRoom = false,
+  tableNodes,
 }: {
   layoutRow: FlowingRow;
   rowIndex: number;
@@ -599,6 +605,8 @@ function DocumentContentRow({
   tableFragment?: DocumentTableFragment;
   /** The row before is a table with "Espacio después": that room is the whole gap. */
   afterTableRoom?: boolean;
+  /** Tables printed in a format of their own, in their place (ApartadoHead). */
+  tableNodes?: ReadonlyMap<string, React.ReactNode>;
 }) {
   const theme = useDocumentTheme();
   const photoGrid = useContext(PhotoGridContext);
@@ -707,6 +715,8 @@ function DocumentContentRow({
     }
     if (itemRef.type === "table") {
       const table = tablesById.get(itemRef.id);
+      const own = tableNodes?.get(itemRef.id);
+      if (own !== undefined) return table?.enabled === false ? null : <Fragment key={itemRef.id}>{own}</Fragment>;
       // A table with only its headers prints nothing (FAL-17).
       if (!table || !tablePrints(table)) return null;
       return <DocumentTable key={itemRef.id} table={table} variant="report" fragment={tableFragment} />;
@@ -892,6 +902,7 @@ function ApartadoContentRows({
   applyConceptLayout,
   tableFragment,
   afterTableRoom = false,
+  tableNodes,
 }: {
   subBlock: Apartado;
   rows: ContentLayoutRowV2[];
@@ -900,6 +911,7 @@ function ApartadoContentRows({
   tableFragment?: DocumentTableFragment;
   /** The row before the first one is a table with "Espacio después". */
   afterTableRoom?: boolean;
+  tableNodes?: ReadonlyMap<string, React.ReactNode>;
 }) {
   const conceptsById = new Map(subBlock.concepts.map((c) => [c.id, c]));
   const imagesById = new Map(subBlock.images.map((i) => [i.id, i]));
@@ -919,6 +931,7 @@ function ApartadoContentRows({
           containerPresentation={subBlock.conceptPresentation}
           tableFragment={tableFragment}
           afterTableRoom={index === 0 ? afterTableRoom : tableRoom(rows[index - 1], subBlock, "after")}
+          tableNodes={tableNodes}
         />
       ))}
     </>

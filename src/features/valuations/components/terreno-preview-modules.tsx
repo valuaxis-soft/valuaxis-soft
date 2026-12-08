@@ -9,6 +9,7 @@ import { useNumberPresentation } from "./number-presentation-context";
 import { ensureTableV2, type TableCellV2, type TableV2 } from "../services/table";
 import { DocumentApartadoTitle, type ApartadoHead } from "./document-block-renderer";
 import { DocumentTable } from "./document-table";
+import { CURRENT_PRINT_VERSION, printsWith } from "../services/print-version";
 
 const EMPTY_VALUE = "No se proporcionó";
 
@@ -21,11 +22,14 @@ const EMPTY_VALUE = "No se proporcionó";
  * boundaries in a format of its own; whatever else the appraiser added to the
  * Apartado follows as its remaining content rows. Other Apartados print as usual.
  */
-export function terrenoApartadoHead(element: Apartado, displayLabel: string): ApartadoHead | null {
+export function terrenoApartadoHead(element: Apartado, displayLabel: string, printVersion = CURRENT_PRINT_VERSION): ApartadoHead | null {
   if (getTerrenoElementKind(element) !== "boundaries") return null;
   const table = findBoundaryTable(element);
   const source = findBoundarySource(element);
-  const printed = new Set([table ? `table:${table.id}` : "", source ? `concept:${source.id}` : ""]);
+  // Print rules, entry 7: the table of measures prints where the appraiser put it, beside another table too, with its
+  // source under it, as the editor shows it (video 10.2, 15:21: «me aparecen una abajo de la otra y aparte con un orden diferente»).
+  const inPlace = printsWith(printVersion, 7) && table !== undefined;
+  const printed = new Set([inPlace ? "" : table ? `table:${table.id}` : "", source ? `concept:${source.id}` : ""]);
   const rows = resolveContentLayout(element).rows
     .map((row) => ({
       ...row,
@@ -35,10 +39,38 @@ export function terrenoApartadoHead(element: Apartado, displayLabel: string): Ap
     }))
     .filter((row) => row.columns.length > 0);
 
+  if (inPlace) {
+    return {
+      node: <DocumentApartadoTitle>{[displayLabel, element.title].filter(Boolean).join(" ")}</DocumentApartadoTitle>,
+      rows,
+      keepWithNext: true,
+      tableNodes: new Map([[table.id, <BoundaryTableWithSource key={table.id} table={table} source={source} />]]),
+    };
+  }
   return {
     node: <BoundariesPreview label={displayLabel} title={element.title} table={table} source={source} />,
     rows,
   };
+}
+
+/** The table of measures and, under it, where the boundaries come from: in the table's place of its row. */
+function BoundaryTableWithSource({ table, source }: { table: TableContent; source: Concept | undefined }) {
+  return (
+    <div data-boundary-table={table.id}>
+      <BoundaryTable table={table} />
+      <BoundarySource source={source} />
+    </div>
+  );
+}
+
+/** «Linderos y colindancias según: …», the concept's own title and value, edited under the table in the editor. */
+function BoundarySource({ source }: { source: Concept | undefined }) {
+  if (!source?.value.trim()) return null;
+  return (
+    <p className="mt-1.5 text-[9.5px] leading-tight text-slate-700">
+      <strong>{source.label.trim().replace(/:\s*$/, "")}:</strong> {source.value}
+    </p>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -51,18 +83,12 @@ function BoundariesPreview({ label, title, table, source }: {
   table: TableContent | undefined;
   source: Concept | undefined;
 }) {
-  const sourceTitle = source?.label.trim().replace(/:\s*$/, "");
   return (
     <section>
       {/* Titled like every other apartado: same size, color, rule and left edge. */}
       <DocumentApartadoTitle>{[label, title].filter(Boolean).join(" ")}</DocumentApartadoTitle>
       {table && table.enabled !== false ? <BoundaryTable table={table} /> : null}
-      {/* Its title and its value are the concept's own, edited under the table in the editor. */}
-      {source?.value.trim() ? (
-        <p className="mt-1.5 text-[9.5px] leading-tight text-slate-700">
-          <strong>{sourceTitle}:</strong> {source.value}
-        </p>
-      ) : null}
+      <BoundarySource source={source} />
     </section>
   );
 }
