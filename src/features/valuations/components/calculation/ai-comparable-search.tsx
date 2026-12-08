@@ -44,6 +44,7 @@ import { MARKET_ACCENT } from "./market-accent";
 import { AiResultReviewNotice } from "../legal-notice";
 import { comparableClassOfType } from "@/features/valuations/calculation/comparable-classes";
 import type { ComparableKind } from "@/features/valuations/calculation/comparable-kinds";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const POLL_MS = 2500;
 const number = (value: number) => value.toLocaleString("es-MX", { maximumFractionDigits: 2 });
@@ -877,6 +878,7 @@ export function AiComparableSearchPanel({
                                 onClick={() => setOpenImages(imagesOpen ? null : candidate.key)}
                                 data-listing-images-toggle
                               >
+                                <DisclosureChevron open={imagesOpen} />
                                 <ImagePlus data-icon="inline-start" />
                                 {imageCount(pending)
                                   ? `Captura y fotos (${imageCount(pending)})`

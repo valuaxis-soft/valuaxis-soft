@@ -24,7 +24,7 @@ export default async function OperatorBlogPreviewPage({ params }: { params: Prom
   const [post, draft] = z.uuid().safeParse(id).success ? await Promise.all([findPostForPreview(id), findPostDraft(id)]) : [null, null];
   if (!post || !draft || draft.deleted) notFound();
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="vx-site-paper flex min-h-dvh flex-col bg-background text-foreground">
       <div role="note" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b bg-accent px-4 py-2.5 text-sm text-accent-foreground">
         <BlogStatusBadge status={draft.status} />
         <span>Vista previa: así se verá en el sitio.</span>

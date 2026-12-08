@@ -99,6 +99,7 @@ import { factorDecimals } from "@/features/valuations/calculation/calculation-pr
 import { SaveRefusedNotice, saveRefusedMessage } from "./save-refused";
 import { SortableRows, useSortableRow } from "./sortable-rows";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 /** Completion and undivided share are fractions (1 = 100 %) edited as percentages; the added factors are texts too. */
 type PercentRow<T> = Omit<Texts<T>, "completion" | "undivided" | "extraFactors" | "figures"> & { completion: string; undivided: string; extraFactors: string[]; figures: FigureTexts };
@@ -737,7 +738,7 @@ function ConservationCriterionEditor(props: {
       {criterion.kind !== "ROSS_HEIDECKE" ? (
         // Its list folds: only its name takes room once it is as the appraiser wants it.
         <details className="grid gap-1" open={picked} data-criterion-options="">
-          <summary className="cursor-pointer font-medium">Calificaciones ({criterion.options.length})</summary>
+          <summary className="cursor-pointer font-medium"><DisclosureChevron className="mr-1.5 inline-block align-[-3px]" />Calificaciones ({criterion.options.length})</summary>
         <div className="mt-1 grid gap-1">
           <div className="grid max-w-md grid-cols-[auto_minmax(0,1fr)_6rem_auto] gap-1 font-medium text-muted-foreground">
             <span className="w-7" /><span>Calificación</span><span>Factor</span><span className="sr-only">Acciones</span>

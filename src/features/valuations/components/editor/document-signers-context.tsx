@@ -21,6 +21,7 @@ import {
 import type { ContainerAddress } from "@/features/valuations/services/structure-transfer";
 import { emptySignature, printedSignatureLines, withSignatureIds, type ValuationSignature } from "@/features/valuations/services/valuation-signatures";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 type DocumentSigners = {
   signatures: readonly ValuationSignature[];
@@ -68,6 +69,7 @@ export function AddSignatureItems({ address, readOnly, onAdded }: { address: Con
         data-content-creation-signature=""
         onClick={() => setOpen((current) => !current)}
       >
+        <DisclosureChevron open={open} />
         <PenLine data-icon="inline-start" />
         Firma
       </Button>

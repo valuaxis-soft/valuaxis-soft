@@ -22,6 +22,7 @@ import {
   hasFilters,
   type ComparableListParams,
 } from "../comparable-list-params";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const number = (value: number | null) => (value === null ? "" : String(value));
 
@@ -78,6 +79,7 @@ export function ComparableBaseFilters({ params, attributeNames = [], sourceNames
 
       <details className="group rounded-lg border p-3" open={hasAdvancedFilters(params)}>
         <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-medium">
+          <DisclosureChevron />
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Más filtros
         </summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
