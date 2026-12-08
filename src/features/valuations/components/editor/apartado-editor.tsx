@@ -16,6 +16,7 @@ import type { ConceptPresentation } from "@/features/valuations/services/concept
 import { StructuralActions, type StructuralActionLocks } from "./structural-actions";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { upperCaseTyped } from "./upper-case-field";
+import { SURFACE_TONE_CLASS, SurfaceToneProvider, siblingTone, useSurfaceTone } from "./surface-tone";
 import type { PrintTitleChoice } from "./structure-transfer-actions";
 
 import type { EditorCapabilities } from "./editor-capabilities";
@@ -90,7 +91,8 @@ export function ApartadoEditor({
   subBlockTerm: string;
 }) {
   const itemLabel = subBlockTerm === "apartados" ? "apartado" : "subbloque";
-  const useBlueTone = siblingIndex % 2 === 0;
+  // The first apart from its block, its siblings alternating (`surface-tone.tsx`).
+  const tone = siblingTone(useSurfaceTone(), siblingIndex);
   const confirmDelete = useConfirmDelete();
   const titleRef = useRef<HTMLInputElement | null>(null);
   const askDelete = () => (deletesAtOnce ? onRemove() : confirmDelete({ ...deleteConfirmation("subblock", subBlock.title), onConfirm: onRemove }));
@@ -125,11 +127,14 @@ export function ApartadoEditor({
   return (
     <section
       className={cn(
-        // A subbloque hangs from its block: a navy rule on its left, and every other one tinted so neighbours read apart.
+        // A subbloque hangs from its block: a navy rule on its left, and white and blue alternate so neighbours and what is nested read apart.
         "rounded-lg border border-l-[3px] border-l-brand/50 p-4 group-data-[paired]/pair:p-2.5",
-        useBlueTone ? "border-brand/25 bg-brand/[0.07] dark:bg-brand/10" : "bg-background",
+        SURFACE_TONE_CLASS[tone],
+        tone === "tint" && "border-brand/25",
         !subBlock.enabled && "border-dashed border-muted-foreground/40 opacity-80",
       )}
+      data-surface-tone={tone}
+      data-apartado-surface={subBlock.id}
     >
       {/* Side by side in a narrow editor, the title keeps its line and its buttons go under it (video 8.16, 10:55: the title disappeared). */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-brand/15 pb-3">
@@ -208,9 +213,11 @@ export function ApartadoEditor({
 
       {notice}
 
-      <FieldGroup>
-        {children}
-      </FieldGroup>
+      <SurfaceToneProvider tone={tone}>
+        <FieldGroup>
+          {children}
+        </FieldGroup>
+      </SurfaceToneProvider>
     </section>
   );
 }

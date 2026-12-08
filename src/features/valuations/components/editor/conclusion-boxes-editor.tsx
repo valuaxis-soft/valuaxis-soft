@@ -89,6 +89,7 @@ import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, type BoxRow
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
 import { CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
+import { SURFACE_TONE_CLASS, useNestedTone } from "./surface-tone";
 
 export const CONCLUSION_BOXES_TITLE = "Recuadros de conclusión de valores";
 
@@ -276,6 +277,8 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   const editing = useBoxes();
   const { arranged, readOnly, change, dragging } = editing;
   const confirmDelete = useConfirmDelete();
+  // The other tone of the surface it sits on: a subbloque's or, under the grid, the table's frame (`surface-tone.tsx`).
+  const tone = useNestedTone();
   const lines = arranged.lines.filter((line) => line.position === position);
   const bottom = position === "bottom";
   const removed = bottom ? arranged.removedRows.length + arranged.removedBoxes.length : 0;
@@ -321,7 +324,8 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   });
   return (
     <section
-      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", bottom ? "mt-3" : "mb-2")}
+      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", SURFACE_TONE_CLASS[tone], bottom ? "mt-3" : "mb-2")}
+      data-surface-tone={tone}
       aria-label={bottom ? CONCLUSION_BOXES_TITLE : `${CONCLUSION_BOXES_TITLE}, arriba de la tabla`}
       data-conclusion-boxes={position}
       data-boxes-table={editing.table.id}

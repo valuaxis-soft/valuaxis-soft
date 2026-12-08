@@ -315,3 +315,5 @@ Video 9.16, 10:50. El ⋮ y el clic derecho de todo concepto propio (también P�
 
 Audio del 4 dic 2026, 21:11. Los anexos van siempre después de los capítulos: al arrastrar una pestaña o cambiar el tipo de una sección a «Anexo», el editor los manda al final (`withAnnexesLast` en `document-structure.ts`) y lo avisa. El diálogo de concluir advierte si queda un anexo entre los capítulos y ofrece «Enviar los anexos al final»; también, si la fecha del avalúo es anterior a hoy, lo dice y ofrece «Cambiar la fecha a hoy» (A4). Para un avalúo ya concluido con un anexo en medio: `pnpm valuations:annexes-last` (ver OPERACION.md).
 
+**Las secciones ocultas, al final de las pestañas** (video 10.2, 14:47): una sección oculta («· oculta») se muestra en la tira de pestañas después de los capítulos y anexos que se imprimen, para no estorbar en medio (`sectionsInTabOrder` en `section-numbering.ts`). Solo cambia el orden de las pestañas: el documento, su numeración, el menú «Secciones» y lo guardado conservan el orden de siempre, y al mostrarla otra vez vuelve a su lugar.
+

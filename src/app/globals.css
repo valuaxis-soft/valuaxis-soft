@@ -16,34 +16,38 @@
 :root,
 .light {
   color-scheme: light;
-  /* Valuaxis blue surfaces (video 10.1, 7 dic 2026: «no me gustan estos
-     tonos blancos… me gustan más algún tono azul»): the page a soft blue of
-     the logo navy's hue, cards and panels a lighter blue over it, and the
-     fields white on them (`field`), so what is typed still reads as paper. */
-  --background: oklch(0.94 0.032 255);
+  /* Cool paper: a very light blue-grey drawn toward the logo navy (hue 255),
+     so the interface reads as Valuaxis instead of beige. The blue surfaces of
+     7 Dec 2026 went back to it the next day (video 10.3: «mejor como lo
+     teníamos, definitivamente»); the editor alternates white and
+     `surface-tint` instead. */
+  --background: oklch(0.984 0.006 255);
   --foreground: oklch(0.215 0.035 250);
-  --card: oklch(0.972 0.018 255);
+  --card: oklch(0.998 0.002 255);
   --card-foreground: oklch(0.215 0.035 250);
-  --popover: oklch(0.977 0.014 255);
+  --popover: oklch(0.998 0.002 255);
   --popover-foreground: oklch(0.215 0.035 250);
   /* Logo navy #011541. */
   --primary: oklch(0.214 0.088 261.1);
   --primary-foreground: oklch(0.985 0.005 255);
-  --secondary: oklch(0.925 0.032 255);
+  --secondary: oklch(0.948 0.014 255);
   --secondary-foreground: oklch(0.27 0.04 250);
-  --muted: oklch(0.93 0.03 255);
-  --muted-foreground: oklch(0.45 0.035 258);
+  --muted: oklch(0.955 0.012 255);
+  --muted-foreground: oklch(0.48 0.03 258);
   /* Ice blue: hover of menus and lists, selected items. */
-  --accent: oklch(0.925 0.045 255);
+  --accent: oklch(0.94 0.035 255);
   --accent-foreground: oklch(0.214 0.088 261.1);
-  /* A step darker than before so its text keeps 4.5:1 on the blue page. */
-  --destructive: oklch(0.55 0.22 25);
+  --destructive: oklch(0.58 0.22 25);
   /* White on the red of a confirmed deletion (4.8:1). */
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.865 0.032 255);
-  --input: oklch(0.79 0.04 255);
-  /* The inside of a field: white on the blue surfaces. */
+  --border: oklch(0.9 0.016 255);
+  --input: oklch(0.85 0.022 255);
+  /* The inside of a field: white, on white and on the tinted surfaces. */
   --field: oklch(1 0 0);
+  /* The editor's second surface (`surface-tone.tsx`, video 10.3): blocks,
+     subbloques and the frames in them alternate white (`card`) and this soft
+     blue, so neighbours and what is nested read apart. */
+  --surface-tint: oklch(0.958 0.02 258);
   --ring: oklch(0.524 0.228 261.1);
   /* Logo blue #005bea: the interface's buttons, selected states and brand
      highlights (text-safe on paper, 5.5:1). Logo cyan #05b4fd: second accent,
@@ -87,13 +91,13 @@
   --approach-methods: oklch(0.935 0.04 200);
   --approach-goal: oklch(0.935 0.045 350);
   --radius: 0.625rem;
-  --sidebar: oklch(0.93 0.035 255);
+  --sidebar: oklch(0.972 0.008 255);
   --sidebar-foreground: oklch(0.215 0.035 250);
   --sidebar-primary: oklch(0.214 0.088 261.1);
   --sidebar-primary-foreground: oklch(0.985 0.005 255);
-  --sidebar-accent: oklch(0.925 0.045 255);
+  --sidebar-accent: oklch(0.94 0.035 255);
   --sidebar-accent-foreground: oklch(0.214 0.088 261.1);
-  --sidebar-border: oklch(0.865 0.032 255);
+  --sidebar-border: oklch(0.9 0.016 255);
   --sidebar-ring: oklch(0.524 0.228 261.1);
   /* Shadows tinted with the logo navy instead of plain black. */
   --shadow-color: 224 70% 16%;
@@ -119,6 +123,7 @@
   --border: oklch(1 0 0 / 14%);
   --input: oklch(0.6 0.015 250);
   --field: transparent;
+  --surface-tint: oklch(0.29 0.03 258);
   --ring: oklch(0.72 0.15 256);
   --brand: oklch(0.72 0.15 256);
   --brand-foreground: oklch(0.214 0.088 261.1);
@@ -176,28 +181,15 @@ article[data-document-page] .light,
   --sidebar-accent: oklch(0.94 0.013 80);
   --sidebar-accent-foreground: oklch(0.27 0.04 250);
   --sidebar-border: oklch(0.895 0.012 80);
-  /* The blue surfaces of 7 dic 2026 do not reach it either. */
+  /* The white fields of 7 Dec 2026 do not reach it either. */
   --field: transparent;
   --destructive: oklch(0.58 0.22 25);
 }
 
-/* The public site (home, blog, legal) keeps the near-white paper it was
-   approved with; the blue surfaces are for the working app. */
+/* The public site (home, blog, legal) keeps its fields as it was approved
+   with: transparent on its paper. */
 .vx-site-paper {
-  --background: oklch(0.984 0.006 255);
-  --card: oklch(0.998 0.002 255);
-  --popover: oklch(0.998 0.002 255);
-  --secondary: oklch(0.948 0.014 255);
-  --muted: oklch(0.955 0.012 255);
-  --muted-foreground: oklch(0.48 0.03 258);
-  --accent: oklch(0.94 0.035 255);
-  --destructive: oklch(0.58 0.22 25);
-  --border: oklch(0.9 0.016 255);
-  --input: oklch(0.85 0.022 255);
   --field: transparent;
-  --sidebar: oklch(0.972 0.008 255);
-  --sidebar-accent: oklch(0.94 0.035 255);
-  --sidebar-border: oklch(0.9 0.016 255);
 }
 
 /* And a page and its measurement copy pin the tokens the brand change moved
@@ -244,6 +236,7 @@ article[data-document-page] .light,
   --color-border: var(--border);
   --color-input: var(--input);
   --color-field: var(--field);
+  --color-surface-tint: var(--surface-tint);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);

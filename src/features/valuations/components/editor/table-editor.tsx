@@ -215,6 +215,7 @@ import {
 } from "@dnd-kit/core";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { TableNotesEditor, homologationNoteSuggestion } from "./table-notes-editor";
+import { SURFACE_TONE_CLASS, SurfaceToneProvider, useNestedTone } from "./surface-tone";
 import {
   SortableContext,
   useSortable,
@@ -2347,13 +2348,17 @@ export function TableEditorItem({
   const toggleHidden = () => (calculated?.onHiddenChange ? calculated.onHiddenChange(!hidden) : onUpdate(table.id, (current) => ({ ...current, enabled: hidden })));
   const lockedTable = Boolean(calculated) && !removal;
   const selectionContext = { api: selection, actions: selectionActions, actionsFor, tableFormat };
+  const frameTone = useNestedTone();
   const titleStyle = tableCellStyle(tableV2, TITLE_STYLE_KEY);
 
   return (
     <TableSelectionContext.Provider value={selectionContext}>
+    <SurfaceToneProvider tone={frameTone}>
     <section
       ref={sectionRef}
-      className={cn("rounded-lg border bg-muted/20 p-4 outline-none", hidden && "border-dashed border-muted-foreground/40 opacity-70", selection.dragging && "select-none")}
+      // The other tone of the surface it sits on (`surface-tone.tsx`), so the table's frame reads apart from its subbloque.
+      className={cn("rounded-lg border p-4 outline-none", SURFACE_TONE_CLASS[frameTone], hidden && "border-dashed border-muted-foreground/40 opacity-70", selection.dragging && "select-none")}
+      data-surface-tone={frameTone}
       style={{ marginTop: print.spacingBefore, marginBottom: print.spacingAfter }}
       onKeyDown={(event) => {
         handleKeyDown(event);
@@ -2681,6 +2686,7 @@ export function TableEditorItem({
         </div>
       )}
     </section>
+    </SurfaceToneProvider>
     </TableSelectionContext.Provider>
   );
 }
