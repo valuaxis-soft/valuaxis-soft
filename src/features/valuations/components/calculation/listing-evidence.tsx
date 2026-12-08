@@ -4,6 +4,7 @@ import { Info } from "lucide-react";
 
 import { LISTING_SECTIONS, isColumnField, type ListingReading } from "@/features/ai/listing-prefill";
 import { SheetSection } from "./comparable-sheet";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 /**
  * «Pegar anuncio» in the card itself (V8.12, 11:40: «esa ventana ya debe tener
@@ -26,6 +27,7 @@ export function ListingEvidence({ reading }: { reading: Pick<ListingReading, "ro
   return (
     <details open className="group rounded-sm border" data-listing-evidence>
       <summary className="cursor-pointer px-2 py-1.5 text-sm font-medium">
+        <DisclosureChevron className="mr-1.5 inline-block align-[-3px]" />
         Lo que se leyó del anuncio: <span className="tabular-nums" data-listing-found>{found} de {reading.rows.length}</span> datos de la ficha
         {reading.discarded ? (
           <span className="font-normal text-muted-foreground">

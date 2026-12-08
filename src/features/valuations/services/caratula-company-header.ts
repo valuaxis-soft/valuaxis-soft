@@ -1,6 +1,7 @@
-import type { AppSection, Block, CaratulaFormData, Concept, HeaderExtraField } from "@/features/valuations/model";
+import type { AppSection, Block, CaratulaFormData, Concept, HeaderDataSettings, HeaderExtraField } from "@/features/valuations/model";
 import { stripTextMarks, withMarkedText } from "./text-marks";
 import { isDefaultCoverImageSize, normalizeCoverImageSize, type CoverImageSize } from "./cover-image-focus";
+import { normalizeHeaderData, withoutOwnFirmData } from "./document-header-data";
 
 export const COMPANY_HEADER_BLOCK_ID = "caratula-company-header";
 
@@ -24,6 +25,8 @@ export type CompanyHeaderData = Pick<
   "tituloInmueble" | "direccionEmpresa" | "telefonoEmpresa" | "correoEmpresa"
 > & {
   camposEncabezado: HeaderExtraField[];
+  /** The firm's data hidden or written here, kept in the block's configuration like the extra data. */
+  datosEncabezado?: HeaderDataSettings;
   /** The size of the principal cover image travels with the carátula form and is kept with this block, like the extra data. */
   tamanoImagenPrincipal?: CoverImageSize;
 };
@@ -90,6 +93,7 @@ export function readCompanyHeaderFields(sections: AppSection[]): CompanyHeaderDa
     {
       ...emptyCompanyHeader,
       camposEncabezado: normalizeHeaderExtraFields(block.headerFields),
+      ...(normalizeHeaderData(block.headerData) ? { datosEncabezado: normalizeHeaderData(block.headerData) } : {}),
       ...(block.coverImageSize ? { tamanoImagenPrincipal: normalizeCoverImageSize(block.coverImageSize) } : {}),
     },
   );
@@ -110,6 +114,7 @@ export function updateCompanyHeaderFields(
           ...block,
           // The extra data lives in the block's configuration, not as concepts.
           ...(patch.camposEncabezado !== undefined ? { headerFields: normalizeHeaderExtraFields(patch.camposEncabezado) } : {}),
+          ...(patch.datosEncabezado !== undefined ? { headerData: normalizeHeaderData(patch.datosEncabezado) } : {}),
           // The default size is no size at all: the block reads as one saved before the size existed.
           ...(patch.tamanoImagenPrincipal !== undefined
             ? { coverImageSize: isDefaultCoverImageSize(patch.tamanoImagenPrincipal) ? undefined : normalizeCoverImageSize(patch.tamanoImagenPrincipal) }
@@ -170,6 +175,34 @@ export function withLinkedHeaderFields(previous: HeaderState, next: HeaderState)
     return concept.valueKey && value !== next.caratula[key] && before.has(key) && before.get(key) !== concept.value ? [[key, value]] : [];
   }));
   return Object.keys(patch).length ? { ...next.caratula, ...patch } : next.caratula;
+}
+
+/** The concepts that keep the firm's address, phone and email written in a valuation. */
+const FIRM_DATA_CONCEPT_IDS = new Set<string>(companyHeaderFields.filter((field) => field.key !== "tituloInmueble").map((field) => field.id));
+
+/**
+ * The sections without the firm's data written in a valuation (address,
+ * phone, email, name and RFC): a template, and a valuation started from one,
+ * follow «Datos del despacho» (video 10.1: a new valuation kept an address of
+ * before). Which data the header hides stays, as a choice of the format.
+ */
+export function withoutFirmHeaderData(sections: AppSection[]): AppSection[] {
+  return sections.map((section) => {
+    if (section.id !== "caratula") return section;
+    return {
+      ...section,
+      blocks: section.blocks.map((block) => {
+        if (block.id !== COMPANY_HEADER_BLOCK_ID) return block;
+        const { headerData, ...rest } = block;
+        const kept = withoutOwnFirmData(headerData);
+        return {
+          ...rest,
+          ...(kept ? { headerData: kept } : {}),
+          concepts: block.concepts.map((concept) => (FIRM_DATA_CONCEPT_IDS.has(concept.id) && !concept.coverLine ? { ...concept, value: "" } : concept)),
+        };
+      }),
+    };
+  });
 }
 
 export function createCompanyHeaderBlock(): Block {

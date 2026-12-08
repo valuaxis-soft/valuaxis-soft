@@ -1,8 +1,14 @@
 import { COMPARABLE_TYPES, type ComparableType } from "@/features/valuations/calculation/market-types";
+import { statisticalBlockMethod } from "@/features/valuations/calculation/statistical-document";
+import type { StatisticalMethod } from "@/features/valuations/calculation/statistical-types";
 import type { AppSection, Block } from "@/features/valuations/model";
 
-/** What a market section shows (V7.2-01, V7.4-06): the market approach of a market, or the alternative methods of one (their own section). */
-export type ActiveMarket = { tab: "mercado" | "metodos"; type: ComparableType };
+/**
+ * What a market section shows (V7.2-01, V7.4-06): the market approach of a
+ * market, or in the alternative methods' own section the method of its tab
+ * with every market's pages (audio of 7 Dec 2026).
+ */
+export type ActiveMarket = { tab: "mercado" | "metodos"; type: ComparableType; method?: StatisticalMethod };
 
 const GENERATED_MARKET_BLOCK = new RegExp(`^motor-(mercado|estadistico)-(${COMPARABLE_TYPES.map((type) => type.toLowerCase()).join("|")})(?:-|$)`);
 
@@ -15,8 +21,8 @@ export function generatedMarketOf(block: Pick<Block, "id">): { kind: "mercado" |
 
 /**
  * Whether the editor shows a block while `active` is the tab open: each
- * market's tab shows only the pages it writes, and the tab of a market in
- * the alternative methods only that market's methods. The appraiser's own
+ * market's tab shows only the pages it writes, and the tab of a method in
+ * the alternative methods only that method's pages, of every market. The appraiser's own
  * blocks always show, and the dictamen prints every market included
  * whatever the tab.
  */
@@ -24,6 +30,11 @@ export function shownForActiveMarket(block: Pick<Block, "id">, active: ActiveMar
   if (!active) return true;
   const market = generatedMarketOf(block);
   if (!market) return true;
+  if (market.kind === "estadistico" && active.tab === "metodos" && active.method) {
+    // A method's tab: its pages of every market; the block of both methods of before, until it is written again.
+    const method = statisticalBlockMethod(block);
+    return method === null || method === active.method;
+  }
   return market.type === active.type && (market.kind === "estadistico" ? active.tab === "metodos" : active.tab === "mercado");
 }
 

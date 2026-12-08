@@ -6,6 +6,7 @@
  */
 import type { AuthUser } from "@/features/auth/model";
 import { getLetterhead } from "@/features/firm/firm.service";
+import { letterheadOfValuation } from "@/features/valuations/services/issued-letterhead";
 import { getDocumentHeaderImage } from "@/features/files/services/valuation-document-header-image";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { todayInMexico } from "../calculation/comparable-card";
@@ -80,7 +81,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   const valuation = await getValuationByPublicId(publicId, user.organizationId);
   if (!valuation) throw new ValuationWorkflowError("Avalúo no encontrado", 404);
 
-  const [letterhead, headerImage, markets, cost, income, machinery, conclusion, stored, statistical] = await Promise.all([
+  const [firmLetterhead, headerImage, markets, cost, income, machinery, conclusion, stored, statistical] = await Promise.all([
     getLetterhead(user.organizationId),
     // The header prints without the valuation's own image when it cannot be read.
     getDocumentHeaderImage(user, publicId).catch(() => null),
@@ -93,6 +94,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
     Promise.all(COMPARABLE_TYPES.map((type) => getStatisticalCalculation(publicId, user.organizationId, type))),
   ]);
 
+  const letterhead = letterheadOfValuation(firmLetterhead, valuation);
   const sections = mergeDocumentHeaderImage(initialSectionsFor(valuation), headerImage);
   const meta = initialMetaFor(valuation);
   const caratula = caratulaFromValuation(valuation, meta, sections);

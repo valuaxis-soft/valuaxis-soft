@@ -1,9 +1,12 @@
 /**
  * "Métodos estadísticos" (otros métodos alternativos, aplicación estadística):
  * the multiple linear regression (RLM) and the goal programming (PM) as an
- * apartado of their own, apart from the market approach (28 Oct 2026). Both
- * share the comparables, the criteria (variables), their coding and scales,
- * as steps 1 to 6 of the appraiser's course; only the model changes. The
+ * apartado of their own, apart from the market approach (28 Oct 2026). Each
+ * method has its own comparables, criteria (variables), coding and scales
+ * (steps 1 to 6 of the appraiser's course) since 7 Dec 2026 («en cada cálculo
+ * los comparables que se consideran»): the regression keeps the apartado's
+ * data and the goal programming its own copy (`goalCapture`); one saved
+ * before, without it, reads the shared data as it always did. The
  * comparables are their own: the market's can be imported as a start, and the
  * ones added here never show in the market approach.
  *
@@ -85,6 +88,8 @@ export type StatisticalMethodSettings = {
   showInDictamen: boolean;
   /** Title of its apartado; empty, the default. */
   title?: string | null;
+  /** Its comparison with the market's homologation prints; missing, the apartado's `showComparison`. */
+  showComparison?: boolean;
 };
 
 /** The regression's tables that go to the calculation memory and, if the appraiser marks them, to the dictamen too. */
@@ -93,6 +98,28 @@ export type RegressionExtraTable = (typeof REGRESSION_EXTRA_TABLES)[number];
 /** The goal programming's tables that go to the calculation memory and, if marked, to the dictamen too. */
 export const GOAL_EXTRA_TABLES = ["deviations", "contributions"] as const;
 export type GoalExtraTable = (typeof GOAL_EXTRA_TABLES)[number];
+
+/**
+ * The data of the goal programming when it has its own (audio of 7 Dec 2026:
+ * «aunque los comparables se repitan… pueden tener otros para uno y otros para
+ * otro»): its fields, the subject, its criteria with their scales, and its
+ * comparables. Missing, the goal programming reads the regression's.
+ */
+export type StatisticalCaptureDto = {
+  fields: CharacteristicField[];
+  subject: Record<string, string>;
+  variables: StatisticalVariableDto[];
+  comparables: StatisticalComparableDto[];
+};
+
+/** The two methods of the apartado, in the order they print and their tabs go. */
+export const STATISTICAL_METHODS = ["regression", "goal"] as const;
+export type StatisticalMethod = (typeof STATISTICAL_METHODS)[number];
+
+export const STATISTICAL_METHOD_LABELS: Record<StatisticalMethod, string> = {
+  regression: "Regresión lineal múltiple",
+  goal: "Programación por metas",
+};
 
 export type StatisticalSettingsDto = {
   comparableType: ComparableType;
@@ -112,8 +139,14 @@ export type StatisticalSettingsDto = {
     printedTables?: RegressionExtraTable[];
   };
   goal: StatisticalMethodSettings & { printedTables?: GoalExtraTable[] };
-  /** The table that sets RLM, PM and the market's homologation side by side, in the dictamen. */
+  /**
+   * The table that sets the methods beside the market's homologation, in the
+   * dictamen: each method's own (`showComparison` of the method) since the
+   * methods print apart; this one is what a method without its own follows.
+   */
   showComparison: boolean;
+  /** The goal programming's own data; missing, it reads the regression's (saved before 7 Dec 2026). */
+  goalCapture?: StatisticalCaptureDto | null;
   /** "Agregar al informe valuatorio": off, nothing of this comparable type prints, whatever its methods say. */
   excludedFromReport?: boolean;
   /** "Quitar este cálculo": its tab is gone, its capture kept, so it comes back as it was (undo, or adding the type again). */
@@ -415,6 +448,60 @@ export function computeStatisticalRegression(
 }
 
 /* ------------------------------------------------------------------ */
+/*  Each method's own data                                             */
+/* ------------------------------------------------------------------ */
+
+type Capture = Pick<StatisticalCalculationDto, "settings" | "comparables">;
+
+/**
+ * The goal programming's data as an apartado of its own: its fields,
+ * subject, criteria and comparables over the apartado's settings. Without
+ * its own (saved before 7 Dec 2026), the regression's, as it always read.
+ */
+export function goalView<T extends Capture>(calculation: T): T {
+  const own = calculation.settings.goalCapture;
+  if (!own) return calculation;
+  return {
+    ...calculation,
+    settings: { ...calculation.settings, fields: own.fields, subject: own.subject, variables: own.variables },
+    comparables: own.comparables,
+  };
+}
+
+/** A method's data as its tab captures them: the regression's are the apartado's, the goal programming's its own. */
+export const methodView = <T extends Capture>(calculation: T, method: StatisticalMethod): T => (method === "goal" ? goalView(calculation) : calculation);
+
+/**
+ * The apartado after a change made on a method's data (`methodView`): the
+ * goal programming's fields, subject, criteria and comparables go to its own
+ * data and the regression's stay; any other setting is the apartado's.
+ */
+export function withMethodView<T extends Capture>(calculation: T, method: StatisticalMethod, view: Capture): T {
+  if (method === "regression") return { ...calculation, settings: { ...view.settings, goalCapture: calculation.settings.goalCapture }, comparables: view.comparables };
+  const { fields, subject, variables } = view.settings;
+  return {
+    ...calculation,
+    settings: { ...view.settings, fields: calculation.settings.fields, subject: calculation.settings.subject, variables: calculation.settings.variables, goalCapture: { fields, subject, variables, comparables: view.comparables } },
+    comparables: calculation.comparables,
+  };
+}
+
+/**
+ * The goal programming with data of its own from here on: a copy of the
+ * regression's when it had none, so it reads the same values and a change in
+ * one tab no longer reaches the other.
+ */
+export function withOwnGoalCapture<T extends Capture>(calculation: T): T {
+  if (calculation.settings.goalCapture) return calculation;
+  const { fields, subject, variables } = calculation.settings;
+  return { ...calculation, settings: { ...calculation.settings, goalCapture: { fields, subject, variables, comparables: calculation.comparables } } };
+}
+
+/** Whether a method's comparison with the market's homologation prints. */
+export const showsComparison = (settings: Pick<StatisticalSettingsDto, "showComparison" | StatisticalMethod>, method: StatisticalMethod) =>
+  settings[method].showComparison ?? settings.showComparison;
+
+/* ------------------------------------------------------------------ */
 /*  Goal programming                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -424,7 +511,7 @@ export function statisticalGoalProblem(calculation: Pick<StatisticalCalculationD
   | { ok: false; reason: string }
   | null {
   if (!calculation.settings.goal.enabled) return null;
-  const prepared = statisticalData(calculation, "PRICE");
+  const prepared = statisticalData(goalView(calculation), "PRICE");
   if (!prepared.ok) return prepared;
   const stated = goalProgramProblem(prepared.data.input);
   return stated.ok ? { ok: true, data: prepared.data, problem: stated.problem } : stated;

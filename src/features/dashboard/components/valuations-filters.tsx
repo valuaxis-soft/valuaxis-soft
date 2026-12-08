@@ -14,6 +14,7 @@ import {
 } from "@/features/dashboard/valuation-list-params";
 import type { StatusView } from "@/features/firm/valuation-statuses";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const chipClass = (current: boolean) =>
   cn(
@@ -84,6 +85,7 @@ export function ValuationsFilters({
 
         <details open={moreFilters} className="group rounded-lg border border-border bg-background/60 px-3 py-2 [&_summary::-webkit-details-marker]:hidden">
           <summary className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
+            <DisclosureChevron />
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             Más filtros: tipo, valuador y fechas
             {moreFilters ? <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">activos</span> : null}

@@ -12,6 +12,7 @@ import {
   computeStatisticalGoal,
   computeStatisticalRegression,
   fieldLabel,
+  goalView,
   formatScaleValue,
   scaleValues,
   type StatisticalCalculationDto,
@@ -48,6 +49,20 @@ function codings(calculation: StatisticalCalculationDto) {
   });
 }
 
+/**
+ * The codings of each method's criteria: shared, as they were, until the goal
+ * programming has data of its own (7 Dec 2026); then each method's, named.
+ */
+function methodCodings(calculation: StatisticalCalculationDto) {
+  const { settings } = calculation;
+  if (!settings.goalCapture) return codings(calculation);
+  const named = (prefix: string, rows: ReturnType<typeof codings>) => rows.map((row) => ({ ...row, label: `${prefix}: ${row.label}` }));
+  return [
+    ...(settings.regression.enabled ? named("Regresión lineal múltiple", codings(calculation)) : []),
+    ...(settings.goal.enabled ? named("Programación por metas", codings(goalView(calculation))) : []),
+  ];
+}
+
 /** One run per comparable type with a method turned on, after the markets. */
 export function statisticalRuns(calculations: StatisticalCalculationDto[] | undefined): StatisticalRun[] {
   return (calculations ?? []).flatMap((calculation): StatisticalRun[] => {
@@ -67,7 +82,7 @@ export function statisticalRuns(calculations: StatisticalCalculationDto[] | unde
       sectionKey: "METODOS_ALTERNATIVOS",
       trace: trace.steps.length ? trace : null,
       ...(pending ? { pending } : {}),
-      captured: codings(calculation),
+      captured: methodCodings(calculation),
       tables: statisticalMemoryTables(calculation),
     }];
   });

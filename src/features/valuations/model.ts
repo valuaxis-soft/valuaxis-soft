@@ -56,6 +56,24 @@ export type CaratulaFormData = {
   tamanoImagenPrincipal?: CoverImageSize;
   /** Up to three short label/value pairs of the appraiser's choice (RFC, cédula, sitio web…) printed in the page header. */
   camposEncabezado?: HeaderExtraField[];
+  /** Which of the firm's data the header prints, and the name and RFC written here (services/document-header-data.ts). */
+  datosEncabezado?: HeaderDataSettings;
+};
+
+/** A datum of the firm the page header prints. */
+export type HeaderDatumKey = "nombre" | "rfc" | "direccion" | "telefono" | "correo";
+
+/**
+ * The firm's data in this valuation's header (video 10.1): the ones hidden,
+ * the ones written here (they no longer follow «Datos del despacho», empty
+ * too) and the name and RFC written here. Absent: every datum prints and
+ * follows the firm unless something was written in it.
+ */
+export type HeaderDataSettings = {
+  hidden?: HeaderDatumKey[];
+  own?: HeaderDatumKey[];
+  nombre?: string;
+  rfc?: string;
 };
 
 /** A short datum the appraiser adds to the document header. */
@@ -412,6 +430,8 @@ export type Block = {
   flowSpacingBeforePx?: number;
   /** Only the carátula's company header block: the extra header data, kept in its configuration. */
   headerFields?: HeaderExtraField[];
+  /** Only the carátula's company header block: the firm's data it prints, hidden or written here. */
+  headerData?: HeaderDataSettings;
   /** Only the block of the concluded value: it prints the chart of the values (V7.1-26, off unless chosen). */
   valueChart?: boolean;
   /**

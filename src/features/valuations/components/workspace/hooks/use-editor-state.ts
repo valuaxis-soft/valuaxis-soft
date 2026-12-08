@@ -235,6 +235,7 @@ export function useEditorState({
         patch.telefonoEmpresa !== undefined ||
         patch.correoEmpresa !== undefined ||
         patch.camposEncabezado !== undefined ||
+        patch.datosEncabezado !== undefined ||
         patch.tamanoImagenPrincipal !== undefined;
 
       const sections = syncCompanyHeader

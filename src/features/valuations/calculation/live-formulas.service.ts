@@ -28,7 +28,7 @@ import { getCanonicalSectionKey } from "../sections/section-registry";
 import { buildFormulaIndex, withLiveTables, type FormulaIndex, type LiveFormulaTable } from "../services/formula-references";
 import {
   followComparableFormulas,
-  followStatisticalFormulas,
+  followMethodsFormulas,
   hasLiveReferences,
   resolveCaptureFormulas,
   withValueAtPath,
@@ -224,7 +224,7 @@ async function followLiveFormulas(publicId: string, user: AuthUser): Promise<Liv
     if (!owners.has(`ESTADISTICO:${type}`)) continue;
     await attempt(`ESTADISTICO:${type}`, async () => {
       const statistical = await getStatisticalCalculation(publicId, organizationId, type);
-      const next = statistical.configured ? followStatisticalFormulas({ settings: statistical.settings, comparables: statistical.comparables }, index, `ESTADISTICO:${type}`) : null;
+      const next = statistical.configured ? followMethodsFormulas({ settings: statistical.settings, comparables: statistical.comparables }, index, `ESTADISTICO:${type}`) : null;
       if (next) await saveStatisticalCalculation(publicId, user, statisticalInputSchema.parse(next));
       return Boolean(next);
     });

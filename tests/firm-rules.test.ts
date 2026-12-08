@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonthsToIsoDate, formatValuationFolio, normalizeFolioPrefix, todayInMexico } from "../src/features/firm/firm-rules";
+import { addMonthsToIsoDate, formatValuationFolio, looksLikeRfc, normalizeFolioPrefix, normalizeRfc, todayInMexico } from "../src/features/firm/firm-rules";
 import { firmSettingsSchema } from "../src/features/firm/firm-schemas";
 import { caratulaSection } from "../src/features/valuations/sections/caratula";
 import { hydrateGeneralCaratulaTemplate } from "../src/features/valuations/services/general-valuation-template";
@@ -42,8 +42,18 @@ test("firm settings are normalized and empty texts become null", () => {
   assert.equal(parsed.phone, null);
 });
 
-test("invalid RFC, email, validity or prefix are rejected", () => {
-  assert.equal(firmSettingsSchema.safeParse({ ...valid, rfc: "ABC" }).success, false);
+test("video 10.1: the RFC is optional and never stops a save; the form only warns when it has not the form of one", () => {
+  assert.equal(firmSettingsSchema.parse({ ...valid, rfc: "ABC" }).rfc, "ABC", "a made-up one saves as written");
+  assert.equal(firmSettingsSchema.parse({ ...valid, rfc: "  " }).rfc, null);
+  assert.equal(firmSettingsSchema.parse({ ...valid, rfc: undefined }).rfc, null);
+  assert.equal(firmSettingsSchema.parse({ ...valid, rfc: "xaxx-010101 000" }).rfc, "XAXX010101000");
+  assert.equal(firmSettingsSchema.safeParse({ ...valid, rfc: "A".repeat(21) }).success, false, "only a text far too long");
+  assert.equal(normalizeRfc("abc-010101.xy1"), "ABC010101XY1");
+  for (const rfc of ["XAXX010101000", "XEXX010101000", "VAL010101AB1", "GARB800101AB1", "ñañ010101ab1"]) assert.equal(looksLikeRfc(rfc), true, rfc);
+  for (const rfc of ["ABC123", "ABCD0101AB1", "1234567890123"]) assert.equal(looksLikeRfc(rfc), false, rfc);
+});
+
+test("invalid email, validity or prefix are rejected", () => {
   assert.equal(firmSettingsSchema.safeParse({ ...valid, email: "no-es-correo" }).success, false);
   assert.equal(firmSettingsSchema.safeParse({ ...valid, validityMonths: 0 }).success, false);
   assert.equal(firmSettingsSchema.safeParse({ ...valid, validityMonths: 13 }).success, false);

@@ -6,6 +6,7 @@ import { valuationRequiresUnaccreditedNotice } from "@/features/accreditation/ac
 import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { hasPermission } from "@/features/auth/permissions";
 import { getLetterhead } from "@/features/firm/firm.service";
+import { letterheadOfValuation } from "@/features/valuations/services/issued-letterhead";
 import { isInternalRender } from "@/infrastructure/pdf/internal-render";
 import { ValuationDictamen } from "@/features/valuations/components/dictamen/valuation-dictamen";
 import { getValuationByPublicId, getValuationVersionByPublicId } from "@/features/valuations/repositories/valuation.repository";
@@ -55,7 +56,7 @@ export default async function DictamenPage({
   ]);
   return (
     <ValuationDictamen
-      letterhead={letterhead}
+      letterhead={letterheadOfValuation(letterhead, valuation)}
       initialValuation={valuation}
       valuationId={id}
       canShare={hasPermission(user, AUTH_PERMISSIONS.shareValuations)}

@@ -32,30 +32,37 @@ Los tonos salen del logo, muestreados del PNG del cliente: **marino** `#011541` 
 
 **Papel azulado, no beige** (23 nov 2026: el cliente pidió toda la plataforma «con los azules de Valuaxis, viva»; el papel crema se leía café). Los neutros (`background`, `card`, `secondary`, `muted`, `border`, `input`, `sidebar`) pasaron del tono 80–85 (arena) al 255, el del marino, con la misma claridad y poco croma: se ven blanco azulado, no azul. El acento (`accent`) es hielo un poco más marcado para el hover y lo seleccionado. Los **botones** de la interfaz (variante `default` de `Button`) van en el azul del logo con texto blanco; el marino queda para títulos, bandas oscuras y texto de marca. Lo seleccionado (casillas, calendario, deslizador, barra de progreso, pestaña de línea, navegación activa) también va en `brand`.
 
+**Superficies azules** (video 10.1, 7 dic 2026: «no me gustan estos tonos blancos… me gustan más algún tono azul»). El papel casi blanco se leía «desabrido»: la página (`background`) pasó a un azul suave del tono del marino (`#ddedff`), las tarjetas y paneles (`card`) a un azul más claro encima (`#eef7ff`), y los rellenos, encabezados plegables, barras y menús laterales (`secondary`, `muted`, `accent`, `sidebar`) a un azul un paso más marcado. Los **campos** (`Input`, `Textarea`, `NativeSelect`, `Select`, `Checkbox`) llevan su propio token, `field`, blanco: lo que se escribe sigue sobre papel. El texto secundario y el rojo bajaron un poco de claridad para conservar AA sobre el azul. Todo sale de los tokens: ninguna pantalla cambió de clases, así que lo ven igual Inicio, la lista, el editor, comparables, plantillas, despacho, cuenta y operador.
+
+**La página pública conserva su papel.** La portada, el blog (y su vista previa) y los textos legales llevan `.vx-site-paper`, que fija ahí los valores anteriores de los neutros (`background` `oklch(0.984 0.006 255)`, `card` `oklch(0.998 0.002 255)`, etc.) y `field` transparente; el documento del avalúo y la memoria fijan además `field` transparente y el rojo de antes. La pantalla de acceso sí toma el azul.
+
 **El verde deja de ser color de marca.** Queda solo como color semántico (`success`): terminado, aprobado, calculado, acreditado.
 
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `background` | `oklch(0.984 0.006 255)` `#f7fafe` papel azulado | `oklch(0.215 0.022 250)` | Fondo de página |
+| `background` | `oklch(0.94 0.032 255)` `#ddedff` azul suave (antes `#f7fafe`) | `oklch(0.215 0.022 250)` | Fondo de página |
 | `foreground` | `oklch(0.215 0.035 250)` `#0c1a29` tinta | `oklch(0.96 0.008 85)` | Texto |
-| `card` / `popover` | `oklch(0.998 0.002 255)` `#fdfeff` | `oklch(0.255 0.024 250)` | Superficies |
+| `card` / `popover` | `oklch(0.972 0.018 255)` `#eef7ff` / `oklch(0.977 0.014 255)` `#f1f8ff` azul claro | `oklch(0.255 0.024 250)` | Tarjetas, paneles, menús |
+| `field` | `oklch(1 0 0)` blanco | transparente | Interior de los campos (`Input`, `Textarea`, `Select`, `NativeSelect`, `Checkbox`) |
 | `primary` | `oklch(0.214 0.088 261.1)` = `#011541` marino del logo | `oklch(0.8 0.1 250)` `#8cc3fc` | Títulos (páginas, tarjetas, ventanas), bandas oscuras, texto de marca |
 | `brand` / `brand-foreground` | `oklch(0.524 0.228 261.1)` = `#005bea` azul del logo / blanco | `oklch(0.72 0.15 256)` `#61a6ff` / marino | Botones de la interfaz, enlaces, lo seleccionado, indicador de la sección activa, llamada principal de la página pública |
 | `brand-sky` | `oklch(0.729 0.158 236.8)` = `#05b4fd` cian del logo | `oklch(0.8 0.13 232)` `#57ccff` | Acento secundario sobre tinta y rellenos |
-| `secondary` / `muted` | `oklch(0.948 0.014 255)` `#e8eef7` / `oklch(0.955 0.012 255)` `#ebf1f8` gris azulado | `oklch(0.31 0.022 250)` | Bandas alternas, rellenos |
-| `muted-foreground` | `oklch(0.48 0.03 258)` `#535e6f` | `oklch(0.78 0.014 80)` | Texto secundario |
-| `accent` | `oklch(0.94 0.035 255)` `#dcedff` azul hielo | `oklch(0.32 0.06 258)` | Hover de botones, menús y listas; navegación activa; estado "calculado" |
+| `secondary` / `muted` | `oklch(0.925 0.032 255)` `#d8e8fc` / `oklch(0.93 0.03 255)` `#dbe9fc` azul | `oklch(0.31 0.022 250)` | Bandas alternas, rellenos, encabezado de lo que se pliega |
+| `muted-foreground` | `oklch(0.45 0.035 258)` `#495669` | `oklch(0.78 0.014 80)` | Texto secundario |
+| `accent` | `oklch(0.925 0.045 255)` `#d3e8ff` azul hielo | `oklch(0.32 0.06 258)` | Hover de botones, menús y listas; navegación activa; estado "calculado" |
 | `success` | `oklch(0.649 0.11 165)` = `#40a47e` | `oklch(0.74 0.12 165)` | Solo estados: terminado, aprobado, calculado. Rellenos e íconos |
 | `success-strong` | `oklch(0.47 0.1 165)` | `oklch(0.8 0.11 165)` | Verde para **texto** (6:1 sobre papel) |
 | `highlight` | `oklch(0.7 0.12 68)` ocre cantera | `oklch(0.79 0.11 72)` | Acento secundario sobrio: un dato a observar, una marca. Nunca para errores |
 | `highlight-strong` | `oklch(0.5 0.1 58)` | `oklch(0.83 0.1 72)` | Ocre para texto |
 | `ink` / `ink-foreground` | `oklch(0.214 0.088 261.1)` `#011541` / papel | `oklch(0.17 0.06 262)` `#020d29` | Bandas oscuras de marca (hero, CTA, panel de acceso) |
-| `destructive` / `destructive-foreground` | `oklch(0.58 0.22 25)` / blanco | `oklch(0.7 0.18 25)` | Errores y borrar; el botón que confirma un borrado es rojo sólido con texto blanco |
-| `border` / `input` | `oklch(0.9 0.016 255)` `#d7dfe9` / `oklch(0.85 0.022 255)` `#c4cfdc` | blanco 14 % / `oklch(0.6 0.015 250)` | Bordes; `input` tiene más contraste para los campos |
+| `destructive` / `destructive-foreground` | `oklch(0.55 0.22 25)` / blanco | `oklch(0.7 0.18 25)` | Errores y borrar; el botón que confirma un borrado es rojo sólido con texto blanco |
+| `border` / `input` | `oklch(0.865 0.032 255)` `#c5d4e8` / `oklch(0.79 0.04 255)` `#aabcd4` | blanco 14 % / `oklch(0.6 0.015 250)` | Bordes; `input` tiene más contraste para los campos |
 
 Los neutros oscuros (`background`, `card`, `muted`… en `.dark`) pasaron del tono 250 al 258 para acercarse al marino del logo; claridad y croma son los mismos. Las sombras van teñidas con el marino del logo (`--shadow-color: 224 70% 16%`).
 
 Contraste medido (WCAG 2, sobre los valores sRGB de cada token, 23 nov 2026): tinta sobre papel 16.7:1 y sobre `secondary` 15.0:1; papel sobre `primary` 17.0:1; `primary` sobre papel 16.9:1 y sobre `card` 17.6:1; blanco sobre `brand` 5.7:1 (botón azul); `brand` como texto sobre papel 5.5:1, sobre `card` 5.7:1 y sobre `accent` 4.8:1; `brand` sobre `ink` 3.1:1 (borde del botón azul en las bandas, mínimo de 3:1 para componentes); `brand-sky` sobre `ink` 7.6:1; marino sobre `accent` 14.9:1; `muted-foreground` sobre papel 6.2:1, sobre `card` 6.5:1, sobre `muted` 5.7:1, sobre `secondary` 5.6:1 y sobre `accent` 5.5:1; `success-strong` sobre papel 6.2:1; `highlight-strong` sobre papel 5.9:1; blanco sobre `destructive` 4.8:1; el foco (`ring`) sobre papel 5.5:1. El borde de los campos (`input`) queda en 1.6:1 sobre `card`, como antes (1.5:1): el campo se identifica por su etiqueta y su relleno. En oscuro: marino sobre `primary` 9.6:1 y `primary` sobre el fondo 9.4:1; marino sobre `brand` 7.1:1 y `brand` sobre el fondo 7.0:1 (sobre `card`, 6.3:1); `brand-sky` sobre `ink` 10.5:1; `muted-foreground` sobre `muted` 6.6:1. El cian **no** pasa AA como texto sobre papel (2.2:1) ni el verde (2.9:1): para texto sobre papel se usan `brand` y `success-strong`.
+
+Con las superficies azules (7 dic 2026, mismo método): tinta sobre la página 14.7:1 y sobre `secondary` 14.1:1; `muted-foreground` sobre la página 6.2:1, sobre `card` 6.9:1, sobre `muted` 6.0:1, sobre `secondary` 5.8:1, sobre `accent` 5.8:1 y sobre `sidebar` 6.1:1; `brand` como texto sobre la página 4.8:1, sobre `card` 5.3:1, sobre `accent` 4.6:1, sobre `muted` 4.7:1 y sobre `secondary` 4.6:1; marino sobre `accent` 13.9:1; `success-strong` 5.4:1 y `highlight-strong` 5.2:1 sobre la página; `destructive` como texto 4.6:1 sobre la página y 5.0:1 sobre `card`; blanco sobre `brand` 5.7:1. El borde de un campo (`input`) sobre su relleno blanco queda en 1.9:1 (antes 1.6:1).
 
 ### El documento no cambia de colores
 
@@ -83,6 +90,17 @@ Las gráficas usan `chart-1` (azul del logo), `chart-2` (verde), `chart-3` (ocre
 - **Pie:** separado por una línea (`border-t`), acciones a la derecha. La acción principal es `brand` (variante por omisión); la que confirma un borrado es `AlertDialogAction variant="destructive"`: rojo sólido con texto blanco (4.8:1). Cancelar es `outline`.
 - **Menús, listas y popovers** (`DropdownMenu`, `ContextMenu`, `Select`, `Popover`): `shadow-lift` y `ring-primary/10`; el elemento resaltado en `accent`. **Avisos** (sonner): borde izquierdo de 3 px en `brand` y la misma sombra.
 - La misma regla (`brand-rule`, solo la línea) corona el encabezado del área privada y la barra superior del editor.
+
+### Lo que se pliega lleva su flecha
+
+**Todo lo que se despliega o se oculta en su lugar muestra la flecha compartida** (video 10.1: «en todos los lados donde se pueda ocultar o desplegar, que esté la flechita»): `DisclosureChevron` (`src/components/ui/disclosure-chevron.tsx`).
+
+- **Dónde:** primera cosa del encabezado, a la izquierda del título (antes de su ícono, si tiene). En el azul de la marca (`text-brand`), 16 px (14 px en textos chicos).
+- **Qué dice:** apunta a la derecha cerrado y hacia abajo abierto (gira 90°). Con un botón, `open` lo dice y el botón lleva `aria-expanded`; dentro de un `<summary>` la sigue su `<details>` por CSS (`details[open] > summary`), y el `<summary>` que la lleva oculta el triángulo del navegador.
+- **Movimiento:** el giro es CSS (`rotate`, 0.18 s, `--ease-out-quint`) y solo con `prefers-reduced-motion: no-preference`; con movimiento reducido cambia sin animación.
+- **Encabezado plegable:** «Encabezado del documento», «Formato del documento» y los demás `ConfigFold` tienen su renglón de título en `secondary` y `accent` al pasar el mouse, para que se lea como algo que se abre.
+- La usan los paneles de configuración (`EditorConfigPanel` con `fold`, `ConfigFold`), «Requiere tu atención», «Más filtros» (avalúos, comparables, búsqueda), la justificación de los factores, la hoja de características, lo leído del anuncio, las calificaciones de costos, el texto de la plantilla por sustituir, el árbol de importar, las tablas del selector de fórmulas, «Firma» del menú de contenido y «Captura y fotos» de la búsqueda con IA. Las preguntas frecuentes de la portada conservan su «+».
+- No se usa en menús, listas desplegables ni ventanas: ahí la flecha hacia abajo (`ChevronDown`) es la del propio control. `tests/disclosure-chevron.test.tsx` revisa que todo `<summary>` la lleve.
 
 ### Estados del avalúo
 

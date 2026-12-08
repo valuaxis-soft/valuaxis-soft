@@ -169,6 +169,7 @@ import { applyTextMark, type TextMark } from "@/features/valuations/services/tex
 import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
 import { blockDisplayName, coverLinesBlock, shownCoverImage } from "@/features/valuations/services/cover-lines";
 import { DOCUMENT_TITLE_MAX, documentPagePresentation } from "@/features/valuations/services/page-presentation";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const PRE_MARKET_EDITOR_SECTION_KEYS = new Set([
   "DATOS_GENERALES",
@@ -765,6 +766,7 @@ export function ValuationEditorPanel(props: {
                 {hasPlaceholders ? (
                   <details className="grid gap-3 rounded-lg border border-dashed p-3" data-template-placeholders="">
                     <summary className="cursor-pointer text-sm font-medium">
+                      <DisclosureChevron className="mr-1.5 inline-block align-[-3px]" />
                       Texto de la plantilla que se sustituirá ({displayBlocks.filter((item) => item.placeholder).length})
                       <span className="ml-2 text-xs font-normal text-muted-foreground">Los bloques que la plantilla trae para esta sección. Se imprimen hasta que el cálculo tenga resultado; después los sustituyen las tablas del cálculo, arriba.</span>
                     </summary>

@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const FOLD_KEY = "valuaxis:justificacion";
 const subscribeNothing = () => () => undefined;
@@ -67,6 +68,7 @@ export function FactorJustificationCapture(props: {
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} data-justification-fold="">
         {/* Its arrow at the left of the title, as every part that folds; the title leaves room for the box beside it. */}
         <summary className="cursor-pointer pr-52 text-sm font-semibold text-primary">
+          <DisclosureChevron className="mr-1.5 inline-block align-[-3px]" />
           Justificación de los factores utilizados
           {!open ? (
             <span className="ml-2 text-xs font-normal text-muted-foreground">{props.filled ? "Tiene texto: clic para verla." : "Sin texto: clic para escribirla."}</span>

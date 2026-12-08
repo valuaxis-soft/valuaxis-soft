@@ -5,6 +5,7 @@ import { FIGURES_HEADING, RELEVANCE_HEADING, SOURCES_HEADING } from "../ai-draft
 import { formatIndicator } from "../indicators/indicator-series";
 import { parseBlogMarkdown, type BlogBlock, type BlogInline } from "../blog-markdown";
 import { Block, Inline } from "./blog-content";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const textOf = (parts: readonly BlogInline[]): string => parts.map((part) => (part.type === "text" ? part.text : textOf(part.children))).join("").trim();
 
@@ -89,7 +90,7 @@ export function SeriesChart({ series, className }: { series: BlogAiSeries; class
         <text x={x(points.length - 1) - 8} y={Math.max(12, y(last.value) - 10)} textAnchor="end" className="fill-foreground text-[13px] font-semibold tabular-nums">{value(last.value)}</text>
       </svg>
       <details className="text-sm">
-        <summary className="inline-flex min-h-9 cursor-pointer items-center text-brand">Ver los datos</summary>
+        <summary className="inline-flex min-h-9 cursor-pointer items-center text-brand"><DisclosureChevron className="mr-1.5" />Ver los datos</summary>
         <table className="mt-2 w-full text-left tabular-nums">
           <thead><tr><th scope="col" className="py-1 font-medium">Periodo</th><th scope="col" className="py-1 text-right font-medium">Valor</th></tr></thead>
           <tbody>{points.map((point) => <tr key={point.date} className="border-t"><td className="py-1">{point.period}</td><td className="py-1 text-right">{value(point.value)}</td></tr>)}</tbody>

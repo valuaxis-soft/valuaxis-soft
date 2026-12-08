@@ -5,6 +5,7 @@ import { usePagePresentation } from "./page-presentation-context";
 import { appraisedGoodWording } from "../services/appraised-good-wording";
 import { normalizeHeaderExtraFields } from "../services/caratula-company-header";
 import { formatDateValue } from "../services/concept-value-format";
+import { printedHeaderDatum } from "../services/document-header-data";
 import { validUntilDate } from "../services/valuation-signatures";
 
 /**
@@ -20,7 +21,8 @@ function validityText(caratula: CaratulaFormData) {
  * The header of every document page. The valuation's own carátula data and
  * header image come first; the firm's letterhead fills whatever they leave empty.
  * The name printed is the firm's legal name; the organization name stands in
- * only while the firm has none.
+ * only while the firm has none. A datum hidden in this valuation, or written
+ * here empty, prints no line (video 10.1; document-header-data.ts).
  */
 export function DocumentPreviewHeader({
   caratula,
@@ -39,12 +41,13 @@ export function DocumentPreviewHeader({
     : letterhead.logoUrl
       ? { src: letterhead.logoUrl, title: `Logotipo de ${letterhead.legalName?.trim() || letterhead.name}` }
       : null;
-  const address = caratula.direccionEmpresa || letterhead.address;
-  const phone = caratula.telefonoEmpresa || letterhead.phone;
-  const email = caratula.correoEmpresa || letterhead.email;
+  const address = printedHeaderDatum(caratula, letterhead, "direccion", "Dirección pendiente");
+  const phone = printedHeaderDatum(caratula, letterhead, "telefono", "Teléfono pendiente");
+  const email = printedHeaderDatum(caratula, letterhead, "correo", "Correo pendiente");
   const extraFields = normalizeHeaderExtraFields(caratula.camposEncabezado);
-  const firmName = letterhead.legalName?.trim() || letterhead.name;
-  const rfcLine = letterhead.rfc ? `RFC ${letterhead.rfc}` : "";
+  const firmName = printedHeaderDatum(caratula, letterhead, "nombre", "Empresa valuadora pendiente");
+  const rfc = printedHeaderDatum(caratula, letterhead, "rfc", null);
+  const rfcLine = rfc ? `RFC ${rfc}` : "";
   const { titleBand, documentTitle } = usePagePresentation();
   // The name the appraiser gave the document; without one, what is appraised names it.
   // A word of his longer than the band breaks inside it; the automatic names never need to.
@@ -66,17 +69,23 @@ export function DocumentPreviewHeader({
           </div>
         ) : null}
         <div className="min-w-0 text-center sm:text-left">
-          <p className="text-sm font-black tracking-wide text-[var(--caratula-blue)]">
-            {firmName || "Empresa valuadora pendiente"}
-          </p>
+          {firmName ? (
+            <p className="text-sm font-black tracking-wide text-[var(--caratula-blue)]">
+              {firmName}
+            </p>
+          ) : null}
           {rfcLine ? <p className="text-[10px] leading-tight text-slate-600">{rfcLine}</p> : null}
-          <p className="mt-0.5 text-[11px] leading-tight text-slate-700">
-            {address || "Dirección pendiente"}
-          </p>
-          <div className="mt-0.5 flex flex-wrap justify-center gap-x-4 text-[11px] leading-tight text-slate-700 sm:justify-start">
-            <span>{phone || "Teléfono pendiente"}</span>
-            <span>{email || "Correo pendiente"}</span>
-          </div>
+          {address ? (
+            <p className="mt-0.5 text-[11px] leading-tight text-slate-700">
+              {address}
+            </p>
+          ) : null}
+          {phone || email ? (
+            <div className="mt-0.5 flex flex-wrap justify-center gap-x-4 text-[11px] leading-tight text-slate-700 sm:justify-start">
+              {phone ? <span>{phone}</span> : null}
+              {email ? <span>{email}</span> : null}
+            </div>
+          ) : null}
           {extraFields.length ? (
             <div className="mt-0.5 flex flex-wrap justify-center gap-x-4 text-[11px] leading-tight text-slate-700 sm:justify-start" data-header-extra-fields>
               {extraFields.map((field, index) => (

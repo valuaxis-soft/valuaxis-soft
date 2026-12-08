@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { ComparableValidityLine } from "./comparable-validity-badge";
 import { SheetSection, SheetTable, type Printable, type SheetItem } from "./comparable-sheet";
 import { REVIEW_TONE_STYLES } from "./review-status-style";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const money = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
@@ -230,7 +231,7 @@ export function ComparableCardView({ card, printable = false, map, machinery: ma
         <SheetTable items={source} printable={printable} />
         {comparable.listingText && !printable ? (
           <details className="border-t p-2">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Texto del anuncio como se pegó</summary>
+            <summary className="cursor-pointer text-xs text-muted-foreground"><DisclosureChevron className="mr-1 inline-block size-3.5 align-[-2px]" />Texto del anuncio como se pegó</summary>
             <p className="mt-2 text-xs whitespace-pre-wrap">{comparable.listingText}</p>
           </details>
         ) : null}
