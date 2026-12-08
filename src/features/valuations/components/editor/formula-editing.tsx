@@ -14,7 +14,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Check, ChevronDown, ChevronRight, FunctionSquare, Search, Trash2, Type, Undo2, X } from "lucide-react";
+import { Check, FunctionSquare, Search, Trash2, Type, Undo2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -48,6 +48,7 @@ import { evaluateTableFormulas, getCellDisplayValue } from "@/features/valuation
 import { conceptHasNumericValue } from "@/features/valuations/services/valuation-formulas";
 import { cn } from "@/lib/utils";
 import { BarHandle, useDraggableBar } from "./draggable-bar";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 /* ================================================================== */
 /*  Context — the formula being written and what it can point at       */
@@ -939,9 +940,10 @@ function FormulaValuePicker({
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accent"
+                    aria-expanded={openTableId === entry.id}
                     onClick={() => setOpenTableId((current) => (current === entry.id ? null : entry.id))}
                   >
-                    {openTableId === entry.id ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                    <DisclosureChevron open={openTableId === entry.id} className="size-3.5" />
                     <span className="min-w-0 truncate">Tabla: {entry.name}</span>
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">{entry.blockTitle}</span>
                   </button>

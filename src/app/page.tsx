@@ -81,7 +81,7 @@ export default async function Home() {
   const structuredData = landingStructuredData({ name: SITE_NAME, description: SITE_DESCRIPTION, url: getSiteUrl() });
 
   return (
-    <div className="vx-smooth-scroll flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="vx-smooth-scroll vx-site-paper flex min-h-dvh flex-col bg-background text-foreground">
       <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: structuredData }} />
       <a
         href="#contenido"

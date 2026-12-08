@@ -39,6 +39,7 @@ import { AiComparableSearchPanel, useAiComparableSearch } from "./ai-comparable-
 import { useExpandableDialog } from "./expandable-dialog";
 import { useFirmComparableKinds } from "./comparable-kind-field";
 import { REVIEW_TONE_STYLES } from "./review-status-style";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const number = (value: number | null) => (value === null ? "—" : value.toLocaleString("es-MX", { maximumFractionDigits: 2 }));
 const money = (value: number | null) => (value === null ? "—" : value.toLocaleString("es-MX", { style: "currency", currency: "MXN" }));
@@ -359,6 +360,7 @@ export function SearchComparablesDialog({
             </p>
             <details className="rounded-md border px-3 py-2" open={moreOpen || advanced > 0} onToggle={(event) => setMoreOpen(event.currentTarget.open)} data-search-more="">
               <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-medium">
+                <DisclosureChevron />
                 <SlidersHorizontal className="size-4" aria-hidden="true" /> Más filtros
                 {advanced ? <span className="text-xs font-normal text-muted-foreground">({advanced} aplicado{advanced === 1 ? "" : "s"})</span> : null}
               </summary>

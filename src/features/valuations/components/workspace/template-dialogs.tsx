@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, FileDown, LayoutTemplate } from "lucide-react";
+import { FileDown, LayoutTemplate } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -43,6 +43,7 @@ import { importableTemplateSections } from "@/features/valuations/services/docum
 import { initialSectionsFor, personalNamesOf } from "./model/initial-hydration";
 import { TemplateTextsPicker } from "./template-texts-picker";
 import { useStructureTransfer } from "./structure-transfer-context";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Error desconocido");
 
@@ -523,7 +524,7 @@ export function ImportBlockButton({ section }: { section: AppSection }) {
                               disabled={!children}
                               onClick={() => toggleExpanded(block.key)}
                             >
-                              {children ? (isOpen ? <ChevronDown className="mt-0.5 size-4 shrink-0" /> : <ChevronRight className="mt-0.5 size-4 shrink-0" />) : <span className="size-4 shrink-0" />}
+                              {children ? <DisclosureChevron open={isOpen} className="mt-0.5" /> : <span className="size-4 shrink-0" />}
                               <span className="flex min-w-0 flex-col">
                                 <span className="text-sm font-semibold wrap-break-word">{block.block.title || item.title}</span>
                                 <span className="text-xs tabular-nums text-muted-foreground">{importBlockSummary(block.block)}</span>

@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, CircleHelp, Settings, TriangleAlert } from "lucide-react";
+import { CircleHelp, Settings, TriangleAlert } from "lucide-react";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export function EditorConfigPanel({
               onClick={() => writeFold(fold.id, !open)}
               data-config-panel-fold={fold.id}
             >
-              <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", !open && "-rotate-90")} aria-hidden="true" />
+              <DisclosureChevron open={open} />
               <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="shrink-0">{title}</span>
               <span className={cn("min-w-0 flex-1 truncate text-xs font-normal text-muted-foreground", open && "invisible")}>{fold.summary}</span>
@@ -144,14 +145,14 @@ export function ConfigFold({
     <section className="min-w-0 rounded-md border bg-background" data-config-fold={id}>
       <button
         type="button"
-        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-secondary/60 px-3 py-2 aria-expanded:rounded-b-none text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         aria-expanded={open}
         aria-controls={contentId}
         onClick={toggle}
       >
+        <DisclosureChevron open={open} />
         <span className="text-sm font-medium">{title}</span>
-        <span className={cn("min-w-0 flex-1 truncate text-xs text-muted-foreground", open && "invisible")}>{summary}</span>
-        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+        <span className={cn("ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground", open && "invisible")}>{summary}</span>
       </button>
       {problems.length ? (
         <p className="flex items-start gap-1.5 px-3 pb-2 text-xs text-destructive" role="alert" data-config-problems={id}>

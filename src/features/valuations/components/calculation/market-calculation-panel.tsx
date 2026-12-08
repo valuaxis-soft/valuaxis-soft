@@ -142,6 +142,7 @@ import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from 
 import { useNumberPresentation } from "@/features/valuations/components/number-presentation-context";
 import { useConfirmDelete } from "@/features/valuations/components/editor/delete-confirm";
 import { ConfigHint } from "@/features/valuations/components/editor/editor-config-panel";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 
 /** What the panel's undo goes back to: the settings (chips and their order included) and the comparables as captured. */
 export type MarketSnapshot = { settings: MarketSettingsDto; comparables: ComparableDto[] };
@@ -1351,6 +1352,7 @@ function MarketTypePanel(props: {
       <CaptureSlot at={{ table: tableOf("ofertas"), part: "before" }} fallback>
         <details className="group grid gap-2 rounded-md border bg-background p-2" open={comparables.length > 0} data-characteristics-sheet="">
           <summary className="cursor-pointer text-sm font-semibold" data-characteristics-title="">
+            <DisclosureChevron className="mr-1.5 inline-block align-[-3px]" />
             Características del sujeto y los comparables
             <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
               No se imprime como tabla.
