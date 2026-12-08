@@ -254,6 +254,8 @@ test("each justification prints with the name he gives it, «Comparable N» when
 /* ── 9.5.7: «Estás en» in every calculation ───────────────────────── */
 
 test("costs, income and the alternative methods carry their «Estás en» bar", () => {
-  for (const key of ["COSTOS", "INGRESOS", "METODOS_ALTERNATIVOS"]) assert.ok(isApproachHereKey(key));
+  for (const key of ["COSTOS", "INGRESOS"]) assert.ok(isApproachHereKey(key));
   assert.ok(!isApproachHereKey("CARATULA"));
+  // The alternative methods carry theirs with a tab per method (audio of 7 Dec 2026).
+  assert.ok(!isApproachHereKey("METODOS_ALTERNATIVOS"));
 });

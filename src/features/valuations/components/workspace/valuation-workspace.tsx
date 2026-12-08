@@ -706,12 +706,12 @@ export function ValuationWorkspace({
     setActiveMarkets((current) => {
       const before = current[sectionId] ?? { tab: "mercado", type: firstType };
       const next = { ...before, ...patch };
-      return before.tab === next.tab && before.type === next.type && current[sectionId] ? current : { ...current, [sectionId]: next };
+      return before.tab === next.tab && before.type === next.type && before.method === next.method && current[sectionId] ? current : { ...current, [sectionId]: next };
     });
   const activeMarketOf = (section: AppSection): ActiveMarket | null => {
     const key = getCanonicalSectionKey(section.id);
     if (machinery) return null;
-    // The alternative methods' section: the market of its tab, once one is open.
+    // The alternative methods' section: the method of its tab, once one is open.
     if (key === "METODOS_ALTERNATIVOS") return activeMarkets[section.id] ?? null;
     if (key !== "MERCADO_VENTA" && key !== "MERCADO_RENTAS") return null;
     return activeMarkets[section.id] ?? { tab: "mercado", type: key === "MERCADO_VENTA" ? SALE_COMPARABLE_TYPES[0] : RENT_COMPARABLE_TYPES[0] };
@@ -777,13 +777,13 @@ export function ValuationWorkspace({
                 report={marketReportOf(section)}
               />
             ) : !machinery && getCanonicalSectionKey(section.id) === "METODOS_ALTERNATIVOS" ? (
-              // Every market's alternative methods in their own section (V7.3-19), one tab per market.
+              // Every market's alternative methods in their own section (V7.3-19), one tab per method (audio of 7 Dec 2026).
               <StatisticalMethodsPanel
                 valuationId={valuationId}
                 types={COMPARABLE_TYPES}
                 readOnly={!canEdit}
                 onCalculation={calculationSync.onStatisticalCalculation}
-                onActiveChange={(type) => setActiveMarket(section.id, { tab: "metodos", type }, type)}
+                onActiveChange={(method) => setActiveMarket(section.id, { tab: "metodos", method }, COMPARABLE_TYPES[0])}
               />
             ) : getCanonicalSectionKey(section.id) === "COSTOS" ? (
               <CostCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onCostCalculation} approach={approachInReport(section, "costos")} />

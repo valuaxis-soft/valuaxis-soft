@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, MapPin, Plus, Redo2, Search, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, EyeOff, FileDown, IdCard, Loader2, Plus, Redo2, Search, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
@@ -122,6 +122,7 @@ import { FactorJustificationCapture } from "./factor-justification-capture";
 import { factorDecimals } from "@/features/valuations/calculation/calculation-precision";
 import { ImportComparablesDialog } from "./import-comparables-dialog";
 import { ComparableCharacteristicCell, MarketCharacteristicsTable, characteristicNumberText, newFieldKey, type FieldsUpdate, type SubjectUpdate } from "./market-characteristics-table";
+import { HereTabs } from "./here-tabs";
 import { MARKET_ACCENT } from "./market-accent";
 import { MarketEditSession, rebaseDraft } from "./market-edit-session";
 import { mirroredAttributes, sharedCharacteristics, unsharedAttributes } from "@/features/valuations/calculation/market-characteristic-sharing";
@@ -386,35 +387,24 @@ export function MarketCalculationPanel(props: {
       {/* Which market is in front, in one place and in sight over the whole section while it scrolls (V7.2-02, videos 8.7 and 9.3, 19:51): its
           tabs say it and change it, filled with its pastel (V8.3). */}
       <CaptureSlot at={{ table: SECTION_TOP_SLOT, part: "before" }} fallback>
-        <div
-          className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-l-4 px-2 py-1 text-sm shadow-sm", MARKET_ACCENT[type].border, MARKET_ACCENT[type].here)}
+        <HereTabs
+          label="Mercados del avalúo"
+          asTabs={types.length > 1}
+          tabs={visible.map((item) => ({
+            key: item,
+            label: typeLabel(item),
+            dot: MARKET_ACCENT[item].dot,
+            border: MARKET_ACCENT[item].border,
+            mark: props.hiddenBlocks?.[item]?.length
+              ? <EyeOff className="size-3.5 text-amber-700 dark:text-amber-400" aria-label="Tiene bloques ocultos en el dictamen" />
+              : null,
+          }))}
+          active={type}
+          onSelect={setType}
+          border={MARKET_ACCENT[type].border}
+          here={MARKET_ACCENT[type].here}
           data-market-here={type}
         >
-          <MapPin className="size-4 shrink-0" aria-hidden />
-          <span>Estás en:</span>
-          {types.length > 1 ? (
-          <div role="tablist" aria-label="Mercados del avalúo" className="inline-flex flex-wrap gap-1">
-            {visible.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={item === type}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-sm",
-                  item === type ? cn("bg-background font-semibold shadow-sm", MARKET_ACCENT[item].border) : "border-transparent font-medium text-foreground/75 hover:bg-background/60 hover:text-foreground",
-                )}
-                onClick={() => setType(item)}
-              >
-                <span className={cn("size-2 shrink-0 rounded-full", MARKET_ACCENT[item].dot)} aria-hidden />
-                {typeLabel(item)}
-                {props.hiddenBlocks?.[item]?.length ? (
-                  <EyeOff className="size-3.5 text-amber-700 dark:text-amber-400" aria-label="Tiene bloques ocultos en el dictamen" />
-                ) : null}
-              </button>
-            ))}
-          </div>
-          ) : <strong className="font-semibold">{typeLabel(type)}</strong>}
           {types.length > 1 ? (
             <ConfigHint label="Los mercados del avalúo">
               Abajo ves solo las páginas de este mercado; el dictamen imprime todos los agregados al informe. Cada mercado lleva sus comparables, su homologación y su
@@ -429,7 +419,7 @@ export function MarketCalculationPanel(props: {
               <Plus data-icon="inline-start" /> {addMarketLabel(item, props.goods)}
             </Button>
           )) : null}
-        </div>
+        </HereTabs>
       </CaptureSlot>
       <AlertDialog open={asking !== null} onOpenChange={(open) => { if (open) return; if (asking && !answered.current) includeInReport(asking, false); answered.current = false; setAsking(null); }}>
         <AlertDialogContent size="sm" data-add-market-question="">

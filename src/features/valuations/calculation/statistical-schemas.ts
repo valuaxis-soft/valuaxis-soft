@@ -41,28 +41,46 @@ const methodSchema = z.object({
   enabled: z.boolean(),
   showInDictamen: z.boolean(),
   title: z.string().trim().max(160).nullable().optional().transform((value) => value || null),
+  showComparison: z.boolean().optional(),
 });
+
+const fieldsSchema = z.array(z.object({ key: fieldKey, label: z.string().trim().min(1, "Cada característica necesita un nombre.").max(60) }))
+  .min(1)
+  .max(MAX_STATISTICAL_FIELDS, `Se capturan hasta ${MAX_STATISTICAL_FIELDS} características.`)
+  .refine((fields) => fields.some((field) => field.key === "area"), "La superficie no se puede quitar: el valor unitario la necesita.")
+  .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, "Cada característica va una sola vez.");
+
+const variablesSchema = z.array(z.object({
+  key: fieldKey,
+  coding: z.enum(STATISTICAL_CODINGS),
+  base: z.number().finite().min(-1e9).max(1e9).nullable().optional(),
+  baseFormula: formula,
+  scaleMode: z.enum(SCALE_MODES).nullable().optional(),
+  scale: scaleSchema,
+}))
+  .max(MAX_STATISTICAL_VARIABLES, `Se usan hasta ${MAX_STATISTICAL_VARIABLES} criterios.`)
+  .refine((variables) => new Set(variables.map((variable) => variable.key)).size === variables.length, "Cada criterio va una sola vez.");
+
+const comparablesSchema = z.array(z.object({
+  id: z.string().trim().min(1).max(80),
+  reference: z.number().int().min(1).max(MAX_STATISTICAL_COMPARABLES),
+  price: amount,
+  priceFormula: formula,
+  values,
+  excluded: z.boolean().optional(),
+  marketComparableId: z.string().max(80).nullable().optional(),
+  sourceKey: z.string().max(200).nullable().optional(),
+}))
+  .max(MAX_STATISTICAL_COMPARABLES, `Se capturan hasta ${MAX_STATISTICAL_COMPARABLES} comparables.`)
+  .refine((comparables) => new Set(comparables.map((comparable) => comparable.id)).size === comparables.length, "Cada comparable va una sola vez.");
 
 export const statisticalInputSchema = z.object({
   settings: z.object({
     comparableType: z.enum(COMPARABLE_TYPES),
-    fields: z.array(z.object({ key: fieldKey, label: z.string().trim().min(1, "Cada característica necesita un nombre.").max(60) }))
-      .min(1)
-      .max(MAX_STATISTICAL_FIELDS, `Se capturan hasta ${MAX_STATISTICAL_FIELDS} características.`)
-      .refine((fields) => fields.some((field) => field.key === "area"), "La superficie no se puede quitar: el valor unitario la necesita.")
-      .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, "Cada característica va una sola vez."),
+    fields: fieldsSchema,
     subject: values,
     dependent: z.enum(STATISTICAL_DEPENDENTS),
-    variables: z.array(z.object({
-      key: fieldKey,
-      coding: z.enum(STATISTICAL_CODINGS),
-      base: z.number().finite().min(-1e9).max(1e9).nullable().optional(),
-      baseFormula: formula,
-      scaleMode: z.enum(SCALE_MODES).nullable().optional(),
-      scale: scaleSchema,
-    }))
-      .max(MAX_STATISTICAL_VARIABLES, `Se usan hasta ${MAX_STATISTICAL_VARIABLES} criterios.`)
-      .refine((variables) => new Set(variables.map((variable) => variable.key)).size === variables.length, "Cada criterio va una sola vez."),
+    variables: variablesSchema,
     regression: methodSchema.extend({
       showResidual: z.boolean().optional(),
       printedTables: z.array(z.enum(REGRESSION_EXTRA_TABLES)).max(REGRESSION_EXTRA_TABLES.length).optional(),
@@ -71,19 +89,10 @@ export const statisticalInputSchema = z.object({
     showComparison: z.boolean(),
     excludedFromReport: z.boolean().optional(),
     removed: z.boolean().optional(),
+    // The goal programming's own data (7 Dec 2026); missing, it reads the regression's.
+    goalCapture: z.object({ fields: fieldsSchema, subject: values, variables: variablesSchema, comparables: comparablesSchema }).nullable().optional(),
   }),
-  comparables: z.array(z.object({
-    id: z.string().trim().min(1).max(80),
-    reference: z.number().int().min(1).max(MAX_STATISTICAL_COMPARABLES),
-    price: amount,
-    priceFormula: formula,
-    values,
-    excluded: z.boolean().optional(),
-    marketComparableId: z.string().max(80).nullable().optional(),
-    sourceKey: z.string().max(200).nullable().optional(),
-  }))
-    .max(MAX_STATISTICAL_COMPARABLES, `Se capturan hasta ${MAX_STATISTICAL_COMPARABLES} comparables.`)
-    .refine((comparables) => new Set(comparables.map((comparable) => comparable.id)).size === comparables.length, "Cada comparable va una sola vez."),
+  comparables: comparablesSchema,
 });
 
 export type StatisticalInputPayload = z.infer<typeof statisticalInputSchema>;

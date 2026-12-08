@@ -156,6 +156,39 @@ test("the goal programming is solved on the server with HiGHS: LINGO's value, st
   assert.equal((await getStatisticalCalculation(fixture.publicId, fixture.organizationId, "TERRENO_VENTA")).configured, false);
 });
 
+test("audio of 7 Dec 2026: each method with its own comparables; the regression gives REG.LIN.3 and the goal programming LINGO, both stored for the resumen", async () => {
+  const fixture = await createValuationFixture();
+  const user = editor(fixture);
+  const goal = goalPayload();
+  // The regression's own data are REG.LIN.3's ten comparables; the goal programming keeps the client's workbook as its own.
+  const payload: StatisticalInputPayload = {
+    settings: {
+      ...goal.settings,
+      fields: [{ key: "area", label: "SUP. CONST." }, { key: AGE, label: "EDAD" }],
+      subject: { area: "200", [AGE]: "12" },
+      dependent: "UNIT_VALUE",
+      variables: [{ key: "area", coding: "DIRECT" }, { key: AGE, coding: "DIRECT" }],
+      regression: { enabled: true, showInDictamen: true, title: null, showResidual: false },
+      goalCapture: { fields: goal.settings.fields, subject: goal.settings.subject, variables: goal.settings.variables, comparables: goal.comparables },
+    },
+    comparables: WORKBOOK.map(([area, unitValue, age], index) => ({ id: `rl-${index + 1}`, reference: index + 1, price: area * unitValue, values: { area: String(area), [AGE]: String(age) } })),
+  };
+  await saveStatisticalCalculation(fixture.publicId, user, payload);
+  const read = await getStatisticalCalculation(fixture.publicId, fixture.organizationId, "INMUEBLE_VENTA");
+  assert.equal(read.comparables.length, 10);
+  assert.equal(read.settings.goalCapture?.comparables.length, 6);
+  const regression = computeStatisticalRegression(read);
+  assert.ok(regression?.ok);
+  assert.ok(Math.abs(regression.result.value - 6732.027444746708) < 1e-6);
+  const solved = computeStatisticalGoal(read);
+  assert.ok(solved?.outcome.ok);
+  assert.ok(Math.abs(solved.outcome.fit.estimate - 2874584.35) <= 0.05);
+  // The values the resumen de valores reads («Valor estimado por regresión», «… por programación por metas»).
+  const row = await prisma.metodoEstadistico.findFirstOrThrow({ where: { IdVersionAvaluo: await versionOf(fixture) } });
+  assert.equal(Number(row.NValorRegresion), 6732.03);
+  assert.equal(Number(row.NValorMetas), 2874584.35);
+});
+
 test("another organization cannot read or change the statistical methods", async () => {
   const fixture = await createValuationFixture();
   const other = await createValuationFixture();

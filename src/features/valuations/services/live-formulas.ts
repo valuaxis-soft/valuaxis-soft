@@ -37,7 +37,7 @@
 import { isConclusionCalculatedConcept } from "../calculation/conclusion-document";
 import { LIVE_REFERENCE_TAG, isPendingFormula, parseDecimal, roundDecimal, withLastReadValues } from "../calculation/free-formula";
 import { COMPARABLE_TYPES, factorKey, NUMERIC_CHARACTERISTICS, type ComparableDto, type ComparableType } from "../calculation/market-types";
-import type { StatisticalComparableDto, StatisticalSettingsDto } from "../calculation/statistical-types";
+import { goalView, withMethodView, type StatisticalCalculationDto, type StatisticalComparableDto, type StatisticalSettingsDto } from "../calculation/statistical-types";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { capturedFormulaText, cellNumber, formulaNumber, spanCells } from "./formula-reference-values";
 import { cellReferenceText, compileFormula, conceptReferenceText, formulaToText, MISSING_REFERENCE_TEXT, type FormulaIndex } from "./formula-references";
@@ -713,4 +713,17 @@ export function followStatisticalFormulas<T extends FollowedStatistical>(calcula
   });
   if (!changed) return null;
   return { ...calculation, settings: { ...calculation.settings, subject, variables }, comparables };
+}
+
+/**
+ * Both methods' data with their live formulas read again: the regression's
+ * and the goal programming's own (`goalCapture`, audio of 7 Dec 2026); null
+ * when no value changed.
+ */
+export function followMethodsFormulas(calculation: Pick<StatisticalCalculationDto, "settings" | "comparables">, index: FormulaIndex, owner: LiveFormulaOwners) {
+  const regression = followStatisticalFormulas(calculation, index, owner);
+  const current = regression ?? calculation;
+  if (!current.settings.goalCapture) return regression;
+  const goal = followStatisticalFormulas(goalView(current), index, owner);
+  return goal ? withMethodView(current, "goal", goal) : regression;
 }
