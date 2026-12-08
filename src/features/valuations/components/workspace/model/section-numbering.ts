@@ -29,6 +29,17 @@ export function sectionDisplayName(section: Pick<AppSection, "enabled" | "label"
   return `${chapterNumerals(section.label, section.blocks ?? [])}. ${section.title}`;
 }
 
+/**
+ * The order of the editor's section tabs (video 10.2, 14:47): the shown
+ * chapters and annexes as the document has them, and the hidden sections
+ * after them all, so they do not get in the way in the middle. Only the tabs:
+ * the document, its numbering and the sections menu keep their order, and a
+ * section shown again goes back to its place.
+ */
+export function sectionsInTabOrder<S extends Pick<AppSection, "enabled">>(sections: readonly S[]): S[] {
+  return [...sections.filter((section) => section.enabled !== false), ...sections.filter((section) => section.enabled === false)];
+}
+
 /** The numerals a chapter prints, first to last; an annex prints only its label. */
 function chapterNumerals(label: string, blocks: ReadonlyArray<Pick<Block, "annex" | "sectionLabel">>) {
   const last = blocks.findLast((block) => !block.annex && block.sectionLabel)?.sectionLabel;

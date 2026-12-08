@@ -556,9 +556,9 @@ const APARTADO_SIDE_LABEL: Record<BlockFlowApartadoPlacement, string> = {
 };
 
 /** One place beside a subbloque: always visible while a subbloque that may go there is dragged, highlighted when it is the target. */
-function ApartadoSideSlot({ apartadoId, placement, activeTarget }: { apartadoId: string; placement: BlockFlowApartadoPlacement; activeTarget: string | null }) {
+function ApartadoSideSlot({ apartadoId, blockId, placement, activeTarget }: { apartadoId: string; blockId?: string; placement: BlockFlowApartadoPlacement; activeTarget: string | null }) {
   const id = buildBfApartadoDropZoneId({ apartadoId, placement });
-  const { setNodeRef } = useDroppable({ id, data: { kind: "apartado-side", apartadoId, placement } });
+  const { setNodeRef } = useDroppable({ id, data: { kind: "apartado-side", apartadoId, placement, ...(blockId ? { blockId } : {}) } });
   const isHovered = activeTarget === id;
   const vertical = placement === "left" || placement === "right";
   return (
@@ -599,12 +599,15 @@ function ApartadoSideSlot({ apartadoId, placement, activeTarget }: { apartadoId:
  */
 export function BfApartadoDropZones({
   apartadoId,
+  blockId,
   placements,
   activeApartadoId,
   activeTarget,
   children,
 }: {
   apartadoId: string;
+  /** The Block it is in: a subbloque of another Block that comes beside it goes to this one. */
+  blockId?: string;
   /** The places offered for the subbloque being dragged (planApartadoSideSlots); none, no zone. */
   placements?: readonly BlockFlowApartadoPlacement[];
   activeApartadoId: string | null;
@@ -616,7 +619,7 @@ export function BfApartadoDropZones({
     <div className="relative">
       {children}
       {showZones ? (placements ?? []).map((placement) => (
-        <ApartadoSideSlot key={placement} apartadoId={apartadoId} placement={placement} activeTarget={activeTarget} />
+        <ApartadoSideSlot key={placement} apartadoId={apartadoId} blockId={blockId} placement={placement} activeTarget={activeTarget} />
       )) : null}
     </div>
   );

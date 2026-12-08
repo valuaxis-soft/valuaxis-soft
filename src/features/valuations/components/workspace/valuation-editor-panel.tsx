@@ -85,6 +85,7 @@ import { WorkingNotesButton } from "../editor/working-notes-button";
 import { GeneratedApartadoFlow, GeneratedApartadoFrame, RemovedApartados, RemovedTables } from "../editor/generated-apartado-flow";
 import { GeneratedBlockTables } from "../editor/generated-block-tables";
 import { GeneratedConcepts } from "../editor/generated-concepts";
+import { blockTone, type SurfaceTone } from "../editor/surface-tone";
 import { ComparableFichas } from "./comparable-fichas-panel";
 import { isComparableFichasBlock } from "@/features/valuations/services/photo-layout";
 import { blockLeftOutOfReport, excludedReportApproaches } from "@/features/valuations/services/report-approaches";
@@ -470,8 +471,12 @@ export function ValuationEditorPanel(props: {
     const apartado = section.blocks.find((block) => block.id === blockId)?.apartados.find((item) => item.id === apartadoId);
     return apartado ? apartadoCrossBlockReason(section, apartado) : null;
   };
-  const handleApartadoBlockMove = ({ apartadoId, fromBlockId, toBlockId, boundary }: ApartadoBlockMove) => {
+  const handleApartadoBlockMove = ({ apartadoId, fromBlockId, toBlockId, boundary, beside }: ApartadoBlockMove) => {
     if (!transfer) return;
+    if (beside) {
+      transfer.moveApartado({ sectionId: section.id, blockId: fromBlockId, apartadoId }, { sectionId: section.id, blockId: toBlockId }, { placement: "end" }, beside);
+      return;
+    }
     const destination = section.blocks.find((block) => block.id === toBlockId);
     const flowRow = boundary && destination ? resolveBlockFlowV2(destination)?.rows.find((row) => row.id === boundary.structuralRowId) : undefined;
     const first = flowRow?.items[0];
@@ -498,8 +503,10 @@ export function ValuationEditorPanel(props: {
     TAKEN_FROM.set(section.blocks, already.add(blockId));
     props.onUpdateSection(section.id, taken);
   };
-  const renderBlockEditor = (block: Block, blockIndex: number, blockCount: number, capture?: { pending: boolean }) => {
-    if (!isGeneratedBlock(block)) return renderOwnBlockEditor(block, blockIndex, blockCount);
+  // `shownIndex`: its place among the blocks on screen, which the surfaces alternate by (a market tab shows only its own).
+  const renderBlockEditor = (block: Block, blockIndex: number, blockCount: number, capture?: { pending: boolean }, shownIndex = blockIndex) => {
+    const tone = blockTone(shownIndex);
+    if (!isGeneratedBlock(block)) return renderOwnBlockEditor(block, blockIndex, blockCount, tone);
     // What the appraiser does to a pending block takes it first: then it is done to it as to any block.
     const taking = <A extends unknown[]>(run: (...args: A) => void) => (capture?.pending ? (...args: A) => { take(block.id); run(...args); } : run);
     return (
@@ -508,6 +515,7 @@ export function ValuationEditorPanel(props: {
       block={block}
       blockCount={blockCount}
       blockIndex={blockIndex}
+      tone={tone}
       capture={capture ? { ...capture, reason: capturePages?.unprintedReason ?? null, unprinted: capturePages?.unprinted ?? {} } : undefined}
       pendingLabel={pendingLabels.get(block.id) ?? ""}
       readOnly={props.readOnly}
@@ -528,12 +536,13 @@ export function ValuationEditorPanel(props: {
     />
     );
   };
-  const renderOwnBlockEditor = (block: Block, blockIndex: number, blockCount: number) => (
+  const renderOwnBlockEditor = (block: Block, blockIndex: number, blockCount: number, tone: SurfaceTone) => (
     <SortableBlockEditor
       key={block.id}
       block={block}
       blockCount={blockCount}
       blockIndex={blockIndex}
+      tone={tone}
       readOnly={props.readOnly}
       section={section}
       allSections={props.allSections}
@@ -727,7 +736,8 @@ export function ValuationEditorPanel(props: {
                     </div>
                   </div>
                   {headerBlock ? <CoverBlockEditor editor={props} section={section} block={headerBlock} /> : null}
-                  {editableBlocks.map((block, index) => renderBlockEditor(block, index, editableBlocks.length))}
+                  {/* The header block is the first, white surface: the others alternate after it. */}
+                  {editableBlocks.map((block, index) => renderBlockEditor(block, index, editableBlocks.length, undefined, headerBlock ? index + 1 : index))}
                   {valueConclusionId ? null : calculatedValuesEditor}
                 </section>
 
@@ -756,11 +766,12 @@ export function ValuationEditorPanel(props: {
           >
             <SortableContext items={sortableBlockIds} strategy={verticalListSortingStrategy}>
               <div className="space-y-4">
-                {displayBlocks.filter((item) => !item.placeholder).map(({ block, pending, capture }) => renderBlockEditor(
+                {displayBlocks.filter((item) => !item.placeholder).map(({ block, pending, capture }, shownIndex) => renderBlockEditor(
                   block,
                   editableBlocks.findIndex((item) => item.id === block.id),
                   editableBlocks.length,
                   capture ? { pending } : undefined,
+                  shownIndex,
                 ))}
                 {/* The template's blocks the calculation will replace: they print until it does, so they stay within reach, apart from the capture. */}
                 {hasPlaceholders ? (
@@ -771,7 +782,7 @@ export function ValuationEditorPanel(props: {
                       <span className="ml-2 text-xs font-normal text-muted-foreground">Los bloques que la plantilla trae para esta sección. Se imprimen hasta que el cálculo tenga resultado; después los sustituyen las tablas del cálculo, arriba.</span>
                     </summary>
                     <div className="mt-3 space-y-4">
-                      {displayBlocks.filter((item) => item.placeholder).map(({ block }) => renderBlockEditor(block, editableBlocks.findIndex((item) => item.id === block.id), editableBlocks.length))}
+                      {displayBlocks.filter((item) => item.placeholder).map(({ block }, shownIndex) => renderBlockEditor(block, editableBlocks.findIndex((item) => item.id === block.id), editableBlocks.length, undefined, shownIndex))}
                     </div>
                   </details>
                 ) : nextStripSpaceSection === section.id ? (
@@ -817,6 +828,7 @@ function SortableBlockEditor(props: {
   block: Block;
   blockCount: number;
   blockIndex: number;
+  tone: SurfaceTone;
   readOnly: boolean;
   sectionCapabilities: EditorCapabilities;
   onAddConcept: (sectionId: string, blockId: string, type?: ConceptCreationKind) => void;
@@ -982,7 +994,8 @@ function SortableBlockEditor(props: {
     <BlockCard
       cardRef={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("rounded-xl", hasSectionBoundary && "border bg-muted/20", !block.enabled && "border-dashed opacity-65")}
+      className={cn("rounded-xl", hasSectionBoundary && "border", !block.enabled && "border-dashed opacity-65")}
+      tone={props.tone}
       badge={showStructuralNumbering
         ? block.enabled && !blockPrintsNothing(block)
           ? displayBlockLabel
@@ -1678,7 +1691,7 @@ function UnprintedNotice({ children }: { children: ReactNode }) {
  * show as any table of the editor (video 5.3), its figures locked.
  */
 function GeneratedBlockEditor({
-  block, blockCount, blockIndex, capture, pendingLabel, readOnly, section, onMoveBlock, onUpdateBlock, onUpdateTable,
+  block, blockCount, blockIndex, tone, capture, pendingLabel, readOnly, section, onMoveBlock, onUpdateBlock, onUpdateTable,
   onAddTable, onAddTableColumn, onAddTableRow, onRemoveTable, allSections, editor, onAddApartado, onTake,
 }: {
   /** A block the dictamen does not have yet: takes it into the document before a control of its own starts (a menu, a drag). */
@@ -1686,6 +1699,7 @@ function GeneratedBlockEditor({
   block: Block;
   blockCount: number;
   blockIndex: number;
+  tone: SurfaceTone;
   /** Its tables are where its calculation is captured; `pending`, the dictamen does not have the block yet; why it and some of its subbloques do not print. */
   capture?: { pending: boolean; reason: string | null; unprinted: Record<string, string> };
   /** The number it will print with, while the dictamen does not have it. */
@@ -1815,6 +1829,7 @@ function GeneratedBlockEditor({
       cardRef={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn("rounded-xl", market && cn("border-l-4", MARKET_ACCENT[market.type].border), !block.enabled && "opacity-65")}
+      tone={tone}
       /* Its chapter number, as any block (video 8.7: «¿cómo sé que este es el bloque 10?»): the dictamen's, or the one it will take. */
       badge={!block.enabled ? "Oculto" : label ? `${label.replace(/\.+$/, "")}.` : waiting || titlePrints(block) ? "Fijo" : "Sin título"}
       dragHandle={

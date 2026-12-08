@@ -338,8 +338,11 @@ export function initialMetaFor(initialValuation: ValuationDetail | null | undefi
 export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sections"> & Partial<Pick<ValuationDetail, "printVersion">>) | null | undefined): AppSection[] {
   return initialSectionsFromDocument(
     initialValuation ? normalizeInitialSections(initialValuation).map(withCaratulaFreeBlockOrder) : createInitialSections(),
-    // A dictamen concluded before print rule 3 keeps the zero of a formula of empty cells.
-    { blankAsEmpty: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 3) },
+    // A dictamen concluded before print rule 3 keeps the zero of a formula of empty cells; before rule 7, bare numbers without units.
+    {
+      blankAsEmpty: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 3),
+      units: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 7),
+    },
   );
 }
 
@@ -347,6 +350,6 @@ export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sec
  * The editor's sections from a document kept as sections (a template of the
  * firm, edited in «Editar plantilla»), normalized as a valuation's are.
  */
-export function initialSectionsFromDocument(sections: AppSection[], options: { blankAsEmpty?: boolean } = {}): AppSection[] {
+export function initialSectionsFromDocument(sections: AppSection[], options: { blankAsEmpty?: boolean; units?: boolean } = {}): AppSection[] {
   return applyValuationFormulas(ensureCompanyHeaderFields(ensureTerrenoSections(resequenceSections(sections))), options);
 }

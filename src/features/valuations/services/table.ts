@@ -7,6 +7,7 @@
 
 import type { CellAnchors } from "../calculation/free-formula";
 import type { ConceptValueFormat } from "../model";
+import { parseAgrarianHectares } from "./concept-value-format";
 
 /* ================================================================== */
 /*  TABLE V2 CANONICAL TYPES                                           */
@@ -268,10 +269,10 @@ export type BoxLine = {
 };
 
 /**
- * How the appraiser arranged the boxes of a table («recuadros de conclusión
- * de valor», videos 9.2 and 9.3); absent, the arrangement of the calculation
+ * How the appraiser arranged the boxes of a table («recuadros de valores»,
+ * videos 9.2, 9.3 and 10.2); absent, the arrangement of the calculation
  * (`defaultBoxLines`). See docs/VALUATION_SECTIONS.md, «Recuadros de
- * conclusión de valores».
+ * valores».
  */
 export type BoxArrangement = {
   lines?: BoxLine[];
@@ -293,7 +294,18 @@ export type BoxArrangement = {
    * emptied, the calculation's figure is back.
    */
   typed?: Record<string, string>;
+  /** How each box looks on its own, by box id, over what the table sets for all (`BoxLook`). */
+  looks?: Record<string, BoxLook>;
 };
+
+/**
+ * The options of one box, as a concept has them (video 10.2, 18:44 and 10:07:
+ * «todos los recuadritos de valores, arriba o abajo de la tabla, deben traer
+ * sus marcos… ajustar al contenido… y si lo quiero en la izquierda, centrarlo,
+ * a la derecha»): its frame, as wide as what it holds, and its place in a
+ * line it shares. Absent, what the table sets for all its boxes.
+ */
+export type BoxLook = { frame?: TableFrame; fit?: boolean; align?: "start" | "center" | "end" };
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
 export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame" | "boxStyle">;
@@ -496,7 +508,7 @@ export type TableSchema = {
    * keeps them as it keeps the formulas (structure-transfer.ts).
    */
   settingColumns?: string[];
-  /** Nothing but its boxes («Recuadro de conclusión» added to a block): no grid in the editor nor in the dictamen. */
+  /** Nothing but its boxes («Recuadro de valores» added to a block): no grid in the editor nor in the dictamen. */
   boxesOnly?: boolean;
   /**
    * A table of the goal programming of «Método» (video 9.15): its comparables
@@ -699,7 +711,8 @@ export function readStoredFormula(value: unknown): TableFormula | undefined {
 export type FormulaResult =
   /** `money`: the value is an amount of money, as far as its sources tell. */
   /** `blank`: every cell and concept it reads is empty; it prints nothing where an empty value prints nothing (print rule 3). */
-  | { ok: true; value: number; money?: boolean; blank?: boolean }
+  /** `unit`: a surface (m², ha) or a unit value ($/m², $/ha) the value is in, as far as its sources tell (print rule 7). */
+  | { ok: true; value: number; money?: boolean; blank?: boolean; unit?: ConceptValueFormat }
   | {
       ok: false;
       /** Only because what it reads is empty. */
@@ -866,6 +879,11 @@ export function isTableV2(table: unknown): table is TableV2 {
  *   - version: 2 but row.cells is undefined
  *   - version: 2 but columns contain legacy strings
  *   - missing cell entries for current columns
+ *
+ * What the table, its columns and its rows hold besides (a column's format,
+ * width or check boxes, a row's style, the table's schema) is kept: a row
+ * short of a cell lost the formats of every column (found with the hectares,
+ * video 10.3).
  */
 function repairPartialV2(table: Record<string, unknown>): TableV2 {
   const id = typeof table.id === "string" ? table.id : "table-" + generateColumnId();
@@ -878,6 +896,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
       if (typeof col === "object" && col !== null && "id" in col && "name" in col) {
         const c = col as Record<string, unknown>;
         return {
+          ...(c as Partial<TableColumn>),
           id: typeof c.id === "string" && c.id ? c.id : generateColumnId(),
           name: typeof c.name === "string" ? c.name : String(c.name ?? ""),
         };
@@ -926,7 +945,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
             cells[colId] = { kind: "value", value: typeof existing === "string" ? existing : "" };
           }
         }
-        return { id: rowId, cells };
+        return { ...(r as Partial<TableRow>), id: rowId, cells };
       }
       // Completely malformed row
       const cells: Record<string, TableCellV2> = {};
@@ -938,6 +957,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
   }
 
   return {
+    ...(table as Partial<TableV2>),
     id,
     title,
     version: 2,
@@ -1278,6 +1298,23 @@ export function removeTableRow(table: TableV2, rowIndex: number): TableV2 {
 }
 
 /**
+ * «Eliminar filas» on a selection (video 10.2, 01:35): every row named, in one
+ * change, so one «Deshacer» brings them all back. A table never stays without
+ * rows: asked to remove them all, it is left as it was.
+ */
+export function removeTableRows(table: TableV2, rowIds: Iterable<string>): TableV2 {
+  const gone = new Set(rowIds);
+  const rows = table.rows.filter((row) => !gone.has(row.id));
+  return rows.length && rows.length !== table.rows.length ? { ...table, rows } : table;
+}
+
+/** The rows a selection of cells reaches (grid points; the header row is -1), once each, in the table's order. */
+export function selectedRowsOf(table: Pick<TableV2, "rows">, points: Array<{ row: number }>): string[] {
+  const reached = new Set(points.map((point) => point.row));
+  return table.rows.filter((_, index) => reached.has(index)).map((row) => row.id);
+}
+
+/**
  * Duplicate a row immediately after the given index. A formula of the row is
  * copied too: what it reads from its own row, the copy reads from the new one.
  */
@@ -1362,6 +1399,8 @@ const UNIT_FORMAT_TYPES: Partial<Record<ConceptValueFormat, TableCellColumnType>
   plain: "number",
   mxn: "currency",
   "mxn-mn": "currency",
+  "mxn-m2": "currency",
+  "mxn-ha": "currency",
   percent: "percent",
 };
 
@@ -1374,7 +1413,7 @@ export function tableValueUnit(format: TableCellFormat | undefined): TableValueU
     case "number":
       return { kind: "unit", unit: "plain" };
     case "currency":
-      return { kind: "unit", unit: format.unit === "mxn-mn" ? "mxn-mn" : "mxn" };
+      return { kind: "unit", unit: format.unit === "mxn-mn" || format.unit === "mxn-m2" || format.unit === "mxn-ha" ? format.unit : "mxn" };
     case "percent":
       return { kind: "unit", unit: "percent" };
     case "measurement":
@@ -1404,7 +1443,7 @@ export function tableValueFormat(unit: TableValueUnit, decimals: number | undefi
       return { type: "measurement", unit: "custom", customUnit: unit.unit, ...precision };
     case "unit": {
       const type = UNIT_FORMAT_TYPES[unit.unit] ?? "measurement";
-      return { type, ...(type === "measurement" || unit.unit === "mxn-mn" ? { unit: unit.unit } : {}), ...precision };
+      return { type, ...(type === "measurement" || (type === "currency" && unit.unit !== "mxn") ? { unit: unit.unit } : {}), ...precision };
     }
   }
 }
@@ -1520,7 +1559,8 @@ export function numericCellProblem(table: TableV2, columnId: string, cell: Table
   if (!isNumericCell(table, columnId, cell) && (cell.format || !isInferredNumericColumn(table, columnId))) return null;
   const written = cell.value.trim();
   if (!written || written.startsWith("=")) return null;
-  return readTypedNumber(written) === null && !isNumberRange(written) ? NUMERIC_CELL_MESSAGE : null;
+  // Hectares as the agrarian surveys write them («00-47-80.00») are a figure too.
+  return readTypedNumber(written) === null && !isNumberRange(written) && parseAgrarianHectares(written) === null ? NUMERIC_CELL_MESSAGE : null;
 }
 
 /**

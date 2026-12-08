@@ -63,6 +63,8 @@ export function CroquisFramesSection({
   onFitComparables,
   onNudgeZoom,
   onPropose,
+  chosen,
+  onChoose,
 }: {
   rows: readonly FrameRow[];
   active: CroquisKind;
@@ -81,6 +83,10 @@ export function CroquisFramesSection({
   onNudgeZoom?: (kind: CroquisKind, delta: number) => void;
   /** Video 9.6, 14:28: macro at 13.25 and micro at 15, both on the subject, in one click. */
   onPropose?: () => void;
+  /** Video 10.2, 00:40: with both proposals shown, the ones «Generar» makes; undefined when the opening has one croquis. */
+  chosen?: readonly CroquisKind[];
+  /** Marks or unmarks one proposal. */
+  onChoose?: (kind: CroquisKind, on: boolean) => void;
 }) {
   const proposes = onPropose && rows.some((row) => row.kind === "macro" || row.kind === "micro");
   return (
@@ -94,7 +100,7 @@ export function CroquisFramesSection({
             variant="outline"
             className="h-8 text-[13px]"
             disabled={!placed || !canEdit}
-            title="Centra los croquis en el inmueble: macrolocalización con zoom 13.25 y microlocalización con zoom 15. Después ajusta el zoom de cada uno."
+            title="Propone los dos encuadres centrados en el inmueble: macrolocalización con zoom 13.25 y microlocalización con zoom 15. Después ajusta el zoom de cada uno y marca cuál generar."
             onClick={onPropose}
             data-croquis-propose=""
           >
@@ -103,6 +109,11 @@ export function CroquisFramesSection({
           </Button>
         ) : null}
       </div>
+      {chosen ? (
+        <p className="text-xs text-foreground" data-croquis-choose-note="">
+          Marca el croquis que quieres generar, macro, micro o los dos: cada uno se guarda como su propia imagen.
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {placed
           ? `El recuadro punteado del mapa es la imagen de ${croquisKind(active).title.toLowerCase()}: lo que queda dentro es exactamente lo que sale en el croquis. Acerca, aleja o mueve el mapa y el encuadre lo sigue; con − y + el zoom cambia de a un cuarto.`
@@ -111,7 +122,20 @@ export function CroquisFramesSection({
       {rows.map(({ kind, zoom, outside, included }) => (
         <div key={kind} className="grid gap-1.5" data-croquis-frame={kind}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="min-w-36 font-medium">{croquisKind(kind).title}</span>
+            {chosen ? (
+              <Label className="min-w-36 font-medium" data-croquis-choose={kind}>
+                <Checkbox
+                  checked={chosen.includes(kind)}
+                  // The only one marked stays: «Generar» always makes at least one.
+                  disabled={!onChoose || (chosen.length === 1 && chosen.includes(kind))}
+                  aria-label={`Generar ${croquisKind(kind).title.toLowerCase()}`}
+                  onCheckedChange={(on) => onChoose?.(kind, on === true)}
+                />
+                {croquisKind(kind).title}
+              </Label>
+            ) : (
+              <span className="min-w-36 font-medium">{croquisKind(kind).title}</span>
+            )}
             <span className="text-[13px] font-medium text-muted-foreground tabular-nums">zoom {formatZoom(zoom)}</span>
             {onNudgeZoom ? (
               <span className="inline-flex items-center gap-0.5">

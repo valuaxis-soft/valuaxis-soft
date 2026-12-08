@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { useRefusedDraft } from "./refused-draft";
 import { upperCaseTyped } from "./upper-case-field";
 import { cn } from "@/lib/utils";
+import { SURFACE_TONE_CLASS, SurfaceToneProvider, type SurfaceTone } from "./surface-tone";
 
 
 export function BlockEditorCard({
@@ -23,9 +24,12 @@ export function BlockEditorCard({
   children,
   className,
   style,
+  tone = "plain",
 }: {
   /** The block it edits, so an undo can bring the editor to it. */
   blockId?: string;
+  /** Its place among the alternating surfaces (`surface-tone.tsx`); its subbloques start from the other tone. */
+  tone?: SurfaceTone;
   cardRef: (node: HTMLElement | null) => void;
   children: ReactNode;
   className?: string;
@@ -38,10 +42,12 @@ export function BlockEditorCard({
     <Card
       ref={cardRef}
       style={style}
-      className={cn("overflow-clip pt-0 focus-within:ring-brand/45 motion-safe:transition-shadow", className)}
+      className={cn("overflow-clip pt-0 focus-within:ring-brand/45 motion-safe:transition-shadow", SURFACE_TONE_CLASS[tone], className)}
       data-block-id={blockId}
+      data-surface-tone={tone}
+      data-block-surface=""
     >
-      {children}
+      <SurfaceToneProvider tone={tone}>{children}</SurfaceToneProvider>
     </Card>
   );
 }

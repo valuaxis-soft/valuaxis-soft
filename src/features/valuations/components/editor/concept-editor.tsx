@@ -36,13 +36,16 @@ import { AlignHorizontalDistributeCenter,
 import { Input } from "@/components/ui/input";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
 import {
+  conceptEditText,
   conceptValueFormatLabel,
+  conceptValueFromInput,
+  editsInShownUnit,
   formatNumericConceptValue,
   isNumericConcept,
   supportsValueFormat,
   normalizeNumericConceptInput,
   resolveConceptValueFormat,
-  resolveEffectiveSourceUnit,
+  sourceUnitOnFormatChange,
 } from "@/features/valuations/services/concept-value-format";
 
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -608,7 +611,6 @@ function ConceptValueFormatControl({
 }) {
   const valueFormat = resolveConceptValueFormat(concept);
   const customUnit = concept.customUnit ?? "";
-  const effectiveSourceUnit = resolveEffectiveSourceUnit(concept);
   const { units: firmUnits, add: addFirmUnit } = useCustomUnits();
   // A unit the firm already keeps is chosen in the list by its own name; any other custom unit is "Otra unidad".
   const knownUnit = valueFormat === "custom" ? findCustomUnit(firmUnits, customUnit) : undefined;
@@ -621,10 +623,9 @@ function ConceptValueFormatControl({
       valueFormat: nextFormat,
       customUnit: nextFormat === "custom" ? nextCustomUnit ?? customUnit : undefined,
     };
-    // Initialize sourceUnit on first change to a physical unit
-    if (concept.sourceUnit === undefined && effectiveSourceUnit === valueFormat) {
-      patch.sourceUnit = valueFormat;
-    }
+    // The value stays the figure shown, in the unit it was shown in (sourceUnitOnFormatChange).
+    const sourceUnit = sourceUnitOnFormatChange(concept);
+    if (sourceUnit !== undefined) patch.sourceUnit = sourceUnit;
     onUpdate(concept.id, patch);
   };
 
@@ -1363,6 +1364,19 @@ export function ConceptEditorRow({
   const titleMissing = requireTitle && titleTouched && !cleanConceptLabel.trim();
   const titlePlaceholder = conceptTitlePlaceholder(effectiveConcept);
   const [isValueFocused, setIsValueFocused] = useState(false);
+  // A figure written in the unit the concept shows while it keeps another (video 10.3: m² shown in ha):
+  // the text typed stays as typed while it is written, and the concept stores it converted.
+  const [typedValue, setTypedValue] = useState<string | null>(null);
+  const focusedValue = typedValue ?? conceptEditText(effectiveConcept);
+  const storedFromInput = (text: string, normalize: (text: string) => string) => {
+    if (!editsInShownUnit(effectiveConcept)) return normalize(text);
+    setTypedValue(text);
+    return conceptValueFromInput(effectiveConcept, text, normalize);
+  };
+  const leaveValue = () => {
+    setIsValueFocused(false);
+    setTypedValue(null);
+  };
   const [isTitleFocused, setIsTitleFocused] = useState(false);
   const conceptType = effectiveConcept.type ?? "text";
   const usesSingleLineEditor = isSingleLineConceptType(conceptType);
@@ -1740,11 +1754,11 @@ export function ConceptEditorRow({
               placeholder="Dato"
               type={caratulaInputType(conceptType)}
               value={isNumericConcept(effectiveConcept) && isValueFocused
-                ? effectiveConcept.value
+                ? focusedValue
                 : takesTextMarks(effectiveConcept) ? marked.text : formatCaratulaConceptValue(effectiveConcept, presentation)}
-              normalize={(text) => marked.valueOf(normalizeCaratulaConceptValue(conceptType, text, effectiveConcept))}
-              onBlur={() => setIsValueFocused(false)}
-              onValueChange={(text) => handleLinkedAwareUpdate({ value: marked.valueOf(normalizeCaratulaConceptValue(conceptType, text, effectiveConcept)) })}
+              normalize={(text) => marked.valueOf(storedFromInput(text, (typed) => normalizeCaratulaConceptValue(conceptType, typed, effectiveConcept)))}
+              onBlur={leaveValue}
+              onValueChange={(text) => handleLinkedAwareUpdate({ value: marked.valueOf(storedFromInput(text, (typed) => normalizeCaratulaConceptValue(conceptType, typed, effectiveConcept))) })}
               onFormulaChange={setFormula}
               onFocus={() => setIsValueFocused(true)}
             />,
@@ -1925,10 +1939,10 @@ export function ConceptEditorRow({
               className={cn("h-10 min-w-0", showValueFormatControl && "pr-28")}
               disabled={readOnly}
               inputMode="decimal"
-              value={isValueFocused ? effectiveConcept.value : formatNumericConceptValue(effectiveConcept, presentation)}
-              normalize={(text) => normalizeNumericConceptInput(text, effectiveConcept)}
-              onBlur={() => setIsValueFocused(false)}
-              onValueChange={(text) => onUpdate(concept.id, { value: normalizeNumericConceptInput(text, effectiveConcept) })}
+              value={isValueFocused ? focusedValue : formatNumericConceptValue(effectiveConcept, presentation)}
+              normalize={(text) => storedFromInput(text, (typed) => normalizeNumericConceptInput(typed, effectiveConcept))}
+              onBlur={leaveValue}
+              onValueChange={(text) => onUpdate(concept.id, { value: storedFromInput(text, (typed) => normalizeNumericConceptInput(typed, effectiveConcept)) })}
               onFormulaChange={setFormula}
               onFocus={() => setIsValueFocused(true)}
             />,

@@ -21,7 +21,6 @@ import { ensureBlockContentIntegrity, withAddedApartadoContent, withAddedBlockCo
 import { newId } from "@/features/valuations/components/workspace/model/content-factories";
 import { getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { captionsPatch } from "@/features/valuations/services/image-captions";
-import { isRelationManagedImageSection } from "@/features/valuations/services/image-source";
 
 import { croquisKind, type CroquisKind } from "./croquis";
 import type { CroquisImageMarker } from "./croquis-marker";
@@ -32,14 +31,13 @@ export function croquisSectionKey(kind: CroquisKind) {
 }
 
 /**
- * Why a croquis cannot be added here, or null. The carátula takes concepts
- * and subbloques only (its «Agregar» has no images), and the images of Datos
- * generales are files of their own service, known by id: a croquis there
- * would not print.
+ * Why a croquis cannot be added here, or null. Only the carátula refuses it:
+ * it takes concepts and subbloques only (its «Agregar» has no images). Datos
+ * generales takes one like any section (video 10.2, 14:12): the croquis is
+ * saved with its storage source, as any image of Datos is (`imageSourceForSave`).
  */
 export function croquisInsertLock(sectionId: string): string | null {
   if (sectionId === "caratula") return "La carátula solo lleva conceptos y subbloques: agrega el croquis en otra sección.";
-  if (isRelationManagedImageSection(sectionId)) return "Las imágenes de Datos generales son archivos de esa sección: agrega el croquis en otra sección (por ejemplo, Terreno).";
   return null;
 }
 
@@ -162,8 +160,12 @@ export function withInsertedCroquis(sections: readonly AppSection[], at: Croquis
   if (!section || !block || croquisInsertLock(section.id) || isGeneratedBlock(block) || !generated.length) return { sections: [...sections], imageIds: [] };
   if (at.apartadoId && !block.apartados.some((apartado) => apartado.id === at.apartadoId)) return { sections: [...sections], imageIds: [] };
   const images = generated.map((item) => newCroquisImage(item.marker, item.src, item.id));
-  const macro = images.find((image) => image.croquis?.kind === "macro");
-  const micro = images.find((image) => image.croquis?.kind === "micro");
+  const holder = at.apartadoId ? block.apartados.find((apartado) => apartado.id === at.apartadoId)! : block;
+  // Video 10.2, 00:40: a micro generated alone beside the macro already there (or the other way) prints beside it, as both together do.
+  const ofKind = (kind: "macro" | "micro") => images.find((image) => image.croquis?.kind === kind) ?? holder.images.findLast((image) => image.croquis?.kind === kind);
+  const pairs = images.some((image) => image.croquis?.kind === "macro" || image.croquis?.kind === "micro");
+  const macro = pairs ? ofKind("macro") : undefined;
+  const micro = pairs ? ofKind("micro") : undefined;
   let updated: Block;
   if (!at.apartadoId) {
     updated = images.reduce((current, image) => withAddedBlockContent({ ...current, images: [...current.images, image] }, { type: "image", id: image.id }), block);
@@ -374,5 +376,30 @@ export function placeGeneratedCroquis(
   if (placed.missing.length === generated.length) return { sections: null, missing: placed.missing, at: null };
   const first = documentCroquis(placed.sections).find((entry) => generated.some((item) => item.src === entry.image.src));
   return { sections: placed.sections, missing: placed.missing, at: first ? locationOf(first) : null };
+}
+
+/** The two croquis of the location; the generator always proposes both (video 10.2, 00:40). */
+export const LOCATION_CROQUIS: readonly CroquisKind[] = ["macro", "micro"];
+
+/** Whether an opening generates croquis of the location (macro, micro), not the map of comparables. */
+export function isLocationOpening(kinds: readonly CroquisKind[]) {
+  return kinds.length > 0 && kinds.every((kind) => LOCATION_CROQUIS.includes(kind));
+}
+
+/**
+ * Video 10.2, 00:40–01:32 («no sé dónde escoger para que me genere el de
+ * micro»): the appraiser marks which of the two proposals «Generar» makes,
+ * wherever the generator was opened from. Opened from one croquis, the other
+ * one goes in as a new image beside it (its own image, side by side) and the
+ * croquis opened still takes its new picture when it is marked. The kinds
+ * keep the order macro, micro; none marked leaves the opening as it was.
+ */
+export function withChosenCroquis(sections: readonly AppSection[], target: CroquisTarget, kinds: readonly CroquisKind[]): CroquisTarget {
+  const chosen = LOCATION_CROQUIS.filter((kind) => kinds.includes(kind));
+  if (!chosen.length) return target;
+  if (target.mode !== "image") return { ...target, captures: chosen };
+  const found = findCroquisById(sections, target.imageId);
+  if (!found || !isLocationOpening([found.image.croquis.kind])) return target;
+  return { mode: "inserted", at: locationOf(found), captures: chosen, imageIds: { [found.image.croquis.kind]: found.image.id } };
 }
 

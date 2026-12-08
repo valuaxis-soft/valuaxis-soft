@@ -117,7 +117,7 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   // A market left out of the dictamen ("Agregar al informe") has no sheets in the memoria técnica.
   const comparables = memoryComparableCards(
     marketsInReport(markets, excludedReportApproaches(sections)), { id: publicId, folio: memory.folio, title: null }, todayInMexico(generatedAt),
-    { advertiserData: printsAdvertiserData(sections) },
+    { advertiserData: printsAdvertiserData(sections), hectares: printsWith(valuation.printVersion, 7) },
   );
   // The «Apuntes» of every section close the memory, after the figures (video 9.16, 16:14; print rules 6).
   const workingNotes = printsWith(valuation.printVersion, 6) ? sectionsWithWorkingNotes(sections) : [];

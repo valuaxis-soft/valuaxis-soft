@@ -79,6 +79,8 @@ export type ApartadoBlockMove = {
   fromBlockId: string;
   toBlockId: string;
   boundary?: { structuralRowId: string; placement: "before" | "after" };
+  /** Beside a subbloque of the destination, as in its own Block (video 10.3, 03:55). */
+  beside?: { apartadoId: string; placement: "left" | "right" | "above" | "below" };
 };
 
 type ContentDndScopeValue = {
@@ -252,9 +254,11 @@ const detectApartadoSlotCollision = (homeBlockId: string, acceptsBlock: (blockId
     let axis: DropSlotCandidate["axis"] | null = null;
     if (data?.kind === "block-flow-boundary" && blockId && acceptsBlock(blockId)) axis = "row";
     else if (data?.kind === "block-inside" && blockId && blockId !== homeBlockId && acceptsBlock(blockId)) axis = "area";
-    // Beside a subbloque of its own Block: its sides are columns, over and under it in a stack are rows.
-    else if (data?.kind === "apartado-side" && blockIdOfNode(container.node.current) === homeBlockId) {
-      axis = data.placement === "above" || data.placement === "below" ? "row" : "column";
+    // Beside a subbloque of its own Block, or of another that takes it (video 10.3, 03:55): its sides are columns,
+    // over and under it in a stack are rows.
+    else if (data?.kind === "apartado-side") {
+      const sideBlock = blockIdOfNode(container.node.current);
+      if (sideBlock && (sideBlock === homeBlockId || acceptsBlock(sideBlock))) axis = data.placement === "above" || data.placement === "below" ? "row" : "column";
     }
     if (!axis) continue;
     candidates.push({ id, rect, axis });
@@ -456,6 +460,17 @@ export function ContentDndScope({
       }
       if (current.kind === "apartado") {
         const over = event.over?.data.current as DroppableData;
+        // Beside a subbloque of another Block: it goes there, next to it.
+        const sideBlockId = over?.kind === "apartado-side" && typeof over.blockId === "string" ? over.blockId : null;
+        if (over?.kind === "apartado-side" && sideBlockId && sideBlockId !== current.blockId && typeof over.apartadoId === "string") {
+          onApartadoBlockMove?.({
+            apartadoId: String(event.active.id),
+            fromBlockId: current.blockId,
+            toBlockId: sideBlockId,
+            beside: { apartadoId: over.apartadoId, placement: over.placement as NonNullable<ApartadoBlockMove["beside"]>["placement"] },
+          });
+          return;
+        }
         const toBlockId = (over?.container as { blockId?: string } | undefined)?.blockId;
         if (toBlockId && toBlockId !== current.blockId && (over?.kind === "block-flow-boundary" || over?.kind === "block-inside")) {
           const move: ApartadoBlockMove = { apartadoId: String(event.active.id), fromBlockId: current.blockId, toBlockId };

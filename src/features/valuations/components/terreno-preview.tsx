@@ -19,7 +19,7 @@ export function terrenoFlowItems(section: AppSection, printVersion = CURRENT_PRI
     .filter((block) => block.enabled)
     .flatMap((block) => documentBlockFlowItems(block, {
       renderTitleBar: true,
-      renderApartadoHead: isTerrenoMainBlock(block) ? terrenoApartadoHead : undefined,
+      renderApartadoHead: isTerrenoMainBlock(block) ? (element, label) => terrenoApartadoHead(element, label, printVersion) : undefined,
       printVersion,
     }));
 }

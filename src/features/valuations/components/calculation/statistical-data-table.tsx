@@ -270,6 +270,8 @@ export function StatisticalDataTable(props: {
   onComparable: (id: string, change: (current: StatisticalComparableDto) => StatisticalComparableDto) => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
+  /** Several comparables taken out at once; gives back how they come back. */
+  onRemoveMany?: (ids: string[]) => () => void;
 }) {
   const { calculation, readOnly } = props;
   const { settings, comparables } = calculation;
@@ -290,7 +292,11 @@ export function StatisticalDataTable(props: {
 
   return (
     <div className="grid gap-1.5">
-      <CalcTableContextMenu className={CALC_TABLE_FRAME} readOnly={readOnly} rows={{ count: comparables.length + 1, delete: (rowIndex) => { const comparable = comparables[rowIndex - 1]; if (comparable) props.onRemove(comparable.id); } }}>
+      <CalcTableContextMenu className={CALC_TABLE_FRAME} readOnly={readOnly} rows={{
+        count: comparables.length + 1,
+        delete: (rowIndex) => { const comparable = comparables[rowIndex - 1]; if (comparable) props.onRemove(comparable.id); },
+        ...(props.onRemoveMany ? { deleteMany: (rowIndexes: number[]) => props.onRemoveMany!(rowIndexes.flatMap((rowIndex) => comparables[rowIndex - 1]?.id ?? [])) } : {}),
+      }}>
         <table className={cn(CALC_TABLE, "w-full min-w-160")} aria-label="Comparables de los métodos alternativos" data-grid={GRID}>
           <thead className={CALC_HEAD}>
             <tr>

@@ -41,7 +41,7 @@ test("confirmar un borrado es rojo sólido; confirmar lo demás, azul de marca",
 test("el documento conserva el papel cálido aunque la interfaz sea azulada", () => {
   const css = readFileSync("src/app/globals.css", "utf8");
   const root = css.slice(css.indexOf(":root,"), css.indexOf(".dark {"));
-  assert.match(root, /--background: oklch\(0\.94 0\.032 255\)/);
+  assert.match(root, /--background: oklch\(0\.984 0\.006 255\)/);
   const pinStart = css.indexOf("article[data-document-page],");
   const pin = css.slice(pinStart, css.indexOf("}", pinStart));
   assert.match(pin, /\[data-print-memory\]/);

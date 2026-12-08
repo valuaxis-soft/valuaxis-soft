@@ -24,6 +24,9 @@ import {
   DEFAULT_DEDUCTIONS,
   DEFAULT_RATE_TABLE,
   INCOME_METHOD_LABELS,
+  OFFERED_INCOME_METHODS,
+  OWN_RATE_METHOD,
+  type IncomeCalculationMethod,
   concludedMonthlyRentFor,
   editRateRows,
   isRatingRow,
@@ -39,7 +42,7 @@ import {
   type RateTableRowDto,
   incomeEngineConfig,
 } from "@/features/valuations/calculation/income-types";
-import { RATE_TABLE_RATES, computeIncomeApproach, type IncomeApproachResult, type IncomeMethod } from "@/features/valuations/engine/income";
+import { RATE_TABLE_RATES, computeIncomeApproach, type IncomeApproachResult } from "@/features/valuations/engine/income";
 import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { parseDecimal } from "@/features/valuations/calculation/free-formula";
 import { collectFormulas, withFormulaTexts } from "@/features/valuations/calculation/captured-formulas";
@@ -73,10 +76,13 @@ const fromPercent = (value: string) => {
 };
 
 /** The typical deductions of each book's method. */
-const typicalDeductions = (method: IncomeMethod): IncomeDeductionDto[] => (method === "tabla" ? DEFAULT_DEDUCTIONS : DEDUCTIONS_BY_METHOD[method]);
+const typicalDeductions = (method: IncomeCalculationMethod): IncomeDeductionDto[] => (method === "tabla" ? DEFAULT_DEDUCTIONS : DEDUCTIONS_BY_METHOD[method]);
+/** The methods the select shows: the two offered, and one no longer offered while the valuation uses it. */
+const offeredMethodsWith = (current: IncomeCalculationMethod): IncomeCalculationMethod[] =>
+  OFFERED_INCOME_METHODS.includes(current) ? [...OFFERED_INCOME_METHODS] : [...OFFERED_INCOME_METHODS, current];
 
 type Draft = {
-  method: IncomeMethod;
+  method: IncomeCalculationMethod;
   annuity: { vacancyDays: string; contractYears: string; otherMonthlyIncome: string; tiie: string; inflation: string; remainingLifeYears: string; option: 1 | 2 };
   marketRate: { negotiation: string; vacancy: string; salePrices: Record<string, string> };
   units: { description: string; area: string; unitRent: string; monthlyRent: string }[];
@@ -298,9 +304,14 @@ function incomeTableManagers(current: () => IncomeTableRows | null) {
       return Boolean(rows && rowsOf(rows).length > 1 && rowsOf(rows).includes(rowId));
     },
     takesRowRemoval: () => true,
+    // Several rows selected go at once (video 10.2, 01:35), and the last one of the list stays all the same.
     removeRows: (rowIds) => {
       const rows = current();
-      if (rows) remove(rows, rowIds);
+      if (!rows) return;
+      const all = rowsOf(rows);
+      const ids = rowIds.filter((rowId) => all.includes(rowId));
+      if (ids.length >= all.length) ids.pop();
+      if (ids.length) remove(rows, ids);
     },
   });
   let lastInserted = "";
@@ -542,7 +553,7 @@ export function IncomeCalculationPanel(props: {
   const method = draft.method;
   const setAnnuity = (key: keyof Draft["annuity"]) => (event: { target: { value: string } }) =>
     update({ annuity: { ...draft.annuity, [key]: event.target.value } });
-  const changeMethod = (next: IncomeMethod) => {
+  const changeMethod = (next: IncomeCalculationMethod) => {
     // Untouched typical deductions follow the method; edited ones stay as they are.
     const untouched = JSON.stringify(input.deductions) === JSON.stringify(typicalDeductions(method));
     const deductions = untouched
@@ -585,8 +596,9 @@ export function IncomeCalculationPanel(props: {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label htmlFor="income-method" className="font-medium">Método del cálculo</label>
           <ConfigHint label="Los métodos del enfoque de ingresos">
-            Capitalización directa con la tasa de Bravo Armejo, anualidad con TIIE o tasa de mercado (venta / renta). La capitalización inversa, el método residual y el
-            flujo de efectivo descontado no están disponibles.
+            «Cálculo de tasa por Bravo Armejo»: capitalización directa con la tabla de Bravo Armejo. «Construye tu propia tasa»: la sección recibe una vez unos bloques
+            de inicio (rentas, deducciones, construcción de la tasa y valor) con fórmulas entre sus tablas; son tuyos para editar, mover o borrar, y el cálculo no escribe nada
+            en ellos. La anualidad con TIIE y la tasa de mercado ya no se ofrecen: un avalúo que las usa se imprime igual.
           </ConfigHint>
           <NativeSelect
             id="income-method"
@@ -594,16 +606,24 @@ export function IncomeCalculationPanel(props: {
             disabled={readOnly}
             value={method}
             data-income-methods=""
-            onChange={(event) => changeMethod(event.target.value as IncomeMethod)}
+            onChange={(event) => changeMethod(event.target.value as IncomeCalculationMethod)}
           >
-            {(Object.keys(INCOME_METHOD_LABELS) as IncomeMethod[]).map((key) => (
-              <NativeSelectOption key={key} value={key}>{INCOME_METHOD_LABELS[key]}</NativeSelectOption>
+            {/* Two methods are offered (video 10.2, 23:03); one no longer offered stays shown, disabled, while the valuation uses it. */}
+            {offeredMethodsWith(method).map((key) => (
+              <NativeSelectOption key={key} value={key} disabled={!OFFERED_INCOME_METHODS.includes(key)}>
+                {OFFERED_INCOME_METHODS.includes(key) ? INCOME_METHOD_LABELS[key] : `${INCOME_METHOD_LABELS[key]} (ya no se ofrece)`}
+              </NativeSelectOption>
             ))}
           </NativeSelect>
         </div>
       </CaptureSlot>
       {props.approach && !props.approach.included ? <ApproachLeftOutNotice name="ingresos" /> : null}
       {calculation.locked ? <p className="text-sm text-muted-foreground">El avalúo está concluido: el cálculo es de solo lectura.</p> : null}
+      {method === OWN_RATE_METHOD ? (
+        <p className="text-xs text-muted-foreground" data-income-own-rate="">
+          Tasa propia: el valor se calcula en tus bloques de esta sección. Para llevarlo a la conclusión, escríbelo o vincúlalo en su renglón de ingresos.
+        </p>
+      ) : (<>
       {!adopted && method !== "mercado" ? (
         <p className="text-xs text-muted-foreground">La renta unitaria sale del mercado de rentas. Captúralo en su sección, o escribe la renta de {words.squareMetres ? "cada superficie" : "las unidades rentables"} en su tabla.</p>
       ) : null}
@@ -970,6 +990,7 @@ export function IncomeCalculationPanel(props: {
         );
       }) : null}
       {method !== "mercado" ? <CaptureSlot at={{ table: INCOME_CAPTURE.result.table, box: INCOME_CAPTURE.result.box }}>{rounding}</CaptureSlot> : null}
+      </>)}
     </section>
   );
 }

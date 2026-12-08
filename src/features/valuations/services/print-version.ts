@@ -152,8 +152,43 @@
  *    with a note that the V.R.N. unitario comes from the indexation, and the
  *    label of the second row of «V.R.N. instalado del bien» (QA of 6 Dec
  *    2026; machinery-document.ts).
+ * 7. Videos 10.2 and 10.3 (8 Dec 2026). One version for the whole round:
+ *    Video 10.2, the «Recuadros de valores»:
+ *    - No rule under the title of a box, only its frame (01:55: «no tengo una
+ *      configuración de las líneas para los recuadros, y aquí aparece esta
+ *      línea»).
+ *    - In a line of two or three boxes each one sits where it was placed
+ *      (left, center or right) and is as wide as what it holds when chosen
+ *      for it; one not placed sits by its order, the first at the left and
+ *      the last at the right (10:07: «si quiero un dato a la izquierda y un
+ *      dato a la derecha, ajustado al contenido, debería dejarme»). Before,
+ *      «Ajustar al contenido» packed them all to the left
+ *      (conclusion-boxes.ts, placeBoxes).
+ *    - A box prints the frame chosen for it alone (18:44), over the one of
+ *      every box of the table. A dictamen concluded before cannot hold one.
+ *    Video 10.3, hectares: surfaces (m², ha, km²) and unit
+ *    values per surface ($/m², $/ha) carry their unit through the formulas
+ *    of concepts and cells (valuation-formulas.ts, table-formula-engine.ts,
+ *    `units`): «=Superficie» of 3,857.50 m² shown in hectares is 0.38575 ha
+ *    (it printed 3,857.5 ha), m² times $/ha is computed in hectares, an
+ *    amount over a surface is a unit value per it. Before, every figure was
+ *    a bare number. The ficha of a land comparable in the calculation memory
+ *    adds its surface in hectares and its $/ha (comparable-card-view.tsx).
+ *    The formats «$/m²», «$/ha» and «ha (00-00-00.00)» are new, so a
+ *    dictamen concluded before cannot hold them and they need no gate.
+ *    Side by side, things print as the editor shows them:
+ *    - The boxes of a line are measured with each label on one line, as
+ *      they print, and a line prints whole, as the editor shows it, never
+ *      moved down by the page (video 10.2, 11:21: «según están en el mismo
+ *      nivel… y me aparecen diferente»; conclusion-boxes.ts,
+ *      `oneLineLabels`). A line of boxes «Ajustar al contenido» keeps the
+ *      side it was put on (left, centre or right).
+ *    - The table of «Medidas y colindancias» prints in its place, beside
+ *      another table too, with «Linderos y colindancias según» under it;
+ *      before, it printed first and the rest of the subbloque after it
+ *      (video 10.2, 15:21; terreno-preview-modules.tsx).
  */
-export const CURRENT_PRINT_VERSION = 6;
+export const CURRENT_PRINT_VERSION = 7;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

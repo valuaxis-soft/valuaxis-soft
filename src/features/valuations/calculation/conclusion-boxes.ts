@@ -1,5 +1,5 @@
 /**
- * «Recuadros de conclusión de valores» (videos 9.2 and 9.3 of 1 Dec 2026):
+ * «Recuadros de valores» (videos 9.2 and 9.3 of 1 Dec 2026; named so in video 10.2):
  * the boxes over and under a table, all of them one same thing whatever wrote
  * them — the calculation (subtotals, statistics, the concluded value), the
  * rows of a closing table of the income approach, or the appraiser.
@@ -17,6 +17,7 @@ import {
   printableColumns,
   type BoxArrangement,
   type BoxLine,
+  type BoxLook,
   type BoxOwnRow,
   type BoxRowStyle,
   type BoxShade,
@@ -30,6 +31,7 @@ import {
   type TableCellV2,
   type TableSummaryBox,
   type TableSummaryRow,
+  type TableFrame,
   type TableV2,
 } from "../services/table";
 import { cellStyleKey, tableCellStyle } from "../services/table-cell-style";
@@ -107,6 +109,83 @@ export function withBoxStyle<L extends TableBoxes>(layout: L, patch: { fit?: boo
 export function withBoxFrame<L extends TableBoxes>(layout: L, frame: TableBoxes["boxFrame"] | null): L {
   const { boxFrame: _frame, ...rest } = layout;
   return (frame ? { ...rest, boxFrame: frame } : rest) as L;
+}
+
+const FRAMES: readonly TableFrame[] = ["none", "thin", "medium", "thick"];
+const ALIGNS: readonly Align[] = ["start", "center", "end"];
+
+/** What was chosen for one box, read safely: an unknown value is as if nothing was chosen. */
+export function boxLookOf(look: BoxLook | undefined): BoxLook {
+  return {
+    ...(look?.frame && FRAMES.includes(look.frame) ? { frame: look.frame } : {}),
+    ...(typeof look?.fit === "boolean" ? { fit: look.fit } : {}),
+    ...(look?.align && ALIGNS.includes(look.align) ? { align: look.align } : {}),
+  };
+}
+
+/** The frame a box prints with: its own, or the one chosen for every box of the table; null, the one of always. */
+export const boxFrameFor = (table: TableV2, box: Pick<BoxView, "look">): TableFrame | null => box.look.frame ?? boxFrameOf(table);
+
+/** Where a box sits in its line and whether it is as wide as what it holds. */
+export type BoxPlace = { align: Align; fit: boolean; margin: "left" | "both" | null };
+
+/**
+ * How the boxes of a line sit, in the editor and in the dictamen alike (video
+ * 10.2, 10:07: «si quiero un dato a la izquierda y un dato a la derecha,
+ * ajustado al contenido, debería dejarme»). Alone in its line a box is as wide
+ * as what it holds, where the line says. Sharing it, each one fits what it
+ * holds when chosen for it (or for all the boxes of the table) and sits where
+ * chosen; one that was not placed sits by its order: the first at the left,
+ * the last at the right and one between them in the middle, as the boxes of
+ * the despacho's Excel. `positional` false keeps the boxes packed to the left,
+ * as a dictamen concluded before printed them (print rules, entry 7). A line
+ * put on a side keeps the boxes not placed on it; the line sits there
+ * (`justify-*` of its container). `margin`: the automatic margin that places
+ * it in a flex line.
+ */
+export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit: boolean, positional = true): BoxPlace[] {
+  if (line.boxes.length === 1) return [{ align: line.align, fit: true, margin: line.align === "center" ? "both" : line.align === "end" ? "left" : null }];
+  const last = line.boxes.length - 1;
+  // A line put on a side (center or right) keeps the boxes not placed together on it, and the line itself sits there
+  // (video 10.2, 03:40: «lo quiero cargados a la derecha y me los pone en el centro»).
+  const sided = positional && line.align !== "start";
+  const places = line.boxes.map((box, index) => {
+    const fit = box.look.fit ?? tableFit;
+    const byOrder: Align = !positional ? "start" : sided ? line.align : index === 0 ? "start" : index === last ? "end" : "center";
+    return { align: box.look.align ?? byOrder, fit, own: box.look.align !== undefined };
+  });
+  return places.map(({ own, ...place }, index) => {
+    // A box that stretches to share the line takes the room itself, and one of a line on a side goes with the line: no margin moves it.
+    if (!place.fit || (sided && !own)) return { ...place, margin: null };
+    const before = places[index - 1];
+    if (place.align === "center") return { ...place, margin: "both" };
+    // The first of the boxes to the right pushes them all there; a box at the left after one in the middle starts after it.
+    if (place.align === "end") return { ...place, margin: before?.align === "end" ? null : "left" };
+    return { ...place, margin: null };
+  });
+}
+
+/** One box with its own frame, width or place chosen; null gives back the table's. */
+export function withBoxLook<L extends TableBoxes>(layout: L, boxId: string, patch: { frame?: TableFrame | null; fit?: boolean | null; align?: Align | null }): L {
+  return withArrangement(layout, (boxes) => {
+    const current = boxLookOf(boxes.looks?.[boxId]);
+    const next: BoxLook = { ...current };
+    for (const key of ["frame", "fit", "align"] as const) {
+      if (patch[key] === undefined) continue;
+      if (patch[key] === null) delete next[key];
+      else (next as Record<string, unknown>)[key] = patch[key];
+    }
+    const { [boxId]: _previous, ...others } = boxes.looks ?? {};
+    const looks = Object.keys(boxLookOf(next)).length ? { ...others, [boxId]: boxLookOf(next) } : others;
+    const { looks: _looks, ...rest } = boxes;
+    return Object.keys(looks).length ? { ...rest, looks } : rest;
+  });
+}
+
+/** Every box over the table, or under it, shown or left out of the dictamen at once (video 10.3, 10:16: «falta el ojito… para cada recuadro de valor»). */
+export function withBoxGroupHidden<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, position: Position, hidden: boolean): L {
+  const ids = arranged.lines.filter((line) => line.position === position).flatMap((line) => line.boxes.map((box) => box.id));
+  return ids.reduce<L>((next, id) => withBoxHidden(next, id, hidden), layout);
 }
 
 /** Nothing of the grid of the table is shown: only its boxes. */
@@ -221,6 +300,8 @@ export type BoxView = {
   own: boolean;
   hidden: boolean;
   rows: BoxRowView[];
+  /** What was chosen for this box alone: its frame, its width and its place in a line it shares. */
+  look: BoxLook;
 };
 
 export type BoxLineView = { id: string; position: Position; align: Align; boxes: BoxView[] };
@@ -270,8 +351,18 @@ function ordered<T extends { key: string }>(natural: T[], order: string[] | unde
 
 const union = (layout: TableBoxes, part: "hidden" | "removed") => new Set(Object.values(layout.boxRows ?? {}).flatMap((rows) => rows[part] ?? []));
 
+/**
+ * How the lines are measured. `oneLineLabels` (print rules, entry 7): a
+ * row's label counts on one line, as the dictamen prints it, so the line the
+ * editor shows is the line the dictamen prints (video 10.2, 11:21: «según
+ * están en el mismo nivel… y me aparecen diferente»). Before, a label counted
+ * in two lines and the dictamen moved down the box that did not fit.
+ */
+export type BoxLineRules = { oneLineLabels?: boolean };
+
 /** The boxes of a table with everything the appraiser set. `written` are the calculation's, the table's unless given. */
-export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout: TableBoxes = boxLayoutOf(table)): ArrangedBoxes {
+export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout: TableBoxes = boxLayoutOf(table), rules: BoxLineRules = {}): ArrangedBoxes {
+  const oneLine = rules.oneLineLabels ?? true;
   const source = table.schema?.generated?.source ?? table;
   const seeds = seedBoxes(table, written ?? source.schema?.summaryBoxes ?? [], layout);
   const arrangement = layout.boxes ?? {};
@@ -335,6 +426,7 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
         own: seed.own,
         hidden: hiddenBoxes.has(seed.id),
         rows: rows.filter((row) => !removed.has(row.key)).map(rowView),
+        look: boxLookOf(arrangement.looks?.[seed.id]),
       },
     });
   }
@@ -345,7 +437,7 @@ export function arrangeBoxes(table: TableV2, written?: TableSummaryBox[], layout
     // A box of the calculation left without rows is gone; a new one of the appraiser's waits for its first row.
     return rows.length > 0 || seed.own;
   });
-  const lines = linesOf(shown, arrangement.lines).flatMap((line) => fittedLines(line.boxes.map((id) => views.get(id)!.view)).map((boxes, part): BoxLineView => ({
+  const lines = linesOf(shown, arrangement.lines, oneLine).flatMap((line) => fittedLines(line.boxes.map((id) => views.get(id)!.view), oneLine).map((boxes, part): BoxLineView => ({
     id: part ? `${line.id}~${part}` : line.id,
     position: line.position,
     align: line.align ?? (boxes.length === 1 ? views.get(boxes[0].id)!.seed.align : "start"),
@@ -389,8 +481,8 @@ const ALIGN_ORDER: Align[] = ["start", "center", "end"];
 type Placed = { id: string; position: Position; align: Align; rows: SeedRow[] };
 
 /** The lines saved, with the boxes they do not know in the place the calculation gives them; without any, the calculation's. */
-function linesOf(boxes: Placed[], saved: BoxLine[] | undefined): BoxLine[] {
-  if (!saved?.length) return defaultBoxLines(boxes);
+function linesOf(boxes: Placed[], saved: BoxLine[] | undefined, oneLine: boolean): BoxLine[] {
+  if (!saved?.length) return defaultBoxLines(boxes, oneLine);
   const known = new Set(boxes.map((box) => box.id));
   const placed = new Set<string>();
   const lines: BoxLine[] = saved.map((line) => ({
@@ -419,7 +511,7 @@ function linesOf(boxes: Placed[], saved: BoxLine[] | undefined): BoxLine[] {
  * left with one box and a hole beside it when the next one fits there (video
  * 9.2, 23:40: «están en doble nivel… debería de salir en uno»).
  */
-export function defaultBoxLines(boxes: Placed[]): BoxLine[] {
+export function defaultBoxLines(boxes: Placed[], oneLine = true): BoxLine[] {
   const lines: BoxLine[] = [];
   for (const position of ["top", "bottom"] as const) {
     let slots: Partial<Record<Align, Placed>> | null = null;
@@ -434,7 +526,7 @@ export function defaultBoxLines(boxes: Placed[]): BoxLine[] {
       const free: Align | undefined = current ? (!current[box.align] ? box.align : box.align === "start" && !current.center ? "center" : undefined) : box.align;
       const together = current ? [...ALIGN_ORDER.flatMap((align) => (current[align] ? [current[align]] : [])), box] : [box];
       const total = box.rows.some((row) => row.row.emphasis === "total");
-      if (!current || !free || total || fittedLines(together.map(unitsView)).length > 1) {
+      if (!current || !free || total || fittedLines(together.map(unitsView), oneLine).length > 1) {
         close();
         slots = { [box.align]: box };
         // The value the page concludes closes it, on a line of its own.
@@ -457,23 +549,28 @@ const unitsView = (box: Placed): Pick<BoxView, "title" | "rows"> => ({
 const THIRD_CHARS = 36;
 const HALF_CHARS = 56;
 
-/** How many of the six parts of a line a box needs for its rows to read whole: a third, half or all of it. */
-export function boxUnits(box: Pick<BoxView, "title" | "rows">): 2 | 3 | 6 {
+/**
+ * How many of the six parts of a line a box needs for its rows to read whole:
+ * a third, half or all of it. `oneLine`: each label on one line, as the
+ * dictamen prints it (print rules, entry 7); otherwise in two at most.
+ */
+export function boxUnits(box: Pick<BoxView, "title" | "rows">, oneLine = true): 2 | 3 | 6 {
   const longestWord = (text: string) => Math.max(0, ...text.split(/\s+/).map((word) => word.length));
-  const needed = Math.max(Math.ceil(box.title.length / 2), ...box.rows.filter((row) => !row.hidden).map((row) => {
+  const labelChars = (text: string) => (oneLine ? text.length : Math.max(longestWord(text), Math.ceil(text.length / 2)));
+  const needed = Math.max(oneLine ? box.title.length : Math.ceil(box.title.length / 2), ...box.rows.filter((row) => !row.hidden).map((row) => {
     const value = row.value.length || (row.cell ? 12 : 8);
-    return value + 2 + Math.max(longestWord(row.label), Math.ceil(row.label.length / 2));
+    return value + 2 + labelChars(row.label);
   }));
   return needed <= THIRD_CHARS ? 2 : needed <= HALF_CHARS ? 3 : 6;
 }
 
 /** The boxes of a line in the lines they fit in: up to three, two when one is wide, alone when it is wider. */
-function fittedLines<T extends Pick<BoxView, "title" | "rows">>(boxes: T[]): T[][] {
+function fittedLines<T extends Pick<BoxView, "title" | "rows">>(boxes: T[], oneLine: boolean): T[][] {
   const lines: T[][] = [];
   for (const box of boxes) {
     const line = lines.at(-1);
     if (line) {
-      const widest = Math.max(...[...line, box].map(boxUnits));
+      const widest = Math.max(...[...line, box].map((item) => boxUnits(item, oneLine)));
       if (line.length < MAX_BOXES_PER_LINE && widest * (line.length + 1) <= 6) {
         line.push(box);
         continue;
@@ -680,7 +777,8 @@ export type BoxTarget =
 export function withBoxMoved<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, boxId: string, target: BoxTarget): L {
   const current = arranged.lines;
   if (!current.some((line) => line.boxes.some((box) => box.id === boxId))) return layout;
-  const lines: BoxLine[] = current.map((line) => ({ id: line.id, position: line.position, ...(line.boxes.length === 1 ? { align: line.align } : {}), boxes: line.boxes.map((box) => box.id) }));
+  // A line keeps its side when a box joins it (video 10.2, 03:40: «lo quiero cargados a la derecha y me los pone en el centro»).
+  const lines: BoxLine[] = current.map((line) => ({ id: line.id, position: line.position, ...(line.boxes.length === 1 || line.align !== "start" ? { align: line.align } : {}), boxes: line.boxes.map((box) => box.id) }));
   const from = lines.find((line) => line.boxes.includes(boxId))!;
   const fresh = (): string => {
     const used = new Set(lines.map((line) => line.id));
@@ -696,7 +794,6 @@ export function withBoxMoved<L extends TableBoxes>(layout: L, arranged: Arranged
     if (line === from && line.boxes.indexOf(boxId) === at) return layout;
     from.boxes = from.boxes.filter((id) => id !== boxId);
     line.boxes.splice(Math.max(0, at), 0, boxId);
-    if (line.boxes.length > 1) delete line.align;
   } else {
     const alone = from.boxes.length === 1;
     const fromAt = lines.indexOf(from);

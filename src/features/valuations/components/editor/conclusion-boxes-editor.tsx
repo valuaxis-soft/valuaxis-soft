@@ -13,8 +13,9 @@ import {
   type CollisionDetection,
   type DragEndEvent,
   type DragMoveEvent,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
-import { Check, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
+import { Check, Columns2, Eye, EyeOff, GripVertical, MoreHorizontal, PaintBucket, Info, Plus, Redo2, SquareCheckBig, Trash2, Undo2 } from "lucide-react";
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -31,6 +32,11 @@ import {
   undoBoxes,
   withBoxesPart,
   boxFrameOf,
+  boxFrameFor,
+  placeBoxes,
+  withBoxLook,
+  withBoxGroupHidden,
+  type BoxPlace,
   boxStyleOf,
   boxRowReferenceId,
   summaryCaptionKey,
@@ -89,8 +95,12 @@ import { CaptureSlotTarget, useCaptureColumnsOf, useCaptureDeclared, type BoxRow
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { useFormulaEditing, useFormulaField, useFormulaReferenceTarget } from "./formula-editing";
 import { CONTEXT_PARTS, DROPDOWN_PARTS, ValueFormatItems, type MenuParts } from "./table-value-format-items";
+import { SURFACE_TONE_CLASS, useNestedTone } from "./surface-tone";
 
-export const CONCLUSION_BOXES_TITLE = "Recuadros de conclusión de valores";
+/** Their name everywhere (video 10.2, 05:42: «nada más que digan recuadros de valores… esto no es una conclusión de valores»). */
+export const CONCLUSION_BOXES_TITLE = "Recuadros de valores";
+/** The button that adds one, under any table and in «+ Agregar». */
+export const ADD_VALUE_BOX_LABEL = "Agregar recuadro de valores";
 
 type Position = BoxLineView["position"];
 type Align = BoxLineView["align"];
@@ -120,7 +130,8 @@ const BoxesContext = createContext<BoxesEditing | null>(null);
 const useBoxes = () => useContext(BoxesContext)!;
 
 type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string; own: boolean };
-type DropData = { accepts: "box"; target: BoxTarget } | { accepts: "row"; box: string; row: string | null };
+/** `line`: the room of a line itself, beside its boxes: the place is the side of the pointer (video 10.2, 02:23). */
+type DropData = { accepts: "box"; target: BoxTarget; line?: string } | { accepts: "row"; box: string; row: string | null };
 
 /** A field being written keeps its own Ctrl/⌘+Z. */
 const isTextField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
@@ -150,6 +161,22 @@ function otherBoxesAt(point: { x: number; y: number } | null, tableId: string): 
   return null;
 }
 
+/**
+ * The place in a line a box dropped on it takes: before the first of its
+ * boxes whose middle is right of the pointer (video 10.2, 02:23: «yo lo
+ * quiero al mismo nivel… pero me lo sube al renglón de arriba»).
+ */
+function placeInLine(tableId: string, lineId: string, x: number, without?: string): number {
+  // A table has its boxes over it and under it, each with its own host: the line is in one of them.
+  const line = document.querySelector(`[data-boxes-table="${window.CSS.escape(tableId)}"] [data-box-line-id="${window.CSS.escape(lineId)}"]`);
+  const boxes = [...(line?.querySelectorAll<HTMLElement>(":scope > [data-box-editor]") ?? [])].filter((box) => box.dataset.boxEditor !== without);
+  const after = boxes.findIndex((box) => {
+    const rect = box.getBoundingClientRect();
+    return x < rect.left + rect.width / 2;
+  });
+  return after === -1 ? boxes.length : after;
+}
+
 /** The place of another group a row would pass to, marked while it is dragged over it. */
 const TRANSFER_MARK = "data-box-transfer-over";
 const unmarkTransfer = () => document.querySelectorAll(`[${TRANSFER_MARK}]`).forEach((element) => element.removeAttribute(TRANSFER_MARK));
@@ -159,7 +186,11 @@ const collisionDetection: CollisionDetection = (args) => {
   const kind = (args.active.data.current as DragData | undefined)?.kind;
   const droppableContainers = args.droppableContainers.filter((container) => (container.data.current as DropData | undefined)?.accepts === kind);
   const within = pointerWithin({ ...args, droppableContainers });
-  if (kind !== "row") return within;
+  // A side of a box or a line of its own wins over the room of the line around them.
+  if (kind !== "row") {
+    const isLineRoom = (id: UniqueIdentifier) => Boolean((droppableContainers.find((container) => container.id === id)?.data.current as { line?: string } | undefined)?.line);
+    return [...within].sort((a, b) => Number(isLineRoom(a.id)) - Number(isLineRoom(b.id)));
+  }
   const onRow = within.find((collision) => droppableContainers.some((container) => container.id === collision.id && (container.data.current as Extract<DropData, { accepts: "row" }>).row));
   const found = onRow ?? within[0];
   if (!found || !args.pointerCoordinates) return [];
@@ -222,9 +253,28 @@ export function ConclusionBoxesScope(props: {
       if (moved && !active.own) onLayout((layout) => withBoxRowHidden(layout, active.row, true));
       return;
     }
+    // A whole box over the boxes of another table: it passes to them, beside the box it is dropped on (video 10.3, 04:20).
+    const boxElsewhere = active?.kind === "box" && transfer ? otherBoxesAt(pointerOf(event), table.id) : null;
+    if (active?.kind === "box" && boxElsewhere && transfer) {
+      const point = pointerOf(event);
+      const lineId = boxElsewhere.element.closest<HTMLElement>("[data-box-line-id]")?.dataset.boxLineId
+        ?? (boxElsewhere.box ? document.querySelector<HTMLElement>(`[data-boxes-table="${window.CSS.escape(boxElsewhere.table)}"] [data-box-editor="${window.CSS.escape(boxElsewhere.box)}"]`)?.closest<HTMLElement>("[data-box-line-id]")?.dataset.boxLineId : undefined);
+      const target: BoxTarget | undefined = lineId && point ? { kind: "line", line: lineId, index: placeInLine(boxElsewhere.table, lineId, point.x) } : undefined;
+      transfer.moveBox({ fromTable: table.id, boxId: active.box, toTable: boxElsewhere.table, ...(target ? { target } : {}) });
+      return;
+    }
     if (!active || !drop) return;
     if (active.kind === "box" && drop.accepts === "box") {
-      onLayout((layout) => withBoxMoved(layout, arranged, active.box, drop.target));
+      const point = pointerOf(event);
+      // The room of a line: the side of the pointer among its boxes.
+      const target: BoxTarget = drop.line && drop.target.kind === "line" && point
+        ? { ...drop.target, index: placeInLine(table.id, drop.line, point.x, active.box) }
+        : drop.target;
+      const inLine = drop.line ? arranged.lines.find((line) => line.id === drop.line) : undefined;
+      // Moving within its own line, the place counts it as gone.
+      const own = inLine?.boxes.findIndex((box) => box.id === active.box) ?? -1;
+      const shown = target.kind === "line" && own !== -1 && target.index > own ? { ...target, index: target.index + 1 } : target;
+      onLayout((layout) => withBoxMoved(layout, arranged, active.box, shown));
       return;
     }
     if (active.kind !== "row" || drop.accepts !== "row" || drop.row === active.row) return;
@@ -249,7 +299,7 @@ export function ConclusionBoxesScope(props: {
         onDragStart={(event) => setDragging(event.active.data.current as DragData)}
         onDragMove={(event) => {
           setOver(event.over ? { id: String(event.over.id), after: afterOf(event) } : null);
-          if ((event.active.data.current as DragData | undefined)?.kind !== "row" || !transfer) return;
+          if (!(event.active.data.current as DragData | undefined) || !transfer) return;
           const elsewhere = otherBoxesAt(pointerOf(event), table.id);
           if (elsewhere?.element.hasAttribute(TRANSFER_MARK)) return;
           unmarkTransfer();
@@ -276,6 +326,9 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   const editing = useBoxes();
   const { arranged, readOnly, change, dragging } = editing;
   const confirmDelete = useConfirmDelete();
+  // The other tone of the surface it sits on: a subbloque's or, under the grid, the table's frame (`surface-tone.tsx`).
+  const tone = useNestedTone();
+  const transfer = useBoxTransfer();
   const lines = arranged.lines.filter((line) => line.position === position);
   const bottom = position === "bottom";
   const removed = bottom ? arranged.removedRows.length + arranged.removedBoxes.length : 0;
@@ -299,7 +352,7 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
     return (
       <span className="mt-1 flex flex-wrap items-center gap-1" data-boxes-collapsed={removed ? "" : undefined}>
         <Button type="button" size="sm" variant="ghost" className="h-6 w-fit px-1.5 text-xs text-muted-foreground" onClick={addBox} data-add-conclusion-box="">
-          <SquareCheckBig data-icon="inline-start" /> Agregar recuadro de conclusión
+          <SquareCheckBig data-icon="inline-start" /> {ADD_VALUE_BOX_LABEL}
         </Button>
         {removed && !readOnly ? <RemovedMenu /> : null}
       </span>
@@ -307,8 +360,8 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   }
   // Every box of the group taken out at once, as a group apart is (video 9.17, 10:20: «no tiene "quitar el elemento"… pero debería de»).
   const removeAll = () => confirmDelete({
-    title: "¿Quitar los recuadros de conclusión de esta tabla?",
-    description: "Se quitan del dictamen; el cálculo no cambia. Vuelven desde «Quitados», junto a «Agregar recuadro de conclusión», o con «Deshacer».",
+    title: "¿Quitar los recuadros de valores de esta tabla?",
+    description: `Se quitan del dictamen; el cálculo no cambia. Vuelven desde «Quitados», junto a «${ADD_VALUE_BOX_LABEL}», o con «Deshacer».`,
     confirmLabel: "Quitar los recuadros",
     onConfirm: () => {
       const ids = arranged.lines.flatMap((line) => line.boxes.map((box) => box.id));
@@ -321,7 +374,8 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   });
   return (
     <section
-      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 bg-muted/20 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", bottom ? "mt-3" : "mb-2")}
+      className={cn("@container grid min-w-0 gap-1.5 rounded-md border border-primary/30 p-2 data-[box-transfer-over]:border-primary data-[box-transfer-over]:bg-primary/10", SURFACE_TONE_CLASS[tone], bottom ? "mt-3" : "mb-2")}
+      data-surface-tone={tone}
       aria-label={bottom ? CONCLUSION_BOXES_TITLE : `${CONCLUSION_BOXES_TITLE}, arriba de la tabla`}
       data-conclusion-boxes={position}
       data-boxes-table={editing.table.id}
@@ -353,15 +407,31 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
               </Button>
             </>
           ) : null}
-          {bottom ? <BoxFrameSelect /> : null}
+          {/* Over the table or under it, the same options for its boxes (video 10.2, 18:46: «el que está arriba de la tabla no tengo la opción de los marcos»). */}
+          <BoxFrameSelect />
+          {!readOnly && lines.length ? <GroupEye position={position} /> : null}
+          {!readOnly && !only && lines.length && transfer ? (
+            // The whole frame beside its table, as a table of boxes that goes anywhere (video 10.2, 13:21: «¿por qué no tengo los puntitos aquí?»).
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 px-1.5 text-xs"
+              title="Pone estos recuadros a la derecha de la tabla, en una tabla de recuadros que se arrastra a cualquier lugar"
+              onClick={() => transfer.besideTable(editing.table.id, lines.flatMap((line) => line.boxes.map((box) => box.id)), "right")}
+              data-boxes-beside-table={position}
+            >
+              <Columns2 data-icon="inline-start" /> Al lado de la tabla
+            </Button>
+          ) : null}
           {!readOnly && bottom && !only && lines.length ? (
-            <Button type="button" size="icon-xs" variant="ghost" aria-label="Quitar los recuadros de conclusión de esta tabla" title="Quitar todos los recuadros de esta tabla" onClick={removeAll} data-boxes-remove-all="">
+            <Button type="button" size="icon-xs" variant="ghost" aria-label="Quitar los recuadros de valores de esta tabla" title="Quitar todos los recuadros de esta tabla" onClick={removeAll} data-boxes-remove-all="">
               <Trash2 />
             </Button>
           ) : null}
           {!readOnly && bottom ? (
             <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
-              <Plus data-icon="inline-start" /> Agregar recuadro de conclusión
+              <Plus data-icon="inline-start" /> {ADD_VALUE_BOX_LABEL}
             </Button>
           ) : null}
         </span>
@@ -394,7 +464,32 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   );
 }
 
-/** What was taken out of the boxes of a table left without any, to put back from beside «Agregar recuadro de conclusión». */
+/**
+ * The eye of a group of boxes, as every element has one (video 10.3, 10:16: «si quieren que se muestre o no, falta el
+ * ojito… para cada recuadro de valor»): every box of the group in the dictamen or out of it; each box keeps its own eye.
+ */
+function GroupEye({ position }: { position: Position }) {
+  const { arranged, change } = useBoxes();
+  const boxes = arranged.lines.filter((line) => line.position === position).flatMap((line) => line.boxes);
+  const hidden = boxes.length > 0 && boxes.every((box) => box.hidden);
+  const where = position === "top" ? " de arriba de la tabla" : "";
+  return (
+    <Button
+      type="button"
+      size="icon-xs"
+      variant="ghost"
+      aria-pressed={hidden}
+      aria-label={hidden ? `Mostrar los recuadros de valores${where} en el dictamen` : `Ocultar los recuadros de valores${where} en el dictamen`}
+      title={hidden ? "Ocultos en el dictamen: clic para mostrarlos" : "Ocultar estos recuadros en el dictamen (se quedan aquí, atenuados)"}
+      onClick={() => change((layout) => withBoxGroupHidden(layout, arranged, position, !hidden))}
+      data-boxes-eye={position}
+    >
+      {hidden ? <EyeOff /> : <Eye />}
+    </Button>
+  );
+}
+
+/** What was taken out of the boxes of a table left without any, to put back from beside «Agregar recuadro de valores». */
 function RemovedMenu() {
   const { arranged, change } = useBoxes();
   const count = arranged.removedBoxes.length + arranged.removedRows.length;
@@ -434,6 +529,20 @@ const BOX_RELIEF_OPTIONS = [
   { value: "tone", label: "Con fondo tenue" },
 ] as const;
 const BOX_SELECT = "h-6 rounded-md border border-input bg-background px-1.5 text-xs";
+/** One box's own frame, over the one chosen for every box of the table. */
+const BOX_OWN_FRAME_OPTIONS: Array<{ value: "" | "none" | "thin" | "medium" | "thick"; label: string }> = [
+  { value: "", label: "Como los demás recuadros" },
+  { value: "none", label: "Sin marco" },
+  { value: "thin", label: "Marco delgado" },
+  { value: "medium", label: "Marco medio" },
+  { value: "thick", label: "Marco grueso" },
+];
+/** One box's own width in a line it shares. */
+const BOX_OWN_WIDTH_OPTIONS: Array<{ value: "" | "fit" | "share"; label: string }> = [
+  { value: "", label: "Como los demás recuadros" },
+  { value: "fit", label: "Ajustar al contenido" },
+  { value: "share", label: "Repartir el renglón" },
+];
 
 /**
  * How the boxes of the table print, all of them, above and below: the
@@ -522,27 +631,64 @@ function Zone({ id, target, label }: { id: string; target: BoxTarget; label: str
 
 /**
  * A line of two or three boxes shares its room by what each box holds, as the
- * dictamen prints it (print rules, entry 4): a box as wide as its rows read
- * whole, and on the next line when it does not fit beside the others.
+ * dictamen prints it (print rules, entry 4), and stays one line: a long label
+ * goes to a second line inside its box, as it prints (entry 7, video 10.2,
+ * 11:21: «según están en el mismo nivel… y me aparecen diferente»).
  */
 function LineRow({ line }: { line: BoxLineView }) {
   const alone = line.boxes.length === 1;
-  const fit = boxStyleOf(useBoxes().table).fit === true;
+  // Where each box sits and how wide, as the dictamen prints it (placeBoxes; video 10.2, 10:07), and the line on its side (03:40).
+  const places = placeBoxes(line, boxStyleOf(useBoxes().table).fit === true);
+  const fit = places.every((place) => place.fit);
   return (
     <div
-      className={cn("min-w-0 items-start gap-1.5", alone ? "grid" : "flex flex-wrap")}
+      className={cn("relative min-w-0 items-start gap-1.5", alone ? "grid" : cn("flex flex-nowrap", LINE_SIDE[line.align]))}
       data-box-line={line.boxes.length}
-      data-box-line-align={alone ? line.align : undefined}
+      data-box-line-id={line.id}
+      data-box-line-align={alone || fit ? line.align : undefined}
     >
+      <LineRoom line={line} />
       {line.boxes.map((box, index) => (
         <BoxCard
           key={box.id}
           box={box}
           line={line}
           index={index}
-          className={alone ? cn("w-fit max-w-full min-w-[min(100%,20rem)]", line.align === "center" ? "mx-auto" : line.align === "end" ? "ml-auto" : "") : fit ? "max-w-full flex-[0_1_auto]" : "max-w-full flex-[1_1_auto]"}
+          place={places[index]}
+          className={cn(
+            alone ? "w-fit max-w-full min-w-[min(100%,20rem)]" : places[index].fit ? "max-w-full min-w-0 flex-[0_1_auto]" : "max-w-full min-w-0 flex-[1_1_auto]",
+            places[index].margin === "both" ? "mx-auto" : places[index].margin === "left" ? "ml-auto" : "",
+          )}
         />
       ))}
+    </div>
+  );
+}
+
+/** Where a line of boxes, each as wide as what it holds, sits; the dictamen prints it so (print rules, entry 7). */
+const LINE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
+
+/**
+ * The room of a line beside its boxes, while a box is dragged (video 10.2,
+ * 02:23: «yo lo quiero al mismo nivel que acá, pero no me deja… me los sube
+ * ahí arriba»): dropped there, the box joins the line on the side of the
+ * pointer. A full line (three boxes) takes no more.
+ */
+function LineRoom({ line }: { line: BoxLineView }) {
+  const { dragging, over } = useBoxes();
+  const id = `renglon|${line.id}`;
+  const open = dragging === "box" && line.boxes.length < 3;
+  const { setNodeRef } = useDroppable({ id, disabled: !open, data: { accepts: "box", target: { kind: "line", line: line.id, index: line.boxes.length }, line: line.id } satisfies DropData });
+  if (!open) return null;
+  const isOver = over?.id === id;
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn("pointer-events-none absolute -inset-y-0.5 inset-x-0 z-10 rounded-md border-2 border-dashed border-primary/25", isOver && "border-solid border-primary bg-primary/10")}
+      data-box-zone={id}
+      data-box-line-room={line.id}
+    >
+      {isOver ? <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded bg-primary px-1.5 text-[10px] font-medium whitespace-nowrap text-primary-foreground">En este renglón</span> : null}
     </div>
   );
 }
@@ -571,11 +717,11 @@ function SideZone({ id, target, side }: { id: string; target: BoxTarget; side: "
 }
 
 /** One box: its title, optional, its rows and what is added to it. */
-function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineView; index: number; className?: string }) {
+function BoxCard({ box, line, index, place, className }: { box: BoxView; line: BoxLineView; index: number; place: BoxPlace; className?: string }) {
   const editing = useBoxes();
   const { readOnly, change, arranged } = editing;
   const label = box.title || box.rows[0]?.label || "Recuadro";
-  const chosenFrame = boxFrameOf(editing.table);
+  const chosenFrame = boxFrameFor(editing.table, box);
   const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
   const relief = boxStyleOf(editing.table).relief;
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: `recuadro|${box.id}`, disabled: readOnly, data: { kind: "box", box: box.id, label } satisfies DragData });
@@ -602,6 +748,7 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
   const sameSide = arranged.lines.filter((item) => item.position === line.position);
   const at = sameSide.indexOf(line);
   const lone = line.boxes.length === 1;
+  const ownWidth = box.look.fit === undefined ? "" : box.look.fit ? "fit" : "share";
   /** With the arrows on its handle: to a side in its line, or to the line over or under it. */
   const stepBox = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -638,6 +785,9 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
       data-box-relief={relief}
       data-box-editor={box.id}
       data-box-hidden={box.hidden ? "" : undefined}
+      data-box-align={place.align}
+      data-box-fit={place.fit ? "" : undefined}
+      data-box-frame={chosenFrame ?? undefined}
     >
       <SideZones line={line} index={index} />
       <div className="flex min-w-0 items-center gap-0.5 border-b border-primary/15 pr-0.5">
@@ -677,17 +827,42 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
                   <DropdownMenuItem disabled={lone && at === sameSide.length - 1} onClick={() => move({ kind: "new", position: line.position, before: sameSide[at + (lone ? 2 : 1)]?.id ?? null, align: "start" })}>Renglón propio, abajo</DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
+                {/* Its place, its frame and its width, as a concept's (video 10.2, 18:44 and 19:37: «si lo quiero en la izquierda, centrarlo, a la derecha… como el tema de los conceptos»). */}
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Solo en su renglón</DropdownMenuLabel>
+                  <DropdownMenuLabel>Alineación</DropdownMenuLabel>
                   {ALIGNS.map(({ align, label: side }) => (
-                    <DropdownMenuItem key={align} disabled={!lone} onClick={() => move({ kind: "new", position: line.position, before: line.id, align })}>
-                      <Check className={cn("size-3.5", !(lone && line.align === align) && "invisible")} aria-hidden /> {side}
+                    <DropdownMenuItem
+                      key={align}
+                      // Alone, the line is placed; sharing it, the box, whether it fits what it holds or the line is shared.
+                      onClick={() => (lone ? move({ kind: "new", position: line.position, before: line.id, align }) : change((layout) => withBoxLook(place.fit ? layout : withBoxLook(layout, box.id, { fit: true }), box.id, { align })))}
+                      data-box-align-item={align}
+                    >
+                      <Check className={cn("size-3.5", place.align !== align && "invisible")} aria-hidden /> {side}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Marco del recuadro</DropdownMenuLabel>
+                  {BOX_OWN_FRAME_OPTIONS.map((option) => (
+                    <DropdownMenuItem key={option.value} onClick={() => change((layout) => withBoxLook(layout, box.id, { frame: option.value || null }))} data-box-own-frame={option.value || "table"}>
+                      <Check className={cn("size-3.5", (box.look.frame ?? "") !== option.value && "invisible")} aria-hidden /> {option.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Ancho del recuadro</DropdownMenuLabel>
+                  {BOX_OWN_WIDTH_OPTIONS.map((option) => (
+                    <DropdownMenuItem key={option.value} disabled={lone && option.value === "share"} onClick={() => change((layout) => withBoxLook(layout, box.id, { fit: option.value === "" ? null : option.value === "fit" }))} data-box-own-width={option.value || "table"}>
+                      <Check className={cn("size-3.5", ownWidth !== option.value && "invisible")} aria-hidden /> {option.label}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
                 {printsOnlyBoxes(editing.table) && line.position === "bottom" ? null : <DropdownMenuItem className="mt-1 border-t" onClick={() => move({ kind: "new", position: line.position === "top" ? "bottom" : "top", before: line.position === "top" ? arranged.lines.find((item) => item.position === "bottom")?.id ?? null : null, align: lone ? line.align : "start" })}>
                   {line.position === "top" ? "Poner debajo de la tabla" : "Poner arriba de la tabla"}
                 </DropdownMenuItem>}
+                <BoxElsewhereItems box={box} />
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
@@ -697,6 +872,39 @@ function BoxCard({ box, line, index, className }: { box: BoxView; line: BoxLineV
         {box.rows.map((row) => <BoxRow key={row.key} row={row} box={box} roomyTools={ROOMY_TOOLS[line.boxes.length]} />)}
       </div>
     </div>
+  );
+}
+
+/**
+ * A box out of its table (videos 10.2, 13:21, and 10.3, 04:20): beside the
+ * table, in a table of boxes of its own that then goes anywhere as any
+ * table, or to the boxes of another table of the section.
+ */
+function BoxElsewhereItems({ box }: { box: BoxView }) {
+  const { table } = useBoxes();
+  const transfer = useBoxTransfer();
+  if (!transfer) return null;
+  const others = transfer.groups.filter((group) => group.tableId !== table.id);
+  const beside = !printsOnlyBoxes(table);
+  if (!beside && !others.length) return null;
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Fuera de esta tabla</DropdownMenuLabel>
+        {beside ? (
+          <>
+            <DropdownMenuItem onClick={() => transfer.besideTable(table.id, [box.id], "right")} data-box-beside-table="right">Al lado de la tabla, a la derecha</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => transfer.besideTable(table.id, [box.id], "left")} data-box-beside-table="left">Al lado de la tabla, a la izquierda</DropdownMenuItem>
+          </>
+        ) : null}
+        {others.map((group) => (
+          <DropdownMenuItem key={group.tableId} onClick={() => transfer.moveBox({ fromTable: table.id, boxId: box.id, toTable: group.tableId })} data-box-to-group={group.tableId}>
+            A {group.title}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuGroup>
+    </>
   );
 }
 
@@ -1075,7 +1283,7 @@ function RowMenu(props: {
   const { Item, Separator, Sub, SubTrigger, SubContent } = props.parts;
   const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
   const others = arranged.lines.flatMap((line) => line.boxes).filter((item) => item.id !== box.id);
-  // The boxes of the other «Recuadros de conclusión de valores» of the section (video 9.15, 03:02): a row of his own goes there too.
+  // The boxes of the other «Recuadros de valores» of the section (video 9.15, 03:02): a row of his own goes there too.
   const elsewhere = !row.at && transfer ? transfer.groups.filter((group) => group.tableId !== table.id && group.boxes.length) : [];
   const at = box.rows.indexOf(row);
   const layout = boxLayoutOf(table);

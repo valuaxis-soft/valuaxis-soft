@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { SortableSectionTab } from "../workspace/sortable-section-tab";
-import { sectionDisplayName } from "./model/section-numbering";
+import { sectionDisplayName, sectionsInTabOrder } from "./model/section-numbering";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -175,9 +175,11 @@ export function SectionDndContainer({
 
   const announcements = useMemo(() => sectionAnnouncements(sections), [sections]);
 
+  // The hidden sections go last in the strip; the document keeps its order (`sectionsInTabOrder`).
+  const tabSections = useMemo(() => sectionsInTabOrder(sections), [sections]);
   const sortableIds = useMemo(
-    () => sections.map((s) => s.id),
-    [sections],
+    () => tabSections.map((s) => s.id),
+    [tabSections],
   );
 
   const handleDragStart = useCallback(
@@ -253,14 +255,14 @@ export function SectionDndContainer({
             <Settings2 />
             Configuración
           </TabsTrigger>
-          {sections.map((section, index) => {
+          {tabSections.map((section) => {
             const Icon = iconMap[section.id] ?? FileText;
             return (
               <SortableSectionTab
                 key={section.id}
                 sectionId={section.id}
                 disabled={readOnly}
-                pinned={isPinnedSection(section.id, index)}
+                pinned={isPinnedSection(section.id, sections.indexOf(section))}
                 isActive={section.id === activeSectionId}
                 icon={Icon}
                 label={

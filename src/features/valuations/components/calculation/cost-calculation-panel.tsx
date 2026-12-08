@@ -84,7 +84,7 @@ import type { RoundingDigits } from "@/features/valuations/engine/config";
 import { RoundingMenu } from "./rounding-menu";
 import { CALC_RESULT } from "./calculation-table-style";
 import { ApproachLeftOutNotice, ApproachRemoval, type ApproachInReport } from "./approach-removal";
-import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename } from "../editor/capture-host";
+import { CaptureRowActions, CaptureSlot, SECTION_CONFIG_SLOT, captureSlotKey, useCaptureColumns, usePublishCapturePages, type BoxRowOption, type CaptureAddress, type CaptureHeaderRename, type CaptureInsertedRow } from "../editor/capture-host";
 import { cn } from "@/lib/utils";
 import { numbersOf, textsOf, withUnfinishedFormulaUndone, type Texts } from "./draft-texts";
 import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuations/services/live-formulas";
@@ -143,6 +143,24 @@ type Draft = {
   columns: CostColumnsDto;
 };
 type IndirectTexts = Omit<Texts<IndirectDto>, "figures"> & { figures: FigureTexts };
+
+/**
+ * What was typed in a row added with the table's own «+ fila», read by the
+ * place of the table's columns (`costCaptureColumns`), written in the last
+ * row of its list: the row is the calculation's, with its Cons. list and its
+ * factors, as one added with the panel's button (video 10.3, 11:20). An empty
+ * cell leaves what the row had.
+ */
+export function withTypedRow<T extends Pick<Draft, "constructions" | "installations" | "indirects">>(draft: T, list: "constructions" | "installations" | "indirects", cells: string[]): T {
+  const typed = (fields: Record<number, string>) =>
+    Object.fromEntries(Object.entries(fields).flatMap(([place, key]) => ((cells[Number(place)] ?? "").trim() ? [[key, cells[Number(place)].trim()]] : [])));
+  const patchLast = <R,>(rows: R[], patch: Record<string, string>): R[] => (rows.length ? [...rows.slice(0, -1), { ...rows[rows.length - 1], ...patch }] : rows);
+  if (list === "constructions") return { ...draft, constructions: patchLast(draft.constructions, typed({ 1: "description", 2: "area", 3: "age", 4: "usefulLife" })) };
+  if (list === "indirects") return { ...draft, indirects: patchLast(draft.indirects, typed({ 0: "concept", 1: "percentage", 2: "base" })) };
+  const patch = typed({ 2: "description", 3: "unit", 4: "quantity", 5: "age", 6: "usefulLife" });
+  const share = (cells[0] ?? "").trim().toUpperCase();
+  return { ...draft, installations: patchLast(draft.installations, share === "P" || share === "C" ? { ...patch, share } : patch) };
+}
 
 /** D) out of the calculation: its rows are kept as written, to be brought back. */
 export function withoutIndirects<T extends Pick<Draft, "indirects" | "columns">>(draft: T): T {
@@ -324,7 +342,10 @@ type CostTableRows = {
   insertDemerit: (list: DemeritList, after: DemeritColumn, name: string, columnId: string) => void;
   removeDemerit: (list: DemeritList, position: number) => void;
   rowsOf: (list: RowList, values: boolean) => string[];
-  remove: (list: RowList, index: number) => void;
+  /** Rows taken out at once, by their places in the list. */
+  remove: (list: RowList, indexes: number[]) => void;
+  /** Rows added with the table's own «+ fila»: rows of the calculation, as «+ Instalación» adds them (video 10.3, 11:20). */
+  insert: (list: RowList, rows: CaptureInsertedRow[]) => void;
   clearIndirects: () => void;
   /** Rows of the box of the physical value: the values it adds, and D) when the approach has none yet. */
   boxOptions: () => BoxRowOption[];
@@ -367,15 +388,29 @@ function costTableManagers(current: () => CostTableRows | null) {
       return id ? current()?.removeValue(id) ?? null : null;
     },
   };
+  // React may run the edit of the table twice; its rows are added once.
+  let lastInserted = "";
   const rowsOf = (list: RowList, values = false): CaptureHeaderRename => ({
     ...base,
     rowRemovable: (rowId) => current()?.rowsOf(list, values).includes(rowId) ?? false,
     takesRowRemoval: () => true,
-    removeRows: ([rowId]) => {
+    // Several rows selected go at once (video 10.2, 01:35); before, only the first of them left the calculation.
+    removeRows: (rowIds) => {
       const rows = current();
-      const index = rows?.rowsOf(list, values).indexOf(rowId) ?? -1;
-      if (index !== -1) rows?.remove(list, index);
+      const ids = rows?.rowsOf(list, values) ?? [];
+      const indexes = rowIds.map((rowId) => ids.indexOf(rowId)).filter((index) => index !== -1);
+      if (indexes.length) rows?.remove(list, indexes);
     },
+    ...(values ? {} : {
+      takesRowInsert: () => Boolean(current()),
+      insertRows: (inserted: CaptureInsertedRow[]) => {
+        const key = JSON.stringify([list, inserted.map(({ after, cells }) => [after, cells])]);
+        if (!inserted.length || key === lastInserted) return;
+        lastInserted = key;
+        window.setTimeout(() => { lastInserted = ""; }, 0);
+        current()?.insert(list, inserted);
+      },
+    }),
   });
   /**
    * The factors of demerit are columns of the table (video 9.3, 04:25 and
@@ -524,6 +559,34 @@ export function withoutInstallation<T extends { ref: string }>(rows: T[], index:
  * changed after it went: a construction enters the calculation again, and
  * installations numbered 1, 2, 3… are numbered again.
  */
+/**
+ * The draft without the rows at `indexes` of a list, taken out at once
+ * («Eliminar filas» on several rows of the table, video 10.2, 01:35): a
+ * construction type taken out stays out, and the installations after one
+ * taken out are numbered again, the formulas that read them following them.
+ */
+export function withoutCostRows(draft: Draft, list: RowList, indexes: number[]): Draft {
+  const gone = [...new Set(indexes)].filter((index) => index >= 0 && index < draft[list].length).sort((a, b) => b - a);
+  return gone.reduce<Draft>((current, index) => {
+    // A type taken out stays out: the others of the construction section keep entering on their own.
+    const removedRef = list === "constructions" ? current.constructions[index]?.ref.trim() : "";
+    const columns = removedRef
+      ? { ...current.columns, excludedTypes: [...new Set([...(current.columns.excludedTypes ?? []), removedRef])] }
+      : current.columns;
+    const rows = list === "installations" ? withoutInstallation(current.installations, index) : current[list].filter((_, rowIndex) => rowIndex !== index);
+    const moved: Draft = { ...current, columns, [list]: rows };
+    // Numbered again, the formulas that read the rows after it follow them.
+    return list === "installations"
+      ? withRowsRenamed(moved, "installations", current.installations.filter((_, position) => position !== index).map((row) => row.ref), moved.installations.map((row) => row.ref))
+      : moved;
+  }, draft);
+}
+
+/** The rows taken out at `indexes` back in their places, over what there is now. */
+export function withCostRowsBack(current: Draft, list: RowList, indexes: number[], before: Draft): Draft {
+  return [...new Set(indexes)].sort((a, b) => a - b).reduce((draft, index) => withRowBack(draft, list, index, before), current);
+}
+
 function withRowBack(current: Draft, list: "constructions" | "installations" | "indirects", index: number, before: Draft): Draft {
   const row = before[list][index];
   if (!row) return current;
@@ -1094,27 +1157,32 @@ export function CostCalculationPanel(props: {
    * here stays described in its section; the installations numbered 1, 2,
    * 3… are numbered again, here and in the table of the construction section.
    */
-  function removeRow(list: "constructions" | "installations" | "indirects", index: number) {
+  /** Rows typed in the table with its own «+ fila»: each one is a row of the calculation, with what was typed in its cells. */
+  function insertTableRows(list: RowList, inserted: CaptureInsertedRow[]) {
+    const before = draftRef.current;
+    if (!before || readOnly) return;
+    const next = inserted.reduce((current, row) => withTypedRow(rowAdded(current, list), list, row.cells), before);
+    history.record(before, null);
+    setDraft(next);
+    saveDraft(next);
+  }
+  /** Rows of a list taken out of the calculation, one or several at once (video 10.2, 01:35); one step of the panel's undo. */
+  function removeRows(list: RowList, indexes: number[]) {
     if (!draft) return;
     const before = draft;
-    // A type taken out stays out: the others of the construction section keep entering on their own.
-    const removedRef = list === "constructions" ? draft.constructions[index]?.ref.trim() : "";
-    const columns = removedRef
-      ? { ...draft.columns, excludedTypes: [...new Set([...(draft.columns.excludedTypes ?? []), removedRef])] }
-      : draft.columns;
-    const rows = list === "installations" ? withoutInstallation(draft.installations, index) : draft[list].filter((_, rowIndex) => rowIndex !== index);
-    const moved: Draft = { ...draft, columns, [list]: rows };
-    // Numbered again, the formulas that read the rows after it follow them.
-    const next = list === "installations"
-      ? withRowsRenamed(moved, "installations", draft.installations.filter((_, position) => position !== index).map((row) => row.ref), moved.installations.map((row) => row.ref))
-      : moved;
+    const gone = [...new Set(indexes)].filter((index) => index >= 0 && index < draft[list].length);
+    if (!gone.length) return;
+    const next = withoutCostRows(draft, list, gone);
     history.record(draft, null);
     setDraft(next);
     saveDraft(next);
-    const removed = before[list][index];
-    const name = list === "constructions"
-      ? `Se quitó ${removedRef || "la construcción"} del cálculo`
-      : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
+    const removed = before[list][gone[0]];
+    const removedRef = list === "constructions" ? (removed as Draft["constructions"][number] | undefined)?.ref.trim() ?? "" : "";
+    const name = gone.length > 1
+      ? `Se quitaron ${gone.length} ${list === "constructions" ? "construcciones" : list === "installations" ? "instalaciones" : "indirectos"} del cálculo`
+      : list === "constructions"
+        ? `Se quitó ${removedRef || "la construcción"} del cálculo`
+        : list === "installations" ? `Se quitó la instalación ${(removed as Draft["installations"][number] | undefined)?.ref ?? ""}`.trim() : "Se quitó el indirecto";
     toast.success(name, {
       description: "Ctrl+Z también lo deshace.",
       action: {
@@ -1122,12 +1190,12 @@ export function CostCalculationPanel(props: {
         onClick: () => {
           const current = draftRef.current;
           if (!current) return;
-          // Nothing changed since: the step back. Otherwise the row goes back to its place in what there is now.
+          // Nothing changed since: the step back. Otherwise the rows go back to their places in what there is now.
           if (current === next) {
             history.undo(current);
             return;
           }
-          const restored = withRowBack(current, list, index, before);
+          const restored = withCostRowsBack(current, list, gone, before);
           history.record(current, null);
           setDraft(restored);
           saveDraft(restored);
@@ -1220,7 +1288,8 @@ export function CostCalculationPanel(props: {
         const places = costIndirectOrder(inputOf(draft).indirects);
         return draft.indirects.map((_, index) => ids[places.indexOf(index)] ?? "");
       },
-      remove: removeRow,
+      remove: removeRows,
+      insert: insertTableRows,
       clearIndirects,
       boxOptions: () => [
         {
@@ -1434,8 +1503,8 @@ export function CostCalculationPanel(props: {
     record(null);
     insertRow(list);
   };
-  const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => {
-    if (!current) return current;
+  const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => (current ? rowAdded(current, list) : current));
+  const rowAdded = (current: Draft, list: "constructions" | "installations" | "indirects"): Draft => {
     // A new construction row picks the first type not valued yet, and takes it back into the cost approach.
     // With every type valued (or none at all), it is a new type, T-1, T-2…: its data is written in this same
     // table and the type is created with it, in INF. CONSTRUCCIÓN too (video 8.14, 43:20: B could not be captured).
@@ -1459,7 +1528,7 @@ export function CostCalculationPanel(props: {
       return { ...current, installations: [...current.installations, { ...percentRow(emptyInstallation(current.installations.length)), ref }] };
     }
     return { ...current, indirects: [...current.indirects, { concept: "", percentage: "", base: "", figures: {} }] };
-  });
+  };
 
   /** `grouping`: amounts and areas show their thousands separator; factors, ages and percentages do not. */
   const textInput = (
@@ -1753,7 +1822,7 @@ export function CostCalculationPanel(props: {
                 B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción».
               </span>
               <span data-testid="cost-installations-legend">
-                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con su tabla de la sección INF. CONSTRUCCIÓN: lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
+                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté (INF. CONSTRUCCIÓN, INFO TERRENO u otra): lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Un renglón agregado con «+ fila» de esta tabla cuenta en el cálculo igual que uno de «Agregar apartado…». Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
               </span>
               <span>D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</span>
               <span>Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Renglón» de su recuadro agregas otro valor con su importe, y el valor físico lo suma; ahí mismo se agregan los costos indirectos (D).</span>
@@ -1840,7 +1909,7 @@ export function CostCalculationPanel(props: {
             })} />
           </CaptureSlot>
           <CaptureSlot at={{ table: at.installations.table, part: "footer" }} fallback>
-            {addRowButton("installations", "Instalación")}
+            {addRowButton("installations", "Agregar apartado de instalaciones especiales, elementos accesorios y obras complementarias")}
             <ExhaustedLifeNote rows={input.installations} />
           </CaptureSlot>
           {/* Without indirects, they are added at the end of the approach, where D) goes; here only while there is no such place. */}
@@ -2018,7 +2087,7 @@ export function CostCalculationPanel(props: {
             {rowFigures("constructions", index, row.figures, `costos.construcciones.${row.ref}`, at.constructionValues, constructionValueRowIds[index])}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.constructions.table, row: rowId }}>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref} del cálculo`} title={`Quitar ${row.ref} del cálculo (el tipo sigue en INF. CONSTRUCCIÓN)`} onClick={() => removeRow("constructions", index)}><Trash2 /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar ${row.ref} del cálculo`} title={`Quitar ${row.ref} del cálculo (el tipo sigue en INF. CONSTRUCCIÓN)`} onClick={() => removeRows("constructions", [index])}><Trash2 /></Button>
               </CaptureSlot>
             ) : null}
           </Fragment>
@@ -2094,12 +2163,12 @@ export function CostCalculationPanel(props: {
                     aria-label={ownName ? `Vincular el nombre de la instalación ${row.ref}` : `Desvincular el nombre de la instalación ${row.ref}`}
                     title={ownName
                       ? "Nombre propio de Costos. Vincúlalo para volver a la descripción de INF. CONSTRUCCIÓN."
-                      : "Nombre vinculado con la descripción de INF. CONSTRUCCIÓN. Desvincúlalo para escribir aquí uno más breve; edad, vida útil y cantidad siguen vinculadas."}
+                      : "Nombre vinculado con la descripción de la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté. Desvincúlalo para escribir aquí uno más breve; edad, vida útil y cantidad siguen vinculadas."}
                     onClick={() => toggleNameLink(index)}
                   >
                     {ownName ? <Link2Off /> : <Link2 />}
                   </Button>
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la instalación ${row.ref}`} onClick={() => removeRow("installations", index)}><Trash2 /></Button>
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Quitar la instalación ${row.ref}`} onClick={() => removeRows("installations", [index])}><Trash2 /></Button>
                 </span>
               </CaptureSlot>
             ) : null}
@@ -2134,7 +2203,7 @@ export function CostCalculationPanel(props: {
             {figureCell(`indirects.${index}.figures.amount`, row.figures.amount ?? "", cellAt(at.indirects.amount), `costos.indirectos.${indirectPlaces.indexOf(index) + 1}`, "Importe del indirecto", setRowFigure("indirects", index, "amount"))}
             {!readOnly ? (
               <CaptureSlot at={{ table: at.indirects.table, row: rowId }}>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Quitar el indirecto" onClick={() => removeRow("indirects", index)}><Trash2 /></Button>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label="Quitar el indirecto" onClick={() => removeRows("indirects", [index])}><Trash2 /></Button>
               </CaptureSlot>
             ) : null}
           </Fragment>

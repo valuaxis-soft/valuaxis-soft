@@ -39,6 +39,7 @@ import {
   planApartadoBoundarySlots,
   planApartadoSideSlots,
   planBlockBoundarySlots,
+  planIncomingApartadoSideSlots,
   planContentDropSlots,
 } from "../../services/content-drop";
 import type { DragEndEvent } from "@dnd-kit/core";
@@ -372,11 +373,13 @@ export function BlockFlowRenderer({
     return new Map(plan.map((rowPlan) => [rowPlan.structuralRowId, rowPlan]));
   }, [landingApartadoId, activeApartadoId, shownFlow]);
 
-  // Beside, over and under the other subbloques of the Block, while one of its own is dragged.
-  const apartadoSideSlots = useMemo(
-    () => (activeApartadoId && blockFlowV2 ? planApartadoSideSlots(blockFlowV2, activeApartadoId) : null),
-    [activeApartadoId, blockFlowV2],
-  );
+  // Beside, over and under the other subbloques of the Block, while one of its own is dragged, or one of
+  // another Block that may come here (video 10.3, 03:55).
+  const apartadoSideSlots = useMemo(() => {
+    if (!blockFlowV2) return null;
+    if (activeApartadoId) return planApartadoSideSlots(blockFlowV2, activeApartadoId);
+    return landingApartadoId ? planIncomingApartadoSideSlots(blockFlowV2, landingApartadoId) : null;
+  }, [activeApartadoId, landingApartadoId, blockFlowV2]);
 
   /* ---- Render callback ---- */
   const renderItem = useMemo(
@@ -504,8 +507,9 @@ export function BlockFlowRenderer({
                 <BfApartadoDropZones
                   key={apartadoId}
                   apartadoId={apartadoId}
+                  blockId={block.id}
                   placements={apartadoSideSlots?.get(apartadoId)}
-                  activeApartadoId={activeApartadoId}
+                  activeApartadoId={landingApartadoId}
                   activeTarget={activeTarget}
                 >
                   <BfApartadoInsideDropZone

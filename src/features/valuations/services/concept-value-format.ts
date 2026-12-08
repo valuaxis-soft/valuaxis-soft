@@ -8,6 +8,9 @@ export const NUMERIC_VALUE_FORMAT_OPTIONS: Array<{ value: ConceptValueFormat; la
   // R2 (6 Dec 2026): «1,000.00 M.N.», what is used legally, first; «MXN» stays for the amounts that have it.
   { value: "mxn-mn", label: "M.N.", symbol: "M.N." },
   { value: "mxn", label: "MXN", symbol: "MXN" },
+  // Video 10.3 (rural land, 8 Dec 2026): unit values per m² and per hectare, one converted into the other.
+  { value: "mxn-m2", label: "$/m²", symbol: "$/m²" },
+  { value: "mxn-ha", label: "$/ha", symbol: "$/ha" },
   { value: "m", label: "m", symbol: "m" },
   { value: "m2", label: "m²", symbol: "m²" },
   { value: "m3", label: "m³", symbol: "m³" },
@@ -16,6 +19,8 @@ export const NUMERIC_VALUE_FORMAT_OPTIONS: Array<{ value: ConceptValueFormat; la
   { value: "cm", label: "cm", symbol: "cm" },
   { value: "mm", label: "mm", symbol: "mm" },
   { value: "ha", label: "ha", symbol: "ha" },
+  // As the agrarian surveys and the firm's Excel write it: «00-38-57.50 ha» (hectáreas-áreas-centiáreas).
+  { value: "ha-a-ca", label: "ha (00-00-00.00)", symbol: "ha" },
   { value: "in", label: "in", symbol: "in" },
   { value: "ft", label: "ft", symbol: "ft" },
   { value: "percent", label: "%", symbol: "%" },
@@ -45,6 +50,8 @@ export function isBoundaryDistanceValueFormat(value: unknown): value is ConceptV
 const FORMAT_SYMBOLS: Partial<Record<ConceptValueFormat, string>> = {
   mxn: "MXN",
   "mxn-mn": "M.N.",
+  "mxn-m2": "$/m²",
+  "mxn-ha": "$/ha",
   m: "m",
   m2: "m²",
   m3: "m³",
@@ -53,6 +60,7 @@ const FORMAT_SYMBOLS: Partial<Record<ConceptValueFormat, string>> = {
   cm: "cm",
   mm: "mm",
   ha: "ha",
+  "ha-a-ca": "ha",
   in: "in",
   ft: "ft",
   percent: "%",
@@ -65,7 +73,8 @@ const FORMAT_SYMBOLS: Partial<Record<ConceptValueFormat, string>> = {
 /*  Unit Registry — physical unit families and conversion factors       */
 /* ------------------------------------------------------------------ */
 
-type UnitFamily = "length" | "area" | "volume" | "mass";
+/** "unitPrice": pesos per unit of surface, base $/m² ($7,000,000/ha is $700/m²). */
+type UnitFamily = "length" | "area" | "volume" | "mass" | "unitPrice";
 
 type UnitDefinition = {
   id: ConceptValueFormat;
@@ -86,6 +95,10 @@ const UNIT_REGISTRY: Record<string, UnitDefinition> = {
   m2: { id: "m2", family: "area", factorToBase: 1, symbol: "m²" },
   km2: { id: "km2", family: "area", factorToBase: 1000000, symbol: "km²" },
   ha: { id: "ha", family: "area", factorToBase: 10000, symbol: "ha" },
+  "ha-a-ca": { id: "ha-a-ca", family: "area", factorToBase: 10000, symbol: "ha" },
+  // UNIT PRICE (base: $/m²)
+  "mxn-m2": { id: "mxn-m2", family: "unitPrice", factorToBase: 1, symbol: "$/m²" },
+  "mxn-ha": { id: "mxn-ha", family: "unitPrice", factorToBase: 0.0001, symbol: "$/ha" },
   // VOLUME (base: m³)
   m3: { id: "m3", family: "volume", factorToBase: 1, symbol: "m³" },
   l: { id: "l", family: "volume", factorToBase: 0.001, symbol: "L" },
@@ -110,6 +123,144 @@ export function convertUnitValue(
   if (from.family !== to.family) return null;
   const baseValue = value * from.factorToBase;
   return baseValue / to.factorToBase;
+}
+
+/**
+ * The unit a formula carries for a figure shown in `format`: a surface (m²,
+ * ha, km²) or a unit value per surface ($/m², $/ha). Hectares written as
+ * the agrarian surveys do are hectares. Any other format carries none.
+ */
+export function quantityUnit(format: ConceptValueFormat | undefined): ConceptValueFormat | undefined {
+  const unit = format ? UNIT_REGISTRY[format] : undefined;
+  if (!unit || (unit.family !== "area" && unit.family !== "unitPrice")) return undefined;
+  return unit.id === "ha-a-ca" ? "ha" : unit.id;
+}
+
+/** Whether two units measure the same thing (a surface and a surface; $/m² and $/ha). */
+export function sameUnitFamily(left: ConceptValueFormat, right: ConceptValueFormat) {
+  const a = UNIT_REGISTRY[left];
+  const b = UNIT_REGISTRY[right];
+  return Boolean(a && b && a.family === b.family);
+}
+
+export const isAreaUnit = (unit: ConceptValueFormat | undefined) => Boolean(unit && UNIT_REGISTRY[unit]?.family === "area");
+export const isUnitPriceUnit = (unit: ConceptValueFormat | undefined) => Boolean(unit && UNIT_REGISTRY[unit]?.family === "unitPrice");
+
+/** The surface a unit value is quoted on: m² for $/m², ha for $/ha. */
+export const areaOfUnitPrice = (unit: ConceptValueFormat): ConceptValueFormat => (unit === "mxn-ha" ? "ha" : "m2");
+
+/** The unit value of an amount divided by a surface: $/ha by hectares, $/m² by anything else (km² is read in m²). */
+export const unitPriceOfArea = (unit: ConceptValueFormat): { unit: ConceptValueFormat; area: ConceptValueFormat } =>
+  unit === "ha" || unit === "ha-a-ca" ? { unit: "mxn-ha", area: "ha" } : { unit: "mxn-m2", area: "m2" };
+
+/**
+ * Hectares as the agrarian surveys write them, hectáreas-áreas-centiáreas:
+ * 0.38575 ha (3,857.50 m²) is "00-38-57.50"; 12.5 ha is "12-50-00.00".
+ */
+export function formatAgrarianHectares(hectares: number): string {
+  if (!Number.isFinite(hectares)) return "";
+  // In hundredths of a m², so no float is left over between the three parts.
+  const hundredths = Math.round(Math.abs(hectares) * 1_000_000);
+  const whole = Math.floor(hundredths / 1_000_000);
+  const ares = Math.floor((hundredths % 1_000_000) / 10_000);
+  const centiares = (hundredths % 10_000) / 100;
+  const sign = hectares < 0 && hundredths > 0 ? "-" : "";
+  return `${sign}${String(whole).padStart(2, "0")}-${String(ares).padStart(2, "0")}-${centiares.toFixed(2).padStart(5, "0")}`;
+}
+
+/** "00-38-57.50" (or "0-38-57.5 ha") as hectares, 0.38575; null when it is not written that way. */
+export function parseAgrarianHectares(text: string): number | null {
+  // «2026-12-08» is a day, not 2,026 hectares.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return null;
+  const match = /^(-?)\s*(\d+)-(\d{1,2})-(\d{1,2}(?:\.\d*)?)\s*(?:ha|has|hect[aá]reas?)?\.?$/i.exec(text.trim());
+  if (!match) return null;
+  const [, sign, whole, ares, centiares] = match;
+  if (Number(ares) >= 100 || Number(centiares) >= 100) return null;
+  const hectares = Number(whole) + Number(ares) / 100 + Number(centiares) / 10_000;
+  return Number.isFinite(hectares) ? Number(`${sign}${roundTo(hectares, 8)}`) : null;
+}
+
+const roundTo = (value: number, decimals: number) => Math.round(value * 10 ** decimals) / 10 ** decimals;
+
+/** Whether a concept's value is kept in one unit and shown in another of the same kind (m² shown in ha). */
+function convertsBetween(source: ConceptValueFormat, shown: ConceptValueFormat) {
+  return source !== shown && !NON_CONVERTIBLE_FORMATS.has(source) && !NON_CONVERTIBLE_FORMATS.has(shown) && convertUnitValue(1, source, shown) !== null;
+}
+
+/** Whether a numeric concept is written in a unit other than the one it keeps its value in (or as agrarian hectares). */
+export function editsInShownUnit(concept: Pick<Concept, "type" | "valueFormat" | "sourceUnit">) {
+  if (!isNumericConcept(concept)) return false;
+  const shown = resolveConceptValueFormat(concept);
+  return shown === "ha-a-ca" || convertsBetween(resolveEffectiveSourceUnit(concept), shown);
+}
+
+/**
+ * What a concept stores for what was typed in its value field: `normalize`
+ * reads a figure as the concept always did; hectares typed as the agrarian
+ * surveys write them («00-38-57.50») are read as such where the concept
+ * shows hectares; and the figure goes to the unit the concept keeps.
+ */
+export function conceptValueFromInput(concept: Pick<Concept, "type" | "valueFormat" | "sourceUnit">, text: string, normalize: (text: string) => string) {
+  const shown = resolveConceptValueFormat(concept);
+  const agrarian = (shown === "ha" || shown === "ha-a-ca") && parseAgrarianHectares(text) !== null;
+  return conceptValueFromTyped(concept, agrarian ? text.trim() : normalize(text));
+}
+
+/**
+ * What the value field of a numeric concept shows while it is written: the
+ * figure in the unit the concept shows (video 10.3: a surface captured in m²
+ * shown in hectares is written in hectares), and the agrarian «00-38-57.50»
+ * when it shows them that way. Otherwise the value as stored.
+ */
+export function conceptEditText(concept: Pick<Concept, "type" | "value" | "valueFormat" | "sourceUnit">): string {
+  if (!editsInShownUnit(concept)) return concept.value;
+  const shown = resolveConceptValueFormat(concept);
+  const source = resolveEffectiveSourceUnit(concept);
+  const stored = storedNumber(concept.value, source);
+  if (stored === null) return concept.value;
+  const inShown = convertsBetween(source, shown) ? convertUnitValue(stored, source, shown) ?? stored : stored;
+  return shown === "ha-a-ca" ? formatAgrarianHectares(inShown) : formatConvertedNumber(inShown);
+}
+
+/**
+ * What a numeric concept stores for a figure typed in the unit it shows: the
+ * same figure in the unit it keeps its value in (0.5 typed in hectares of a
+ * surface kept in m² is 5000), and the agrarian «00-38-57.50» as hectares.
+ * Anything else is stored as given, so a concept without conversion behaves
+ * as it always did.
+ */
+function conceptValueFromTyped(concept: Pick<Concept, "type" | "valueFormat" | "sourceUnit">, typed: string): string {
+  if (!isNumericConcept(concept)) return typed;
+  const shown = resolveConceptValueFormat(concept);
+  const source = resolveEffectiveSourceUnit(concept);
+  const agrarian = shown === "ha" || shown === "ha-a-ca" ? parseAgrarianHectares(typed) : null;
+  if (!convertsBetween(source, shown)) return agrarian === null ? typed : formatConvertedNumber(agrarian);
+  const number = agrarian ?? (parseDocumentNumber(typed) ? Number(parseDocumentNumber(typed)) : null);
+  if (number === null) return typed;
+  return formatConvertedNumber(convertUnitValue(number, shown, source) ?? number);
+}
+
+/** The number a stored value stands for in its unit: hectares written as the agrarian surveys do are read as such. */
+function storedNumber(value: string, unit: ConceptValueFormat): number | null {
+  const plain = parseDocumentNumber(value);
+  if (plain) return Number(plain);
+  const agrarian = isAreaUnit(unit) || unit === "plain" ? parseAgrarianHectares(value) : null;
+  return agrarian === null ? null : unit === "plain" ? agrarian : convertUnitValue(agrarian, "ha", unit);
+}
+
+/**
+ * The unit a concept keeps its value in once its «Formato del valor»
+ * changes, or undefined to keep the one it has: the value is the figure it
+ * shows now, in the unit it shows it in, unless that figure is already a
+ * conversion. So 3,857.50 typed in m² and then shown in hectares reads
+ * 0.38575 ha, whatever unit (or none) the concept had before m².
+ */
+export function sourceUnitOnFormatChange(concept: Pick<Concept, "type" | "valueFormat" | "sourceUnit">): ConceptValueFormat | undefined {
+  const current = resolveConceptValueFormat(concept);
+  const source = resolveEffectiveSourceUnit(concept);
+  if (concept.sourceUnit === undefined && source === current) return current;
+  if (source !== current && UNIT_REGISTRY[current] && !convertsBetween(source, current)) return current;
+  return undefined;
 }
 
 /** Resolve the effective sourceUnit for a concept.
@@ -301,6 +452,10 @@ export function formatNumericValue(
 
   const format = formatMetadata.valueFormat ?? "plain";
   const sourceUnit = formatMetadata.sourceUnit ?? formatMetadata.valueFormat ?? "plain";
+  // Hectares written as the agrarian surveys do («00-38-57.50») in a concept that shows them so.
+  // In any other format such a text prints as written, as it always did.
+  const agrarian = format === "ha-a-ca" ? parseAgrarianHectares(rawValue) : null;
+  if (agrarian !== null) return `${formatAgrarianHectares(agrarian)} ha`;
   const numericValue = parseDocumentNumber(rawValue);
   if (!numericValue) return rawValue;
 
@@ -314,6 +469,13 @@ export function formatNumericValue(
     if (converted !== null) {
       displayValue = formatConvertedNumber(converted);
     }
+  }
+
+  if (format === "ha-a-ca") return `${formatAgrarianHectares(Number(displayValue))} ha`;
+  // A unit value: «$700.00/m²», «$7,000,000.00/ha».
+  if (format === "mxn-m2" || format === "mxn-ha") {
+    const num = Number(displayValue);
+    return Number.isFinite(num) ? `${formatMoneyForDocument(num)}${format === "mxn-ha" ? "/ha" : "/m²"}` : rawValue;
   }
 
   const formattedNumber = formatPlainNumber(displayValue, presentation.thousandsSeparator);

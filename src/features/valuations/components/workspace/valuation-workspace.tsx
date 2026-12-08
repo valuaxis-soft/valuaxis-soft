@@ -63,7 +63,7 @@ import { ConclusionPanel } from "@/features/valuations/components/calculation/co
 import { LiveFormulaOwnerProvider } from "@/features/valuations/components/calculation/formula-input";
 import { sectionLiveFormulaOwner } from "@/features/valuations/services/live-formulas";
 import { ConstructionCaptureAccess, ConstructionCaptureProvider } from "@/features/valuations/components/editor/construction-capture-table";
-import { withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
+import { captureScopeOf, withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
 import { CostCalculationPanel } from "@/features/valuations/components/calculation/cost-calculation-panel";
 import { IncomeCalculationPanel } from "@/features/valuations/components/calculation/income-calculation-panel";
 import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
@@ -737,6 +737,11 @@ export function ValuationWorkspace({
     included: (type: ActiveMarket["type"]) => approachIncluded(section, marketReportApproach(type)),
     onIncludedChange: (type: ActiveMarket["type"], included: boolean) =>
       updateSection(section.id, { excludedFromReport: withApproachIncluded(section, marketReportApproach(type), included) }),
+    // A switch on for a market never added is put off on opening, without «Cambios pendientes» (video 10.3, 07:21).
+    settle: (type: ActiveMarket["type"]) =>
+      updateSections((current) => current.map((item) => (item.id === section.id && approachIncluded(item, marketReportApproach(type))
+        ? { ...item, excludedFromReport: withApproachIncluded(item, marketReportApproach(type), false) }
+        : item)), { baseline: true }),
   });
   // The headers of the panel's capture tables, kept with the section and saved with the document.
   const captureHeadersOf = (section: AppSection) => ({
@@ -786,12 +791,19 @@ export function ValuationWorkspace({
                 onActiveChange={(method) => setActiveMarket(section.id, { tab: "metodos", method }, COMPARABLE_TYPES[0])}
               />
             ) : getCanonicalSectionKey(section.id) === "COSTOS" ? (
-              <CostCalculationPanel valuationId={valuationId} readOnly={!canEdit} onCalculation={calculationSync.onCostCalculation} approach={approachInReport(section, "costos")} />
+              <CostCalculationPanel
+                key={`costos-${calculationSync.costsRevision}`}
+                valuationId={valuationId}
+                readOnly={!canEdit}
+                onCalculation={calculationSync.onCostCalculation}
+                approach={approachInReport(section, "costos")}
+              />
             ) : !machinery && getCanonicalSectionKey(section.id) === "CONSTRUCCION" ? (
               // The types and installations are captured in their tables of this section (video 5.3); only a way to put one back if it is missing.
               <ConstructionCaptureAccess
                 section={section}
                 readOnly={!canEdit}
+                elsewhere={new Set(captureScopeOf(sections).values())}
                 onAdd={(kind) => updateSection(section.id, { blocks: withTemplateCaptureTable(section, kind).blocks })}
               />
             ) : getCanonicalSectionKey(section.id) === "MERCADO_RENTAS" ? (

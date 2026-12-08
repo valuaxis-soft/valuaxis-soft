@@ -812,7 +812,8 @@ export function memoryComparableCards(
   markets: Array<Pick<MarketCalculationDto, "settings" | "comparables" | "comparableValidityMonths">>,
   valuation: { id: string; folio: string; title: string | null },
   today: string,
-  options: { advertiserData?: boolean } = {},
+  /** `hectares`: false in the memory of a dictamen concluded before print rule 7, whose fichas had no surface in hectares. */
+  options: { advertiserData?: boolean; hectares?: boolean } = {},
 ): ComparableCardDto[] {
   return [...markets]
     .sort((a, b) => PRINT_ORDER.indexOf(a.settings.comparableType) - PRINT_ORDER.indexOf(b.settings.comparableType))
@@ -826,5 +827,6 @@ export function memoryComparableCards(
       history: [],
       characteristicLabels: Object.fromEntries((market.settings.characteristicFields ?? []).map((field) => [field.key, field.label])),
       fieldLabels: cardFieldLabels(market.settings),
+      ...(options.hectares === false ? { hectares: false } : {}),
     })));
 }

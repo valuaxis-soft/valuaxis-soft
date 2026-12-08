@@ -1,8 +1,9 @@
 /**
  * Video 10.1 (7 dic 2026): «en todos los lados donde se pueda ocultar o
  * desplegar, que esté la flechita». Every header that folds shows the shared
- * arrow (`DisclosureChevron`), and the interface sits on Valuaxis blue
- * surfaces with white fields, while the public site keeps its paper.
+ * arrow (`DisclosureChevron`). The interface went back to its near-white
+ * paper the next day (video 10.3) and keeps the white fields; the public
+ * site keeps its transparent ones.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -65,15 +66,18 @@ test("los botones que despliegan algo en su lugar muestran la flecha", () => {
   }
 });
 
-test("superficies azules de Valuaxis, campos blancos y la página pública con su papel", () => {
+test("el papel casi blanco de antes (video 10.3), campos blancos y la página pública con sus campos de siempre", () => {
   const css = readFileSync("src/app/globals.css", "utf8");
   const root = css.slice(css.indexOf(":root,"), css.indexOf(".dark {"));
-  assert.match(root, /--background: oklch\(0\.94 0\.032 255\)/);
-  assert.match(root, /--card: oklch\(0\.972 0\.018 255\)/);
+  // The blue surfaces of 7 Dec 2026 went back the next day: «mejor como lo teníamos, definitivamente».
+  assert.match(root, /--background: oklch\(0\.984 0\.006 255\)/);
+  assert.match(root, /--card: oklch\(0\.998 0\.002 255\)/);
+  assert.match(root, /--muted: oklch\(0\.955 0\.012 255\)/);
+  assert.match(root, /--sidebar: oklch\(0\.972 0\.008 255\)/);
   assert.match(root, /--field: oklch\(1 0 0\)/);
+  assert.match(root, /--surface-tint: oklch\(/);
   const site = css.slice(css.indexOf(".vx-site-paper {"), css.indexOf("}", css.indexOf(".vx-site-paper {")));
-  assert.match(site, /--background: oklch\(0\.984 0\.006 255\)/);
-  assert.match(site, /--card: oklch\(0\.998 0\.002 255\)/);
+  assert.match(site, /--field: transparent/);
   assert.match(readFileSync("src/app/page.tsx", "utf8"), /vx-site-paper/);
   for (const file of ["input.tsx", "textarea.tsx", "native-select.tsx", "select.tsx", "checkbox.tsx"]) {
     assert.match(readFileSync(join("src/components/ui", file), "utf8"), /bg-field/, file);

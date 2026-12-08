@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/table";
 import type { TableContent } from "@/features/valuations/model";
 import { cn } from "@/lib/utils";
-import { BOX_FRAME_PX, arrangeBoxes, boxFrameOf, boxStyleOf, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
+import { BOX_FRAME_PX, arrangeBoxes, boxFrameFor, boxFrameOf, boxStyleOf, placeBoxes, printedBoxLines, printsOnlyBoxes, type BoxRowView, type BoxView } from "../calculation/conclusion-boxes";
 import { boxRowPrintedText } from "../services/box-row-text";
 import { BOX_SHADOW_COLOR } from "../services/document-palette";
 import {
@@ -192,6 +192,8 @@ const isMarkedCell = (text: string) => /^\(\s*x\s*\)$/i.test(text.trim());
 const ALIGN_ORDER = { start: 0, center: 1, end: 2 } as const;
 const LONG_LABEL = 60;
 const BOX_ALIGN = { start: "mr-auto", center: "mx-auto", end: "ml-auto" } as const;
+/** Where a line of boxes, each as wide as what it holds, sits (print rules, entry 7). */
+const LINE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
 
 /** Boxes of one position, grouped in lines: a box joins the line while it sits further right than the one before. */
 function summaryLines(boxes: TableSummaryBox[], position: TableSummaryBox["position"]) {
@@ -251,45 +253,67 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   const documentFrame = usePagePresentation().tableFrame;
   const style = framedOnly ? boxStyleOf(tableV2) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
-  const lines = printedBoxLines(arrangeBoxes(tableV2), position, textOf);
+  // Print rules, entry 7: the lines as the editor shows them, each label measured on one line (video 10.2, 11:21).
+  const asEditor = printsWith(version, 7);
+  const lines = printedBoxLines(arrangeBoxes(tableV2, undefined, undefined, { oneLineLabels: asEditor }), position, textOf);
   if (!lines.length) return null;
   const compact = tableV2.schema?.compact === true;
   const only = printsOnlyBoxes(tableV2);
   // The thickness of their frame, when the appraiser chose one (video 9.2, 20:05); «Automático» takes the document's
   // «Marco de las tablas» once it has one (print rules, entry 5; video 9.10, 01:02: «un solo recuadro que sí tenga esos marcos»).
-  const chosenFrame = boxFrameOf(tableV2) ?? (framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null);
-  const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
-  const look = { frameWidth, framedOnly, relief: style.relief, deepShadow: printsWith(version, 6) };
+  const automaticFrame = framedOnly && documentFrame && documentFrame !== "none" ? documentFrame : null;
+  // Print rules, entry 7: a box with a frame of its own prints it (video 10.2, 18:44); none was chosen before.
+  const ownLooks = asEditor;
+  const lookOf = (box: BoxView): BoxLook => {
+    const chosenFrame = (ownLooks ? boxFrameFor(tableV2, box) : boxFrameOf(tableV2)) ?? automaticFrame;
+    const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
+    // Print rules, entry 7: no rule under the title of a box, only its frame (video 10.2, 01:55: «no tengo una configuración de las líneas… y aquí aparece esta línea»).
+    return { frameWidth, framedOnly, relief: style.relief, deepShadow: printsWith(version, 6), titleRule: !ownLooks };
+  };
   return (
     <div
       className={cn("flex flex-col gap-1.5", compact ? "leading-[1.15]" : "leading-snug", TABLE_TEXT_SIZE, TABLE_TEXT, only ? "" : position === "top" ? "mb-1.5" : compact ? "mt-1" : "mt-1.5")}
       data-table-summary={position}
     >
-      {lines.map((line) => (line.boxes.length === 1 ? (
-        <div className="flex" data-box-line="1" key={line.id}>
-          <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} look={look} alone />
-        </div>
-      ) : (
-        <div
-          className={fitted ? "flex flex-wrap items-start gap-x-2.5 gap-y-1.5" : "grid items-start gap-x-2.5"}
-          style={fitted ? undefined : { gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }}
-          data-box-line={line.boxes.length}
-          data-box-line-fit={fitted ? "" : undefined}
-          key={line.id}
-        >
-          {line.boxes.map((box) => (
-            <ConclusionBox box={box} className={fitted ? (style.fit ? FIT_CONTENT_BOX : FITTED_BOX) : "min-w-0"} textOf={textOf} look={look} key={box.id} />
-          ))}
-        </div>
-      )))}
+      {lines.map((line) => {
+        if (line.boxes.length === 1) {
+          return (
+            <div className="flex" data-box-line="1" key={line.id}>
+              <ConclusionBox box={line.boxes[0]} className={cn("max-w-full", BOX_ALIGN[line.align])} textOf={textOf} look={lookOf(line.boxes[0])} alone />
+            </div>
+          );
+        }
+        // Print rules, entry 7: each box of a line where it was placed, fitted to what it holds when chosen for it, and
+        // the ones not placed by their order, the last at the right (video 10.2, 10:07); before, all packed to the left.
+        const places = ownLooks ? placeBoxes(line, style.fit === true) : null;
+        return (
+          <div
+            className={fitted
+              // Print rules, entry 7: a line prints whole, as the editor shows it, on the side it was put on (video 10.2, 03:40 and 11:21).
+              ? (asEditor ? cn("flex flex-nowrap items-start gap-x-2.5 gap-y-1.5", LINE_SIDE[line.align]) : "flex flex-wrap items-start gap-x-2.5 gap-y-1.5")
+              : "grid items-start gap-x-2.5"}
+            style={fitted ? undefined : { gridTemplateColumns: `repeat(${line.boxes.length}, minmax(0, 1fr))` }}
+            data-box-line={line.boxes.length}
+            data-box-line-fit={fitted ? "" : undefined}
+            key={line.id}
+          >
+            {line.boxes.map((box, index) => {
+              const place = places?.[index];
+              const width = !fitted ? "min-w-0" : place ? (place.fit ? FIT_CONTENT_BOX : FITTED_BOX) : style.fit ? FIT_CONTENT_BOX : FITTED_BOX;
+              const margin = place?.margin === "both" ? "mx-auto" : place?.margin === "left" ? "ml-auto" : "";
+              return <ConclusionBox box={box} className={cn(width, fitted && margin, fitted && asEditor && "min-w-0")} textOf={textOf} look={lookOf(box)} align={place?.align} key={box.id} />;
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean };
+type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean; titleRule: boolean };
 
-function ConclusionBox({ box, className, textOf, look, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; look: BoxLook; alone?: boolean }) {
-  const { frameWidth, framedOnly, relief, deepShadow } = look;
+function ConclusionBox({ box, className, textOf, look, align, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; look: BoxLook; align?: string; alone?: boolean }) {
+  const { frameWidth, framedOnly, relief, deepShadow, titleRule } = look;
   // Print rule 6: the shadow darker, so a box shaded in the strong colour shows it too (video 9.17, 09:03; document-palette.ts).
   const shadow = relief === "shadow" && deepShadow ? { boxShadow: `2px 2px 0 ${BOX_SHADOW_COLOR}` } : {};
   const reliefClass = relief && (shadow.boxShadow ? "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : BOX_RELIEF[relief]);
@@ -307,14 +331,16 @@ function ConclusionBox({ box, className, textOf, look, alone = false }: { box: B
       data-conclusion-box={box.id}
       data-box-frame={frameWidth}
       data-box-relief={relief}
+      data-box-align={align}
     >
       {box.title ? (
         // Print rules, entry 5: its title with the format chosen (video 9.15, 02:37); bold, as always, otherwise.
         framedOnly ? (
           <p
-            className={cn("border-b px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", BOX_RULE, box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
+            className={cn("px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", titleRule && cn("border-b", BOX_RULE), box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
             style={BOX_TEXT_SIZE[box.titleStyle.size] ? { fontSize: BOX_TEXT_SIZE[box.titleStyle.size] } : undefined}
             data-conclusion-box-title=""
+            data-box-title-rule={titleRule ? "" : undefined}
             data-box-title-shade={box.titleStyle.shade === "none" ? undefined : box.titleStyle.shade}
           >
             {box.title}

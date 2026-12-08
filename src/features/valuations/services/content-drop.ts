@@ -311,6 +311,17 @@ export function planApartadoSideSlots(flow: BlockFlowV2, apartadoId: string): Ma
   return plan;
 }
 
+/**
+ * The places beside the subbloques of a Block for one coming from another
+ * Block of the section (video 10.3, 03:55: «¿por qué no puedo poner un
+ * subbloque al lado de otro?… aquí sí, por qué allá no»): the same ones it
+ * would have if it already were at the end of this Block.
+ */
+export function planIncomingApartadoSideSlots(flow: BlockFlowV2, apartadoId: string): Map<string, BlockFlowApartadoPlacement[]> {
+  const incoming: BlockFlowV2 = { ...flow, rows: [...flow.rows, { id: `incoming-${apartadoId}`, items: [{ type: "apartado", apartadoId }] }] };
+  return planApartadoSideSlots(incoming, apartadoId);
+}
+
 /** One slot before the first row and one after each row; those around row `homeIndex` change nothing. */
 function planBoundarySlots(flow: BlockFlowV2, homeIndex: number): BlockBoundarySlotPlan[] {
   const boundary = (boundaryIndex: number): ContentDropSlotState =>

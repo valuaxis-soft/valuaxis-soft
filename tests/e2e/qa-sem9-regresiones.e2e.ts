@@ -90,8 +90,15 @@ test("a new house opens clean, and with a rent market of buildings prints no lan
   await page.waitForTimeout(4_000);
   const tabs = (await page.locator("[data-section-strip] button").allInnerTexts()).map((label) => label.trim());
   // As main numbers it: one chapter for the rents, the income right after it (with the ghost it was «X–XI.» and «XII–»).
-  assert.ok(tabs.some((label) => /^X\. MERCADO RENTAS$/.test(label)), `rents take one numeral: ${tabs.join(" | ")}`);
-  assert.ok(tabs.some((label) => /^XI(–[IVX]+)?\. ENF\. INGRESOS$/.test(label)), `income follows: ${tabs.join(" | ")}`);
+  // The numerals themselves follow the chapters before them: since video 10.2 the costs print as one chapter.
+  const roman = (text: string) => [...text].reduce((total, char, index, all) => {
+    const value = ({ I: 1, V: 5, X: 10, L: 50 } as Record<string, number>)[char];
+    return total + (value < (({ I: 1, V: 5, X: 10, L: 50 } as Record<string, number>)[all[index + 1]] ?? 0) ? -value : value);
+  }, 0);
+  const rents = tabs.map((label) => /^([IVXL]+)\. MERCADO RENTAS$/.exec(label)).find(Boolean);
+  assert.ok(rents, `rents take one numeral: ${tabs.join(" | ")}`);
+  const income = tabs.map((label) => /^([IVXL]+)(–[IVXL]+)?\. ENF\. INGRESOS$/.exec(label)).find(Boolean);
+  assert.equal(income ? roman(income[1]) : 0, roman(rents[1]) + 1, `income follows: ${tabs.join(" | ")}`);
   const text = await previewText(page, /MERCADO RENTAS/);
   await shot(page, "R1-casa-rentas-sin-terrenos-en-renta");
   assert.match(text, /INMUEBLES EN RENTA/);
