@@ -13,9 +13,14 @@
 import type { Apartado, AppSection, Block, Concept, ConceptValueFormat, TableContent } from "../model";
 import {
   convertUnitValue,
+  isAreaUnit,
   isNumericConcept,
+  isUnitPriceUnit,
+  parseAgrarianHectares,
+  quantityUnit,
   resolveConceptValueFormat,
   resolveEffectiveSourceUnit,
+  sameUnitFamily,
 } from "./concept-value-format";
 import { roundDecimal, parseDecimal } from "../calculation/free-formula";
 import { boxFormulaRows, boxRowReferenceId, namedBoxRows } from "../calculation/conclusion-boxes";
@@ -58,17 +63,31 @@ function displayedIn(value: number, from: ConceptValueFormat, to: ConceptValueFo
  * is 169.78, "$ 9,000.00" is 9000, and a concept shown as a percentage is its
  * fraction (5 % is 0.05).
  */
-export function conceptSourceValue(concept: Concept, value = concept.value): SourceValue {
+export function conceptSourceValue(concept: Concept, value = concept.value, options: { units?: boolean } = {}): SourceValue {
   if (!conceptTakesFormula(concept)) return value.trim() ? { kind: "text" } : { kind: "blank" };
-  const read = readSourceNumber(value);
-  if (read.kind !== "number" || !isNumericConcept(concept)) return read;
   const format = resolveConceptValueFormat(concept);
+  // With units (print rule 7), a surface shown as the agrarian surveys write it («00-38-57.50 ha») is its hectares.
+  const read = options.units ? readConceptFigure(concept, value) : readSourceNumber(value);
+  if (read.kind !== "number" || !isNumericConcept(concept)) return read;
   const shown = displayedIn(read.value, resolveEffectiveSourceUnit(concept), format);
+  const unit = options.units ? quantityUnit(format) : undefined;
   return {
     kind: "number",
     value: format === "percent" && !value.includes("%") ? shown / 100 : shown,
-    money: read.money || format === "mxn",
+    money: read.money || format === "mxn" || isUnitPriceUnit(unit),
+    ...(unit ? { unit } : {}),
   };
+}
+
+function readConceptFigure(concept: Concept, value: string): SourceValue {
+  const read = readSourceNumber(value);
+  if (read.kind !== "text" || !isNumericConcept(concept)) return read;
+  const hectares = parseAgrarianHectares(value);
+  if (hectares === null) return read;
+  // In the unit the value is kept in, or, kept with none, in the one it shows.
+  const source = resolveEffectiveSourceUnit(concept);
+  const kept = isAreaUnit(source) ? source : resolveConceptValueFormat(concept);
+  return { kind: "number", value: isAreaUnit(kept) ? convertUnitValue(hectares, "ha", kept) ?? hectares : hectares, money: false };
 }
 
 function plainNumber(value: number, decimals: number) {
@@ -90,8 +109,19 @@ export function conceptFormulaValue(concept: Concept, result: FormulaResult, bla
   if (!isNumericConcept(concept)) return formatFormulaNumber(result.value, undefined, result.money === true);
   const format = resolveConceptValueFormat(concept);
   if (format === "mxn") return roundDecimal(result.value, 2).toFixed(2);
-  const shown = format === "percent" ? result.value * 100 : result.value;
-  return plainNumber(displayedIn(shown, format, resolveEffectiveSourceUnit(concept)), FORMULA_RESULT_MAX_DECIMALS);
+  // A surface or a unit value in the unit the concept shows (print rule 7): «=Superficie» of 3,857.50 m² in hectares is 0.38575.
+  const inShown = result.unit && quantityUnit(format) && sameUnitFamily(result.unit, format) ? convertUnitValue(result.value, result.unit, format) ?? result.value : result.value;
+  const shown = format === "percent" ? inShown * 100 : inShown;
+  const source = resolveEffectiveSourceUnit(concept);
+  const stored = displayedIn(shown, format, source);
+  return plainNumber(stored, FORMULA_RESULT_MAX_DECIMALS + extraDecimals(result.unit, stored === shown ? format : source));
+}
+
+/** The decimals a figure needs past the usual four when it goes to a larger unit: m² to hectares, four more. */
+function extraDecimals(from: ConceptValueFormat | undefined, to: ConceptValueFormat) {
+  if (!from || from === to) return 0;
+  const ratio = convertUnitValue(1, to, from);
+  return ratio && ratio > 1 ? Math.round(Math.log10(ratio)) : 0;
 }
 
 /* ================================================================== */
@@ -122,7 +152,7 @@ function tableHasFormulas(table: TableV2) {
 
 function sameResult(left: FormulaResult | undefined, right: FormulaResult) {
   if (!left || left.ok !== right.ok) return false;
-  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money) && Boolean(left.blank) === Boolean(right.blank);
+  if (left.ok && right.ok) return Object.is(left.value, right.value) && Boolean(left.money) === Boolean(right.money) && Boolean(left.blank) === Boolean(right.blank) && left.unit === right.unit;
   return !left.ok && !right.ok && left.error === right.error;
 }
 
@@ -159,8 +189,10 @@ const valueGroupKey = (concept: Concept) => (concept.valueKey ? `value:${concept
  * when nothing did, so it can run on every edit. Applying it twice changes
  * nothing.
  */
-export function applyValuationFormulas(sections: AppSection[], options: { blankAsEmpty?: boolean } = {}): AppSection[] {
+export function applyValuationFormulas(sections: AppSection[], options: { blankAsEmpty?: boolean; units?: boolean } = {}): AppSection[] {
   const blankAsEmpty = options.blankAsEmpty ?? true;
+  // Surfaces and unit values carry their unit through the formulas (print rule 7); a dictamen concluded before computes bare numbers.
+  const units = options.units ?? true;
   const tables = new Map<string, TableV2>();
   const groups = new Map<string, Concept[]>();
   let anyFormula = false;
@@ -195,7 +227,7 @@ export function applyValuationFormulas(sections: AppSection[], options: { blankA
         concepts.set(id, { kind: "formula", key, formula: owner.formula });
         formulaKeyOf.set(concept, key);
       } else {
-        concepts.set(id, { kind: "value", value: conceptSourceValue(concept, group[0].value) });
+        concepts.set(id, { kind: "value", value: conceptSourceValue(concept, group[0].value, { units }) });
       }
     }
   }
@@ -215,7 +247,7 @@ export function applyValuationFormulas(sections: AppSection[], options: { blankA
     }
   }
 
-  const results = withoutBlankMarks(evaluateFormulaWorld({ tables, concepts }), blankAsEmpty);
+  const results = withoutBlankMarks(evaluateFormulaWorld({ tables, concepts, units }), blankAsEmpty);
   const boxResultsOf = (table: TableV2) => new Map(boxFormulaRows(table).flatMap(({ key }) => {
     const result = results.concepts.get(boxRowReferenceId(table.id, key));
     return result ? [[key, result] as [string, FormulaResult]] : [];

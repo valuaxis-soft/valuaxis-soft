@@ -71,6 +71,8 @@ export type ComparableCardDto = {
    * number has, or roughly where its address falls; null when none is known yet.
    */
   location?: ComparableLocationDto | null;
+  /** False: the ficha leaves out the surface in hectares and the $/ha, as a memory concluded before print rule 7 printed it. */
+  hectares?: false;
 };
 
 export type ReviewRowDto = { comparable: ComparableDto; type: ComparableType; warnings: ComparableWarning[] };

@@ -10,7 +10,19 @@
  */
 
 import { FORMULA_FUNCTIONS, compareValues, roundDecimal, type FormulaComparison } from "../calculation/free-formula";
-import { NUMERIC_VALUE_FORMAT_OPTIONS } from "./concept-value-format";
+import type { ConceptValueFormat } from "../model";
+import {
+  NUMERIC_VALUE_FORMAT_OPTIONS,
+  areaOfUnitPrice,
+  convertUnitValue,
+  formatAgrarianHectares,
+  isAreaUnit,
+  isUnitPriceUnit,
+  parseAgrarianHectares,
+  quantityUnit,
+  sameUnitFamily,
+  unitPriceOfArea,
+} from "./concept-value-format";
 import { DEFAULT_NUMBER_PRESENTATION, withoutThousandsSeparator, type NumberPresentation } from "./number-presentation";
 import {
   getDisplayColumns,
@@ -38,7 +50,8 @@ type FormulaError = FormulaFailure["error"];
 
 /** What a cell or a concept that is not a formula contributes to one. */
 export type SourceValue =
-  | { kind: "number"; value: number; money: boolean }
+  /** `unit`: a surface or a unit value per surface, when the world reads units (`FormulaWorld.units`). */
+  | { kind: "number"; value: number; money: boolean; unit?: ConceptValueFormat }
   /** Nothing written: zero in arithmetic, left out of sums and averages. */
   | { kind: "blank" }
   /** Text that is not a number. */
@@ -55,6 +68,14 @@ export type FormulaWorld = {
   tables: ReadonlyMap<string, TableV2>;
   /** Concepts by `referenceKey(id)`. */
   concepts: ReadonlyMap<string, FormulaConceptSource>;
+  /**
+   * Surfaces and unit values carry their unit through the formula (print
+   * rule 7, video 10.3): a surface in m² read where hectares are shown is
+   * converted, m² times $/ha is computed in hectares, and an amount over a
+   * surface is a unit value per it. Off, every figure is a bare number, as a
+   * dictamen concluded before computed it.
+   */
+  units?: boolean;
 };
 
 export type FormulaWorldResults = {
@@ -103,7 +124,7 @@ export function readSourceNumber(text: string): SourceValue {
 /* ================================================================== */
 
 type Read = SourceValue | { kind: "error"; failure: FormulaFailure };
-type Value = { value: number; money: boolean };
+type Value = { value: number; money: boolean; unit?: ConceptValueFormat };
 
 type Context = {
   world: FormulaWorld;
@@ -141,7 +162,7 @@ function readResult(result: FormulaResult | undefined): Read {
   if (!result) return errorRead("CIRCULAR_REFERENCE");
   // A formula of empty cells is empty for the formulas that read it too.
   if (result.blank) return BLANK;
-  return result.ok ? { kind: "number", value: result.value, money: result.money === true } : { kind: "error", failure: result };
+  return result.ok ? { kind: "number", value: result.value, money: result.money === true, ...(result.unit ? { unit: result.unit } : {}) } : { kind: "error", failure: result };
 }
 
 
@@ -154,7 +175,27 @@ function readCell(ctx: Context, tableId: string | undefined, rowId: string, colu
   const cell = row.cells[columnId];
   if (!cell) return BLANK;
   if (cell.kind === "formula") return readResult(ctx.results.get(cellNodeKey(table.id, rowId, columnId)));
-  return readSourceNumber(cell.value);
+  const read = readSourceNumber(cell.value);
+  if (!ctx.world.units) return read;
+  const format = cell.format ?? table.columns.find((column) => column.id === columnId)?.format;
+  // A figure shown in pesos is an amount, written with its «$» or not: over a surface it is a unit value.
+  if (read.kind === "number" && format?.type === "currency" && !read.money) return readCellUnit({ ...read, money: true }, format, cell.value);
+  return readCellUnit(read, format, cell.value);
+}
+
+function readCellUnit(read: SourceValue, format: TableCellFormat | undefined, written: string): Read {
+  const unit = formatQuantityUnit(format);
+  if (!unit) return read;
+  if (read.kind === "number") return { ...read, unit };
+  // «00-47-80.00» in a cell shown in hectares is 0.478 ha.
+  const hectares = read.kind === "text" && isAreaUnit(unit) ? parseAgrarianHectares(written) : null;
+  return hectares === null ? read : { kind: "number", value: convertUnitValue(hectares, "ha", unit) ?? hectares, money: false, unit };
+}
+
+/** The unit a cell's format shows that a formula carries: a surface or a unit value per surface. */
+function formatQuantityUnit(format: TableCellFormat | undefined): ConceptValueFormat | undefined {
+  if (format?.type !== "measurement" && format?.type !== "currency") return undefined;
+  return quantityUnit(format.unit);
 }
 
 function readConcept(ctx: Context, conceptId: string): Read {
@@ -213,7 +254,7 @@ function listValues(ctx: Context, operand: FormulaOperand): Value[] | FormulaFai
   for (const cell of cells) {
     const read = readCell(ctx, cell.tableId, cell.rowId, cell.columnId);
     if (read.kind === "error") return read.failure;
-    if (read.kind === "number") values.push({ value: read.value, money: read.money });
+    if (read.kind === "number") values.push({ value: read.value, money: read.money, ...(read.unit ? { unit: read.unit } : {}) });
   }
   return values;
 }
@@ -223,13 +264,22 @@ function scalar(read: Read): FormulaResult {
   if (read.kind === "error") return read.failure;
   if (read.kind === "text") return failure("INVALID_NUMBER");
   if (read.kind === "blank") return { ok: true, value: 0, blank: true };
-  return number(read.value, read.money);
+  return number(read.value, read.money, read.unit);
 }
 
-function number(value: number, money: boolean): FormulaResult {
+function number(value: number, money: boolean, unit?: ConceptValueFormat): FormulaResult {
   if (!Number.isFinite(value)) return failure("INVALID_OPERATION", "Not a finite number");
-  return money ? { ok: true, value, money: true } : { ok: true, value };
+  const result: FormulaResult = money ? { ok: true, value, money: true } : { ok: true, value };
+  return unit ? { ...result, unit } : result;
 }
+
+/** The unit values share, when all of them are in the same one; none otherwise. */
+function commonUnit(values: Array<{ unit?: ConceptValueFormat }>): ConceptValueFormat | undefined {
+  const first = values[0]?.unit;
+  return first && values.every((item) => item.unit === first) ? first : undefined;
+}
+
+const convertedTo = (value: number, from: ConceptValueFormat, to: ConceptValueFormat) => convertUnitValue(value, from, to) ?? value;
 
 function resolveOperand(ctx: Context, operand: FormulaOperand): FormulaResult {
   switch (operand.type) {
@@ -244,7 +294,7 @@ function resolveOperand(ctx: Context, operand: FormulaOperand): FormulaResult {
       // A range where a single value is expected is its sum.
       const values = listValues(ctx, operand);
       if (!Array.isArray(values)) return values;
-      return number(values.reduce((total, item) => total + item.value, 0), values.some((item) => item.money));
+      return number(values.reduce((total, item) => total + item.value, 0), values.some((item) => item.money), commonUnit(values));
     }
   }
 }
@@ -295,7 +345,58 @@ function evaluateBinary(
   return blank ? { ...result, blank: true } : result;
 }
 
-function binaryResult(operator: FormulaBinaryOp, l: Extract<FormulaResult, { ok: true }>, r: Extract<FormulaResult, { ok: true }>, lMoney: boolean, rMoney: boolean): FormulaResult {
+type Ok = Extract<FormulaResult, { ok: true }>;
+
+/**
+ * An operation of two figures with units (print rule 7): a sum or a ratio of
+ * surfaces in different units is taken in the left one's (4,780 m² ÷ 1 ha is
+ * 0.478); a surface by a unit value is computed in the surface the value is
+ * quoted on (3,857.50 m² × $7,000,000/ha is $2,700,250); an amount over a
+ * surface is a unit value per it ($3,120,000 ÷ 0.478 ha is $6,527,196.65/ha)
+ * and an amount over a unit value is a surface. A bare number keeps the unit
+ * of the figure it scales. Null when no unit is involved.
+ */
+function unitResult(operator: FormulaBinaryOp, l: Ok, r: Ok, lMoney: boolean, rMoney: boolean): FormulaResult | null {
+  const lUnit = l.unit;
+  const rUnit = r.unit;
+  if (!lUnit && !rUnit) return null;
+  switch (operator) {
+    case "ADD":
+    case "SUBTRACT": {
+      if (lUnit && rUnit) {
+        // A surface plus a unit value is no unit at all.
+        if (!sameUnitFamily(lUnit, rUnit)) return null;
+        const right = convertedTo(r.value, rUnit, lUnit);
+        return number(operator === "ADD" ? l.value + right : l.value - right, lMoney || rMoney, lUnit);
+      }
+      return number(operator === "ADD" ? l.value + r.value : l.value - r.value, lMoney || rMoney, lUnit ?? rUnit);
+    }
+    case "MULTIPLY": {
+      if (isAreaUnit(lUnit) && isUnitPriceUnit(rUnit)) return number(convertedTo(l.value, lUnit!, areaOfUnitPrice(rUnit!)) * r.value, true);
+      if (isAreaUnit(rUnit) && isUnitPriceUnit(lUnit)) return number(convertedTo(r.value, rUnit!, areaOfUnitPrice(lUnit!)) * l.value, true);
+      if (lUnit && rUnit) return null;
+      return number(l.value * r.value, lMoney || rMoney, lUnit ?? rUnit);
+    }
+    case "DIVIDE": {
+      if (r.value === 0) return failure("DIVIDE_BY_ZERO");
+      if (lUnit && rUnit) return sameUnitFamily(lUnit, rUnit) ? number(l.value / convertedTo(r.value, rUnit, lUnit), false) : null;
+      // An amount over a surface: what it is worth per m² or per hectare.
+      if (rUnit && isAreaUnit(rUnit) && lMoney) {
+        const per = unitPriceOfArea(rUnit);
+        return number(l.value / convertedTo(r.value, rUnit, per.area), true, per.unit);
+      }
+      // An amount over a unit value: the surface it pays for.
+      if (rUnit && isUnitPriceUnit(rUnit)) return number(l.value / r.value, false, lMoney ? areaOfUnitPrice(rUnit) : undefined);
+      return number(l.value / r.value, lMoney && !rMoney, lUnit);
+    }
+    default:
+      return null;
+  }
+}
+
+function binaryResult(operator: FormulaBinaryOp, l: Ok, r: Ok, lMoney: boolean, rMoney: boolean): FormulaResult {
+  const withUnits = unitResult(operator, l, r, lMoney, rMoney);
+  if (withUnits) return withUnits;
   switch (operator) {
     case "ADD": return number(l.value + r.value, lMoney || rMoney);
     case "SUBTRACT": return number(l.value - r.value, lMoney || rMoney);
@@ -424,7 +525,7 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
       } else {
         const single = evaluate(range);
         if (!single.ok) return single;
-        values = [{ value: single.value, money: single.money === true }];
+        values = [{ value: single.value, money: single.money === true, ...(single.unit ? { unit: single.unit } : {}) }];
       }
       const comparison = criterion?.type === "function" ? CRITERION_COMPARISONS[String(criterion.name).toUpperCase()] : undefined;
       const against = evaluate(comparison && criterion.type === "function" && Array.isArray(criterion.args) ? criterion.args[0] : criterion);
@@ -433,8 +534,8 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
       if (name === "COUNTIF") return { ok: true, value: met.length };
       const total = met.reduce((sum, item) => sum + item.value, 0);
       const money = met.some((item) => item.money);
-      if (name === "SUMIF") return number(total, money);
-      return met.length ? number(total / met.length, money) : { ...failure("DIVIDE_BY_ZERO", "AVERAGEIF met nothing"), ...(values.length ? {} : { blank: true }) };
+      if (name === "SUMIF") return number(total, money, commonUnit(met));
+      return met.length ? number(total / met.length, money, commonUnit(met)) : { ...failure("DIVIDE_BY_ZERO", "AVERAGEIF met nothing"), ...(values.length ? {} : { blank: true }) };
     }
     case "IFERROR": {
       if (args.length !== 2) return failure("INVALID_OPERATION", "IFERROR needs 2 args (expression, fallback)");
@@ -486,7 +587,7 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
         if (list.length) blank = false;
       }
       if (index === 0 || !MONEY_OF_FIRST.has(name)) values.push(...list);
-      else values.push(...list.map((item) => ({ ...item, money: false })));
+      else values.push(...list.map((item) => ({ value: item.value, money: false })));
       continue;
     }
     const result = evaluate(arg);
@@ -495,9 +596,13 @@ function evaluateFunction(ctx: Context, rawName: string, args: FormulaExpression
       readsSomething = true;
       if (!result.blank) blank = false;
     }
-    values.push({ value: result.value, money: result.money === true && (index === 0 || !MONEY_OF_FIRST.has(name)) });
+    const kept = index === 0 || !MONEY_OF_FIRST.has(name);
+    values.push({ value: result.value, money: result.money === true && kept, ...(result.unit && kept ? { unit: result.unit } : {}) });
   }
-  const result = number(fn(values.map((item) => item.value)), KEEPS_MONEY.has(name) && values.some((item) => item.money));
+  // A sum, an average, a minimum… of surfaces in one unit is a surface in it; a product of them is not.
+  const unitArgs = MONEY_OF_FIRST.has(name) ? values.slice(0, 1) : values;
+  const unit = KEEPS_MONEY.has(name) && name !== "PRODUCT" ? commonUnit(unitArgs) : undefined;
+  const result = number(fn(values.map((item) => item.value)), KEEPS_MONEY.has(name) && values.some((item) => item.money), unit);
   return readsSomething && blank ? { ...result, blank: true } : result;
 }
 
@@ -777,13 +882,23 @@ export function getCellDisplayValue(
   // Nothing it reads is captured yet: blank, not «$0.00» (print rule 3; a dictamen concluded before has no blank marks).
   // An error stays one (FAL-07: «=A1/B1» with B1 empty says #DIV/0!).
   if (result.blank) return "";
+  // A surface or a unit value (print rule 7) shows in the unit of its column when the cell has none of its own:
+  // «=A1/B1» in the column «$/ha» reads per hectare.
+  const columnFormat = table.columns.find((column) => column.id === columnId)?.format;
+  const format = cell.format ?? (result.unit && formatQuantityUnit(columnFormat) && sameUnitFamily(result.unit, formatQuantityUnit(columnFormat)!) ? columnFormat : undefined);
   // The resultant factor and any factor computed by a formula show two decimals unless the cell was given a format.
-  if (factor && !cell.format && !result.money) return formatFactor(result.value, presentation, decimals);
+  if (factor && !format && !result.money) return formatFactor(result.value, presentation, decimals);
   // The table's decimals apply to every result without a format of its own.
-  if (!cell.format && decimals !== undefined) {
+  if (!format && decimals !== undefined) {
     return formatFormulaNumber(result.value, { type: result.money ? "currency" : "number", precision: decimals }, result.money === true, presentation);
   }
-  return formatFormulaNumber(result.value, cell.format, result.money === true, presentation);
+  return formatFormulaNumber(valueInFormatUnit(result, format), format, result.money === true, presentation);
+}
+
+/** A result with a unit in the unit its cell shows (print rule 7): 3,857.50 m² in a cell in hectares is 0.38575. */
+function valueInFormatUnit(result: Extract<FormulaResult, { ok: true }>, format: TableCellFormat | undefined) {
+  const shown = formatQuantityUnit(format);
+  return result.unit && shown && sameUnitFamily(result.unit, shown) ? convertedTo(result.value, result.unit, shown) : result.value;
 }
 
 /**
@@ -844,6 +959,8 @@ export function formatFormulaNumber(value: number, format: TableCellFormat | und
   switch (format.type) {
     case "currency": {
       const money = currencyFormat(format.precision ?? 2).format(rounded(format.precision ?? 2));
+      if (format.unit === "mxn-m2") return `${money}/m²`;
+      if (format.unit === "mxn-ha") return `${money}/ha`;
       return format.unit === "mxn-mn" ? `${money} M.N.` : money;
     }
     case "percent":
@@ -855,6 +972,8 @@ export function formatFormulaNumber(value: number, format: TableCellFormat | und
         useGrouping,
       }).format(rounded(format.precision ?? 6));
     case "measurement": {
+      // Hectares as the agrarian surveys write them: «00-47-80.00 ha».
+      if (format.unit === "ha-a-ca") return `${formatAgrarianHectares(value)} ha`;
       // The symbol the concepts print ("m²", not "m2"); a firm's unit as it was typed.
       const unitSymbol = UNIT_SYMBOLS.get(format.unit ?? "m") ?? format.unit ?? "m";
       const unitLabel = format.unit === "custom" || !format.unit ? format.customUnit?.trim() || unitSymbol : unitSymbol;
