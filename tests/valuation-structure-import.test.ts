@@ -448,3 +448,21 @@ test("importing without data, or a person's datum, does not blank the one of thi
     assert.equal(resolveEffectiveConcept(byLabel(sections, label, "datos")[0], all).value, "Del destino", label);
   }
 });
+
+test("video 10.3, 06:10: a Block imported after the appraiser's own does not force a new page; one that replaces a section keeps it", () => {
+  const source = sourceDocument();
+  const datos = source.find((item) => item.id === "datos")!;
+  datos.blocks = [{ ...datos.blocks[0], pageBreak: "new-page", startOnNewPage: true }, { ...datos.blocks[1], pageBreak: "continue", startOnNewPage: false }];
+  const tree = importTree(source);
+  const [generales, zona] = datosIn(tree).blocks;
+  const destination = destinationDocument([block("mio", [concept("d-mio", "Dato mío", "valor mío")])]);
+  const breaks = (sections: AppSection[]) => sections.find((item) => item.id === "datos")!.blocks.map((item) => [item.title, item.pageBreak ?? "auto", Boolean(item.startOnNewPage)]);
+  // Blocks chosen one by one go after his own: they follow what is above them; «Continuar» stays.
+  const blocks = importStructure(destination, "datos", planImport(tree, select(tree, [...blockLeaves(generales), ...blockLeaves(zona)]), destination));
+  assert.deepEqual(breaks(blocks.sections), [["MIO", "auto", false], ["GENERALES", "auto", false], ["ZONA", "continue", false]]);
+  // Added at the end of a whole section with content: the same.
+  const plan = planImport(tree, select(tree, [], "datos"), destination);
+  assert.deepEqual(breaks(importStructure(destination, "datos", plan, { conflict: "append" }).sections).slice(1), [["GENERALES", "auto", false], ["ZONA", "continue", false]]);
+  // Replacing the section, the source's pages come as they were.
+  assert.deepEqual(breaks(importStructure(destination, "datos", plan, { conflict: "replace" }).sections), [["GENERALES", "new-page", true], ["ZONA", "continue", false]]);
+});
