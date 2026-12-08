@@ -1,12 +1,13 @@
 /**
- * The statistical methods in the dictamen: a block "MÉTODOS ALTERNATIVOS
- * PARA ESTIMACIÓN DE VALOR" (once "APLICACIÓN ESTADÍSTICA") per market, in
- * the section of the same name (once after the market's pages), with the
- * criteria and their scales, the regression (a brief table, its equation,
- * constants and variables, and the conclusion last) and the goal programming
- * (its coefficients and the conclusion), each only when the appraiser turns
- * "Mostrar en el dictamen" on and it can be computed; and, if asked, the
- * table that sets them beside the market's homologation. None is adopted.
+ * The statistical methods in the dictamen, in the section «MÉTODOS
+ * ALTERNATIVOS»: a block per method and market (until 7 Dec 2026 one
+ * «MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR» per market with both), every
+ * market's regression first and then every market's goal programming. Each
+ * with its own criteria and scales and its data, then the regression (a brief
+ * table, its equation, constants and variables, and the conclusion last) or
+ * the goal programming (its coefficients and the conclusion), only when the
+ * appraiser turns "Mostrar en el dictamen" on and it can be computed; and, if
+ * asked, the table that sets it beside the market's homologation. None is adopted.
  * The technical tables (sums and products, statistics, analysis of variance,
  * coefficients, deviations and contributions) go to the calculation memory,
  * and to the dictamen only if the appraiser marks them (video 5.3).
@@ -43,20 +44,20 @@ import {
   computeStatisticalGoal,
   computeStatisticalRegression,
   fieldLabel,
+  goalView,
   GOAL_EXTRA_TABLES,
   REGRESSION_EXTRA_TABLES,
   formatScaleValue,
   scaleValues,
+  showsComparison,
   subjectAreaOf,
   type GoalExtraTable,
   type RegressionExtraTable,
   type StatisticalCalculationDto,
+  type StatisticalMethod,
   type StatisticalRegressionResult,
   type StatisticalVariableDto,
 } from "./statistical-types";
-
-/** The title of the block, as the appraiser renamed the apartado (observation 4.12). */
-export const STATISTICAL_BLOCK_TITLE = "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR";
 
 const prefixFor = (type: ComparableType) => `${GENERATED_BLOCK_PREFIX}estadistico-${type.toLowerCase()}`;
 
@@ -558,7 +559,22 @@ export function workedSplitTables(blocks: Block[]): ReadonlySet<string> {
   }));
 }
 
-/** The block of the apartado, or none while nothing is to print. `worked`: see `workedSplitTables`. */
+/** The block of each method in the section: `motor-estadistico-<tipo>-metodo-regresion`, `…-metodo-metas`. */
+const methodBlockId = (type: ComparableType, method: StatisticalMethod) => `${prefixFor(type)}-metodo-${method === "regression" ? "regresion" : "metas"}`;
+
+/** The title of each method's block (audio of 7 Dec 2026: «todo lo referente a un cálculo… y todo lo del otro»). */
+const METHOD_BLOCK_TITLES: Record<StatisticalMethod, string> = {
+  regression: "REGRESIÓN LINEAL MÚLTIPLE",
+  goal: "PROGRAMACIÓN POR METAS",
+};
+
+/**
+ * The blocks of the apartado, or none while nothing is to print: one per
+ * method (audio of 7 Dec 2026), each with its own comparables and criteria,
+ * its tables and its conclusion, and its comparison with the market if asked.
+ * The regression keeps the ids its tables had in the block of both methods,
+ * so the format the appraiser gave them stays. `worked`: see `workedSplitTables`.
+ */
 export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto, worked?: ReadonlySet<string>): Block[] {
   const { settings } = calculation;
   // "Agregar al informe valuatorio" off, or the calculation taken away: nothing of this type prints.
@@ -570,40 +586,89 @@ export function statisticalDocumentBlocks(calculation: StatisticalCalculationDto
   const goal = settings.goal.enabled && settings.goal.showInDictamen ? computeStatisticalGoal(calculation) : null;
   const regressionShown = regression?.ok ? regression.result : null;
   const goalShown = goal?.outcome.ok ? goal.outcome.fit : null;
-  if (!regressionShown && !goalShown) return [];
-  const comparison = settings.showComparison ? comparisonTable(calculation, prefix, { regression: Boolean(regressionShown), goal: Boolean(goalShown) }) : null;
-  const unitColumn = Boolean(regressionShown) && settings.dependent === "UNIT_VALUE";
-  const apartados = [
-    generatedApartado(`${prefix}-datos`, `CRITERIOS, CODIFICACIÓN Y DATOS ${scope}`, { tables: dataTables(calculation, prefix, unitColumn, worked) }),
-    ...(regressionShown ? [generatedApartado(`${prefix}-regresion`, `${(settings.regression.title || DEFAULT_REGRESSION_TITLE).toUpperCase()} ${scope}`, {
-      tables: printedTables(regressionSpecs(calculation, regressionShown, `${prefix}-regresion`, worked), REGRESSION_EXTRA_TABLES, settings.regression.printedTables),
-    })] : []),
-    ...(goalShown ? [generatedApartado(`${prefix}-metas`, `${(settings.goal.title || DEFAULT_GOAL_TITLE).toUpperCase()} ${scope}`, {
-      tables: printedTables(goalSpecs(calculation, goalShown, `${prefix}-metas`), GOAL_EXTRA_TABLES, settings.goal.printedTables),
-    })] : []),
-    ...(comparison ? [generatedApartado(`${prefix}-comparacion`, `COMPARACIÓN DE MÉTODOS ${scope}`, { tables: [comparison] })] : []),
-  ];
-  return [generatedBlock(prefix, STATISTICAL_BLOCK_TITLE, { apartados })];
+  const comparison = (method: StatisticalMethod, id: string) => (showsComparison(settings, method)
+    ? comparisonTable(calculation, id, { regression: method === "regression", goal: method === "goal" })
+    : null);
+  const blocks: Block[] = [];
+  if (regressionShown) {
+    const table = comparison("regression", `${prefix}-comparacion`);
+    blocks.push(generatedBlock(methodBlockId(type, "regression"), `${METHOD_BLOCK_TITLES.regression} ${scope}`, {
+      apartados: [
+        generatedApartado(`${prefix}-datos`, `CRITERIOS, CODIFICACIÓN Y DATOS ${scope}`, { tables: dataTables(calculation, prefix, settings.dependent === "UNIT_VALUE", worked) }),
+        generatedApartado(`${prefix}-regresion`, `${(settings.regression.title || DEFAULT_REGRESSION_TITLE).toUpperCase()} ${scope}`, {
+          tables: printedTables(regressionSpecs(calculation, regressionShown, `${prefix}-regresion`, worked), REGRESSION_EXTRA_TABLES, settings.regression.printedTables),
+        }),
+        ...(table ? [generatedApartado(`${prefix}-comparacion`, `COMPARACIÓN CON EL ENFOQUE DE MERCADO ${scope}`, { tables: [table] })] : []),
+      ],
+    }));
+  }
+  if (goalShown) {
+    const table = comparison("goal", `${prefix}-metas-comparacion`);
+    blocks.push(generatedBlock(methodBlockId(type, "goal"), `${METHOD_BLOCK_TITLES.goal} ${scope}`, {
+      apartados: [
+        generatedApartado(`${prefix}-metas-datos`, `CRITERIOS, CODIFICACIÓN Y DATOS ${scope}`, { tables: dataTables(goalView(calculation), `${prefix}-metas`, false, worked) }),
+        generatedApartado(`${prefix}-metas`, `${(settings.goal.title || DEFAULT_GOAL_TITLE).toUpperCase()} ${scope}`, {
+          tables: printedTables(goalSpecs(calculation, goalShown, `${prefix}-metas`), GOAL_EXTRA_TABLES, settings.goal.printedTables),
+        }),
+        ...(table ? [generatedApartado(`${prefix}-metas-comparacion`, `COMPARACIÓN CON EL ENFOQUE DE MERCADO ${scope}`, { tables: [table] })] : []),
+      ],
+    }));
+  }
+  return blocks;
 }
 
 /** The order the markets print in: land before buildings for sale, buildings before land for rent. */
 const PRINT_ORDER: ComparableType[] = ["TERRENO_VENTA", "INMUEBLE_VENTA", "INMUEBLE_RENTA", "TERRENO_RENTA"];
 
+const STATISTICAL_BLOCK = new RegExp(`^${GENERATED_BLOCK_PREFIX}estadistico-(${PRINT_ORDER.map((type) => type.toLowerCase()).join("|")})(?:-metodo-(regresion|metas))?$`);
+
 /**
- * The market's block in the section «Métodos alternativos» (V7.3-19): where it
- * was, or before the blocks of the markets that print after it, so the
- * markets keep the books' order whichever is captured first.
+ * Where a block of the apartado prints: first every market's regression, then
+ * every market's goal programming, each in the books' order of the markets
+ * (audio of 7 Dec 2026: «primero muestro todo lo de terrenos y luego todo lo de
+ * inmuebles, pero dentro de su pestañita de regresión lineal»). The block of
+ * both methods of before goes where its regression would. Null: not one of them.
+ */
+export function statisticalBlockRank(block: Pick<Block, "id">): number | null {
+  const match = STATISTICAL_BLOCK.exec(block.id.toLowerCase());
+  if (!match) return null;
+  const type = PRINT_ORDER.findIndex((item) => item.toLowerCase() === match[1]);
+  return (match[2] === "metas" ? PRINT_ORDER.length : 0) + type;
+}
+
+/** The method a block of the apartado prints; null for the block of both methods of before, or another block. */
+export function statisticalBlockMethod(block: Pick<Block, "id">): StatisticalMethod | null {
+  const match = STATISTICAL_BLOCK.exec(block.id.toLowerCase());
+  return match?.[2] === "metas" ? "goal" : match?.[2] === "regresion" ? "regression" : null;
+}
+
+/** The section with the blocks of the apartado in their order, each in a place one of them held; the appraiser's own blocks stay where they are. */
+function inStatisticalOrder(section: AppSection): AppSection {
+  const places = section.blocks.flatMap((block, index) => (statisticalBlockRank(block) === null ? [] : [index]));
+  const ordered = places.map((index) => section.blocks[index]).sort((a, b) => (statisticalBlockRank(a) as number) - (statisticalBlockRank(b) as number));
+  if (ordered.every((block, index) => block === section.blocks[places[index]])) return section;
+  const blocks = [...section.blocks];
+  places.forEach((place, index) => { blocks[place] = ordered[index]; });
+  return { ...section, blocks };
+}
+
+/**
+ * A market's blocks in the section «Métodos alternativos» (V7.3-19): where
+ * they were, or before the first block that prints after them, so the
+ * methods and the markets keep their order (`statisticalBlockRank`) whichever
+ * is captured first.
  */
 export function withStatisticalBlocks(section: AppSection, type: ComparableType, blocks: Block[]): AppSection {
   const prefix = prefixFor(type);
-  const later = PRINT_ORDER.slice(PRINT_ORDER.indexOf(type) + 1).map(prefixFor);
-  return replaceGeneratedBlocks(section, (block) => block.id.startsWith(prefix), blocks, {
+  const first = Math.min(...blocks.map((block) => statisticalBlockRank(block) ?? Number.POSITIVE_INFINITY));
+  const replaced = replaceGeneratedBlocks(section, (block) => block.id.startsWith(prefix), blocks, {
     position: "end",
     placeAmong: (kept) => {
-      const next = kept.findIndex((block) => later.some((other) => block.id.startsWith(other)));
+      const next = kept.findIndex((block) => (statisticalBlockRank(block) ?? -1) > first);
       return next === -1 ? null : next;
     },
   });
+  return inStatisticalOrder(replaced);
 }
 
 /**

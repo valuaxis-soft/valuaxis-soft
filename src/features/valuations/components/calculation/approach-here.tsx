@@ -2,8 +2,12 @@ import { MapPin } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** The calculations other than the markets that carry their «Estás en» bar. */
-export type ApproachHereKey = "COSTOS" | "INGRESOS" | "METODOS_ALTERNATIVOS";
+/**
+ * The calculations other than the markets that carry their «Estás en» bar.
+ * The alternative methods carry theirs with a tab per method, as the markets
+ * (`HereTabs`, audio of 7 Dec 2026), in the turquoise they had here.
+ */
+export type ApproachHereKey = "COSTOS" | "INGRESOS";
 
 /**
  * The colour and the name of each one (video 9.5, 06:10: «agregar a esta
@@ -13,7 +17,6 @@ export type ApproachHereKey = "COSTOS" | "INGRESOS" | "METODOS_ALTERNATIVOS";
 export const APPROACH_HERE: Record<ApproachHereKey, { label: string; here: string }> = {
   COSTOS: { label: "Enfoque de costos", here: "border-chart-2 bg-approach-cost" },
   INGRESOS: { label: "Enfoque de ingresos", here: "border-chart-3 bg-approach-income" },
-  METODOS_ALTERNATIVOS: { label: "Métodos alternativos", here: "border-status-turquesa bg-approach-methods" },
 };
 
 export const isApproachHereKey = (key: string): key is ApproachHereKey => key in APPROACH_HERE;

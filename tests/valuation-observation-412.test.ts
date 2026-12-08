@@ -7,7 +7,6 @@ import {
 } from "../src/features/valuations/calculation/adopted-value-check";
 import { marketDocumentBlocks } from "../src/features/valuations/calculation/market-document";
 import { defaultMarketSettings, toMarketEngineInput, type ComparableDto, type MarketCalculationDto } from "../src/features/valuations/calculation/market-types";
-import { STATISTICAL_BLOCK_TITLE } from "../src/features/valuations/calculation/statistical-document";
 import { defaultStatisticalSettings, withFoundComparables } from "../src/features/valuations/calculation/statistical-types";
 import { DEFAULT_ENGINE_CONFIG } from "../src/features/valuations/engine/config";
 import { computeMarketApproach } from "../src/features/valuations/engine/market";
@@ -103,8 +102,7 @@ test("comparables of the appraiser's base become rows of the alternative methods
   assert.equal(again.added, 0, "one already brought is not brought twice");
 });
 
-test("the statistical apartado prints and remembers itself as alternative methods", () => {
-  assert.equal(STATISTICAL_BLOCK_TITLE, "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR");
+test("the statistical apartado remembers itself as alternative methods", () => {
   const settings = defaultStatisticalSettings("TERRENO_VENTA");
   const [run] = statisticalRuns([{
     settings: { ...settings, regression: { ...settings.regression, enabled: true } },

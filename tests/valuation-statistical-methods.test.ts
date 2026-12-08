@@ -212,9 +212,10 @@ const cellsOf = (table: TableV2, row: number) => table.columns.map((column) => {
 });
 
 test("the dictamen prints the goal programming briefly, the conclusion last; deviations and contributions only if marked", () => {
-  const [block] = statisticalDocumentBlocks(solvedGoal());
-  assert.equal(block.id, "motor-estadistico-inmueble_venta");
-  assert.equal(block.title, "MÉTODOS ALTERNATIVOS PARA ESTIMACIÓN DE VALOR");
+  const [block, ...others] = statisticalDocumentBlocks(solvedGoal());
+  assert.equal(others.length, 0, "the regression is off: only the goal programming's block");
+  assert.equal(block.id, "motor-estadistico-inmueble_venta-metodo-metas");
+  assert.equal(block.title, "PROGRAMACIÓN POR METAS (INMUEBLES EN VENTA)");
   assert.deepEqual(block.apartados.map((apartado) => apartado.title), [
     "CRITERIOS, CODIFICACIÓN Y DATOS (INMUEBLES EN VENTA)", "CÁLCULO POR EL MÉTODO DE PROGRAMACIÓN POR METAS (INMUEBLES EN VENTA)",
   ]);
@@ -324,21 +325,42 @@ test("nothing prints until a method is marked and solved; the market no longer p
   assert.equal(marketDocumentBlocks(legacyMarket(), null).length, 1, "the market's own block only");
 });
 
-test("V7.3-19: each market's block goes in the section of the alternative methods, in the books' order, and leaves when nothing is shown", () => {
+test("V7.3-19 and audio of 7 Dec 2026: every market's regression prints first, then every market's goal programming, in the books' order", () => {
   const legacy = statisticalFromMarket(legacyMarket());
   assert.ok(legacy);
   const blank = { title: "M", sectionLabel: "", enabled: true, required: false, concepts: [], apartados: [], tables: [], images: [] };
   const section = { id: "metodosAlternativos", label: "XII", title: "MÉTODOS ALTERNATIVOS", sourceFile: "", enabled: true, required: false, blocks: [{ ...blank, id: "propio" }] };
   const buildings = withStatisticalBlocks(section, "INMUEBLE_VENTA", statisticalDocumentBlocks(dto(legacy)));
-  assert.deepEqual(buildings.blocks.map((block) => block.id), ["propio", "motor-estadistico-inmueble_venta"]);
-  // Land prints before buildings whichever is captured first.
-  const land = withStatisticalBlocks(buildings, "TERRENO_VENTA", [{ ...blank, id: "motor-estadistico-terreno_venta" }]);
-  assert.deepEqual(land.blocks.map((block) => block.id), ["propio", "motor-estadistico-terreno_venta", "motor-estadistico-inmueble_venta"]);
-  const removed = withStatisticalBlocks(land, "INMUEBLE_VENTA", []);
-  assert.deepEqual(removed.blocks.map((block) => block.id), ["propio", "motor-estadistico-terreno_venta"]);
+  assert.deepEqual(buildings.blocks.map((block) => block.id), ["propio", "motor-estadistico-inmueble_venta-metodo-regresion"]);
+  const methods = (type: string) => [{ ...blank, id: `motor-estadistico-${type}-metodo-regresion` }, { ...blank, id: `motor-estadistico-${type}-metodo-metas` }];
+  // Land prints before buildings whichever is captured first, and the goal programming after every regression.
+  const land = withStatisticalBlocks(buildings, "TERRENO_VENTA", methods("terreno_venta"));
+  assert.deepEqual(land.blocks.map((block) => block.id), [
+    "propio", "motor-estadistico-terreno_venta-metodo-regresion", "motor-estadistico-inmueble_venta-metodo-regresion", "motor-estadistico-terreno_venta-metodo-metas",
+  ]);
+  const rents = withStatisticalBlocks(land, "INMUEBLE_RENTA", methods("inmueble_renta"));
+  const all = withStatisticalBlocks(rents, "INMUEBLE_VENTA", methods("inmueble_venta"));
+  assert.deepEqual(all.blocks.map((block) => block.id), [
+    "propio",
+    "motor-estadistico-terreno_venta-metodo-regresion", "motor-estadistico-inmueble_venta-metodo-regresion", "motor-estadistico-inmueble_renta-metodo-regresion",
+    "motor-estadistico-terreno_venta-metodo-metas", "motor-estadistico-inmueble_venta-metodo-metas", "motor-estadistico-inmueble_renta-metodo-metas",
+  ]);
+  // Written again with nothing changed: the same section, so the editor has nothing pending.
+  assert.equal(withStatisticalBlocks(all, "INMUEBLE_VENTA", all.blocks.filter((block) => block.id.startsWith("motor-estadistico-inmueble_venta"))), all);
+  const removed = withStatisticalBlocks(all, "INMUEBLE_VENTA", []);
+  assert.deepEqual(removed.blocks.filter((block) => block.id.includes("inmueble_venta")), []);
+  assert.equal(removed.blocks.length, 5);
+
+  // The block of both methods of before is written again as the two of now, in the order of now.
+  const before = { ...section, blocks: [{ ...blank, id: "propio" }, { ...blank, id: "motor-estadistico-terreno_venta" }, { ...blank, id: "motor-estadistico-inmueble_venta" }] };
+  const again = withStatisticalBlocks(withStatisticalBlocks(before, "TERRENO_VENTA", methods("terreno_venta")), "INMUEBLE_VENTA", methods("inmueble_venta"));
+  assert.deepEqual(again.blocks.map((block) => block.id), [
+    "propio", "motor-estadistico-terreno_venta-metodo-regresion", "motor-estadistico-inmueble_venta-metodo-regresion",
+    "motor-estadistico-terreno_venta-metodo-metas", "motor-estadistico-inmueble_venta-metodo-metas",
+  ]);
 
   // A valuation saved before: the block the market section kept leaves it, and nothing else does.
-  const market = { id: "mercadoVenta", label: "VII", title: "MERCADO", sourceFile: "", enabled: true, required: false, blocks: [{ ...blank, id: "motor-mercado-inmueble_venta-enfoque" }, ...buildings.blocks.slice(1), { ...blank, id: "plantilla" }] };
+  const market = { id: "mercadoVenta", label: "VII", title: "MERCADO", sourceFile: "", enabled: true, required: false, blocks: [{ ...blank, id: "motor-mercado-inmueble_venta-enfoque" }, { ...blank, id: "motor-estadistico-inmueble_venta" }, { ...blank, id: "plantilla" }] };
   assert.deepEqual(withoutStatisticalBlocks(market, "INMUEBLE_VENTA").blocks.map((block) => block.id), ["motor-mercado-inmueble_venta-enfoque", "plantilla"]);
   const untouched = withoutStatisticalBlocks(market, "TERRENO_VENTA");
   assert.equal(untouched, market, "no block of that market: the same section");
@@ -389,27 +411,32 @@ async function bothMethods(regressionShown: boolean, goalShown: boolean): Promis
   return { ...draft, goal: { problem: stated.problem, solution: await solveGoalProgram(stated.problem) } };
 }
 
-const comparisonMethods = (calculation: StatisticalCalculationDto) => {
-  const apartado = statisticalDocumentBlocks(calculation)[0]?.apartados.find((item) => item.id.endsWith("-comparacion"));
-  if (!apartado) return null;
+/** The methods each block's comparison lists, by the block's method. */
+const comparisonMethods = (calculation: StatisticalCalculationDto) => Object.fromEntries(statisticalDocumentBlocks(calculation).flatMap((block) => {
+  const apartado = block.apartados.find((item) => item.id.endsWith("-comparacion"));
+  if (!apartado) return [];
   const [table] = apartado.tables.map((item) => ensureTableV2(item) as TableV2);
-  return table.rows.map((_, row) => cellsOf(table, row)[0]);
-};
+  return [[block.id.endsWith("-metas") ? "goal" : "regression", table.rows.map((_, row) => cellsOf(table, row)[0])]];
+})) as Partial<Record<"regression" | "goal", string[]>>;
 
-test("the dictamen's comparison lists only the methods it prints (V5.4-17): a hidden regression or goal programming is not in it", async () => {
+test("each method's block compares only that method with the market (audio of 7 Dec 2026; V5.4-17)", async () => {
   const both = await bothMethods(true, true);
   assert.ok(computeStatisticalRegression(both)?.ok, "the regression resolves");
   assert.ok(computeStatisticalGoal(both)?.outcome.ok, "the goal programming resolves");
-  assert.deepEqual(comparisonMethods(both)?.slice(-2), ["Regresión lineal múltiple (RLM)", "Programación por metas (PM)"]);
-  // «Mostrar en el dictamen» off in the regression: its row leaves the comparison too.
+  const tables = comparisonMethods(both);
+  assert.deepEqual(tables.regression?.slice(-2), ["Mediana homologada", "Regresión lineal múltiple (RLM)"]);
+  assert.deepEqual(tables.goal?.slice(-2), ["Mediana homologada", "Programación por metas (PM)"]);
+  // «Mostrar en el dictamen» off in the regression: its block and its comparison leave the dictamen.
   const withoutRegression = comparisonMethods(await bothMethods(false, true));
-  assert.ok(withoutRegression);
-  assert.ok(!withoutRegression.includes("Regresión lineal múltiple (RLM)"), withoutRegression.join(" | "));
-  assert.ok(withoutRegression.includes("Programación por metas (PM)"));
+  assert.equal(withoutRegression.regression, undefined);
+  assert.ok(withoutRegression.goal?.includes("Programación por metas (PM)"));
   const withoutGoal = comparisonMethods(await bothMethods(true, false));
-  assert.ok(withoutGoal);
-  assert.ok(!withoutGoal.includes("Programación por metas (PM)"), withoutGoal.join(" | "));
-  assert.ok(withoutGoal.includes("Regresión lineal múltiple (RLM)"));
+  assert.equal(withoutGoal.goal, undefined);
+  assert.ok(withoutGoal.regression?.includes("Regresión lineal múltiple (RLM)"));
+  // Each method's own «Mostrar en el dictamen» of its comparison; missing, the apartado's of before.
+  const only = await bothMethods(true, true);
+  only.settings.goal = { ...only.settings.goal, showComparison: false };
+  assert.deepEqual(Object.keys(comparisonMethods(only)), ["regression"]);
   // The panel's comparison, a reference for the appraiser, still sets every method that resolves.
   assert.deepEqual(methodComparison(await bothMethods(false, false)).slice(-2).map((row) => row.method), ["Regresión lineal múltiple (RLM)", "Programación por metas (PM)"]);
 });
@@ -429,8 +456,8 @@ test("every table of the alternative methods prints as wide as its content by de
   const calculation = await bothMethods(true, true);
   calculation.settings.regression = { ...calculation.settings.regression, printedTables: ["products", "statistics", "anova", "coefficients"] };
   calculation.settings.goal = { ...calculation.settings.goal, printedTables: ["deviations", "contributions"] };
-  const tables = statisticalDocumentBlocks(calculation)[0].apartados.flatMap((apartado) => apartado.tables.map((table) => ensureTableV2(table) as TableV2));
-  assert.ok(tables.some((table) => table.title === "Datos de los métodos alternativos"));
+  const tables = statisticalDocumentBlocks(calculation).flatMap((block) => block.apartados.flatMap((apartado) => apartado.tables.map((table) => ensureTableV2(table) as TableV2)));
+  assert.equal(tables.filter((table) => table.title === "Datos de los métodos alternativos").length, 2, "each method its own data");
   assert.ok(tables.length >= 8);
   for (const table of tables) assert.equal(table.schema?.widthMode, "content", table.title);
   // A table the appraiser set to the page's width keeps it on the next calculation.
