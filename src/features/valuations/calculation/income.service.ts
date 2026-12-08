@@ -1,7 +1,8 @@
 /**
  * Income approach of a valuation version: rentable units, deductions and the
  * capitalization rate, and the stored result with its trace. The rent comes
- * from the rent market (comparables of type INMUEBLE_RENTA).
+ * from the rent market: the buildings' (INMUEBLE_RENTA) or, in a land
+ * valuation, the land's (TERRENO_RENTA; `loadRentMarket`).
  */
 import { Prisma } from "@prisma/client";
 
@@ -35,13 +36,11 @@ const CALCULATION_KEY = "MOTOR.INGRESOS";
 const EMPTY_RENT_MARKET: IncomeCalculationDto["rentMarket"] = { adoptedUnitRent: null, concludedMonthlyRent: null, subjectArea: null, comparables: [], homologation: null };
 
 async function rentMarket(tx: Tx, versionId: number): Promise<IncomeCalculationDto["rentMarket"]> {
-  const [market, rents] = await Promise.all([
-    tx.enfoqueMercado.findFirst({
-      where: { IdVersionAvaluo: versionId, tipoComparable: { SClave: "INMUEBLE_RENTA" } },
-      select: { NValorHomologadoUtilizado: true, NSuperficieSujeto: true, NValorMercado: true },
-    }),
-    loadRentMarket(tx, versionId),
-  ]);
+  const rents = await loadRentMarket(tx, versionId);
+  const market = await tx.enfoqueMercado.findFirst({
+    where: { IdVersionAvaluo: versionId, tipoComparable: { SClave: rents.type } },
+    select: { NValorHomologadoUtilizado: true, NSuperficieSujeto: true, NValorMercado: true },
+  });
   const homologation = toMarketEngineInput(rents);
   return {
     adoptedUnitRent: decimal(market?.NValorHomologadoUtilizado),

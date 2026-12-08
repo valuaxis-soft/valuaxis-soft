@@ -18,6 +18,7 @@ import { apartadoStructuralId } from "../services/block-flow";
 import { cellStyleKey } from "../services/table-cell-style";
 import type { TableCellStyle, TableSummaryBox, TableSummaryRow, TableV2 } from "../services/table";
 import {
+  OWN_RATE_METHOD,
   concludedMonthlyRentFor,
   isRatingRow,
   rateTableOf,
@@ -489,6 +490,8 @@ function withClosingPair(apartados: Apartado[]): Pick<Block, "blockFlow"> {
  * not there yet instead of a dash in every line.
  */
 export function partialIncomeBlocks(calculation: IncomeCalculationDto, reason: string, options: IncomeWording = {}): Block[] {
+  // His own rate is built in blocks of his: the calculation writes none (video 10.2, 23:03).
+  if (calculation.method === OWN_RATE_METHOD) return [];
   if (calculation.method === "mercado") {
     const priced = Object.values(calculation.marketRate.salePrices).some((price) => price && price > 0);
     if (!priced && !calculation.rentMarket.comparables.length) return [];
@@ -556,7 +559,7 @@ export const INCOME_CAPTURE = {
  * prints no table of what it captures: none here.
  */
 export function incomeCaptureBlocks(calculation: IncomeCalculationDto, result: IncomeApproachResult | null, options: IncomeWording = {}): Block[] {
-  if (calculation.method === "mercado") return [];
+  if (calculation.method === "mercado" || calculation.method === OWN_RATE_METHOD) return [];
   return incomeBlock(rentApartados(calculation, result && !result.marketRate ? result : null, { capture: true, goods: options.goods }));
 }
 

@@ -90,12 +90,14 @@ const COST_LINK_LABELS = {
  * since the types and the installations are captured there. Nothing is
  * captured here.
  */
-export function ConstructionCaptureAccess({ section, readOnly, onAdd }: {
+export function ConstructionCaptureAccess({ section, readOnly, onAdd, elsewhere }: {
   section: AppSection;
   readOnly: boolean;
   onAdd: (kind: CaptureKind) => void;
+  /** The capture tables found in another section (INFO TERRENO, video 10.2, 06:22): nothing is missing for them. */
+  elsewhere?: ReadonlySet<CaptureKind>;
 }) {
-  const missing = (["types", "installations"] as const).filter((kind) => !findCaptureTable(section, kind));
+  const missing = (["types", "installations"] as const).filter((kind) => !findCaptureTable(section, kind) && !elsewhere?.has(kind));
   if (!missing.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground" data-capture-access="">
