@@ -879,6 +879,11 @@ export function isTableV2(table: unknown): table is TableV2 {
  *   - version: 2 but row.cells is undefined
  *   - version: 2 but columns contain legacy strings
  *   - missing cell entries for current columns
+ *
+ * What the table, its columns and its rows hold besides (a column's format,
+ * width or check boxes, a row's style, the table's schema) is kept: a row
+ * short of a cell lost the formats of every column (found with the hectares,
+ * video 10.3).
  */
 function repairPartialV2(table: Record<string, unknown>): TableV2 {
   const id = typeof table.id === "string" ? table.id : "table-" + generateColumnId();
@@ -891,6 +896,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
       if (typeof col === "object" && col !== null && "id" in col && "name" in col) {
         const c = col as Record<string, unknown>;
         return {
+          ...(c as Partial<TableColumn>),
           id: typeof c.id === "string" && c.id ? c.id : generateColumnId(),
           name: typeof c.name === "string" ? c.name : String(c.name ?? ""),
         };
@@ -939,7 +945,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
             cells[colId] = { kind: "value", value: typeof existing === "string" ? existing : "" };
           }
         }
-        return { id: rowId, cells };
+        return { ...(r as Partial<TableRow>), id: rowId, cells };
       }
       // Completely malformed row
       const cells: Record<string, TableCellV2> = {};
@@ -951,6 +957,7 @@ function repairPartialV2(table: Record<string, unknown>): TableV2 {
   }
 
   return {
+    ...(table as Partial<TableV2>),
     id,
     title,
     version: 2,
