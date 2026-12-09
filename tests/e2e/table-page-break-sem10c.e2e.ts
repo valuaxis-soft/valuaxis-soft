@@ -69,7 +69,7 @@ function table(id: string, title: string, count: number, text: (index: number) =
 function tablesBlock(): Block {
   return {
     id: "e2e-tablas", title: "INSTALACIONES INVENTADAS", sectionLabel: "", enabled: true, required: false, startOnNewPage: false, concepts: [], images: [],
-    tables: [table(FIRST, "Partidas", 26, (index) => `Partida inventada ${index + 1}`), table(LONG, "Instalaciones especiales", 14, label)],
+    tables: [table(FIRST, "Partidas", 14, (index) => `Partida inventada ${index + 1}`), table(LONG, "Instalaciones especiales", 20, label)],
     contentLayout: {
       version: 2,
       rows: [FIRST, LONG].map((id) => ({ id: `fila-${id}`, columns: [{ id: `col-${id}`, items: [{ type: "table", id }] }] })),
@@ -124,17 +124,22 @@ async function saveNow(page: Page) {
   await page.waitForFunction(() => [...document.querySelectorAll("button[data-save-state]")].some((element) => element.getAttribute("data-save-state") === "saved"), null, { timeout: 30_000 });
 }
 
-/** The pages of the preview that print a row of the long table, by number, and whether each starts with it. */
+/** The printed pages of the preview, without the page it measures on (number 0, out of sight). */
+const PAGES = 'article[data-document-page]:not([data-document-page="0"])';
+
+/** The pages of the preview that print a row of the long table, by number, and whether the first table ends on it too. */
 async function pagesOfLongTable(preview: Page) {
-  return preview.locator("article[data-document-page]").evaluateAll((pages, first) => pages.flatMap((page, index) => {
+  return preview.locator(PAGES).evaluateAll((pages, first) => pages.flatMap((page, index) => {
     const text = (page as HTMLElement).innerText;
     return text.includes("Instalación inventada") ? [{ page: index, rows: (text.match(/Instalación inventada \d+/g) ?? []).length, withFirst: text.includes(first) }] : [];
-  }), "Partida inventada 26");
+  }), "Partida inventada 14");
 }
 
 async function openPreview(page: Page, id: string): Promise<Page> {
   await page.waitForTimeout(4000);
   const preview = await page.context().newPage();
+  // A whole letter page in sight, for its screenshot.
+  await preview.setViewportSize({ width: 1512, height: 1500 });
   await preview.goto(`${origin}/workspace/preview-window?id=${id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await preview.getByText(label(0), { exact: true }).first().waitFor({ timeout: 90_000 });
   await preview.waitForTimeout(2500);
@@ -151,12 +156,13 @@ test("10.6 00:17: a long table starts on the next page with «Iniciar en nueva p
   let preview = await openPreview(page, id);
   const cut = await pagesOfLongTable(preview);
   assert.ok(cut.length >= 2 && cut[0].withFirst, `the table starts under the first one and is cut: ${JSON.stringify(cut)}`);
-  const firstPage = preview.locator("article[data-document-page]").nth(cut[0].page);
+  const firstPage = preview.locator(PAGES).nth(cut[0].page);
   await firstPage.scrollIntoViewIfNeeded();
   await shoot(firstPage, "antes-01-vista-previa-tabla-partida");
   await preview.close();
 
   // The same «Salto de página» of a block, in the table's toolbar after «Ocultar».
+  await shoot(editor, "antes-02-barra-de-la-tabla");
   const control = editor.locator('[data-structural-action="pageBreak"]');
   assert.equal(await control.getAttribute("data-page-break"), "auto");
   await control.click();
@@ -172,9 +178,9 @@ test("10.6 00:17: a long table starts on the next page with «Iniciar en nueva p
   preview = await openPreview(page, id);
   const whole = await pagesOfLongTable(preview);
   assert.equal(whole.length, 1, `on one page: ${JSON.stringify(whole)}`);
-  assert.equal(whole[0].rows, 14);
+  assert.equal(whole[0].rows, 20);
   assert.equal(whole[0].withFirst, false, "not under the first table");
-  const nextPage = preview.locator("article[data-document-page]").nth(whole[0].page);
+  const nextPage = preview.locator(PAGES).nth(whole[0].page);
   await nextPage.scrollIntoViewIfNeeded();
   await shoot(nextPage, "despues-03-vista-previa-tabla-completa-en-nueva-pagina");
   await preview.close();
