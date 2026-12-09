@@ -455,6 +455,7 @@ export function useFormulaField({
   overridden = false,
   label,
   valueText,
+  selectOnClick = true,
   onCommit,
   onLinkedText,
 }: {
@@ -474,6 +475,11 @@ export function useFormulaField({
    * sistema» to go back to the formula (video 9.3).
    */
   valueText?: () => string;
+  /**
+   * A figure entered with a click is selected, to be replaced by what is typed, as a cell of Excel (the
+   * default). False: the caret stays where it is clicked, as in any text field (a concept's value, video 10.4).
+   */
+  selectOnClick?: boolean;
   /** What was written, when it differs from what the field showed on entering. */
   onCommit: (text: string) => void;
   /** A text of «Buscar texto» the field follows from now on (`link`, cell-links.ts); without it the text is only copied. */
@@ -630,7 +636,7 @@ export function useFormulaField({
       // A right click opens the field's menu without entering the field: the menu
       // gives the focus back to where it was, and a formula must not start being written by that.
       if (event.button === 2 && document.activeElement !== event.currentTarget) event.preventDefault();
-      enterCellOnClick(event);
+      if (selectOnClick) enterCellOnClick(event);
     },
     onDoubleClick: editCellAtEnd,
     onFocus: (_event?: FocusEvent<HTMLInputElement>) => {

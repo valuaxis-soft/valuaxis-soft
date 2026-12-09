@@ -43,7 +43,7 @@ import {
   formatNumericConceptValue,
   isNumericConcept,
   supportsValueFormat,
-  normalizeNumericConceptInput,
+  numericConceptInput,
   resolveConceptValueFormat,
   sourceUnitOnFormatChange,
 } from "@/features/valuations/services/concept-value-format";
@@ -120,7 +120,8 @@ function digitsOnly(value: string) {
 
 function normalizeCaratulaConceptValue(type: ConceptType, value: string, concept?: Pick<Concept, "type" | "valueFormat">) {
   if (type === "phone") return digitsOnly(value);
-  if (type === "number" || type === "currency" || type === "measurement") return normalizeNumericConceptInput(value, concept);
+  // A figure with a unit, also a text concept given one: stored as in any other block (numericConceptInput).
+  if (type === "number" || type === "currency" || type === "measurement" || (concept && isNumericConcept(concept))) return numericConceptInput(concept ?? { type }, value);
   return value;
 }
 
@@ -1155,6 +1156,9 @@ function ConceptValueInput({
   const unreadReason = unreadFormula ? unreadFormulaReason(concept.value, { index }) : null;
   const { inputRef, draftText, writingFormula, change, onFocus, onBlur, onKeyDown, onMouseDown } = useFormulaField({
     fieldKey: `concept:${concept.id}`,
+    // A concept's value is a text field: a click leaves the caret where it is, so Backspace erases one
+    // character (video 10.4, 00:25: with «3,857.50 m2» selected by the click, it erased the whole value).
+    selectOnClick: false,
     storedFormulaText: () => formulaText ?? (unreadFormula ? concept.value : null),
     onCommit: (text) => {
       if (!isFormulaText(text)) {
@@ -1364,14 +1368,16 @@ export function ConceptEditorRow({
   const titleMissing = requireTitle && titleTouched && !cleanConceptLabel.trim();
   const titlePlaceholder = conceptTitlePlaceholder(effectiveConcept);
   const [isValueFocused, setIsValueFocused] = useState(false);
-  // A figure written in the unit the concept shows while it keeps another (video 10.3: m² shown in ha):
-  // the text typed stays as typed while it is written, and the concept stores it converted.
-  const [typedValue, setTypedValue] = useState<string | null>(null);
-  const focusedValue = typedValue ?? conceptEditText(effectiveConcept);
+  // What is typed stays as typed while it is written, and the concept stores what it reads in it: a figure
+  // written in the unit the concept shows while it keeps another (video 10.3: m² shown in ha) is stored
+  // converted; «3,857.50 m2» is 3857.50, and erasing its «2» erases only the «2» (video 10.4, 00:25).
+  // Changed from elsewhere (undo, a link), the field shows the concept's value again.
+  const [typedValue, setTypedValue] = useState<{ text: string; stored: string } | null>(null);
+  const focusedValue = typedValue && typedValue.stored === effectiveConcept.value ? typedValue.text : conceptEditText(effectiveConcept);
   const storedFromInput = (text: string, normalize: (text: string) => string) => {
-    if (!editsInShownUnit(effectiveConcept)) return normalize(text);
-    setTypedValue(text);
-    return conceptValueFromInput(effectiveConcept, text, normalize);
+    const stored = editsInShownUnit(effectiveConcept) ? conceptValueFromInput(effectiveConcept, text, normalize) : normalize(text);
+    setTypedValue({ text, stored });
+    return stored;
   };
   const leaveValue = () => {
     setIsValueFocused(false);
@@ -1940,9 +1946,9 @@ export function ConceptEditorRow({
               disabled={readOnly}
               inputMode="decimal"
               value={isValueFocused ? focusedValue : formatNumericConceptValue(effectiveConcept, presentation)}
-              normalize={(text) => storedFromInput(text, (typed) => normalizeNumericConceptInput(typed, effectiveConcept))}
+              normalize={(text) => storedFromInput(text, (typed) => numericConceptInput(effectiveConcept, typed))}
               onBlur={leaveValue}
-              onValueChange={(text) => onUpdate(concept.id, { value: storedFromInput(text, (typed) => normalizeNumericConceptInput(typed, effectiveConcept)) })}
+              onValueChange={(text) => onUpdate(concept.id, { value: storedFromInput(text, (typed) => numericConceptInput(effectiveConcept, typed)) })}
               onFormulaChange={setFormula}
               onFocus={() => setIsValueFocused(true)}
             />,
