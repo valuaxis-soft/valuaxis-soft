@@ -1,9 +1,10 @@
 "use client";
 
-import { Link2, Plus } from "lucide-react";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { Link2, Loader2, Plus } from "lucide-react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   captureColumnIds,
   captureLinkPlan,
@@ -19,6 +20,7 @@ import {
   ownTableKind,
   readCapture,
   withNewCaptureRow,
+  type CaptureChoice,
   type CaptureKind,
   type ConservationCell,
 } from "@/features/valuations/calculation/construction-capture";
@@ -56,8 +58,16 @@ export type ConstructionCaptureContextValue = {
   costs: CostCalculationDto | null;
   /** The references of the types left out of the cost approach («Desvincular»), or none («Volver a sincronizar»). */
   setExcludedTypes: (refs: string[]) => Promise<void>;
-  /** A table linked again: the next reading of the cost approach is written in it. */
-  relink: (kind: CaptureKind) => void;
+  /** The capture can be linked and unlinked: the valuation is edited, and is not of machinery. */
+  active: boolean;
+  /** The capture table of each kind, linked or not, and its section; none when the valuation has no such table. */
+  captures: Record<CaptureKind, { table: TableContent; sectionId: string; sectionName: string } | null>;
+  /** The tables the cost approach offers to link with, of every section that may hold the capture. */
+  choices: Record<CaptureKind, CaptureChoice[]>;
+  /** «Vincular con la tabla…» of the cost approach: the table becomes the capture and the cost panel reads it. */
+  linkFromCosts: (kind: CaptureKind, tableId: string) => Promise<void>;
+  /** The capture table unlinked from the cost approach, or linked again, with «Deshacer». */
+  setCaptureLinked: (kind: CaptureKind, tableId: string, linked: boolean) => void;
 };
 
 const ConstructionCaptureContext = createContext<ConstructionCaptureContextValue | null>(null);
@@ -220,51 +230,155 @@ export function conservationWarning(written: string, ref: string, inCosts: strin
  */
 function LinkWithCosts({ table, context, readOnly }: { table: TableContent; context: ConstructionCaptureContextValue; readOnly: boolean }) {
   const types = ownTableKind(table) === "types";
-  const linkTypes = () => {
-    const plan = captureLinkPlan(table, "types");
-    if (!plan.ok) {
-      window.alert(plan.reason);
-      return;
-    }
-    const listed = new Set(conservationCells(table, "types").map((cell) => cell.ref.trim().toLowerCase()));
-    const gone = (context.costs?.types ?? []).filter((type) => !listed.has(type.ref.trim().toLowerCase())).map((type) => type.ref);
-    const lines = [
-      `¿Vincular «${table.title.trim() || "esta tabla"}» con Costos como la tabla de tipos de construcción?`,
-      "",
-      `Columnas que se toman: ${plan.taken.map((item) => (item.header === item.field ? item.header : `${item.header} → ${item.field}`)).join(", ")}.`,
-      ...(plan.computed.length ? [`Columnas que escribe el sistema (se reemplaza lo que tengan): ${plan.computed.join(", ")}.`] : []),
-      "Los tipos con la misma referencia conservan su valor unitario y sus factores de Costos; lo que diga esta tabla (descripción, superficie, edad, vida útil) es lo que toma Costos.",
-      ...(gone.length ? [`Salen de Costos, porque esta tabla no los tiene: ${gone.join(", ")}.`] : []),
-    ];
-    if (window.confirm(lines.join("\n"))) context.linkTypes(table.id);
-  };
   const link = () => {
-    if (types) {
-      linkTypes();
-      return;
-    }
-    const plan = captureLinkPlan(table, "installations");
-    if (!plan.ok) {
-      window.alert(plan.reason);
-      return;
-    }
-    const before = context.costs?.installations.length ?? 0;
-    const current = findCaptureTableId(context);
-    const lines = [
-      `¿Vincular «${table.title.trim() || "esta tabla"}» con Costos como la tabla de instalaciones especiales?`,
-      "",
-      `Columnas que se toman: ${plan.taken.map((item) => (item.header === item.field ? item.header : `${item.header} → ${item.field}`)).join(", ")}.`,
-      ...(plan.addsRef ? ["Se agrega una columna # con el número de cada instalación."] : []),
-      ...(plan.computed.length ? [`Columnas que escribe el sistema (se reemplaza lo que tengan): ${plan.computed.join(", ")}.`] : []),
-      `Sus ${plan.rows === 1 ? "1 instalación" : `${plan.rows} instalaciones`} reemplazan ${before === 1 ? "la 1 que tiene" : `las ${before} que tiene`} Costos; las de igual número conservan su valor unitario y sus factores.`,
-      ...(current ? ["La tabla de instalaciones que estaba vinculada queda como tabla tuya, desvinculada."] : []),
-    ];
-    if (window.confirm(lines.join("\n"))) context.linkInstallations(table.id);
+    if (!confirmCaptureLink(table, types ? "types" : "installations", context)) return;
+    if (types) context.linkTypes(table.id);
+    else context.linkInstallations(table.id);
   };
   return (
     <Button type="button" size="sm" variant="outline" disabled={readOnly || !context.costs} title={types ? "Usar esta tabla como la captura de los tipos de construcción del enfoque de costos" : "Usar esta tabla como la captura de las instalaciones especiales del enfoque de costos"} onClick={link} data-capture-link={table.id}>
       <Link2 data-icon="inline-start" /> Vincular con Costos
     </Button>
+  );
+}
+
+/**
+ * What linking a table with Costos takes and changes, asked before (from
+ * the table and from the cost approach alike): the columns it takes by
+ * their headers, the ones the system writes and what Costos had. False when
+ * the table cannot be linked (said) or the appraiser says no.
+ */
+function confirmCaptureLink(table: TableContent, kind: CaptureKind, context: ConstructionCaptureContextValue): boolean {
+  const plan = captureLinkPlan(table, kind);
+  if (!plan.ok) {
+    window.alert(plan.reason);
+    return false;
+  }
+  const taken = `Columnas que se toman: ${plan.taken.map((item) => (item.header === item.field ? item.header : `${item.header} → ${item.field}`)).join(", ")}.`;
+  const computed = plan.computed.length ? [`Columnas que escribe el sistema (se reemplaza lo que tengan): ${plan.computed.join(", ")}.`] : [];
+  if (kind === "types") {
+    const listed = new Set(conservationCells(table, "types").map((cell) => cell.ref.trim().toLowerCase()));
+    const gone = (context.costs?.types ?? []).filter((type) => !listed.has(type.ref.trim().toLowerCase())).map((type) => type.ref);
+    return window.confirm([
+      `¿Vincular «${table.title.trim() || "esta tabla"}» con Costos como la tabla de tipos de construcción?`,
+      "",
+      taken,
+      ...computed,
+      "Los tipos con la misma referencia conservan su valor unitario y sus factores de Costos; lo que diga esta tabla (descripción, superficie, edad, vida útil) es lo que toma Costos.",
+      ...(gone.length ? [`Salen de Costos, porque esta tabla no los tiene: ${gone.join(", ")}.`] : []),
+    ].join("\n"));
+  }
+  const before = context.costs?.installations.length ?? 0;
+  const current = findCaptureTableId(context);
+  return window.confirm([
+    `¿Vincular «${table.title.trim() || "esta tabla"}» con Costos como la tabla de instalaciones especiales?`,
+    "",
+    taken,
+    ...(plan.addsRef ? ["Se agrega una columna # con el número de cada instalación."] : []),
+    ...computed,
+    `Sus ${plan.rows === 1 ? "1 instalación" : `${plan.rows} instalaciones`} reemplazan ${before === 1 ? "la 1 que tiene" : `las ${before} que tiene`} Costos; las de igual número conservan su valor unitario y sus factores.`,
+    ...(current && current !== table.id ? ["La tabla de instalaciones que estaba vinculada queda como tabla tuya, desvinculada."] : []),
+  ].join("\n"));
+}
+
+const COST_LINK_WORDING: Record<CaptureKind, { link: string; other: string; none: string; picked: string }> = {
+  types: {
+    link: "Vincular con la tabla de construcciones",
+    other: "Vincular con otra tabla de construcciones",
+    none: "Ninguna tabla del avalúo lista tipos de construcción. Agrega una con Ref., Tipo, Clasificación, Calidad, Edad, VUT y Superficie (en INF. CONSTRUCCIÓN o en otra sección) o usa «+ Construcción».",
+    picked: "Sus tipos entran a B) con su referencia, descripción, superficie, edad y vida útil; aquí capturas sus columnas de costo.",
+  },
+  installations: {
+    link: "Vincular con la tabla de instalaciones especiales, elementos accesorios y obras complementarias",
+    other: "Vincular con otra tabla de instalaciones especiales, elementos accesorios y obras complementarias",
+    none: "Ninguna tabla del avalúo lista instalaciones especiales (necesita al menos una columna «Descripción»). Agrégala en la sección que quieras o usa «Agregar apartado de instalaciones…».",
+    picked: "Sus renglones entran a C) con su descripción, unidad, cantidad, edad y vida útil; aquí capturas su valor y sus factores.",
+  },
+};
+
+/**
+ * In B) and C) of the cost approach (video 10.5, 00:50: «si no lo detecta de
+ * inicio… aquí debe de aparecer el botón… de vincular con la tabla de
+ * construcciones»): the table the calculation is linked with, with the same
+ * «Vinculado con Costos» the table shows (and «Desvincular», undone with
+ * «Deshacer»), and the way to link it with a table of any section when it
+ * has none or another one is wanted. Linking is the table's «Vincular con
+ * Costos»: the calculation takes its rows.
+ */
+export function CostCaptureLink({ kind, readOnly }: { kind: CaptureKind; readOnly: boolean }) {
+  const context = useContext(ConstructionCaptureContext);
+  const [busy, setBusy] = useState(false);
+  // A concluded valuation (or one of machinery) has nothing to link: Costos shows what it holds.
+  if (!context?.costs || !context.active) return null;
+  const capture = context.captures[kind];
+  const linked = capture !== null && !isCaptureUnlinked(capture.table);
+  const choices = context.choices[kind].filter((choice) => !(linked && choice.id === capture?.table.id));
+  const wording = COST_LINK_WORDING[kind];
+  const pick = async (choice: CaptureChoice) => {
+    const relinking = capture?.table.id === choice.id;
+    if (!relinking && !confirmCaptureLink(choice.table, kind, context)) return;
+    setBusy(true);
+    try {
+      await context.linkFromCosts(kind, choice.id);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const where = capture ? [{
+    label: `${capture.sectionName} › ${capture.table.title.trim() || "Tabla sin título"}`,
+    detail: "La tabla con la que está vinculado este cálculo: lo que escribas en ella llega aquí y lo de aquí se escribe allá.",
+    onOpen: () => openValuationPlace({ sectionId: capture.sectionId, selector: `[data-table-editor="${window.CSS.escape(capture.table.id)}"]` }),
+  }] : [];
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2" data-cost-link={kind}>
+      {capture && linked ? (
+        <CaptureLinkBadge
+          kind={kind}
+          table={capture.table}
+          context={context}
+          readOnly={readOnly}
+          places={where}
+          onUnlinkTable={() => context.setCaptureLinked(kind, capture.table.id, false)}
+          onRelinkTable={() => context.setCaptureLinked(kind, capture.table.id, true)}
+        />
+      ) : null}
+      {!linked || choices.length ? (
+        <Popover>
+          <PopoverTrigger
+            render={(
+              <Button type="button" size="sm" variant={linked ? "ghost" : "outline"} disabled={readOnly || busy} data-cost-link-pick={kind}>
+                {busy ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <Link2 data-icon="inline-start" />} {linked ? wording.other : wording.link}
+              </Button>
+            )}
+          />
+          <PopoverContent align="start" className="grid w-96 gap-2 p-3 text-xs">
+            <p className="text-sm font-medium">{linked ? wording.other : wording.link}</p>
+            {choices.length ? (
+              <>
+                <p className="text-muted-foreground">Elige la tabla. {wording.picked}</p>
+                <div className="grid max-h-72 gap-1 overflow-y-auto">
+                  {choices.map((choice) => (
+                    <Button
+                      key={choice.id}
+                      type="button"
+                      variant="ghost"
+                      className="h-auto justify-start whitespace-normal px-2 py-1.5 text-left"
+                      data-capture-link-choice={choice.id}
+                      onClick={() => void pick(choice)}
+                    >
+                      <span className="grid gap-0.5">
+                        <span className="font-medium">{choice.title}</span>
+                        <span className="text-muted-foreground">{choice.place}</span>
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </>
+            ) : <p className="text-muted-foreground">{wording.none}</p>}
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </span>
   );
 }
 
@@ -348,11 +462,6 @@ function CaptureTableEditor({ table, kind, context, lists, readOnly, onAddColumn
       inputs[inputs.length - 1]?.focus();
     }, 80);
   };
-  const setLinked = (next: boolean) => onUpdate(table.id, (current) => {
-    const v2 = ensureTableV2(current);
-    const schema = { ...(v2.schema ?? { zones: [] }), capture: { kind, ...(next ? {} : { unlinked: true }) } };
-    return { ...v2, schema } as unknown as TableContent;
-  });
 
   return (
     <CalculatedTableProvider value={lock}>
@@ -370,11 +479,8 @@ function CaptureTableEditor({ table, kind, context, lists, readOnly, onAddColumn
               table={table}
               context={context}
               readOnly={readOnly}
-              onUnlinkTable={() => setLinked(false)}
-              onRelinkTable={() => {
-                setLinked(true);
-                context.relink(kind);
-              }}
+              onUnlinkTable={() => context.setCaptureLinked(kind, table.id, false)}
+              onRelinkTable={() => context.setCaptureLinked(kind, table.id, true)}
             />
           )}
           footer={(
@@ -423,11 +529,13 @@ const costPlaces = (kind: CaptureKind) => COST_PLACES[kind].map((place) => ({
   onOpen: () => openValuationPlace({ sectionKey: "COSTOS", selector: `[data-generated-table$="-${place.table}" i]` }),
 }));
 
-function CaptureLinkBadge({ kind, table, context, readOnly, onUnlinkTable, onRelinkTable }: {
+function CaptureLinkBadge({ kind, table, context, readOnly, places = costPlaces(kind), onUnlinkTable, onRelinkTable }: {
   kind: CaptureKind;
   table: TableContent;
   context: ConstructionCaptureContextValue;
   readOnly: boolean;
+  /** Where what is linked appears: the tables of Costos, seen from the table; the table, seen from Costos. */
+  places?: Array<{ label: string; detail?: string; onOpen: () => void }>;
   onUnlinkTable: () => void;
   onRelinkTable: () => void;
 }) {
@@ -442,7 +550,7 @@ function CaptureLinkBadge({ kind, table, context, readOnly, onUnlinkTable, onRel
           ? "Lo que escribas en esta tabla (descripción, unidad, cantidad, edad, vida útil y mantenimiento) entra al enfoque de costos, y lo que cambies allá se escribe aquí. Al desvincularla, la tabla queda como tuya y el enfoque de costos conserva lo que tiene."
           : "La tabla es tuya: lo que escribas aquí no entra al enfoque de costos. Al volver a sincronizar, cada instalación de costos llena su fila y las filas nuevas entran a costos."}
         readOnly={readOnly}
-        places={costPlaces(kind)}
+        places={places}
         onUnlink={() => {
           if (window.confirm("¿Desvincular la tabla del enfoque de costos? Lo que escribas en ella ya no entrará a costos; costos conserva las instalaciones que tiene.")) onUnlinkTable();
         }}
@@ -464,7 +572,7 @@ function CaptureLinkBadge({ kind, table, context, readOnly, onUnlinkTable, onRel
         : "Los tipos no entran solos al enfoque de costos. Los que ya tienen renglón ahí lo conservan y siguen leyendo sus datos de esta tabla; los demás vuelven con «+ Construcción» o al sincronizar."}
       notice={costs.configured ? undefined : "El enfoque de costos aún no se ha capturado: el vínculo se podrá soltar cuando exista."}
       readOnly={readOnly}
-      places={costPlaces(kind)}
+      places={places}
       disabled={!named.length}
       onUnlink={() => {
         if (window.confirm("¿Desvincular los tipos del enfoque de costos? Dejarán de entrar solos; los que ya tienen renglón ahí lo conservan y vuelven con «+ Construcción».")) void context.setExcludedTypes(named);

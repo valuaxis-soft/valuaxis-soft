@@ -294,7 +294,11 @@ const context = (tables: Array<[string, "types" | "installations"]>): Constructi
   pickConservation: () => undefined,
   costs: arandas,
   setExcludedTypes: async () => undefined,
-  relink: () => undefined,
+  active: true,
+  captures: { types: null, installations: null },
+  choices: { types: [], installations: [] },
+  linkFromCosts: async () => undefined,
+  setCaptureLinked: () => undefined,
 });
 
 function renderTable(table: TableContent, value: ConstructionCaptureContextValue | null) {

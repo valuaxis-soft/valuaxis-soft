@@ -91,6 +91,7 @@ import { withReferencesMoved, type FormulaCellPlace } from "@/features/valuation
 import { FormulaInput } from "./formula-input";
 import { FormulaFigure } from "./formula-figure";
 import { costBoxFormula, type CostBoxTable } from "@/features/valuations/calculation/box-formulas";
+import { CostCaptureLink } from "../editor/construction-capture-table";
 import { ConfigHint } from "../editor/editor-config-panel";
 import { CalculationPrecisionSummary } from "./calculation-precision-control";
 import { useSerializedSave } from "./use-serialized-save";
@@ -986,6 +987,8 @@ export function CostCalculationPanel(props: {
   onCalculation: (calculation: CostCalculationDto) => void;
   /** «Quitar este enfoque»: the section's «Agregar al informe valuatorio». */
   approach?: ApproachInReport;
+  /** A table of the approach deleted from the dictamen (or its subbloque) put back, to add a row where it is seen. */
+  onShowTable?: (place: { blockId: string; apartadoId: string | null; tableId: string; title: string }) => void;
 }) {
   const { valuationId } = props;
   const [calculation, setCalculation] = useState<CostCalculationDto | null>(null);
@@ -1113,6 +1116,15 @@ export function CostCalculationPanel(props: {
     return { blocks: costDocumentBlocks(captured, live.result, live.trace, { capture: true }), placeholderIds: COST_TEMPLATE_BLOCK_IDS };
   }, [calculation, pagesDraft]);
   usePublishCapturePages(capturePages);
+  /** Where a table of the approach is written (its block and subbloque), to put it back in the dictamen if it was deleted. */
+  const showTable = (tableId: string) => {
+    const same = (table: { id: string }) => table.id.toLowerCase() === tableId.toLowerCase();
+    for (const block of capturePages?.blocks ?? []) {
+      const apartado = block.apartados.find((item) => item.tables.some(same));
+      const table = apartado?.tables.find(same) ?? block.tables.find(same);
+      if (table) props.onShowTable?.({ blockId: block.id, apartadoId: apartado?.id ?? null, tableId: table.id, title: apartado?.title || table.title });
+    }
+  };
   // The rows of its tables are taken out with the menus of any table, and the indirects with the trash of their table
   // and of their subbloque (video 8.16, 22:15): what the panel does with them, as it renders now.
   const [tableRows] = useState(() => new CaptureRowActions<CostTableRows>());
@@ -1501,6 +1513,8 @@ export function CostCalculationPanel(props: {
   };
   const addRow = (list: "constructions" | "installations" | "indirects") => {
     record(null);
+    // With B) or C) deleted from the dictamen the row was added where nobody saw it (video 10.5, 01:40): they come back with it.
+    if (list !== "indirects") showTable(costCaptureColumns(draft.columns)[list].table);
     insertRow(list);
   };
   const insertRow = (list: "constructions" | "installations" | "indirects") => setDraft((current) => (current ? rowAdded(current, list) : current));
@@ -1819,10 +1833,10 @@ export function CostCalculationPanel(props: {
                 Los factores con fórmula en el Excel (Sup. y FRe del terreno; Edad y FRe de construcciones e instalaciones) se calculan solos mientras su celda está vacía; el número gris es el resultado de la fórmula. Escribe un valor para sustituirla y bórralo para volver a la fórmula. El factor de conservación (Cons.) sale del estado de conservación y su calificación mientras no escribas otro.
               </span>
               <span>
-                B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción».
+                B) Cada tipo escrito en la tabla de tipos de construcción de la sección INF. CONSTRUCCIÓN entra solo, con su referencia, descripción, superficie, edad y vida útil: aquí capturas sus columnas de costo. Quitar un renglón lo saca del cálculo y del enfoque impreso; el tipo sigue en esa tabla y vuelve con «+ Construcción». Si B) no toma tu tabla de tipos (de cualquier sección), elígela con «Vincular con la tabla de construcciones», bajo la tabla.
               </span>
               <span data-testid="cost-installations-legend">
-                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté (INF. CONSTRUCCIÓN, INFO TERRENO u otra): lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Un renglón agregado con «+ fila» de esta tabla cuenta en el cálculo igual que uno de «Agregar apartado…». Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve.
+                C) P/C: P = Privativa, C = Común. Las sumas privativa y común son informativas; el subtotal incluye las dos. Las instalaciones están vinculadas con la tabla de instalaciones especiales, elementos accesorios y obras complementarias, en la sección donde esté (INF. CONSTRUCCIÓN, INFO TERRENO u otra): lo que agregues o cambies allá (descripción, unidad, cantidad, edad, vida útil) llega aquí, y lo de aquí se escribe allá. Un renglón agregado con «+ fila» de esta tabla cuenta en el cálculo igual que uno de «Agregar apartado…». Con la cadena de cada renglón desvinculas solo el nombre, para escribir aquí uno más breve. Si C) no toma tu tabla, elígela con «Vincular con la tabla de instalaciones especiales…», bajo la tabla.
               </span>
               <span>D) Costos indirectos, solo si el avalúo los lleva: concepto, porcentaje (10 = 10 %) y base. Con la base vacía se calculan sobre el valor de construcciones e instalaciones. Las columnas Base e Importe se pueden eliminar de la tabla.</span>
               <span>Valor físico: suma A, B y C (y D, si hay indirectos). Con «+ Renglón» de su recuadro agregas otro valor con su importe, y el valor físico lo suma; ahí mismo se agregan los costos indirectos (D).</span>
@@ -1903,6 +1917,7 @@ export function CostCalculationPanel(props: {
         <div className="flex flex-wrap items-center gap-2 empty:hidden" data-testid="cost-add-rows">
           <CaptureSlot at={{ table: at.constructions.table, part: "footer" }} fallback>
             {addRowButton("constructions", "Construcción")}
+            <CostCaptureLink kind="types" readOnly={readOnly} />
             <ExhaustedLifeNote rows={input.constructions.map((row) => {
               const type = calculation.constructions.find((item) => item.ref === row.ref);
               return { ref: row.ref, age: type?.age ?? null, usefulLife: type?.usefulLife ?? null, ageFactor: row.ageFactor };
@@ -1910,6 +1925,7 @@ export function CostCalculationPanel(props: {
           </CaptureSlot>
           <CaptureSlot at={{ table: at.installations.table, part: "footer" }} fallback>
             {addRowButton("installations", "Agregar apartado de instalaciones especiales, elementos accesorios y obras complementarias")}
+            <CostCaptureLink kind="installations" readOnly={readOnly} />
             <ExhaustedLifeNote rows={input.installations} />
           </CaptureSlot>
           {/* Without indirects, they are added at the end of the approach, where D) goes; here only while there is no such place. */}

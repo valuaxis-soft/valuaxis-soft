@@ -102,6 +102,23 @@ export function generatedVisibilityPatch(block: Block, kind: VisibilityKind, id:
   };
 }
 
+/**
+ * The change that puts back in the dictamen a table of the calculation that
+ * was deleted from it, with its subbloque if that was deleted (video 10.5,
+ * 01:40: with C) deleted, «+ Instalación» added rows nobody could see);
+ * null when neither was deleted.
+ */
+export function shownAgainPatch(block: Block, apartadoId: string | null, tableId: string): Partial<Block> | null {
+  let current = block;
+  let patch: Partial<Block> | null = null;
+  if (apartadoId && isGeneratedOut(current, "apartado", "removed", apartadoId)) {
+    patch = generatedVisibilityPatch(current, "apartado", apartadoId, "removed", false);
+    current = { ...current, ...patch };
+  }
+  if (isGeneratedOut(current, "table", "removed", tableId)) patch = { ...patch, ...generatedVisibilityPatch(current, "table", tableId, "removed", false) };
+  return patch;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Blocks the dictamen does not have yet                              */
 /* ------------------------------------------------------------------ */
