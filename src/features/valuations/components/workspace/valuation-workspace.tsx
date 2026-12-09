@@ -65,6 +65,7 @@ import { sectionLiveFormulaOwner } from "@/features/valuations/services/live-for
 import { ConstructionCaptureAccess, ConstructionCaptureProvider } from "@/features/valuations/components/editor/construction-capture-table";
 import { captureScopeOf, withTemplateCaptureTable } from "@/features/valuations/calculation/construction-capture";
 import { CostCalculationPanel } from "@/features/valuations/components/calculation/cost-calculation-panel";
+import { shownAgainPatch } from "@/features/valuations/calculation/generated-visibility";
 import { IncomeCalculationPanel } from "@/features/valuations/components/calculation/income-calculation-panel";
 import { findMachinerySubjectLife } from "@/features/valuations/calculation/machinery-subject-life";
 import { MachineryCostPanel } from "@/features/valuations/components/calculation/machinery-cost-panel";
@@ -797,6 +798,13 @@ export function ValuationWorkspace({
                 readOnly={!canEdit}
                 onCalculation={calculationSync.onCostCalculation}
                 approach={approachInReport(section, "costos")}
+                onShowTable={(place) => {
+                  const block = section.blocks.find((item) => item.id.toLowerCase() === place.blockId.toLowerCase());
+                  const patch = block ? shownAgainPatch(block, place.apartadoId, place.tableId) : null;
+                  if (!block || !patch) return;
+                  updateSection(section.id, { blocks: section.blocks.map((item) => (item === block ? { ...item, ...patch } : item)) });
+                  toast.info(`«${place.title.trim() || "La tabla"}» vuelve al dictamen.`, { description: "Estaba eliminado del dictamen; el renglón nuevo se agrega ahí." });
+                }}
               />
             ) : !machinery && getCanonicalSectionKey(section.id) === "CONSTRUCCION" ? (
               // The types and installations are captured in their tables of this section (video 5.3); only a way to put one back if it is missing.
