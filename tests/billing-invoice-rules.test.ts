@@ -10,6 +10,7 @@ import {
   fiscalDataSchema,
   globalPeriod,
   legalNameForCfdi,
+  purchaseConceptDescription,
   maskRfc,
   rfcPersonType,
   type FiscalData,
@@ -107,7 +108,7 @@ test("the individual invoice: the organization's data, one service concept befor
   const { payload, amounts } = buildIndividualInvoice({
     fiscal: MORAL,
     paymentReference: "cs_test_abc123",
-    description: "Valuaxis Soft: 1 avalúo (1 avalúo)",
+    description: "Valuaxis Soft: 1 avalúo disponible",
     totalCents: 17000,
     taxPercent: 16,
     productKey: CFDI_DEFAULTS.productKey,
@@ -121,7 +122,7 @@ test("the individual invoice: the organization's data, one service concept befor
       {
         quantity: 1,
         product: {
-          description: "Valuaxis Soft: 1 avalúo (1 avalúo)",
+          description: "Valuaxis Soft: 1 avalúo disponible",
           product_key: "81112106",
           unit_key: "E48",
           unit_name: "Unidad de servicio",
@@ -195,4 +196,9 @@ test("the Facturapi gateway sends the key as a bearer token and reads the invoic
   fake.refuseNext("El RFC del receptor no está en la lista de RFC inscritos.");
   await assert.rejects(gateway.createInvoice({ ...payload, idempotency_key: "otra" }), /lista de RFC inscritos/);
   await assert.rejects(createFacturapiGateway("sk_test_wrong", fake.baseUrl).createInvoice(payload), (error: unknown) => error instanceof InvoicingProviderError && error.status === 401);
+});
+
+test("the purchase concept names the credits bought once, without the package name repeating them", () => {
+  assert.equal(purchaseConceptDescription(1), "Valuaxis Soft: 1 avalúo disponible");
+  assert.equal(purchaseConceptDescription(3), "Valuaxis Soft: 3 avalúos disponibles");
 });
