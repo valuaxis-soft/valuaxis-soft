@@ -25,9 +25,11 @@ import {
   setTableDecimals,
   alignTable,
   setTablePrintLayout,
+  setTableStartsOnNewPage,
   setTableWidthMode,
   tableDecimals,
   tablePrintLayout,
+  tableStartsOnNewPage,
   ungroupTableHeaders,
   type TableAlign,
   type TableFrame,
@@ -41,6 +43,7 @@ import {
   RULE_OPTIONS,
 } from "@/features/valuations/services/table-line-format";
 import { countScopeTables, tableDocumentFormat } from "@/features/valuations/services/table-format-scope";
+import { PageBreakControl } from "./structural-actions";
 import { columnLetter } from "@/features/valuations/services/formula-references";
 import { useTableFormatScope } from "./table-format-scope-context";
 
@@ -390,5 +393,38 @@ function PixelField({ id, label, value, max, onChange }: { id: string; label: st
         }}
       />
     </Field>
+  );
+}
+
+/** What each choice of the page break of a table does: a table starts on a new page or follows what is before it. */
+const TABLE_PAGE_BREAK_HINTS = {
+  auto: "Sigue a lo que va antes; si no cabe, continúa en la página siguiente con sus encabezados.",
+  "new-page": "Empieza arriba de la página siguiente, con su título y lo que va arriba de ella.",
+} as const;
+
+/**
+ * «Salto de página» of a table (video 10.6, 00:17: «a las tablas también… la
+ * opción de iniciar en siguiente página»): the same control a block and a
+ * subbloque have, in the same place of its toolbar, with the two choices that
+ * apply to a table. The right click on the table offers it too.
+ */
+export function TablePageBreakControl({ table, readOnly, onChange, size = "icon" }: {
+  table: Pick<TableV2, "schema">;
+  readOnly: boolean;
+  onChange: (updater: (table: TableV2) => TableV2) => void;
+  /** Smaller in the bar of boxes alone, as its other buttons. */
+  size?: "icon" | "icon-sm";
+}) {
+  return (
+    <PageBreakControl
+      itemLabel="tabla"
+      ofItem="de la tabla"
+      modes={["auto", "new-page"]}
+      hints={TABLE_PAGE_BREAK_HINTS}
+      size={size}
+      disabled={readOnly}
+      value={tableStartsOnNewPage(table) ? "new-page" : "auto"}
+      onChange={(mode) => onChange((current) => setTableStartsOnNewPage(current, mode === "new-page"))}
+    />
   );
 }

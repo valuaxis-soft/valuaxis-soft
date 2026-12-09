@@ -475,6 +475,12 @@ export type TablePrintLayout = {
   rules?: TableRules;
   /** The frame closes the titles of the columns too, not only the rows (video 9.2, 20:50); absent, only the rows. */
   frameHeader?: boolean;
+  /**
+   * «Iniciar en nueva página» (video 10.6, 00:17): the table, with what opens
+   * it, starts at the top of the next page, as a block or a subbloque can;
+   * absent, it follows what is before it as always.
+   */
+  startOnNewPage?: boolean;
 };
 
 /** "compact": as tight as the rate table of the income approach; "normal" and "wide"; a number, the least height of the row in px. */
@@ -2255,6 +2261,7 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
   const frame = frameOf(schema?.frame);
   const rules = frameOf(schema?.rules);
   const frameHeader = schema?.frameHeader === true;
+  const startOnNewPage = schema?.startOnNewPage === true;
   return {
     ...(spacingBefore ? { spacingBefore } : {}),
     ...(spacingAfter ? { spacingAfter } : {}),
@@ -2265,8 +2272,15 @@ export function tablePrintLayout(table: Pick<TableV2, "schema">): TablePrintLayo
     ...(frame ? { frame } : {}),
     ...(rules ? { rules } : {}),
     ...(frameHeader ? { frameHeader } : {}),
+    ...(startOnNewPage ? { startOnNewPage } : {}),
   };
 }
+
+/** «Iniciar en nueva página» of the table: it prints from the top of the next page. */
+export const tableStartsOnNewPage = (table: Pick<TableV2, "schema">): boolean => tablePrintLayout(table).startOnNewPage === true;
+
+/** The table with «Iniciar en nueva página» chosen or taken off; off is not stored, so it prints as always. */
+export const setTableStartsOnNewPage = (table: TableV2, on: boolean): TableV2 => setTablePrintLayout(table, { startOnNewPage: on ? true : null });
 
 /** The part of "Formato de la tabla" that can be given to every table at once: heights, frame and lines. */
 export const TABLE_LINE_FORMAT_KEYS = ["headerHeight", "rowHeight", "frame", "rules", "frameHeader"] as const;
@@ -2313,7 +2327,7 @@ export function mergeTablePrintLayout(layout: TablePrintLayout, patch: TablePrin
 export function setTablePrintLayout(table: TableV2, patch: TablePrintLayoutPatch): TableV2 {
   const {
     spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
-    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...schema
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, startOnNewPage: _startOnNewPage, ...schema
   } = table.schema ?? { zones: [] };
   return { ...table, schema: { ...schema, ...mergeTablePrintLayout(tablePrintLayout(table), patch) } };
 }
