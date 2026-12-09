@@ -43,11 +43,19 @@ export function conceptTakesFormula(concept: Pick<Concept, "type">) {
   return concept.type === undefined || concept.type === "text" || concept.type === "number" || concept.type === "currency" || concept.type === "measurement";
 }
 
-/** Whether a concept holds a number a formula could use: a formula of its own or a value that parses as one. */
-export function conceptHasNumericValue(concept: Pick<Concept, "type" | "value" | "formula">) {
+/**
+ * Whether a concept holds a number a formula could use: a formula of its own
+ * or a value that reads as one, as the formula reads it. A surface written
+ * «250.00 m²» in a concept of type Texto is 250 (video 10.4, 02:45: «no viene
+ * el valor de superficie de construcción»). `withUnit: false` counts only a
+ * bare figure («250», «$ 9,000.00», «5 %»).
+ */
+export function conceptHasNumericValue(concept: Pick<Concept, "type" | "value" | "formula">, { withUnit = true }: { withUnit?: boolean } = {}) {
   if (!conceptTakesFormula(concept)) return false;
   if (concept.formula?.expression) return true;
-  return concept.value.trim() !== "" && parseDecimal(concept.value) !== null;
+  const value = concept.value.trim();
+  if (!value) return false;
+  return parseDecimal(value) !== null || (withUnit && readSourceNumber(value).kind === "number");
 }
 
 const hasFormula = (concept: Concept): concept is Concept & { formula: TableFormula } =>

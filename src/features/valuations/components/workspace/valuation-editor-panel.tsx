@@ -1,8 +1,8 @@
 "use client";
 
-import { matchesSearch, type RelationMode } from "@/features/valuations/services/link-relations";
+import { rankedBySearch, type RelationMode } from "@/features/valuations/services/link-relations";
 import { LinkRelationsProvider } from "../editor/link-relation-choices";
-import { ConceptCreationControl } from "../editor/concept-creation-control";
+import { ConceptCreationControl, conceptPreview } from "../editor/concept-creation-control";
 import { toast } from "sonner";
 import { isGeneratedBlock } from "@/features/valuations/calculation/market-document";
 import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
@@ -264,8 +264,10 @@ function collectConceptReferences(sections: AppSection[], currentBlockId: string
 
 /** The concepts of the valuation to reuse in a block, those matching the search. */
 function searchedConceptReferences(sections: AppSection[], currentBlockId: string, search: string): ConceptReference[] {
-  return collectConceptReferences(sections, currentBlockId).filter((reference) =>
-    matchesSearch(`${reference.concept.label} ${reference.concept.value} ${reference.source}`, search));
+  return rankedBySearch(collectConceptReferences(sections, currentBlockId), search, (reference) => ({
+    title: reference.concept.label,
+    rest: `${conceptPreview(reference.concept.value)} ${reference.source}`,
+  }));
 }
 
 /** Every concept of the valuation, for links and drafts. */
