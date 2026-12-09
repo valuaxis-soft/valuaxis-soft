@@ -17,6 +17,8 @@ const PAGE_BREAK_ICONS = { auto: SeparatorHorizontal, "new-page": FilePlus2, con
  */
 export type StructuralActionLocks = Partial<Record<"move" | "visibility" | "pageBreak" | "pageOrientation" | "alignment" | "design" | "delete", string>>;
 
+const PAGE_BREAK_MODES = ["auto", "new-page", "continue"] as const;
+
 const PAGE_BREAK_HINTS: Record<PageBreakMode, string> = {
   auto: "Sigue al anterior; si su título y su primer contenido no caben, pasan juntos a la siguiente página.",
   "new-page": "Siempre empieza en una página nueva.",
@@ -92,21 +94,34 @@ function PageOrientationControl({
   );
 }
 
-/** Where the block or apartado starts on the printed pages: three choices, the current one marked. */
-function PageBreakControl({
+/**
+ * Where the block or apartado starts on the printed pages: three choices, the
+ * current one marked. A table offers the same control with the choices that
+ * apply to it (`modes`, `hints`), so it is found where a block's is.
+ */
+export function PageBreakControl({
   disabled = false,
   itemLabel = "sección",
+  ofItem = `del ${itemLabel}`,
   lock,
+  modes = PAGE_BREAK_MODES,
+  hints = PAGE_BREAK_HINTS,
+  size = "icon-sm",
   onChange,
   value,
 }: {
   disabled?: boolean;
   itemLabel?: string;
+  /** How the label names what it belongs to: «del bloque», «de la tabla». */
+  ofItem?: string;
   lock?: string;
+  modes?: readonly PageBreakMode[];
+  hints?: Partial<Record<PageBreakMode, string>>;
+  size?: "icon-sm" | "icon";
   onChange: (value: PageBreakMode) => void;
   value: PageBreakMode;
 }) {
-  const label = `Salto de página del ${itemLabel}: ${PAGE_BREAK_LABELS[value].toLowerCase()}`;
+  const label = `Salto de página ${ofItem}: ${PAGE_BREAK_LABELS[value].toLowerCase()}`;
   return (
     <Popover>
       <PopoverTrigger
@@ -114,7 +129,7 @@ function PageBreakControl({
           // One icon for the control whatever its value (the stacked pages read as "copy"); the value tints it.
           <Button
             type="button"
-            size="icon-sm"
+            size={size}
             variant="outline"
             aria-label={label}
             title={lock ?? label}
@@ -128,9 +143,9 @@ function PageBreakControl({
         }
       />
       <PopoverContent align="end" className="w-72 p-3">
-        <div className="space-y-2" role="radiogroup" aria-label={`Salto de página del ${itemLabel}`}>
+        <div className="space-y-2" role="radiogroup" aria-label={`Salto de página ${ofItem}`}>
           <p className="text-xs font-medium text-muted-foreground">Salto de página</p>
-          {(["auto", "new-page", "continue"] as const).map((mode) => {
+          {modes.map((mode) => {
             const ModeIcon = PAGE_BREAK_ICONS[mode];
             return (
               <Button
@@ -145,7 +160,7 @@ function PageBreakControl({
                 onClick={() => onChange(mode)}
               >
                 <span className="flex items-center gap-1.5 font-medium"><ModeIcon className="size-3.5" />{PAGE_BREAK_LABELS[mode]}</span>
-                <span className="font-normal opacity-80">{PAGE_BREAK_HINTS[mode]}</span>
+                <span className="font-normal opacity-80">{hints[mode] ?? PAGE_BREAK_HINTS[mode]}</span>
               </Button>
             );
           })}

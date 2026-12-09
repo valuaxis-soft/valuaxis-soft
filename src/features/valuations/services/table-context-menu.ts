@@ -27,7 +27,7 @@ export type TableMenuAction =
   | "bold" | "italic" | "underline" | "align" | "clear-format" | "copy-format-column" | "copy-format-row"
   | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
   | "duplicate-row" | "move-row-up" | "move-row-down" | "hide-row" | "show-row"
-  | "table-format" | "caption-show" | "caption-hide"
+  | "table-format" | "caption-show" | "caption-hide" | "table-page-break"
   | "block-rename" | "block-copy" | "block-duplicate" | "block-move" | "block-hide" | "block-show" | "block-page-break" | "block-print-title" | "block-delete";
 
 export type TableMenuItem = {
@@ -427,8 +427,8 @@ export function pasteValuesText(text: string, copied?: CopiedCaptureCell | null)
 /*  The table's own items (video 7.3, 00:00)                           */
 /* ------------------------------------------------------------------ */
 
-/** The table a cell, a header, a row or the title belongs to: whether its title prints in the dictamen. */
-export type TableFormatMenuTarget = { captionShown: boolean };
+/** The table a cell, a header, a row or the title belongs to: whether its title prints in the dictamen, and whether it starts a page. */
+export type TableFormatMenuTarget = { captionShown: boolean; startsOnNewPage?: boolean };
 
 /**
  * The last group of the right click on a cell, a header, a row's number or the
@@ -441,6 +441,8 @@ export function tableFormatGroup(target: TableFormatMenuTarget): TableMenuGroup 
     { action: "table-format", label: "Formato de la tabla (espacio, sangría, decimales)…" },
     // One choice with its check, as «Imprimir título» of a block (video 8.14, 20:46: «no me aparece la palomita»).
     { action: target.captionShown ? "caption-hide" : "caption-show", label: "Mostrar el título en el dictamen", checked: target.captionShown },
+    // As «Iniciar en nueva página» of a block (video 10.6, 00:17), checked when chosen.
+    { action: "table-page-break", label: "Iniciar en nueva página", checked: target.startsOnNewPage === true },
   ];
 }
 

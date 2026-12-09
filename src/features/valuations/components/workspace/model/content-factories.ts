@@ -73,12 +73,21 @@ export function createApartado(): Apartado {
 /** What «+ Agregar» adds as a table: one with its grid, or boxes of concluded values alone. */
 export type NewTableKind = "table" | "boxes";
 
+const VALUE_BOXES_TITLE = "Recuadro de valores";
+
+/**
+ * The name the editor gives boxes alone: the ones added before video 10.2 were
+ * saved as «Recuadro de conclusión» and are named as the new ones (it never
+ * prints: their title is hidden).
+ */
+export const valueBoxesTitle = (title: string) => (title.trim() === "Recuadro de conclusión" ? VALUE_BOXES_TITLE : title);
+
 /** «Recuadro de valores» (named «de conclusión» until video 10.2, 05:42): a box with its first row to write, and no grid (video 9.2, 08:55). */
 export function createConclusionBoxes(): TableContent {
   const table = createTable() as unknown as TableV2;
   return {
     ...table,
-    title: "Recuadro de valores",
+    title: VALUE_BOXES_TITLE,
     schema: {
       zones: [],
       hideCaption: true,

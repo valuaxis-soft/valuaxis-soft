@@ -170,7 +170,7 @@ function ConclusionSummaryEditor({
   };
   const excluded = new Set(calculation.excluded ?? []);
   const unavailable = (source: SummarySource) => {
-    if (isMethodSource(source)) return "Sin calcular: el bloque todavía no tiene un recuadro de valor con cifra.";
+    if (isMethodSource(source)) return "Sin calcular: el bloque todavía no tiene un recuadro de valores con cifra.";
     if (source === "costos" && excluded.has("costos")) return "No incluido en el informe";
     if (source === "ingresos" && excluded.has("ingresos")) return "No incluido en el informe";
     // Each market for sale by its own switch: a calculated market turned off read «Sin calcular» (7 Dec 2026).
@@ -185,7 +185,7 @@ function ConclusionSummaryEditor({
       <FieldDescription>
         Marca en «Mostrar» los valores que se imprimen en el resumen (con el nombre que escribas) y elige con cuál se concluye, o la ponderación de enfoques
         (que también puede pesar los métodos alternativos que elijas).
-        Cada bloque de «Métodos alternativos» es un método: su valor es la cifra de su recuadro de valor.
+        Cada bloque de «Métodos alternativos» es un método: su valor es la cifra de su recuadro de valores.
       </FieldDescription>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[34rem] text-sm" data-conclusion-values>

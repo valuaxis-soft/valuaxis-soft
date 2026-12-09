@@ -1,5 +1,5 @@
 /**
- * «Recuadros de conclusión de valores» (videos 9.2 and 9.3, 1 Dec 2026): one
+ * «Recuadros de valores» (videos 9.2 and 9.3, 1 Dec 2026; «de conclusión de valores» until video 10.2): one
  * element for every box, arranged by the appraiser and printed as arranged
  * (print rule 3). A valuation saved before reads with its names, order, own
  * and hidden rows; one concluded before prints as it did. Invented data.
@@ -400,7 +400,7 @@ test("each row with its format: bold, italic, underline and shade of the palette
   assert.deepEqual(lines(editor, "data-box-line"), lines(html, "data-box-line"));
 });
 
-test("«+ Agregar → Recuadro de conclusión»: boxes alone in any block, that print what is written in them", () => {
+test("«+ Agregar → Recuadro de valores»: boxes alone in any block, that print what is written in them", () => {
   const table = createConclusionBoxes();
   // Nothing written in it yet: no empty frame in the dictamen (QA of videos 9.2 and 9.3, A6).
   assert.equal(tablePrints(table), false);

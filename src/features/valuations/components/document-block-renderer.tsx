@@ -16,7 +16,7 @@ import { rowTagCellStyle } from "@/features/valuations/services/concept-cell-for
 import type { ConceptAlign, ConceptCellStyle } from "@/features/valuations/model";
 import { apartadoPrintsNothing, blockPrintsNothing, conceptPrints, tablePrints } from "@/features/valuations/services/hidden-content";
 import { MIN_ROWS_BEFORE_BREAK, MIN_ROWS_WITH_TAIL, type DocumentTableFragment } from "@/features/valuations/services/table-pagination";
-import { ensureTableV2, printsTightRows, tablePrintLayout } from "@/features/valuations/services/table";
+import { ensureTableV2, printsTightRows, tablePrintLayout, tableStartsOnNewPage } from "@/features/valuations/services/table";
 import { cn } from "@/lib/utils";
 import { DocumentConceptValue } from "./document-concept-value";
 import { DocumentParagraph, conceptSpacingStyle } from "./document-paragraph";
@@ -237,7 +237,7 @@ export function documentBlockFlowItems(
             afterTableRoom={afterTableRoom}
           />
         );
-      items.push({ id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined, continuation: blockContinuation(layoutRow) });
+      items.push(startingPageWith(items, startsPage(layoutRow, block), { id: crId, continuesPrevious, node: renderRow(), renderTableFragment: splits ? renderRow : undefined, continuation: blockContinuation(layoutRow) }));
 
       continue;
     }
@@ -287,7 +287,7 @@ export function documentBlockFlowItems(
           node: head.node,
         });
         head.rows.forEach((layoutRow, index) => {
-          items.push({
+          items.push(startingPageWith(items, startsPage(layoutRow, subBlock), {
             id: `${apId}:${layoutRow.id}`,
             continuesPrevious: true,
             node: renderHeadRow(layoutRow, index + 1),
@@ -295,7 +295,7 @@ export function documentBlockFlowItems(
               ? (tableFragment) => renderHeadRow(layoutRow, index + 1, tableFragment)
               : undefined,
             continuation: continuation(layoutRow),
-          });
+          }));
         });
         continue;
       }
@@ -328,7 +328,8 @@ export function documentBlockFlowItems(
           />
         );
       const apartadoBreak = resolvePageBreak(subBlock);
-      items.push({
+      // A table of its first row that starts a page takes the subbloque's title with it.
+      items.push(startingPageWith(items, apartadoRows.length > 0 && startsPage(apartadoRows[0], subBlock), {
         id: apId,
         startOnNewPage: apartadoBreak === "new-page",
         continuesPrevious: underTitle ?? (apartadoBreak === "continue" || (tight && apartadoBreak !== "new-page") ? true : undefined),
@@ -336,9 +337,9 @@ export function documentBlockFlowItems(
         node: renderTitledRow(),
         renderTableFragment: apartadoRows.length && holdsOnlyATable(apartadoRows[0], subBlock) ? renderTitledRow : undefined,
         continuation: apartadoRows.length ? continuation(apartadoRows[0]) : undefined,
-      });
+      }));
       apartadoRows.slice(1).forEach((layoutRow, index) => {
-        items.push({
+        items.push(startingPageWith(items, startsPage(layoutRow, subBlock), {
           id: `${apId}:${layoutRow.id}`,
           continuesPrevious: true,
           ...(compact ? { usesPageFoot: true } : {}),
@@ -347,7 +348,7 @@ export function documentBlockFlowItems(
             ? (tableFragment) => renderFurtherRow(layoutRow, index + 1, tableFragment)
             : undefined,
           continuation: continuation(layoutRow),
-        });
+        }));
       });
       continue;
     }
@@ -372,7 +373,9 @@ export function documentBlockFlowItems(
       // For paired apartados, if EITHER requests a page break, the pair starts on a new page
       const pairedStartOnNewPage = shownSubBlocks.some((subBlock) => resolvePageBreak(subBlock) === "new-page");
       const pairId = `pair-${block.id}-${structuralRow.id}`;
-      items.push({
+      // Printed as one, the pair starts a page when a table of either side asks to.
+      const pairedTableBreak = shownSubBlocks.some((subBlock) => subBlock.tables.some((table) => tablePrints(table) && tableStartsOnNewPage(ensureTableV2(table))));
+      items.push(startingPageWith(items, pairedTableBreak, {
         id: pairId,
         startOnNewPage: pairedStartOnNewPage,
         continuesPrevious: underTitle ?? (tight && !pairedStartOnNewPage ? true : undefined),
@@ -388,7 +391,7 @@ export function documentBlockFlowItems(
             )))}
           </PairedApartados>
         ),
-      });
+      }));
     }
   }
 
@@ -460,6 +463,29 @@ function tableContinuations(title: string, container: ContentContainer): (layout
     tablesBefore = true;
     return { title, followsTable };
   };
+}
+
+/**
+ * «Iniciar en nueva página» of a table (video 10.6, 00:17): the item of its
+ * row starts a page, and the titles kept with it (keep-with-next, as the
+ * block's title right above) go with it rather than stay alone at the foot
+ * of the page before. Without the choice, the item as it was.
+ */
+function startingPageWith(items: DocumentFlowItem[], starts: boolean, item: DocumentFlowItem): DocumentFlowItem {
+  if (!starts) return item;
+  let at = items.length;
+  while (at > 0 && items[at - 1].keepWithNext) at -= 1;
+  if (at === items.length) return { ...item, startOnNewPage: true };
+  items[at] = { ...items[at], startOnNewPage: true };
+  return item;
+}
+
+/** A table of the row that prints asked to start on a new page. */
+function startsPage(layoutRow: ContentLayoutRowV2, container: ContentContainer): boolean {
+  return visibleRowItems(layoutRow, container).some((itemRef) => {
+    const table = itemRef.type === "table" ? container.tables.find((entry) => entry.id === itemRef.id) : undefined;
+    return table !== undefined && tableStartsOnNewPage(ensureTableV2(table));
+  });
 }
 
 /** The page break of a block without a printed title, on its first item: where the title would have carried it. */
