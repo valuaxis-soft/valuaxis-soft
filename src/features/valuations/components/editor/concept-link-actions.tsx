@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { linkableConcepts, suggestLink } from "@/features/valuations/services/concept-link-suggestions";
-import { matchesSearch } from "@/features/valuations/services/link-relations";
+import { matchesSearch, rankedBySearch } from "@/features/valuations/services/link-relations";
 import { conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
 import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
@@ -38,14 +38,19 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
 }) {
   const transfer = useStructureTransfer();
   const [search, setSearch] = useState("");
-  const sections = open && transfer ? transfer.latestSections() : [];
+  // The document as it is shown, not as it was a render ago: a concept deleted (or brought back with «Deshacer») while
+  // the search is open leaves it (or comes back) at once (video 10.4, 05:28: «me aparecía… como si sí existiera»).
+  const sections = open && transfer ? transfer.sections : [];
   const all = linkableConcepts(sections);
   const target = all.find((item) => item.concept.id === conceptId)?.concept;
   const needle = search.trim();
-  const candidates = all
-    .filter((item) => item.concept.id !== conceptId && (item.concept.label.trim() || item.concept.value.trim()))
-    .filter((item) => !(target?.valueKey && item.concept.valueKey === target.valueKey))
-    .filter((item) => matchesSearch(`${item.concept.label} ${conceptPreview(item.concept.value)} ${item.location}`, needle));
+  const candidates = rankedBySearch(
+    all
+      .filter((item) => item.concept.id !== conceptId && (item.concept.label.trim() || item.concept.value.trim()))
+      .filter((item) => !(target?.valueKey && item.concept.valueKey === target.valueKey)),
+    needle,
+    (item) => ({ title: item.concept.label, rest: `${conceptPreview(item.concept.value)} ${item.location}` }),
+  );
   // Who signs the carátula: their name, cédula, especialidad and cargo (video 8.16, 15:54).
   const signers = useDocumentSigners();
   const signerData = open ? signerEntries(signers.signatures).filter((entry) => matchesSearch(`${entry.label} ${entry.value} ${entry.signer} ${SIGNER_SEARCH_WORDS}`, needle)) : [];
