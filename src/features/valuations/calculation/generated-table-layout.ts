@@ -931,7 +931,7 @@ export function withTableFormat(
 ): GeneratedTableLayout {
   const {
     spacingBefore: _before, spacingAfter: _after, indent: _indent, align: _align,
-    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, ...rest
+    headerHeight: _headerHeight, rowHeight: _rowHeight, frame: _frame, rules: _rules, frameHeader: _frameHeader, startOnNewPage: _startOnNewPage, ...rest
   } = layout;
   const next: GeneratedTableLayout = { ...rest, ...mergeTablePrintLayout(layoutPrint(layout), format.print ?? {}) };
   if (format.hideCaption !== undefined) {

@@ -173,8 +173,8 @@ test("a paragraph changes its data type, and a text turns into a paragraph", () 
 
 test("the picker of existing concepts lists the whole value; its popover stays open when a press that began inside ends outside", () => {
   const long = "Zapopan, Jalisco a 2 de Octubre de 2026 · Calle Pino 123, Colonia Ejemplo";
-  assert.equal(conceptPreview(long), long, "not cut at 42 characters");
-  assert.equal(conceptPreview("  "), "Sin dato");
+  assert.equal(conceptPreview({ value: long }), long, "not cut at 42 characters");
+  assert.equal(conceptPreview({ value: "  " }), "Sin dato");
 
   assert.equal(staysOpenAfterPress("outside-press", true), true, "text selected in the search box and let go outside");
   assert.equal(staysOpenAfterPress("outside-press", false), false, "a click outside still closes it");

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UNTITLED_CARATULA_CONCEPT } from "@/features/valuations/services/caratula-blocks";
 import { CONCEPT_CREATION_OPTIONS, FORMULA_KIND_LABEL, conceptTypeLabel } from "@/features/valuations/services/concept-types";
+import { formatConceptValueForDocument } from "@/features/valuations/services/concept-value-format";
 import { stripTextMarks } from "@/features/valuations/services/text-marks";
 import { useCloseAddMenu } from "./add-menu-context";
 import { openNextFormula } from "./formula-concept-field";
@@ -21,9 +22,12 @@ type ConceptReference ={
     source: string;
 }
 
-/** The value as the picker lists it: its whole text, without the bold, italic or underline tags. */
-export function conceptPreview(value: string) {
-  return stripTextMarks(value).trim().replace(/\s+/g, " ") || "Sin dato";
+/**
+ * The value as the picker lists it: as the concept shows it (its format: «00-38-57.50 ha», not the 0.38575
+ * kept), its whole text, without the bold, italic or underline tags.
+ */
+export function conceptPreview(concept: Pick<Concept, "type" | "value" | "valueFormat" | "customUnit" | "sourceUnit" | "dateFormat">) {
+  return stripTextMarks(formatConceptValueForDocument(concept)).trim().replace(/\s+/g, " ") || "Sin dato";
 }
 
 /** How many existing concepts the picker lists at once; the search narrows them. */
@@ -141,7 +145,7 @@ export function ConceptCreationControl({
                       <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">{concept.formulaDisplay ? FORMULA_KIND_LABEL : conceptTypeLabel(concept.type)}</Badge>
                     </div>
                     {/* Up to four lines of the value, the whole of it on hover: a long text does not bury the list. */}
-                    <p className="line-clamp-4 text-sm wrap-break-word text-foreground/90" title={conceptPreview(concept.value)}>{conceptPreview(concept.value)}</p>
+                    <p className="line-clamp-4 text-sm wrap-break-word text-foreground/90" title={conceptPreview(concept)}>{conceptPreview(concept)}</p>
                     <p className="text-xs text-muted-foreground">{source}</p>
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {EXISTING_CONCEPT_MODES.map(({ mode, label, hint, icon: Icon }) => (

@@ -10,6 +10,8 @@ import { ensureTableV2, type GeneratedTableLayout, type TableV2 } from "@/featur
 import { ConclusionBoxLines, ConclusionBoxesScope } from "./conclusion-boxes-editor";
 import { useConfirmDelete } from "./delete-confirm";
 import { TableEditorItem, requestTableRemoval } from "./table-editor";
+import { TablePageBreakControl } from "./table-format-control";
+import { valueBoxesTitle } from "../workspace/model/content-factories";
 import { TableNotesEditor } from "./table-notes-editor";
 
 const asContent = (table: TableV2) => table as unknown as TableContent;
@@ -35,17 +37,21 @@ export function OwnTableEditor(props: ComponentProps<typeof TableEditorItem>) {
           <ConclusionBoxLines
             position="bottom"
             actions={readOnly ? null : (
+              <>
+              {/* «Iniciar en nueva página», as every table (video 10.6, 00:17). */}
+              <TablePageBreakControl table={shown} readOnly={readOnly} size="icon-sm" onChange={(updater) => onUpdate(table.id, (current) => asContent(updater(ensureTableV2(current))))} />
               <Button
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                aria-label={`Quitar ${shown.title}`}
+                aria-label={`Quitar ${valueBoxesTitle(shown.title)}`}
                 title="Quitar todo el elemento"
                 data-remove-table={table.id}
-                onClick={() => requestTableRemoval(confirmDelete, { id: table.id, title: shown.title }, onRemove)}
+                onClick={() => requestTableRemoval(confirmDelete, { id: table.id, title: valueBoxesTitle(shown.title) }, onRemove)}
               >
                 <Trash2 />
               </Button>
+              </>
             )}
           />
         </ConclusionBoxesScope>

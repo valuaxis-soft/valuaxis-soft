@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { api, SessionExpiredError } from "@/lib/api-client";
 import {
   asCaptureTable,
+  asLinkedCaptureTable,
+  captureChoices,
+  captureOf,
   captureReadable,
   captureScopeOf,
   captureSectionsOf,
@@ -20,6 +23,8 @@ import {
   sameItems,
   serverItems,
   syncedFromTable,
+  typesTableToLink,
+  withCaptureLinked,
   withCaptureSections,
   withCaptureTables,
   withConservationTexts,
@@ -98,6 +103,8 @@ export function useConstructionCapture({
   const synced = useRef<Record<CaptureKind, SyncedItem[] | null>>({ types: null, installations: null });
   const costsRef = useRef<CostCalculationDto | null>(null);
   const [costs, setCosts] = useState<CostCalculationDto | null>(null);
+  // Linked (or unlinked) while the cost panel is open: it reads the approach again (its key in the workspace).
+  const [linkedRevision, setLinkedRevision] = useState(0);
   const sectionsRef = useRef(sections);
   useEffect(() => {
     sectionsRef.current = sections;
@@ -346,16 +353,41 @@ export function useConstructionCapture({
     return () => window.clearTimeout(timer);
   }, [captureKey]);
 
+  /** The types left out of the cost approach («Desvincular») or none, said with «Deshacer» (video 10.5: unlinking is undone as any deletion). */
   const setExcludedTypes = async (excludedTypes: string[]) => {
     const current = costsRef.current;
     if (!current || !valuationId) return;
+    const columns = costColumnsOf(current.columns);
+    const before = columns.excludedTypes ?? [];
     try {
-      const columns = costColumnsOf(current.columns);
       onCostsSaved(await api.costs.save(valuationId, { ...costInputOf(current), columns: { ...columns, excludedTypes } }));
-      toast.success(excludedTypes.length ? "Los tipos ya no entran solos al enfoque de costos." : "Los tipos vuelven a entrar al enfoque de costos.");
+      setLinkedRevision((count) => count + 1);
+      toast.success(excludedTypes.length ? "Los tipos quedaron desvinculados: ya no entran solos al enfoque de costos." : "Los tipos vuelven a entrar al enfoque de costos.", {
+        action: { label: "Deshacer", onClick: () => void setExcludedTypes(before) },
+      });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo cambiar el vínculo con el enfoque de costos.");
     }
+  };
+
+  /**
+   * A capture table linked again with the cost approach, or unlinked (it
+   * stays as the appraiser's and the cost approach keeps what it has), with
+   * «Deshacer» (video 10.5). Linked again, the next reading of the cost
+   * approach is written in it.
+   */
+  const setCaptureLinked = (kind: CaptureKind, tableId: string, linked: boolean, undo = true) => {
+    if (!active) return;
+    updateCaptureSections((section) => withCaptureLinked(section, tableId, kind, linked));
+    if (linked) {
+      synced.current[kind] = null;
+      void refreshCosts();
+    }
+    if (!undo) return;
+    const what = kind === "types" ? "La tabla de tipos de construcción" : "La tabla de instalaciones especiales";
+    toast.success(linked ? `${what} vuelve a estar vinculada con Costos.` : `${what} quedó desvinculada de Costos: Costos conserva lo que tiene.`, {
+      action: { label: "Deshacer", onClick: () => setCaptureLinked(kind, tableId, !linked, false) },
+    });
   };
 
   /**
@@ -400,19 +432,37 @@ export function useConstructionCapture({
   /**
    * The same on a table of his own that lists the construction types (video
    * 8.16, 05:43): it becomes their capture. The types it lists keep what
-   * Costos has for them; the save a moment after the edit sends what it says.
+   * Costos has for them, and what it says is saved at once, so B) has its
+   * rows as soon as it reads the cost approach again.
    */
-  const linkTypes = (tableId: string) => {
+  const linkTypes = async (tableId: string, announce = true) => {
     const current = costsRef.current;
     const latest = sectionsRef.current;
     const latestScope = captureScopeOf(latest);
-    if (!active || !current) return;
+    if (!active || !valuationId || !current) return;
+    const id = valuationId;
     const linked = withCaptureSections(latest, (section) => withLinkedCaptureTable(section, tableId, "types", current, latestScope));
     const table = captureTableIn(linked, "types");
     if (!table || table.id !== tableId) return;
     synced.current.types = syncedFromTable(table, serverItems("types", current));
     updateCaptureSections((section) => withLinkedCaptureTable(section, tableId, "types", current, latestScope));
-    toast.success("Tabla vinculada con Costos: es la captura de los tipos de construcción.");
+    queue.current = queue.current.then(() => saveTypes(id, linked)).catch(() => undefined);
+    await queue.current;
+    if (announce) toast.success("Tabla vinculada con Costos: es la captura de los tipos de construcción.");
+  };
+
+  /**
+   * «Vincular con la tabla de construcciones / de instalaciones…» of the
+   * cost approach (video 10.5, 00:50): the same as «Vincular con Costos» on
+   * the table; the capture that was only unlinked is linked again. The cost
+   * panel reads the approach again after it (its key in the workspace).
+   */
+  const linkFromCosts = async (kind: CaptureKind, tableId: string) => {
+    const current = captureOf(sectionsRef.current, kind);
+    if (current?.table.id === tableId && isCaptureUnlinked(current.table)) setCaptureLinked(kind, tableId, true, false);
+    else if (kind === "types") await linkTypes(tableId);
+    else await linkInstallations(tableId);
+    setLinkedRevision((count) => count + 1);
   };
 
   /**
@@ -420,36 +470,66 @@ export function useConstructionCapture({
    * «Tabla configurable» under «INSTALACIONES ESPECIALES…» in INFO. TERRENO,
    * with the construction section deleted): with no other capture of the
    * installations, the cost approach takes it as «Vincular con Costos»
-   * would, once; what he wrote in it is what the cost approach takes.
+   * would, once; what he wrote in it is what the cost approach takes. His
+   * own table of construction types too (video 10.5, 00:25), when every type
+   * the cost approach has is in it: none leaves the calculation.
    */
   const toLink = active ? installationsTableToLink(sections, scope) : null;
+  const typesToLink = active ? typesTableToLink(sections, scope) : null;
   const autoLinked = useRef(new Set<string>());
-  // Linked while the cost panel is open: it reads the approach again (its key in the workspace).
-  const [linkedRevision, setLinkedRevision] = useState(0);
   const linkFound = useEffectEvent((tableId: string) => void linkInstallations(tableId).then(() => setLinkedRevision((count) => count + 1)));
   useEffect(() => {
     if (!toLink || !costs || autoLinked.current.has(toLink)) return;
     autoLinked.current.add(toLink);
     linkFound(toLink);
   }, [toLink, costs]);
+  const typesFound = useEffectEvent((tableId: string) => {
+    const table = captureSectionsOf(sectionsRef.current).flatMap(tablesOf).find((item) => item.id === tableId);
+    const current = costsRef.current;
+    if (!table || !current) return;
+    const listed = new Set(readCapture(asLinkedCaptureTable(table, "types", null), "types", null).map(({ item }) => refKey(item.ref)));
+    if (!current.types.every((type) => listed.has(refKey(type.ref)))) return;
+    void linkTypes(tableId, false).then(() => {
+      setLinkedRevision((count) => count + 1);
+      toast.success(`B) Construcciones toma los tipos de «${table.title.trim() || "Tabla configurable"}».`, {
+        description: "Es la tabla de tipos de construcción del avalúo: lo que escribas en ella entra al enfoque de costos.",
+      });
+    });
+  });
+  useEffect(() => {
+    if (!typesToLink || !costs || autoLinked.current.has(typesToLink)) return;
+    autoLinked.current.add(typesToLink);
+    typesFound(typesToLink);
+  }, [typesToLink, costs]);
+
+  const choices = useMemo(() => (active
+    ? { types: captureChoices(sections, "types"), installations: captureChoices(sections, "installations") }
+    : { types: [], installations: [] }), [active, sections]);
+  const captureFor = (kind: CaptureKind) => {
+    const found = active ? captureOf(sections, kind, scope) : null;
+    return found ? { table: found.table, sectionId: found.section.id, sectionName: (found.section.label || found.section.title).trim() } : null;
+  };
 
   const context: ConstructionCaptureContextValue = {
     tables: active ? new Map(scope) : new Map(),
     linkable: active ? linkableTablesAcross(sections, scope) : new Set(),
     linkInstallations: (tableId) => void linkInstallations(tableId),
-    linkTypes,
+    linkTypes: (tableId) => void linkTypes(tableId),
     conservation: active ? new Map(captureSectionsOf(sections).flatMap((section) => [...conservationTablesOf(section, scope)])) : new Map(),
     pickConservation,
     costs,
     setExcludedTypes,
-    relink: (kind) => {
-      synced.current[kind] = null;
-      void refreshCosts();
-    },
+    active,
+    captures: { types: captureFor("types"), installations: captureFor("installations") },
+    choices,
+    linkFromCosts,
+    setCaptureLinked: (kind, tableId, linked) => setCaptureLinked(kind, tableId, linked),
   };
 
   return { withCostCapture, context, linkedRevision };
 }
+
+const tablesOf = (section: AppSection) => section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]);
 
 const conservationKey = (cell: Pick<ConservationCell, "tableId" | "rowId">) => `${cell.tableId}|${cell.rowId}`;
 
@@ -457,7 +537,7 @@ const conservationKey = (cell: Pick<ConservationCell, "tableId" | "rowId">) => `
 function conservationCellsOf(sections: AppSection[]): ConservationCell[] {
   const scope = captureScopeOf(sections);
   return captureSectionsOf(sections).flatMap((section) => {
-    const tables = section.blocks.flatMap((block) => [...block.tables, ...block.apartados.flatMap((apartado) => apartado.tables)]);
+    const tables = tablesOf(section);
     return [...conservationTablesOf(section, scope)].flatMap(([tableId, kind]) => {
       const table = tables.find((item) => item.id === tableId);
       return table && !isCaptureUnlinked(table) ? conservationCells(table, kind) : [];

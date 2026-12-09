@@ -81,7 +81,7 @@ function goalBlock(): Block {
 }
 
 const boxesTable = (id: string, title: string, rows: Array<[string, string]>): TableContent => ({
-  id, title: "Recuadro de conclusión", version: 2, enabled: true,
+  id, title: "Recuadro de valores", version: 2, enabled: true,
   columns: [{ id: `${id}-c`, name: "Concepto" }], rows: [],
   schema: {
     zones: [], hideCaption: true, boxesOnly: true,

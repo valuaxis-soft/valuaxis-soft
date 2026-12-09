@@ -1075,17 +1075,96 @@ const INSTALLATIONS_TITLE = /instalaciones especiales|elementos accesorios|obras
  */
 export function installationsTableToLink(sections: readonly AppSection[], scope: CaptureScope = captureScopeOf(sections)): string | null {
   if ([...scope.values()].includes("installations")) return null;
+  return ownTableToLink(sections, "installations", INSTALLATIONS_TITLE);
+}
+
+const TYPES_TITLE = /tipos? de (las )?construcci/;
+
+/**
+ * The same for the construction types (video 10.5, 00:25: his base valuation
+ * had a «Tabla configurable» with Ref., Tipo, Clasificación, Calidad, Edad,
+ * VUT and Sup. under «IV.2 TIPOS DE CONSTRUCCIONES, CALIDADES Y
+ * CLASIFICACIONES», not the template's table, and B) took nothing until he
+ * pressed «Vincular con Costos»): a table of his that lists types by its
+ * headers, in INF. CONSTRUCCIÓN or under a title of construction types, with
+ * at least one type written, while the valuation has no capture of the types
+ * or one with none written. The workspace links it only when every type the
+ * cost approach has is in it, so nothing leaves the calculation.
+ */
+export function typesTableToLink(sections: readonly AppSection[], scope: CaptureScope = captureScopeOf(sections)): string | null {
+  const current = [...scope].find(([, kind]) => kind === "types")?.[0];
+  if (current) {
+    const table = captureSectionsOf(sections).flatMap(tablesIn).find((item) => item.id === current);
+    if (table && readCapture(table, "types", null).length) return null;
+  }
+  return ownTableToLink(sections, "types", TYPES_TITLE, (table) => readCapture(asLinkedCaptureTable(table, "types", null), "types", null).length > 0);
+}
+
+/** The first table of the appraiser's (never a capture, linked or not) that lists a kind where its capture would be: in INF. CONSTRUCCIÓN or under a title that names it. */
+function ownTableToLink(sections: readonly AppSection[], kind: CaptureKind, titles: RegExp, accept: (table: TableContent) => boolean = () => true): string | null {
   for (const section of captureSectionsOf(sections)) {
+    const construction = getCanonicalSectionKey(section.id) === "CONSTRUCCION";
     for (const block of section.blocks) {
       for (const container of [block, ...block.apartados]) {
-        const titled = INSTALLATIONS_TITLE.test(plainTitle(block.title)) || INSTALLATIONS_TITLE.test(plainTitle(container.title));
-        const table = container.tables.find((item) => !isCaptureUnlinked(item) && ownTableKind(item) === "installations"
-          && (titled || INSTALLATIONS_TITLE.test(plainTitle(item.title))));
+        const titled = construction || titles.test(plainTitle(block.title)) || titles.test(plainTitle(container.title));
+        const table = container.tables.find((item) => !isCaptureMarked(item) && captureKindOf(item) === null && ownTableKind(item) === kind
+          && (titled || titles.test(plainTitle(item.title))) && accept(item));
         if (table) return table.id;
       }
     }
   }
   return null;
+}
+
+/** The capture table of a kind and the section it is in, linked or not; none when the valuation has no such table. */
+export function captureOf(sections: readonly AppSection[], kind: CaptureKind, scope: CaptureScope = captureScopeOf(sections)): { table: TableContent; section: AppSection } | null {
+  for (const section of captureSectionsOf(sections)) {
+    const table = findCaptureTable(section, kind, scope);
+    if (table) return { table, section };
+  }
+  return null;
+}
+
+/** A table that can be picked from the cost approach as the capture of a kind, and where it is. */
+export type CaptureChoice = { id: string; title: string; place: string; sectionId: string; table: TableContent };
+
+/**
+ * The tables the cost approach offers in «Vincular con la tabla de
+ * construcciones / de instalaciones especiales…» (video 10.5, 00:50): of any
+ * section that is not a calculation's nor deleted, the tables that list
+ * construction types by their headers (or were the capture of the types);
+ * for the installations, the ones that list them or have a «Descripción»
+ * and list no types.
+ */
+export function captureChoices(sections: readonly AppSection[], kind: CaptureKind): CaptureChoice[] {
+  return captureSectionsOf(sections).flatMap((section) => {
+    const sectionName = (section.label || section.title).trim();
+    return section.blocks.flatMap((block) => [block, ...block.apartados].flatMap((container) => container.tables.flatMap((table): CaptureChoice[] => {
+      const own = captureKindOf(table) ?? ownTableKind(table);
+      const fits = kind === "types" ? own === "types" : own === "installations" || (own === null && captureLinkPlan(table, "installations").ok);
+      if (!fits) return [];
+      const place = [sectionName, block.title.trim(), container === block ? "" : container.title.trim()].filter(Boolean).join(" › ");
+      return [{ id: table.id, title: table.title.trim() || "Tabla sin título", place, sectionId: section.id, table }];
+    })));
+  });
+}
+
+/** The section with a capture table linked again with the cost approach, or unlinked from it (it stays as the appraiser's, as it is). */
+export function withCaptureLinked(section: AppSection, tableId: string, kind: CaptureKind, linked: boolean): AppSection {
+  if (!tablesIn(section).some((table) => table.id === tableId)) return section;
+  const change = (table: TableContent): TableContent => {
+    if (table.id !== tableId) return table;
+    const v2 = ensureTableV2(table);
+    return { ...v2, schema: { ...(v2.schema ?? { zones: [] }), capture: { kind, ...(linked ? {} : { unlinked: true }) } } } as unknown as TableContent;
+  };
+  return {
+    ...section,
+    blocks: section.blocks.map((block) => ({
+      ...block,
+      tables: block.tables.map(change),
+      apartados: block.apartados.map((apartado) => ({ ...apartado, tables: apartado.tables.map(change) })),
+    })),
+  };
 }
 
 /**

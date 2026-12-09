@@ -176,7 +176,7 @@ test("V7.3-01: the right click on a cell, a header, a row or the title offers th
   const cell = tableContextMenu("editable", { kind: "cell", editable: true, hasFormula: false, canPaste: true, canInsertRow: true, canInsertColumn: true, canDeleteColumn: true, canDeleteRow: true });
   const shown = withTableFormatGroup(cell, { captionShown: true }).at(-1)!;
   // One item with its check (video 8.14, 20:46): checked hides the title, unchecked shows it.
-  assert.deepEqual(shown.map((item) => item.label), ["Formato de la tabla (espacio, sangría, decimales)…", "Mostrar el título en el dictamen"]);
+  assert.deepEqual(shown.map((item) => item.label), ["Formato de la tabla (espacio, sangría, decimales)…", "Mostrar el título en el dictamen", "Iniciar en nueva página"]);
   assert.equal(shown[1].checked, true);
   assert.equal(shown[1].action, "caption-hide");
   const hidden = withTableFormatGroup(cell, { captionShown: false }).at(-1)!;

@@ -30,6 +30,23 @@ export function matchesSearch(text: string, search: string): boolean {
   return words.every((word) => haystack.includes(word));
 }
 
+/**
+ * The concepts a search of the editor lists (video 10.4, 05:20: «frente»
+ * offered definitions that only say the word): those that hold every word of
+ * `search` in their title, their datum or their place, the ones with all of
+ * them in the title first, each group in document order. «Usar concepto
+ * existente» and «Vincular con…» list this way; «Buscar valor» reads the
+ * words the same way and groups what it finds by section.
+ */
+export function rankedBySearch<T>(items: readonly T[], search: string, text: (item: T) => { title: string; rest: string }): T[] {
+  const ranked = items.flatMap((item, order) => {
+    const { title, rest } = text(item);
+    if (!matchesSearch(`${title} ${rest}`, search)) return [];
+    return [{ item, order, rank: matchesSearch(title, search) ? 0 : 1 }];
+  });
+  return ranked.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ item }) => item);
+}
+
 /** What a concept is linked to. «calculation» covers the signers' data, which the calculation layer writes. */
 export type LinkKind = "concept" | "calculation" | "headerDate" | "none";
 

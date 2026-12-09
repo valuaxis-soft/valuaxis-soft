@@ -199,7 +199,7 @@ test("9.17.1: una cifra que el cálculo escribe en un recuadro se escribe encima
   await page.context().close();
 });
 
-test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el grupo vacío se reduce a «Agregar recuadro de conclusión»", { skip: SKIP, timeout: 300_000 }, async () => {
+test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el grupo vacío se reduce a «Agregar recuadro de valores»", { skip: SKIP, timeout: 300_000 }, async () => {
   const actor = world.a.valuador;
   const id = await machineValuation(actor, "Recuadros quitados E2E");
   const page = await openSection(actor, id, /ENF\. COSTOS/);
@@ -210,7 +210,7 @@ test("9.16.11 y 9.17.10: los recuadros de una tabla se quitan con su bote y el g
   const before = await page.locator("[data-boxes-remove-all]").count();
   await trash.click();
   await page.getByRole("button", { name: "Quitar los recuadros", exact: true }).click();
-  // The frame goes: only «Agregar recuadro de conclusión» and what was taken out, to put it back.
+  // The frame goes: only «Agregar recuadro de valores» and what was taken out, to put it back.
   const collapsed = page.locator("[data-boxes-collapsed]").first();
   await collapsed.waitFor({ timeout: 20_000 });
   assert.equal(await page.locator("[data-boxes-remove-all]").count(), before - 1);

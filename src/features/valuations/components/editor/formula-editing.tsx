@@ -24,6 +24,7 @@ import { conceptCellLink, conceptLinkText } from "@/features/valuations/services
 import { SIGNERS_PLACE, SIGNER_SEARCH_WORDS, signerEntries } from "@/features/valuations/services/document-signers";
 import { useDocumentSigners } from "./document-signers-context";
 import { formatConceptValueForDocument } from "@/features/valuations/services/concept-value-format";
+import { matchesSearch } from "@/features/valuations/services/link-relations";
 import {
   EMPTY_FORMULA_INDEX,
   buildFormulaIndex,
@@ -455,6 +456,7 @@ export function useFormulaField({
   overridden = false,
   label,
   valueText,
+  selectOnClick = true,
   onCommit,
   onLinkedText,
 }: {
@@ -474,6 +476,11 @@ export function useFormulaField({
    * sistema» to go back to the formula (video 9.3).
    */
   valueText?: () => string;
+  /**
+   * A figure entered with a click is selected, to be replaced by what is typed, as a cell of Excel (the
+   * default). False: the caret stays where it is clicked, as in any text field (a concept's value, video 10.4).
+   */
+  selectOnClick?: boolean;
   /** What was written, when it differs from what the field showed on entering. */
   onCommit: (text: string) => void;
   /** A text of «Buscar texto» the field follows from now on (`link`, cell-links.ts); without it the text is only copied. */
@@ -630,7 +637,7 @@ export function useFormulaField({
       // A right click opens the field's menu without entering the field: the menu
       // gives the focus back to where it was, and a formula must not start being written by that.
       if (event.button === 2 && document.activeElement !== event.currentTarget) event.preventDefault();
-      enterCellOnClick(event);
+      if (selectOnClick) enterCellOnClick(event);
     },
     onDoubleClick: editCellAtEnd,
     onFocus: (_event?: FocusEvent<HTMLInputElement>) => {
@@ -826,11 +833,9 @@ const PICKER_COPY: Record<PickerKind, { title: string; description: string }> = 
 /** In a cell of a table, a concept or a signer's datum stays linked; a cell of another table is copied. */
 const CELL_TEXT_DESCRIPTION = "Elige un concepto o un dato de quien firma: la celda queda vinculada y cambia cuando cambie el original. Una celda de otra tabla se copia como texto.";
 
+/** The search of «Vincular con…» and «Usar concepto existente»: every word, in any part, accents and capitals aside. */
 function matches(query: string, ...texts: string[]) {
-  const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const words = normalize(query).split(/\s+/).filter(Boolean);
-  const haystack = normalize(texts.join(" "));
-  return words.every((word) => haystack.includes(word));
+  return matchesSearch(texts.join(" "), query);
 }
 
 function FormulaValuePicker({
@@ -858,13 +863,13 @@ function FormulaValuePicker({
   // Section › block › subbloque, in the order of the valuation's sections and of each block as the editor shows it (video 7.3, 5:38).
   const groups = useMemo(() => {
     if (!open) return [];
-    const listed = (entry: FormulaConceptEntry | FormulaTableEntry) =>
-      !entry.removed && matches(query, entry.name, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "");
+    const listed = (entry: FormulaConceptEntry | FormulaTableEntry, datum = "") =>
+      !entry.removed && matches(query, entry.name, datum, entry.sectionTitle, entry.place.block, entry.place.apartado ?? "");
     return formulaPlaceGroups(
       index.concepts.filter((entry) => `concept:${entry.id}` !== session?.fieldKey
         // A number for a formula (a text like "Jalisco" would only produce #VALOR!); a text, as written.
         && (kind === "number" ? conceptHasNumericValue(entry.concept) : pickableText(entry.concept))
-        && listed(entry)),
+        && listed(entry, formatConceptValueForDocument(entry.concept))),
       index.tables.filter((entry) => entry.table.rows.length > 0 && listed(entry)),
     );
   }, [index, kind, open, query, session?.fieldKey]);
@@ -973,9 +978,9 @@ function FormulaValuePicker({
   );
 }
 
-/** A concept whose value is a text worth copying: written, and not a bare number. */
+/** A concept whose value is a text worth copying: written, and not a bare number («250.00 m²» is copied as written). */
 function pickableText(concept: FormulaConceptEntry["concept"]) {
-  return concept.value.trim() !== "" && !conceptHasNumericValue(concept);
+  return concept.value.trim() !== "" && !conceptHasNumericValue(concept, { withUnit: false });
 }
 
 /** The cells of a table with their letters and numbers; a click picks one. */

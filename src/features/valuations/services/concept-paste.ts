@@ -9,6 +9,7 @@
  * Pure: no React.
  */
 import type { Concept, ContentLayout, ContentLayoutRowV2 } from "../model";
+import { pastedConceptValue } from "./concept-value-format";
 
 /** The rows of a pasted text: one per line, its cells split by tabs. Null when it is one line (an ordinary paste). */
 export function pastedRows(text: string): string[][] | null {
@@ -26,8 +27,12 @@ type Container = { concepts: Concept[]; contentLayout?: ContentLayout };
 
 /**
  * The container with `rows` pasted from the concept `conceptId` down its
- * column: in the title, each row's first cell is the title and its second,
- * if any, the value; in the value, the first cell is the value.
+ * column: in the title, each row's first cell is the title and the next
+ * cell with text, if any, the value; in the value, the first cell is the
+ * value. A paste never empties the other side (video 10.4, 01:05: titles
+ * pasted again erased the values): a title of merged cells of Excel comes
+ * with empty cells after it ("Frente:\t\t"), and those leave the value as
+ * it is. A value brings its unit, as `pastedConceptValue` reads it.
  * `create` makes each concept added.
  */
 export function pasteConceptRows<T extends Container>(
@@ -56,13 +61,21 @@ export function pasteConceptRows<T extends Container>(
 
   const written = new Map<string, Partial<Concept>>();
   const added: Concept[] = [];
+  const byId = new Map(container.concepts.map((concept) => [concept.id, concept]));
+  const patchOf = (concept: Concept, cells: string[]): Partial<Concept> => {
+    if (field === "value") return pastedConceptValue(concept, cells[0] ?? "");
+    const valueCell = cells.slice(1).find((cell) => cell.trim() !== "");
+    const value = valueCell === undefined ? {} : pastedConceptValue(concept, valueCell);
+    return { label: cells[0] ?? "", ...value };
+  };
   rows.forEach((cells, index) => {
-    const patch: Partial<Concept> = field === "label"
-      ? { label: cells[0] ?? "", ...(cells.length > 1 ? { value: cells[1] } : {}) }
-      : { value: cells[0] ?? "" };
     const target = targets[index];
-    if (target) written.set(target, patch);
-    else added.push({ ...create(), ...patch });
+    const existing = target ? byId.get(target) : undefined;
+    if (target && existing) written.set(target, patchOf(existing, cells));
+    else if (!target) {
+      const made = create();
+      added.push({ ...made, ...patchOf(made, cells) });
+    }
   });
 
   const concepts = [

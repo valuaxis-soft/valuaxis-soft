@@ -545,7 +545,7 @@ export function normalizeNumericInput(value: string, options: { percentUnit?: bo
 
   // Broader intermediate regex: accepts optional trailing dot, optional trailing comma,
   // and incomplete comma groups — all things a user might be mid-typing
-  if (/^-?(?:\d{1,3}(?:,\d{3})*|\d+),?$/.test(normalized) || /^-?\d+\.$/.test(normalized)) {
+  if (/^-?(?:\d{1,3}(?:,\d{3})*|\d+),?$/.test(normalized) || /^-?(?:\d{1,3}(?:,\d{3})*|\d+)\.$/.test(normalized)) {
     return normalized.replace(/,/g, "");
   }
 
@@ -556,6 +556,95 @@ export function normalizeNumericInput(value: string, options: { percentUnit?: bo
 
   // Invalid — return last known good or empty
   return "";
+}
+
+/** The units a figure is written with, as typed or pasted from Excel («m2», «mts²», «has», «M.N.»), by the format that shows them. */
+const WRITTEN_UNITS: Record<string, ConceptValueFormat> = {
+  m: "m", mt: "m", mts: "m", ml: "m", metro: "m", metros: "m",
+  m2: "m2", mt2: "m2", mts2: "m2", metros2: "m2", metroscuadrados: "m2",
+  m3: "m3", mts3: "m3",
+  km: "km", km2: "km2", cm: "cm", mm: "mm",
+  ha: "ha", has: "ha", hectarea: "ha", hectareas: "ha",
+  "%": "percent",
+  kg: "kg", kgs: "kg", g: "g", gr: "g", l: "l", lt: "l", lts: "l", litro: "l", litros: "l",
+  in: "in", ft: "ft",
+  mn: "mxn-mn", mxn: "mxn-mn", pesos: "mxn-mn",
+  "$/m2": "mxn-m2", "$/ha": "mxn-ha",
+};
+
+/** The format of a unit written after a figure, or null when it is not one (2 «niveles»). `money`: the figure had a «$». */
+function writtenUnit(suffix: string, money: boolean): ConceptValueFormat | null {
+  const key = suffix.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "").replace(/\./g, "").replace(/\^/g, "").replace(/²/g, "2").replace(/³/g, "3");
+  if (!key) return money ? "mxn-mn" : null;
+  const unit = WRITTEN_UNITS[money && key.startsWith("/") ? `$${key}` : key];
+  if (!unit) return null;
+  // «$1,000 m²» is not a surface: a «$» goes with money or a unit value only.
+  if (money && unit !== "mxn-mn" && unit !== "mxn-m2" && unit !== "mxn-ha") return null;
+  return unit;
+}
+
+/**
+ * A figure as it is written with its unit (video 10.4: «3,857.50 m²»,
+ * «00-38-57.50 ha», «$700.00/m²», «15%»): the number, as a concept keeps it,
+ * and the format of its unit (null without one). Null when the text is not
+ * a figure («Agrícola», «2 niveles», a phone, a date).
+ */
+export function readWrittenFigure(text: string): { number: string; unit: ConceptValueFormat | null } | null {
+  const written = text.trim();
+  const agrarian = parseAgrarianHectares(written);
+  if (agrarian !== null) return { number: formatConvertedNumber(agrarian), unit: "ha-a-ca" };
+  const match = /^(-?)\s*(\$)?\s*(\d[\d,]*(?:\.\d+)?)\s*(.*)$/.exec(written);
+  if (!match) return null;
+  const [, sign, dollar, digits, suffix] = match;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(digits)) return null;
+  const number = `${sign}${digits.replace(/,/g, "")}`;
+  if (!suffix.trim()) return { number, unit: dollar ? "mxn-mn" : null };
+  const unit = writtenUnit(suffix, Boolean(dollar));
+  return unit ? { number, unit } : null;
+}
+
+/** Whether a unit written after a figure is the one a concept shown in `shown` prints. */
+function showsWrittenUnit(shown: ConceptValueFormat, unit: ConceptValueFormat) {
+  if (unit === shown) return true;
+  if (unit === "ha" || unit === "ha-a-ca") return shown === "ha" || shown === "ha-a-ca";
+  // An amount in pesos: «M.N.», «MXN», or in words.
+  return unit === "mxn-mn" && (shown === "mxn" || shown === "words");
+}
+
+/**
+ * What a numeric concept stores for what is typed in its value field (video
+ * 10.4, 00:25: with «3,857.50 m2» written, erasing the «2» erased the whole
+ * value). A figure is stored as a number, also with the unit the concept
+ * shows written after it; anything else is kept as it is written, never
+ * emptied, so the field loses one character at a time.
+ */
+export function numericConceptInput(concept: Pick<Concept, "type" | "valueFormat">, text: string): string {
+  const normalized = normalizeNumericConceptInput(text, concept);
+  if (normalized !== "" || text.trim() === "") return normalized;
+  const figure = readWrittenFigure(text);
+  if (figure?.unit && showsWrittenUnit(resolveConceptValueFormat(concept), figure.unit)) return figure.number;
+  return text;
+}
+
+/**
+ * What a concept takes from a value pasted in it from Excel (video 10.4,
+ * 01:00): a figure with the unit the concept shows is stored as its number;
+ * one with another unit («00-38-57.50 ha» where it showed m²) brings its
+ * unit; a text («Agrícola») in a text concept that showed a unit shows none.
+ * A figure without a unit keeps the unit the concept has.
+ */
+export function pastedConceptValue(concept: Concept, text: string): Partial<Concept> {
+  const written = text.trim();
+  if (!written || !supportsValueFormat(concept)) return { value: written };
+  const numeric = isNumericConcept(concept);
+  const figure = readWrittenFigure(written);
+  const asTyped = () => ({ value: numeric ? conceptValueFromInput(concept, written, (typed) => numericConceptInput(concept, typed)) : written });
+  if (!figure) {
+    return numeric && isTextConcept(concept) ? { value: written, valueFormat: undefined, sourceUnit: undefined, customUnit: undefined } : { value: written };
+  }
+  if (!figure.unit || showsWrittenUnit(resolveConceptValueFormat(concept), figure.unit)) return asTyped();
+  return { value: figure.number, valueFormat: figure.unit, sourceUnit: undefined, customUnit: undefined };
 }
 
 function parseDocumentNumber(value: string) {

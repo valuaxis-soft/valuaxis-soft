@@ -65,6 +65,8 @@ import {
   fillReplacedCount,
   fillRowWithFormula,
   setTableCaptionShown,
+  setTableStartsOnNewPage,
+  tableStartsOnNewPage,
   buildFormulaFromSelection,
   resolveColumnCapability,
   getTableHeaderLayout,
@@ -121,7 +123,7 @@ import {
 } from "./formula-editing";
 import { useNumberPresentation } from "../number-presentation-context";
 import { TablePageFitNotice } from "./table-page-fit-notice";
-import { TableFormatControl } from "./table-format-control";
+import { TableFormatControl, TablePageBreakControl } from "./table-format-control";
 import { ContentItemTransferMenu } from "./structure-transfer-actions";
 import { editorRowPx, frameBorder } from "@/features/valuations/services/table-line-format";
 import { calculatedRowsDeletion, capturedRowsDeletion, deleteConfirmation, useClearCells, useConfirmDelete, useDeleteRows, type DeleteConfirmation } from "./delete-confirm";
@@ -476,7 +478,7 @@ const TableSelectionContext = createContext<{
 } | null>(null);
 
 /** Whether the table's title prints, and what its own items of the right click do; `run` tells whether the action was one of them. */
-type TableFormatMenu = { captionShown: boolean; run: (action: TableMenuAction) => boolean };
+type TableFormatMenu = { captionShown: boolean; startsOnNewPage: boolean; run: (action: TableMenuAction) => boolean };
 
 /** A menu's groups and handlers with the table's own items at the end. */
 function withTableItems(groups: TableMenuGroup[], handlers: MenuHandlers, tableFormat: TableFormatMenu | undefined): { groups: TableMenuGroup[]; handlers: MenuHandlers } {
@@ -2359,6 +2361,7 @@ export function TableEditorItem({
   const [formatOpen, setFormatOpen] = useState(false);
   const tableFormat: TableFormatMenu = {
     captionShown: tableV2.schema?.hideCaption !== true,
+    startsOnNewPage: tableStartsOnNewPage(tableV2),
     run: (action) => {
       // «Seleccionar todo» of any right click of the table: cells, headers and title (video 10.2, 16:19).
       if (action === "select-all") {
@@ -2372,6 +2375,12 @@ export function TableEditorItem({
       if (action === "caption-show" || action === "caption-hide") {
         onUpdate(table.id, v2Updater((v2) => setTableCaptionShown(v2, action === "caption-show")));
         toast.info(action === "caption-show" ? "El título de la tabla se imprime en el dictamen." : "El título de la tabla ya no se imprime; sigue nombrándola en el editor.");
+        return true;
+      }
+      if (action === "table-page-break") {
+        const on = !tableStartsOnNewPage(tableV2);
+        onUpdate(table.id, v2Updater((v2) => setTableStartsOnNewPage(v2, on)));
+        toast.info(on ? "La tabla empieza en una página nueva del dictamen." : "La tabla sigue a lo que va antes en el dictamen.");
         return true;
       }
       return false;
@@ -2529,6 +2538,8 @@ export function TableEditorItem({
           >
             {hidden ? <Eye /> : <EyeOff />}
           </Button>
+          {/* After «Ocultar», as in the toolbar of a block and a subbloque. */}
+          <TablePageBreakControl table={tableV2} readOnly={readOnly} onChange={(updater) => onUpdate(table.id, v2Updater(updater))} />
           {/* A disabled button takes no pointer events: the reason hangs from what wraps it. */}
           <span title={lockedTable ? (calculated?.capture?.removeHint ?? CALCULATED_TABLE_REMOVE_HINT) : "Eliminar tabla"} className="inline-flex">
             <Button
