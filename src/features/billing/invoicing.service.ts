@@ -30,6 +30,7 @@ import {
   completeFiscalData,
   globalPeriod,
   maskRfc,
+  purchaseConceptDescription,
   type CfdiInvoicePayload,
   type CfdiState,
   type FiscalData,
@@ -186,12 +187,6 @@ function chargeOf(purchase: Purchase) {
   return { totalCents, taxPercent };
 }
 
-function purchaseDescription(purchase: Purchase) {
-  const credits = purchase.ICreditos;
-  const name = purchase.paquete?.SNombre ?? "Paquete de avalúos";
-  return `Valuaxis Soft: ${name} (${credits} ${credits === 1 ? "avalúo" : "avalúos"})`;
-}
-
 const receiverSnapshot = (fiscal: FiscalData) => ({
   rfc: fiscal.rfc,
   legalName: fiscal.legalName,
@@ -266,7 +261,7 @@ async function attemptIndividual(gateway: InvoicingGateway, row: CfdiPago, purch
   const { payload, amounts } = buildIndividualInvoice({
     fiscal,
     paymentReference: row.SReferenciaPago,
-    description: purchaseDescription(purchase),
+    description: purchaseConceptDescription(purchase.ICreditos),
     totalCents,
     taxPercent,
     productKey: productKey(),

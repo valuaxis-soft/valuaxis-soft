@@ -240,6 +240,14 @@ function item(input: { description: string; productKey: string; unitKey: string;
 const key = (value: string) => value.slice(0, 100);
 
 /** The CFDI of one package purchase, to the organization's RFC. */
+/**
+ * Concept of a purchase invoice. Credits are bought by unit, so the package name ("1 avalúo") would
+ * repeat or contradict the quantity: the concept names only what was bought, as the Stripe receipt does.
+ */
+export function purchaseConceptDescription(credits: number) {
+  return `Valuaxis Soft: ${credits} ${credits === 1 ? "avalúo disponible" : "avalúos disponibles"}`;
+}
+
 export function buildIndividualInvoice(input: {
   fiscal: FiscalData;
   /** The Checkout Session id: it names the invoice in Facturapi and makes the request idempotent. */
