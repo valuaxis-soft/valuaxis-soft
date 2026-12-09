@@ -230,5 +230,5 @@ test("the concept editor never shows the tags in its fields", () => {
   assert.match(html, />Casa sola<\/textarea>/);
   assert.match(html, />Texto corrido<\/textarea>/);
   assert.doesNotMatch(html, /value="[^"]*&lt;[biu]&gt;|&lt;[biu]&gt;[^<]*<\/textarea>/);
-  assert.equal(conceptPreview("<b>Camino</b> a los Sauces"), "Camino a los Sauces", "the picker of existing concepts lists the text");
+  assert.equal(conceptPreview({ value: "<b>Camino</b> a los Sauces" }), "Camino a los Sauces", "the picker of existing concepts lists the text");
 });

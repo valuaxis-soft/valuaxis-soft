@@ -266,7 +266,7 @@ function collectConceptReferences(sections: AppSection[], currentBlockId: string
 function searchedConceptReferences(sections: AppSection[], currentBlockId: string, search: string): ConceptReference[] {
   return rankedBySearch(collectConceptReferences(sections, currentBlockId), search, (reference) => ({
     title: reference.concept.label,
-    rest: `${conceptPreview(reference.concept.value)} ${reference.source}`,
+    rest: `${conceptPreview(reference.concept)} ${reference.source}`,
   }));
 }
 

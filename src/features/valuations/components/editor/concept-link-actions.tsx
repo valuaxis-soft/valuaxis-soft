@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { linkableConcepts, suggestLink } from "@/features/valuations/services/concept-link-suggestions";
+import { linkableConcepts, suggestLink, type LinkSuggestion } from "@/features/valuations/services/concept-link-suggestions";
 import { matchesSearch, rankedBySearch } from "@/features/valuations/services/link-relations";
 import { conceptTypeLabel } from "@/features/valuations/services/concept-types";
 import { normalizeConceptTitle } from "@/features/valuations/services/concept-title";
@@ -49,7 +49,7 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
       .filter((item) => item.concept.id !== conceptId && (item.concept.label.trim() || item.concept.value.trim()))
       .filter((item) => !(target?.valueKey && item.concept.valueKey === target.valueKey)),
     needle,
-    (item) => ({ title: item.concept.label, rest: `${conceptPreview(item.concept.value)} ${item.location}` }),
+    (item) => ({ title: item.concept.label, rest: `${conceptPreview(item.concept)} ${item.location}` }),
   );
   // Who signs the carátula: their name, cédula, especialidad and cargo (video 8.16, 15:54).
   const signers = useDocumentSigners();
@@ -95,7 +95,7 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
                 <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">{normalizeConceptTitle(concept.label) || "Sin título"}</span>
                 <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">{conceptTypeLabel(concept.type)}</Badge>
               </div>
-              <p className="line-clamp-3 text-sm wrap-break-word text-foreground/90" title={conceptPreview(concept.value)}>{conceptPreview(concept.value)}</p>
+              <p className="line-clamp-3 text-sm wrap-break-word text-foreground/90" title={conceptPreview(concept)}>{conceptPreview(concept)}</p>
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 text-xs text-muted-foreground">{location}</p>
                 <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-sm" onClick={() => { onLink(concept.id); close(false); }}>
@@ -109,6 +109,20 @@ export function LinkConceptDialog({ conceptId, open, onOpenChange, onLink }: {
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * What the notice «¿Vincularlo?» says: where the datum is and, offered by the title, the datum as that concept
+ * shows it, in its format («00-38-57.50 ha», not the 0.38575 kept; video 10.3).
+ */
+export function linkSuggestionNotice(suggestion: Pick<LinkSuggestion, "source" | "location" | "reason">): { title: string; description: string } {
+  const where = [suggestion.location, normalizeConceptTitle(suggestion.source.label)].filter(Boolean).join(" › ");
+  return {
+    title: `Este dato ya existe en «${where}». ¿Vincularlo?`,
+    description: suggestion.reason === "value"
+      ? "Al vincularlo, los dos muestran siempre el mismo dato y aparece el ícono de vinculado."
+      : `Ahí dice «${conceptPreview(suggestion.source)}». Al vincularlo, este concepto toma ese dato y los dos muestran siempre el mismo.`,
+  };
 }
 
 /** Pairs already offered: the notice does not come back for the same concept and datum. */
@@ -133,11 +147,9 @@ export function useLinkSuggestion(conceptId: string, onLink: ((sourceId: string)
       const key = `${conceptId}:${suggestion.source.id}`;
       if (offered.has(key)) return;
       offered.add(key);
-      const where = [suggestion.location, normalizeConceptTitle(suggestion.source.label)].filter(Boolean).join(" › ");
-      toast(`Este dato ya existe en «${where}». ¿Vincularlo?`, {
-        description: reason === "value"
-          ? "Al vincularlo, los dos muestran siempre el mismo dato y aparece el ícono de vinculado."
-          : `Ahí dice «${conceptPreview(suggestion.source.value)}». Al vincularlo, este concepto toma ese dato y los dos muestran siempre el mismo.`,
+      const notice = linkSuggestionNotice(suggestion);
+      toast(notice.title, {
+        description: notice.description,
         duration: 15_000,
         // It covers the last concepts of the column: it closes with its «×» (video 9.8, 03:20).
         closeButton: true,
