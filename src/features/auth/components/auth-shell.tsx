@@ -10,7 +10,7 @@ import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 
 const highlights = [
   "Mercado, costos e ingresos con las fórmulas de tus libros",
-  "Comparables de tu despacho con mapa y croquis",
+  "Tus comparables con mapa y croquis",
   "Dictamen en PDF con numeración, anexos y firmas",
 ];
 

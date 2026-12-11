@@ -24,10 +24,10 @@ export const SITE_LINKS = [
 ] as const;
 
 export const PROOF_POINTS = [
-  { value: "3", label: "enfoques de valor: mercado, costos e ingresos" },
-  { value: "12", label: "variables por regresión lineal múltiple" },
-  { value: "1", label: "PDF con numeración, anexos y croquis" },
-  { value: "0", label: "instalaciones: todo en el navegador" },
+  { value: "1", label: "solo lugar para tus comparables, cálculos y dictamen" },
+  { value: "3", label: "avalúos de prueba sin costo al crear tu cuenta" },
+  { value: `$${PRICE_PER_VALUATION_MXN}`, label: "MXN por avalúo, IVA incluido, sin suscripción" },
+  { value: "14", label: "días de respaldos diarios, más una copia cifrada fuera del servidor" },
 ] as const;
 
 export const BEFORE_AFTER = {
@@ -43,7 +43,7 @@ export const BEFORE_AFTER = {
     "Homologación, factores y estadísticos se recalculan solos.",
     "Secciones, anexos e índice se numeran sin tocarlos.",
     "Croquis de ubicación y fotos dentro del avalúo.",
-    "Una versión de trabajo; concluyes y reabres sin perder nada.",
+    "Concluyes cuando está listo y el avalúo queda fijo, tal como lo emitiste.",
   ],
 } as const;
 
@@ -56,7 +56,7 @@ export const STEPS = [
   {
     title: "Elige comparables",
     description:
-      "Busca en la base de tu despacho, impórtalos desde Excel o captúralos nuevos. Ubícalos en el mapa junto al inmueble sujeto.",
+      "Busca en tu base de comparables, impórtalos desde Excel o captúralos nuevos. Ubícalos en el mapa junto al inmueble sujeto.",
   },
   {
     title: "Calcula los enfoques",
@@ -100,33 +100,37 @@ export const DICTAMEN_POINTS = [
   { title: "Anexos y fotografías", description: "Reporte fotográfico, fotos y mapa de comparables, y documentos de soporte." },
   { title: "Cifra en letras y firmas", description: "«(TRES MILLONES … PESOS 00/100 M.N.)» y el bloque de firmas de tu formato." },
   { title: "Memoria de cálculo", description: "Cada cifra con su fórmula y sus entradas, para revisar o defender el valor." },
-  { title: "Tu identidad", description: "Portada, colores y textos fijos de tu despacho en cada documento." },
+  { title: "Tu identidad", description: "Tu portada, tus colores y tus textos fijos en cada documento." },
 ] as const;
 
 export const TEAM_FEATURES = [
   {
-    title: "Equipo con roles",
-    description: "Administrador, valuador, revisor o consulta: cada quien ve y hace lo que le toca dentro de tu despacho.",
+    title: "Solo o con tu equipo",
+    description:
+      "Si trabajas por tu cuenta, todo está listo para ti. Si tienes un despacho o una unidad de valuación, invita a tu equipo con roles: administrador, valuador, revisor o consulta.",
   },
   {
-    title: "Versiones sin miedo",
-    description: "Concluye el avalúo cuando esté listo. Si hay que corregir, reábrelo: se crea una versión de trabajo nueva.",
+    title: "Editable a tu formato",
+    description:
+      "Secciones, textos, tablas, colores y portada se ajustan a como presentas tus avalúos. Organiza tu información a tu manera y reúsala en el siguiente.",
   },
   {
-    title: "Datos de tu despacho, solo tuyos",
-    description: "Cada organización ve únicamente sus avalúos y comparables. Bloqueo de intentos, sesiones seguras y conexión cifrada.",
+    title: "Tu información es confidencial",
+    description:
+      "Solo tu cuenta ve tus avalúos y comparables. Conexión cifrada, sesiones seguras, bloqueo de intentos y bitácora de cada acción.",
   },
   {
-    title: "Bitácora de cada acción",
-    description: "Inicios de sesión, cambios de permisos y cada avalúo creado, concluido o exportado quedan registrados.",
+    title: "Resguardada y respaldada",
+    description:
+      "La aplicación vive en servidores de Hostinger y tus archivos e imágenes en Amazon Web Services. Respaldamos tu información todos los días, con una copia cifrada fuera del servidor.",
   },
 ] as const;
 
 export const PRICE_INCLUDES = [
   "Los tres enfoques, métodos alternativos y memoria de cálculo",
   "Dictamen en PDF con anexos, croquis y fotografías",
-  "Base de comparables de tu despacho con mapa",
-  "Equipo con roles y versiones del avalúo",
+  "Tu base de comparables con mapa",
+  "Equipo con roles, si trabajas con más valuadores",
   "Lectura de anuncios de comparables con IA",
 ] as const;
 
@@ -135,6 +139,16 @@ export const FAQS = [
     question: "¿Cuánto cuesta Valuaxis Soft?",
     answer:
       `Crear tu cuenta no tiene costo. Pagas $${PRICE_PER_VALUATION_MXN} MXN, IVA incluido, por cada avalúo que creas, y al registrarte recibes tres avalúos de prueba sin costo para usar en tu primer mes. Pagas con tarjeta en la página segura de Stripe (Valuaxis Soft no ve ni guarda tus tarjetas) o por transferencia; no hay suscripción ni cobros recurrentes.`,
+  },
+  {
+    question: "¿Es para valuadores independientes o para despachos?",
+    answer:
+      "Para los dos. Si trabajas por tu cuenta, creas tu cuenta y empiezas. Si tienes un despacho o una unidad de valuación, invitas a tu equipo sin costo y cada quien trabaja con su rol.",
+  },
+  {
+    question: "¿Mi información está segura?",
+    answer:
+      "Sí. Solo tu cuenta ve tus avalúos, comparables y archivos, y nada viaja sin cifrar. La aplicación y la base de datos viven en servidores de Hostinger, y los archivos e imágenes en Amazon Web Services. Respaldamos la información todos los días, con una copia cifrada fuera del servidor. El detalle está en el aviso de privacidad.",
   },
   {
     question: "¿Cuándo se descuenta un avalúo?",
