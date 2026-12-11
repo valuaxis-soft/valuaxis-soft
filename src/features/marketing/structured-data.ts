@@ -33,7 +33,7 @@ export function landingStructuredData({ name, description, url }: SiteInfo) {
         publisher: { "@id": `${home}#organizacion` },
         audience: {
           "@type": "BusinessAudience",
-          audienceType: "Despachos de avalúos y peritos valuadores",
+          audienceType: "Valuadores independientes, despachos y unidades de valuación",
           geographicArea: { "@type": "Country", name: "México" },
         },
         offers: {

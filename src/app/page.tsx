@@ -8,14 +8,14 @@ import {
   ArrowRight,
   BadgeCheck,
   Check,
+  DatabaseBackup,
   FileSpreadsheet,
   FileText,
-  GitBranch,
   LockKeyhole,
   MapPinned,
   Plus,
   QrCode,
-  ScrollText,
+  SlidersHorizontal,
   Sparkles,
   Users,
   X,
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const TEAM_ICONS = [Users, GitBranch, LockKeyhole, ScrollText];
+const TEAM_ICONS = [Users, SlidersHorizontal, LockKeyhole, DatabaseBackup];
 
 const HEADLINE = ["Avalúos", "inmobiliarios", "del", "comparable", "al", "dictamen,"];
 
@@ -107,7 +107,7 @@ export default async function Home() {
             <div className="grid gap-7">
               <p className="inline-flex w-fit items-center gap-2 rounded-full bg-ink-foreground/10 px-3 py-1.5 text-xs font-medium text-ink-foreground ring-1 ring-ink-foreground/15">
                 <span className="size-1.5 rounded-full bg-brand-sky" aria-hidden="true" />
-                Software de avalúos para valuadores en México
+                Para valuadores independientes, despachos y unidades de valuación
               </p>
               <h1
                 id="hero-title"
@@ -122,7 +122,7 @@ export default async function Home() {
                 ))}
                 <span className="vx-word" style={seq(HEADLINE.length)}>
                   <span className="relative whitespace-nowrap text-brand-sky">
-                    sin copiar y pegar
+                    a tu manera
                     <svg
                       viewBox="0 0 300 12"
                       preserveAspectRatio="none"
@@ -136,8 +136,8 @@ export default async function Home() {
                 </span>
               </h1>
               <p className="max-w-xl text-lg leading-relaxed text-pretty text-ink-foreground/80">
-                Valuaxis Soft reúne en el navegador lo que hoy repartes entre Excel y Word: comparables con mapa, los enfoques de
-                mercado, costos e ingresos, y un dictamen de avalúo en PDF listo para firmar.
+                Valuaxis Soft reúne en el navegador tus comparables con mapa, los enfoques de mercado, costos e ingresos y el dictamen
+                en PDF. Ajustas secciones, textos y tablas a tu formato, y tu información queda confidencial y respaldada.
               </p>
               <div className="flex flex-wrap gap-3">
                 <Link
@@ -161,8 +161,8 @@ export default async function Home() {
                 {[
                   `$${PRICE_PER_VALUATION_MXN} MXN por avalúo, IVA incluido`,
                   "Sin instalar nada",
-                  "Mercado, costos e ingresos",
-                  "Solo tu despacho ve tus datos",
+                  "Editable a tu formato",
+                  "Información confidencial y respaldada",
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2">
                     <Check className="size-4 shrink-0 text-brand-sky" aria-hidden="true" />
@@ -356,7 +356,7 @@ export default async function Home() {
         <section id="comparables" aria-labelledby="comparables-title" className="scroll-mt-20">
           <div className={cn(container, "grid items-center gap-14 py-20 lg:grid-cols-[1fr_1.1fr] lg:py-28")}>
             <div className="grid gap-8">
-              <SectionHeading id="comparables-title" eyebrow="Comparables y mapa" title="La base de comparables de tu despacho, por fin en un lugar.">
+              <SectionHeading id="comparables-title" eyebrow="Comparables y mapa" title="Tu base de comparables, por fin en un lugar.">
                 Cada comparable que capturas queda en tu base, con su número, fotos, fuente y vigencia, listo para tu siguiente avalúo.
               </SectionHeading>
               <ul className="grid gap-4">
@@ -403,8 +403,9 @@ export default async function Home() {
         {/* Team, security, accreditation */}
         <section id="equipo" aria-labelledby="equipo-title" className="scroll-mt-20">
           <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="equipo-title" eyebrow="Equipo y seguridad" title="Hecho para despachos, no solo para una persona.">
-              Invita a tu equipo, reparte el trabajo y conserva cada versión del avalúo, con tus datos protegidos.
+            <SectionHeading id="equipo-title" eyebrow="Para quién es y seguridad" title="Para valuadores independientes, despachos y unidades de valuación.">
+              Trabaja solo o con tu equipo, ajusta el avalúo a tu forma de trabajar y ten la tranquilidad de que tu información es
+              confidencial y está respaldada.
             </SectionHeading>
             <div className="grid gap-5 lg:grid-cols-[1fr_1fr_1.15fr]">
               <ul className="grid gap-5 sm:grid-cols-2 lg:col-span-2">
@@ -506,7 +507,7 @@ export default async function Home() {
                 Tu próximo avalúo, en Valuaxis Soft.
               </h2>
               <p className="max-w-xl text-lg text-ink-foreground/80">
-                Crea la cuenta de tu despacho y captura tu primer avalúo hoy. Tus primeros tres avalúos van por nuestra cuenta.
+                Crea tu cuenta, solo o con tu equipo, y captura tu primer avalúo hoy. Tus primeros tres avalúos van por nuestra cuenta.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
