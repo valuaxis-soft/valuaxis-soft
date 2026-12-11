@@ -169,6 +169,7 @@ test("buying by unit: the total is the unit price times the quantity, with its I
 
 test("a price with IVA is stored before tax so that the total rounds back to it exactly", () => {
   assert.equal(preTaxAmountFor("170", "16"), "146.55");
+  assert.equal(preTaxAmountFor("199", "16"), "171.55");
   assert.equal(preTaxAmountFor("190", "16"), "163.79");
   assert.equal(preTaxAmountFor("200.00", "0"), "200.00");
   for (const price of ["99.99", "185.50", "1234.56"]) {
