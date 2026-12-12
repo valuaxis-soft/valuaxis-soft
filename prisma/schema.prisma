@@ -420,14 +420,14 @@ model SuspensionCuenta {
   IdSuspensionCuenta        Int       @id @default(autoincrement()) @map("IdSuspensionCuenta")
   UIdentificadorPublico     String    @unique(map: "devpware_suspensiones_cuentas_UIdentificadorPublico_key") @default(dbgenerated("gen_random_uuid()")) @map("UIdentificadorPublico") @db.Uuid
   IdUsuario                 Int       @map("IdUsuario")
-  /// BAJA, INACTIVIDAD or OTRA (src/features/account/standing/account-standing-rules.ts).
+  /// BAJA, INACTIVIDAD, OTRA or TERMINACION (src/features/account/standing/account-standing-rules.ts).
   STipo                     String    @map("STipo") @db.VarChar(20)
   /// For OTRA: SUPLANTACION, PRESTAMO, USO_ILICITO or CONTRACARGO (Terms, section 14.1).
   SCausa                    String?   @map("SCausa") @db.VarChar(40)
   SDetalle                  String?   @map("SDetalle") @db.VarChar(2000)
   /// USUARIO, CORREO, OPERADOR or PROCESO.
   SOrigen                   String    @map("SOrigen") @db.VarChar(20)
-  /// No access to the account at all (closure, identity check); the others still let consult and download.
+  /// Set on every restriction since the legal documents of 9 Dec 2026: only an active account signs in. Kept for the rows before.
   BBloqueaAcceso            Boolean   @default(false) @map("BBloqueaAcceso")
   BUrgente                  Boolean   @default(false) @map("BUrgente")
   DFechaSolicitud           DateTime  @default(now()) @map("DFechaSolicitud") @db.Timestamptz(3)
@@ -437,13 +437,15 @@ model SuspensionCuenta {
   DFechaRespuesta           DateTime? @map("DFechaRespuesta") @db.Timestamptz(3)
   DFechaInicio              DateTime? @map("DFechaInicio") @db.Timestamptz(3)
   DFechaFin                 DateTime? @map("DFechaFin") @db.Timestamptz(3)
-  /// REACTIVACION, ACLARADA or ACTIVIDAD.
+  /// REACTIVACION, ACLARADA, ACTIVIDAD or TERMINACION.
   SMotivoFin                String?   @map("SMotivoFin") @db.VarChar(40)
   /// Closure: end of the blocking of the account's data, when it would be suppressed (privacy notice, 7.3 and 8.3).
   DFechaSupresionProgramada DateTime? @map("DFechaSupresionProgramada") @db.Timestamptz(3)
   IdUsuarioOperador         Int?      @map("IdUsuarioOperador")
   IdUsuarioOperadorFin      Int?      @map("IdUsuarioOperadorFin")
   SDireccionIP              String?   @map("SDireccionIP") @db.VarChar(80)
+  /// The steps without a column of their own, in order, each with its date (074, docs/CUENTAS.md). Only appended to.
+  JBitacora                 Json      @default("[]") @map("JBitacora") @db.JsonB
   DFechaModificacion        DateTime  @default(now()) @updatedAt @map("DFechaModificacion") @db.Timestamptz(3)
 
   usuario            Usuario  @relation("SuspensionCuentaUsuario", fields: [IdUsuario], references: [IdUsuario], onDelete: Restrict, onUpdate: Cascade)

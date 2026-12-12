@@ -7,6 +7,7 @@ import type { ActionResult } from "../types/auth.types";
 import { parseLoginInput } from "../validations/login.schema";
 import { authenticateWithPassword } from "../services/authentication.service";
 import { safeRedirectPath } from "@/security/validation/redirect-safety";
+import { REACTIVATION_RETURN_PATH } from "@/features/account/standing/account-standing-rules";
 import { clientIp, rateLimits } from "@/security/rate-limit/rate-limiter";
 
 export type LoginActionState = ActionResult;
@@ -39,6 +40,8 @@ export async function loginAction(_state: LoginActionState, formData: FormData):
     password: parsed.data.password,
     ip,
     userAgent: headerStore.get("user-agent"),
+    // «Reactivar mi cuenta», offered after a closed account signed in with the right password (Terms 14.3).
+    reactivate: formData.get("reactivate") === "1",
   });
 
   if (!result.ok) {
@@ -51,5 +54,5 @@ export async function loginAction(_state: LoginActionState, formData: FormData):
     };
   }
 
-  redirect(safeRedirectPath(parsed.data.redirectTo));
+  redirect(result.reactivated ? REACTIVATION_RETURN_PATH : safeRedirectPath(parsed.data.redirectTo));
 }

@@ -549,9 +549,11 @@ docker exec valuos-database-migrated psql -U devpware_avaluos_user -d devpware_a
 
 Los avisos por correo de un cambio (Términos 15.2, aviso integral 9.2) todavía se mandan a mano.
 
-## 20. Inactividad de las cuentas (`ACCOUNT_INACTIVITY_ENABLED`)
+## 20. Estados de las cuentas e inactividad (`ACCOUNT_INACTIVITY_ENABLED`)
 
-Tras tres meses sin generar avalúos, la persona recibe un correo para que descargue sus reportes; 30 días después, si sigue sin avalúos, su cuenta queda inhabilitada (entra a consultar y descargar sus concluidos, pero no elabora ni concluye) hasta que el operador la reactiva a su solicitud. Cómo funciona: [CUENTAS.md](CUENTAS.md#inactividad). **Apagada por omisión:** sin la variable en `true`, el script solo cuenta, aun con `--apply`.
+Solo una cuenta activa entra a la plataforma (Términos 14.1, versión del 9 dic 2026). Los estados (inactiva, suspendida, bloqueada, dada de baja, terminada), quién hace qué y sus registros: [CUENTAS.md](CUENTAS.md). Lo que hace el operador vive en `/operador/cuentas`; la devolución de una cuenta terminada, en el comando de abajo.
+
+**Inactividad.** Quince días antes de cumplir tres meses sin generar avalúos, la persona recibe un correo para que descargue sus reportes o genere un avalúo; a los tres meses (y nunca antes de quince días después del correo) su cuenta queda **inactiva, sin acceso**, hasta que el operador la reactiva a su solicitud por correo (máximo doce horas). Cómo funciona: [CUENTAS.md](CUENTAS.md#inactiva). **Apagada por omisión:** sin la variable en `true`, el script solo cuenta, aun con `--apply`.
 
 Simulación (no envía ni escribe; imprime solo conteos, nunca quién):
 
@@ -559,11 +561,11 @@ Simulación (no envía ni escribe; imprime solo conteos, nunca quién):
 docker exec valuos-app node --import tsx scripts/ops/inactividad-cuentas.ts --dry-run
 ```
 
-En local: `pnpm accounts:inactivity --dry-run`. Responde cuántas cuentas revisó y cuántos correos de inactividad, inhabilitaciones y avisos retirados haría.
+En local: `pnpm accounts:inactivity --dry-run`. Responde cuántas cuentas revisó y cuántos correos de inactividad, cuentas que quedan inactivas y avisos retirados haría.
 
 **Encenderla (cuando el cliente lo decida):**
 
-1. Correr la simulación y revisar los números con el cliente: la primera vez, todas las cuentas registradas hace más de tres meses sin avalúos recibirían el correo el mismo día.
+1. Correr la simulación y revisar los números con el cliente: la primera vez, todas las cuentas registradas hace más de dos meses y medio sin avalúos recibirían el correo el mismo día (y quedarían inactivas quince días después).
 2. En `production.env`: `ACCOUNT_INACTIVITY_ENABLED=true`. `pnpm env:check` y recrear la app (paso 2). La variable la lee el script al correr.
 3. Tarea diaria (la instala una persona en el servidor; los agentes no la instalan). Corre después del respaldo de las 3:30, en la hora del servidor:
 
@@ -572,26 +574,38 @@ En local: `pnpm accounts:inactivity --dry-run`. Responde cuántas cuentas revis�
    ```
 
    Se puede instalar antes de encender la variable: con la variable apagada solo escribe conteos en el log.
-4. **Reactivar:** cuando la persona pida por correo la reactivación, el operador abre `/operador/cuentas` y pulsa «Reactivar» en su renglón (máximo doce horas, Términos 14.1). El saldo no cambia.
+4. **Reactivar:** cuando la persona pida por correo la reactivación, el operador abre `/operador/cuentas`, pulsa «Reactivar» en su renglón y anota el día en que la pidió (máximo doce horas, Términos 14.1). El saldo no cambia.
 
-Para apagarla: `ACCOUNT_INACTIVITY_ENABLED=false` y recrear la app; las cuentas ya inhabilitadas siguen así hasta reactivarlas.
+Para apagarla: `ACCOUNT_INACTIVITY_ENABLED=false` y recrear la app; las cuentas ya inactivas siguen así hasta reactivarlas.
+
+**Devolución de una cuenta terminada (`pnpm accounts:termination-refund`).** La plataforma nunca devuelve dinero: la devolución de lo pagado no usado (Términos 14.4, Políticas comerciales 6.5) la hace una persona en Stripe (o por el medio que la persona aceptó) y la deja registrada en la terminación:
+
+```bash
+# Qué corresponde: estado, plazo de descarga, Avalúos Disponibles pagados sin usar y compras con su precio y referencia
+docker exec valuos-app node --import tsx scripts/ops/devolucion-terminacion.ts --correo=persona@ejemplo.com
+# Después de hacerla en Stripe
+docker exec valuos-app node --import tsx scripts/ops/devolucion-terminacion.ts --correo=persona@ejemplo.com --registrar \
+  --monto=1170.00 --referencia=re_… --operador=<tu correo de OPERATOR_EMAILS> [--nota="…"]
+```
+
+El registro queda en la bitácora del renglón (`JBitacora`, «Devolución») y en la auditoría (`ACCOUNT_TERMINATION_REFUND`); se ve en `/operador/cuentas`. No toca el libro de créditos.
 
 ## 21. Guarda de los avalúos concluidos (`VALUATION_RETENTION_ENABLED`)
 
-**Un avalúo concluido nunca se borra** (decisión del cliente del 26 nov 2026; el abogado actualiza los Términos 14.3 y **debe confirmarlo antes de encender la tarea**). Doce meses después de su conclusión solo se quitan las copias pesadas: los PDF del dictamen y de la memoria que se guardaron en el almacenamiento al descargarlos. El avalúo, su contenido, sus comparables, sus imágenes y su historial se quedan, y el PDF se vuelve a generar cuando se pide. Detalle: [CUENTAS.md](CUENTAS.md#guarda-de-los-avalúos-concluidos). **Apagada por omisión:** sin la variable en `true`, el script solo cuenta, aun con `--apply`.
+Cada avalúo concluido se conserva durante su vigencia, **máximo doce meses desde su conclusión** (Términos 14.5; Aviso de privacidad integral 8.3; el operador lo confirmó el 12 dic 2026: «si los términos dicen 12 meses, 12 meses»). Treinta días naturales antes del vencimiento sale un correo para que la persona descargue o respalde su Reporte, su Memoria de cálculo con las fichas y las imágenes; vencido el plazo (y nunca antes de treinta días después de ese correo), **el avalúo se suprime** con sus imágenes, capturas, archivos (también en S3) y los datos de terceros y anunciantes. Queda solo su renglón como historial de la cuenta: folio, fecha de conclusión y tipo de bien. Detalle: [CUENTAS.md](CUENTAS.md#guarda-de-los-avalúos-concluidos). **Apagada por omisión:** sin la variable en `true`, el script solo cuenta, aun con `--apply`.
 
-Simulación (no borra; imprime solo conteos, nunca folios ni nombres):
+Simulación (no envía ni borra; imprime solo conteos, nunca folios ni nombres):
 
 ```bash
 docker exec valuos-app node --import tsx scripts/ops/guarda-avaluos.ts --dry-run
 ```
 
-En local: `pnpm valuations:retention --dry-run`. Responde cuántos avalúos concluidos revisó y a cuántos les quitaría copias de PDF.
+En local: `pnpm valuations:retention --dry-run`. Responde cuántos avalúos concluidos en guarda revisó, cuántos correos mandaría y cuántos suprimiría.
 
-**Encenderla (cuando el cliente y el abogado lo confirmen):**
+**Encenderla:**
 
 1. Respaldo manual (`/opt/apps/valuos/scripts/backup-db.sh`).
-2. Correr la simulación.
+2. Correr la simulación. La primera corrida con `--apply` **solo manda correos**: ningún avalúo se suprime sin un aviso enviado al menos treinta días antes, aunque su guarda ya haya vencido.
 3. En `production.env`: `VALUATION_RETENTION_ENABLED=true`. `pnpm env:check` y recrear la app (paso 2).
 4. Tarea diaria (la instala una persona en el servidor), después del respaldo:
 
@@ -599,9 +613,11 @@ En local: `pnpm valuations:retention --dry-run`. Responde cuántos avalúos conc
    echo '15 4 * * * root docker exec valuos-app node --import tsx scripts/ops/guarda-avaluos.ts --apply >> /var/log/valuos-guarda.log 2>&1' > /etc/cron.d/valuos-guarda
    ```
 
-5. Revisar el log los primeros días: «No se pudieron quitar» debe ser 0 (si no, las copias quedaron como estaban; `docker logs valuos-app 2>&1 | grep "\[RETENTION\]"` dice el motivo, sin datos del avalúo) y «con error» en archivos, 0 (un objeto de S3 que no se pudo borrar; su renglón ya no existe).
+   Cada corrida hace a lo más 50 acciones (correos más supresiones); lo demás queda para el día siguiente («Pendientes para la siguiente corrida»). `--lote=N` cambia el tope.
+5. Revisar el log los primeros días: «No se pudieron suprimir» debe ser 0 (si no, el avalúo quedó como estaba; `docker logs valuos-app 2>&1 | grep "\[RETENTION\]"` dice el motivo, sin datos del avalúo), «con error» en archivos, 0 (un objeto de S3 que no se pudo borrar; su renglón ya no existe), y «Correos que fallaron», 0 (se reintentan al día siguiente; sin correo enviado no hay supresión).
+6. **S3 con versionado:** un objeto borrado deja su versión anterior. Para que la supresión también alcance esas copias, la regla de ciclo de vida del bucket debe expirar las versiones no actuales (por ejemplo, a los 30 días). La configura una persona en la consola de AWS (docs/RESPALDOS.md).
 
-Los avisos enviados (de la inactividad, de las suspensiones y de las bajas) quedan en `devpware_avisos_correo`; la consulta está en [CUENTAS.md](CUENTAS.md#bitácora-de-avisos-por-correo).
+Cada aviso queda en `devpware_avisos_correo` (`GUARDA_POR_VENCER`) y cada supresión en la auditoría (`VALUATION_RETENTION_SUPPRESSED`, con fechas y conteos, sin datos del avalúo); la consulta está en [CUENTAS.md](CUENTAS.md#bitácora-de-avisos-por-correo).
 
 ## 22. Duplicados y versiones hechos antes del 30 de noviembre de 2026 (una vez, al desplegar)
 

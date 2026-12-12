@@ -10,6 +10,7 @@ import {
   touchSession,
 } from "../repositories/session.repository";
 import type { AuthenticatedUser } from "../types/auth.types";
+import { accountStanding, downloadOnlyPermissions, restrictionFromRow } from "@/features/account/standing/account-standing-rules";
 import { resolveActiveOrganization } from "./organization-access.service";
 
 export async function createSecureSession(input: {
@@ -39,7 +40,8 @@ export async function getCurrentSession() {
   const session = await findActiveSessionByHash(tokenHash);
   if (!session || !session.usuario.BActivo || session.usuario.DFechaEliminacion) return null;
   if (!session.usuario.estadoUsuario.BPermiteAcceso) return null;
-  if (session.usuario.suspensionesCuenta.some((row) => row.DFechaInicio && row.DFechaInicio.getTime() <= Date.now())) return null;
+  const standing = accountStanding(session.usuario.suspensionesCuenta.map(restrictionFromRow));
+  if (!standing.access) return null;
   if (!session.organizacion.BActivo || session.organizacion.DFechaEliminacion) return null;
 
   const activeOrganization = await resolveActiveOrganization(session.usuario.IdUsuario, session.IdOrganizacion);
@@ -53,7 +55,8 @@ export async function getCurrentSession() {
     name: `${session.usuario.SNombre} ${session.usuario.SApellidoPaterno ?? ""}`.trim(),
     email: session.usuario.SCorreo,
     role: activeOrganization.role,
-    permissions: activeOrganization.permissions,
+    // A terminated account, during its ten days, only consults and downloads its concluded valuations (Terms 14.4).
+    permissions: standing.downloadOnly ? downloadOnlyPermissions(activeOrganization.permissions) : activeOrganization.permissions,
     active: session.usuario.BActivo,
     emailVerified: session.usuario.BCorreoVerificado,
     organizationId: activeOrganization.organizationId,

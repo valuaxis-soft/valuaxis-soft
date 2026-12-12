@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { startGoogleOAuth, OAuthFlowError } from "@/features/auth/services/google-oauth.service";
+import { REACTIVATION_RETURN_PATH } from "@/features/account/standing/account-standing-rules";
 import { buildPublicAppUrl } from "@/lib/public-url";
 import { clientIp, rateLimits } from "@/security/rate-limit/rate-limiter";
 
@@ -13,7 +14,8 @@ export async function GET(request: NextRequest) {
   try {
     const authorizationUrl = await startGoogleOAuth({
       request,
-      returnTo: request.nextUrl.searchParams.get("returnTo"),
+      // «Reactivar mi cuenta con Google» (Terms 14.3): the return path carries the intent to the callback.
+      returnTo: request.nextUrl.searchParams.get("reactivar") === "1" ? REACTIVATION_RETURN_PATH : request.nextUrl.searchParams.get("returnTo"),
     });
     return NextResponse.redirect(authorizationUrl);
   } catch (error) {
