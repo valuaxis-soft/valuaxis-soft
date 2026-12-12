@@ -49,7 +49,29 @@ const oauthMessages: Record<string, { title: string; description: string; severi
   oauth_account_closed: {
     title: "Cuenta dada de baja",
     description:
-      "Esta cuenta está dada de baja, o su acceso está bloqueado mientras se verifica la identidad de su titular. Para reactivarla, escríbenos por correo: tu saldo a favor se conserva.",
+      "Esta cuenta está dada de baja. Puedes reactivarla ahora con Google: conservas tu saldo a favor y vuelves a consultar los avalúos que sigan en guarda.",
+    severity: "warning",
+  },
+  oauth_account_inactive: {
+    title: "Cuenta inactiva",
+    description:
+      "Esta cuenta está inactiva porque no generó avalúos durante tres meses. Pide la reactivación por correo: la reactivamos en un máximo de doce horas naturales y tu saldo se conserva.",
+    severity: "warning",
+  },
+  oauth_account_suspended: {
+    title: "Cuenta suspendida",
+    description:
+      "Esta cuenta está suspendida. Escríbenos por correo para aclarar la causa o para pedir el Reporte y la Memoria de cálculo de tus avalúos concluidos. Tu saldo se conserva.",
+    severity: "warning",
+  },
+  oauth_account_identity_check: {
+    title: "Cuenta bloqueada",
+    description: "El acceso a esta cuenta está bloqueado mientras verificamos la identidad de su titular. Escríbenos por correo; tu saldo se conserva.",
+    severity: "warning",
+  },
+  oauth_account_terminated: {
+    title: "Cuenta terminada",
+    description: "Esta cuenta está terminada y no se recupera. Si tienes dudas sobre la devolución de lo pagado, escríbenos por correo.",
     severity: "warning",
   },
   oauth_account_conflict: {
@@ -89,7 +111,17 @@ export default async function OAuthResultadoPage({
             {message ? message.description : "Tu cuenta fue autenticada. Puedes continuar al dashboard."}
           </AlertDescription>
         </Alert>
-        <Button className="mt-4 w-full" render={<Link href={message ? "/iniciar-sesion" : "/dashboard"} />}>
+        {params.error === "oauth_account_closed" ? (
+          // Terms 14.3: the person reactivates with the same sign-up method, whenever they want.
+          <Button className="mt-4 w-full" render={<a href="/api/auth/google?reactivar=1" />}>
+            Reactivar mi cuenta con Google
+          </Button>
+        ) : null}
+        <Button
+          className="mt-4 w-full"
+          variant={params.error === "oauth_account_closed" ? "outline" : "default"}
+          render={<Link href={message ? "/iniciar-sesion" : "/dashboard"} />}
+        >
           {message ? "Volver a iniciar sesión" : "Ir al dashboard"}
         </Button>
       </AuthCard>

@@ -46,6 +46,7 @@
     "legal:fill": "tsx scripts/ops/llenar-legal.ts",
     "accounts:inactivity": "tsx --env-file-if-exists=.env scripts/ops/inactividad-cuentas.ts",
     "valuations:retention": "tsx --env-file-if-exists=.env scripts/ops/guarda-avaluos.ts",
+    "accounts:termination-refund": "tsx --env-file-if-exists=.env scripts/ops/devolucion-terminacion.ts",
     "blog:drafts": "tsx --env-file-if-exists=.env scripts/ops/borradores-blog.ts"
   },
   "dependencies": {

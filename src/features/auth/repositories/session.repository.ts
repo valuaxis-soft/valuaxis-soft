@@ -34,10 +34,10 @@ export function findActiveSessionByHash(tokenHash: string) {
       usuario: {
         include: {
           estadoUsuario: true,
-          // A closure or an identity check in effect closes the door (docs/CUENTAS.md); a mere suspension does not.
+          // Every state but «Activa» closes the door; a terminated account downloads for ten days (docs/CUENTAS.md).
           suspensionesCuenta: {
-            where: { DFechaFin: null, DFechaInicio: { not: null }, OR: [{ STipo: "BAJA" }, { BBloqueaAcceso: true }] },
-            select: { DFechaInicio: true },
+            where: { DFechaFin: null, DFechaInicio: { not: null } },
+            select: { STipo: true, SCausa: true, DFechaAviso: true, DFechaInicio: true, DFechaFin: true },
           },
         },
       },

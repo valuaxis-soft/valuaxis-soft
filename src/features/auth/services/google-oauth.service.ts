@@ -9,7 +9,8 @@ import { recordAccessAttempt } from "../repositories/security-event.repository";
 import { recordAuditEvent } from "../repositories/audit.repository";
 import { resolveDefaultOrganization } from "./organization-access.service";
 import { createSecureSession } from "./session.service";
-import { accountAccessBlocked } from "@/features/account/standing/account-standing.service";
+import { getAccountStanding, reactivateClosedAccount } from "@/features/account/standing/account-standing.service";
+import { REACTIVATION_RETURN_PATH, type AccountState } from "@/features/account/standing/account-standing-rules";
 import { createGoogleUserWithOnboarding, ensureUserOrganizationMembership } from "./oauth-onboarding.service";
 import { parseGoogleRegistration, type GoogleRegistration } from "../oauth/google-registration";
 import { appendConsentLog } from "@/features/legal/consent-log.repository";
@@ -24,6 +25,10 @@ export type OAuthErrorCode =
   | "oauth_email_unverified"
   | "oauth_account_blocked"
   | "oauth_account_closed"
+  | "oauth_account_inactive"
+  | "oauth_account_suspended"
+  | "oauth_account_identity_check"
+  | "oauth_account_terminated"
   | "oauth_account_conflict"
   | "oauth_session_error"
   | "oauth_unknown_error";
@@ -38,6 +43,14 @@ export class OAuthFlowError extends Error {
     this.name = "OAuthFlowError";
   }
 }
+
+const OAUTH_REFUSAL = {
+  INACTIVA: "oauth_account_inactive",
+  SUSPENDIDA: "oauth_account_suspended",
+  BLOQUEADA: "oauth_account_identity_check",
+  DADA_DE_BAJA: "oauth_account_closed",
+  TERMINADA: "oauth_account_terminated",
+} as const satisfies Record<Exclude<AccountState, "ACTIVA">, OAuthErrorCode>;
 
 export function getRequestIp(request: { headers: Pick<Headers, "get"> }) {
   return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip");
@@ -172,11 +185,17 @@ export async function completeGoogleOAuth(input: {
     await auditOAuthFailure("oauth_unknown_error", ip, userAgent, requestRecord.IdSolicitudOAuth.toString());
     throw new OAuthFlowError("oauth_unknown_error", "Could not resolve Google account.", { cause: error });
   });
-  // A closed account (or one under an identity check) does not sign in, as with a password (docs/CUENTAS.md).
-  if (await accountAccessBlocked(result.userId)) {
-    await recordAccessAttempt({ userId: result.userId, email: profile.email, success: false, reason: "ACCOUNT_CLOSED", ip });
-    await auditOAuthFailure("oauth_account_closed", ip, userAgent, requestRecord.IdSolicitudOAuth.toString(), result.userId);
-    throw new OAuthFlowError("oauth_account_closed", "The account is closed or its access is blocked.");
+  // Only an active account signs in, as with a password (docs/CUENTAS.md). A closed one is reactivated
+  // when the person started from «Reactivar mi cuenta con Google» (Terms 14.3: with the same sign-up method).
+  let standing = await getAccountStanding(result.userId);
+  if (!standing.access && standing.state === "DADA_DE_BAJA" && requestRecord.SURLRetorno === REACTIVATION_RETURN_PATH) {
+    standing = await reactivateClosedAccount(result.userId, "GOOGLE", { ip, userAgent });
+  }
+  if (!standing.access) {
+    const code = OAUTH_REFUSAL[standing.state as Exclude<AccountState, "ACTIVA">];
+    await recordAccessAttempt({ userId: result.userId, email: profile.email, success: false, reason: code, ip });
+    await auditOAuthFailure(code, ip, userAgent, requestRecord.IdSolicitudOAuth.toString(), result.userId);
+    throw new OAuthFlowError(code, "The account has no access in its state.");
   }
   // The account's last access, as a password sign-in writes it: the identity keeps its own, and the registry reads the account's.
   await prisma.usuario.update({ where: { IdUsuario: result.userId }, data: { DFechaUltimoAcceso: new Date() } });

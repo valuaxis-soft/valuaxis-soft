@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto";
+import { revokeUserSessions } from "@/features/auth/repositories/session.repository";
 import { isPlatformOperator } from "@/features/operator/operator-access";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { sendLoggedAccountNotice } from "./account-notice-log";
 import {
   ACCOUNT_RESTRICTION_KINDS,
-  INACTIVITY_DISABLE_AFTER_NOTICE_DAYS,
-  addDays,
+  inactivityDisableDate,
   inactivityDisableDue,
-  inactivityDue,
+  inactivityNoticeDue,
   lastActivity,
 } from "./account-standing-rules";
 
 /**
- * Inactivity (Terms 14.1, point 1), run once a day by `pnpm accounts:inactivity`
- * (docs/OPERACION.md). After three months without generating a valuation the
- * person gets an email to download their reports; if nothing changes in the
- * following days the account is disabled: it still signs in to consult and
- * download, but it does not make or conclude valuations until the operator
- * reactivates it on the person's request. A valuation created after the
- * notice withdraws it. The balance is never touched.
+ * Inactivity (Terms 14.1), run once a day by `pnpm accounts:inactivity`
+ * (docs/OPERACION.md). Fifteen calendar days before the three months without
+ * generating a valuation, the person gets an email to download their reports
+ * or generate a valuation; at the three months (and never less than fifteen
+ * days after that email) the account becomes inactive: no access until the
+ * operator reactivates it on the person's request by email. A valuation
+ * created after the notice withdraws it. The balance is never touched.
  *
  * Off unless ACCOUNT_INACTIVITY_ENABLED=true; even then nothing is written
  * without `apply`. The result has counts only, never who.
@@ -92,10 +92,11 @@ export async function runInactivity(options: { apply: boolean; now?: Date; userI
             data: { DFechaFin: now, SMotivoFin: "ACTIVIDAD" },
           });
         }
-      } else if (inactivityDisableDue(pending.DFechaAviso, now)) {
+      } else if (inactivityDisableDue(activity, pending.DFechaAviso, now)) {
         result.disabled += 1;
         if (apply) {
-          const row = await prisma.suspensionCuenta.update({ where: { IdSuspensionCuenta: pending.IdSuspensionCuenta }, data: { DFechaInicio: now } });
+          const row = await prisma.suspensionCuenta.update({ where: { IdSuspensionCuenta: pending.IdSuspensionCuenta }, data: { DFechaInicio: now, BBloqueaAcceso: true } });
+          await revokeUserSessions(user.IdUsuario);
           const { sent } = await sendLoggedAccountNotice({
             userId: user.IdUsuario,
             to: person.email,
@@ -109,7 +110,7 @@ export async function runInactivity(options: { apply: boolean; now?: Date; userI
       continue;
     }
 
-    if (!inactivityDue(activity, now)) continue;
+    if (!inactivityNoticeDue(activity, now)) continue;
     result.notices += 1;
     if (!apply) continue;
     // The notice exists only once it was sent: a failed email is tried again tomorrow.
@@ -117,7 +118,7 @@ export async function runInactivity(options: { apply: boolean; now?: Date; userI
     const { sent } = await sendLoggedAccountNotice({
       userId: user.IdUsuario,
       to: person.email,
-      notice: { kind: "INACTIVIDAD", recipientName: person.name, email: person.email, disableFrom: addDays(now, INACTIVITY_DISABLE_AFTER_NOTICE_DAYS) },
+      notice: { kind: "INACTIVIDAD", recipientName: person.name, email: person.email, disableFrom: inactivityDisableDate(activity, now) },
       entity: { name: "SuspensionCuenta", id },
       at: now,
     });

@@ -14,7 +14,14 @@ export const authErrorMessages = {
   ACCOUNT_BLOCKED: "Esta cuenta está temporalmente bloqueada. Inténtalo más tarde.",
   ACCOUNT_INACTIVE: "Esta cuenta está inactiva. Solicita apoyo a un administrador.",
   ACCOUNT_CLOSED:
-    "Esta cuenta está dada de baja, o su acceso está bloqueado mientras se verifica la identidad de su titular. Para reactivarla, escríbenos por correo: tu saldo a favor se conserva.",
+    "Esta cuenta está dada de baja. Puedes reactivarla ahora: conservas tu saldo a favor y vuelves a consultar los avalúos que sigan en guarda.",
+  ACCOUNT_STATE_INACTIVE:
+    "Esta cuenta está inactiva porque no generó avalúos durante tres meses. Pide la reactivación por correo: la reactivamos en un máximo de doce horas naturales y tu saldo se conserva.",
+  ACCOUNT_SUSPENDED:
+    "Esta cuenta está suspendida. Escríbenos por correo para aclarar la causa o para pedir el Reporte y la Memoria de cálculo de tus avalúos concluidos. Tu saldo se conserva.",
+  ACCOUNT_IDENTITY_CHECK:
+    "El acceso a esta cuenta está bloqueado mientras verificamos la identidad de su titular. Escríbenos por correo; tu saldo se conserva.",
+  ACCOUNT_TERMINATED: "Esta cuenta está terminada y no se recupera. Si tienes dudas sobre la devolución de lo pagado, escríbenos por correo.",
   ORGANIZATION_INACTIVE: "Tu organización no está activa. Solicita apoyo a un administrador.",
   SESSION_CREATION_FAILED: "No pudimos crear la sesión. Intenta nuevamente.",
   OAUTH_ACCOUNT_CONFLICT: "No pudimos vincular esta cuenta de Google porque existe una configuración incompatible.",
@@ -62,6 +69,10 @@ export const authErrorSeverity = {
   ACCOUNT_BLOCKED: "warning",
   ACCOUNT_INACTIVE: "warning",
   ACCOUNT_CLOSED: "warning",
+  ACCOUNT_STATE_INACTIVE: "warning",
+  ACCOUNT_SUSPENDED: "warning",
+  ACCOUNT_IDENTITY_CHECK: "warning",
+  ACCOUNT_TERMINATED: "warning",
   ORGANIZATION_INACTIVE: "warning",
   SESSION_CREATION_FAILED: "error",
   OAUTH_ACCOUNT_CONFLICT: "warning",

@@ -37,6 +37,11 @@ export function LoginForm({ redirectTo }: { redirectTo?: string }) {
               Reenviar el enlace o cambiar mi correo
             </Link>
           ) : null}
+          {state.code === "ACCOUNT_CLOSED" ? (
+            <Button type="submit" name="reactivate" value="1" variant="outline" size="sm" disabled={pending} className="mt-1">
+              Reactivar mi cuenta
+            </Button>
+          ) : null}
           {state.code === "ACCOUNT_USES_GOOGLE" ? (
             <Link className="font-medium text-foreground underline underline-offset-4" href={redirectTo ? `/api/auth/google?returnTo=${encodeURIComponent(redirectTo)}` : "/api/auth/google"}>
               Continuar con Google

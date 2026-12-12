@@ -6,12 +6,13 @@ import { recordAccessAttempt } from "../repositories/security-event.repository";
 import { isTemporarilyLocked, nextLockDate } from "../rules/authentication.rules";
 import { rateLimits } from "@/security/rate-limit/rate-limiter";
 import { recordAuditEvent } from "../repositories/audit.repository";
-import { accountAccessBlocked } from "@/features/account/standing/account-standing.service";
+import { getAccountStanding, reactivateClosedAccount } from "@/features/account/standing/account-standing.service";
+import { SIGN_IN_REFUSAL, type SignInRefusal } from "@/features/account/standing/account-standing-rules";
 
 export type PasswordAuthenticationFailureReason =
   | "INVALID_CREDENTIALS"
   | "ACCOUNT_INACTIVE"
-  | "ACCOUNT_CLOSED"
+  | SignInRefusal
   | "ACCOUNT_BLOCKED"
   | "ACCOUNT_USES_GOOGLE"
   | "EMAIL_NOT_VERIFIED"
@@ -23,7 +24,9 @@ export async function authenticateWithPassword(input: {
   password: string;
   ip?: string | null;
   userAgent?: string | null;
-}): Promise<{ ok: true } | { ok: false; reason: PasswordAuthenticationFailureReason }> {
+  /** The person confirmed «Reactivar mi cuenta» for their closed account (Terms 14.3). */
+  reactivate?: boolean;
+}): Promise<{ ok: true; reactivated?: boolean } | { ok: false; reason: PasswordAuthenticationFailureReason }> {
   const user = await findUserForLogin(input.email);
   const accountIpKey = `login-fail:${input.email.toLowerCase()}:${input.ip ?? "unknown"}`;
 
@@ -75,10 +78,17 @@ export async function authenticateWithPassword(input: {
     return { ok: false, reason: "EMAIL_NOT_VERIFIED" };
   }
 
-  // Only after the right password, so a closed account is not revealed to anyone who types its email.
-  if (await accountAccessBlocked(user.IdUsuario)) {
-    await recordAccessAttempt({ userId: user.IdUsuario, email: input.email, success: false, reason: "ACCOUNT_CLOSED", ip: input.ip });
-    return { ok: false, reason: "ACCOUNT_CLOSED" };
+  // Only after the right password, so an account's state is not revealed to anyone who types its email.
+  let standing = await getAccountStanding(user.IdUsuario);
+  let reactivated = false;
+  if (!standing.access && standing.state === "DADA_DE_BAJA" && input.reactivate) {
+    standing = await reactivateClosedAccount(user.IdUsuario, "CONTRASENA", { ip: input.ip, userAgent: input.userAgent });
+    reactivated = standing.access;
+  }
+  if (!standing.access) {
+    const reason = SIGN_IN_REFUSAL[standing.state as keyof typeof SIGN_IN_REFUSAL];
+    await recordAccessAttempt({ userId: user.IdUsuario, email: input.email, success: false, reason, ip: input.ip });
+    return { ok: false, reason };
   }
 
   const organization = await resolveDefaultOrganization(user.IdUsuario);
@@ -115,5 +125,5 @@ export async function authenticateWithPassword(input: {
     userAgent: input.userAgent,
   });
 
-  return { ok: true };
+  return reactivated ? { ok: true, reactivated } : { ok: true };
 }
