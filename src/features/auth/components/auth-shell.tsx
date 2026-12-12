@@ -6,6 +6,7 @@ import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { ContourLines } from "@/components/brand/contour-lines";
 import { cn } from "@/lib/utils";
 import { SITE_LINKS } from "@/features/marketing/content";
+import { CookiePreferencesButton } from "@/features/legal/components/cookie-consent";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 
 const highlights = [
@@ -90,6 +91,7 @@ export function AuthShell({ children, wide = false }: { children: ReactNode; wid
                 {link.label}
               </Link>
             ))}
+            <CookiePreferencesButton className="py-1 hover:text-foreground" />
           </nav>
         </div>
       </main>

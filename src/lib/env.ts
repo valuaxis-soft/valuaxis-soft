@@ -47,6 +47,17 @@ const envObject = z.object({
    * IP or not at all. Optional: without it the server uses GOOGLE_MAPS_API_KEY.
    */
   GOOGLE_MAPS_SERVER_KEY: z.string().optional(),
+  /**
+   * Campaign measurement (integral privacy notice, 9.1), read at runtime: Meta's pixel id (digits) and
+   * Google's tag ids (G-…, AW-…, GT-…; comma-separated for more than one). Optional: without both there
+   * is no cookie banner and no tag. With them, nothing loads until the visitor accepts. docs/OPERACION.md.
+   */
+  META_PIXEL_ID: z.string().regex(/^\d{6,20}$/, "META_PIXEL_ID es el número del píxel de Meta").optional().or(z.literal("")),
+  GOOGLE_TAG_ID: z
+    .string()
+    .regex(/^\s*(?:G|AW|GT|DC)-[A-Z0-9]{4,20}\s*(?:,\s*(?:G|AW|GT|DC)-[A-Z0-9]{4,20}\s*)*$/, "GOOGLE_TAG_ID es una o varias etiquetas de Google (G-…, AW-…) separadas por comas")
+    .optional()
+    .or(z.literal("")),
   NEXT_PUBLIC_APP_URL: z.string().optional(),
   UPLOAD_DIR: z.string().default("public/uploads"),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().positive().default(10),

@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_PUBLIC_PATHS } from "@/features/auth/constants/auth.constants";
+import { COOKIE_CONSENT_COOKIE, campaignSourcesAllowed, campaignTagIdsFrom, parseCookieChoice } from "@/features/legal/cookie-consent";
 import { moveLegacySessionCookie, sessionTokenOf } from "@/lib/auth/session-cookie";
 import { buildPublicAppUrl, getPublicAppUrl } from "@/lib/public-url";
-import { NONCE_HEADER, contentSecurityPolicy, createNonce, googleMapsPage } from "@/security/headers/security-headers";
+import { NONCE_HEADER, contentSecurityPolicy, createNonce, googleMapsPage, printedDocumentPage } from "@/security/headers/security-headers";
 import { isSameOriginRequest } from "@/security/validation/origin";
 import { safeRedirectPath } from "@/security/validation/redirect-safety";
 
@@ -65,7 +66,14 @@ export async function proxy(request: NextRequest) {
   }
 
   // Only the pages that render Google Maps get Google's sources in the CSP.
-  const response = withContentSecurityPolicy(request, googleMapsPage(pathname));
+  // Meta's and Google's campaign tags, only where they may run: configured, not printed, not rejected.
+  const campaignTags =
+    !printedDocumentPage(pathname) &&
+    campaignSourcesAllowed(
+      campaignTagIdsFrom({ META_PIXEL_ID: process.env.META_PIXEL_ID, GOOGLE_TAG_ID: process.env.GOOGLE_TAG_ID }),
+      parseCookieChoice(request.cookies.get(COOKIE_CONSENT_COOKIE)?.value),
+    );
+  const response = withContentSecurityPolicy(request, googleMapsPage(pathname), campaignTags);
   // Only a page being read, never an API call or a server action (a POST): those may sign in or out themselves.
   if (request.method === "GET") moveLegacySessionCookie(request.cookies, response.cookies);
   return response;
@@ -75,12 +83,13 @@ export async function proxy(request: NextRequest) {
  * Pages get a per-request nonce. Next.js reads the CSP from the request headers
  * and applies the nonce to the scripts it renders.
  */
-function withContentSecurityPolicy(request: NextRequest, googleMaps: boolean) {
+function withContentSecurityPolicy(request: NextRequest, googleMaps: boolean, campaignTags: boolean) {
   const nonce = createNonce();
   const policy = contentSecurityPolicy({
     development: process.env.NODE_ENV !== "production",
     nonce,
     googleMaps,
+    campaignTags,
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("Content-Security-Policy", policy);

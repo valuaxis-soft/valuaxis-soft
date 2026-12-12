@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Fraunces, Geist, Geist_Mono, IBM_Plex_Sans } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { CookieConsent } from "@/features/legal/components/cookie-consent";
+import { COOKIE_CONSENT_COOKIE, campaignSourcesAllowed, campaignTagIdsFrom, parseCookieChoice } from "@/features/legal/cookie-consent";
+import { env } from "@/lib/env";
 import { NONCE_HEADER } from "@/security/headers/security-headers";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_THEME_COLOR, SITE_TITLE, getSiteUrl } from "./_lib/site";
 import "./globals.css";
@@ -93,6 +96,9 @@ export default async function RootLayout({
   // Reading request headers renders every page per request, which the CSP
   // nonce requires: a page built ahead of time would carry no nonce.
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  // The campaign tags and their cookie banner (integral privacy notice, 9.1); the proxy built this page's CSP from the same values.
+  const campaignTags = campaignTagIdsFrom(env);
+  const cookieChoice = parseCookieChoice((await cookies()).get(COOKIE_CONSENT_COOKIE)?.value);
 
   // The root layout stays neutral so pages scroll normally. Routes that need a
   // fixed, non-scrolling shell (the valuation workspace) set it in their own layout.
@@ -102,7 +108,9 @@ export default async function RootLayout({
       <body className="min-h-dvh bg-background text-foreground">
         <ThemeProvider nonce={nonce}>
           <TooltipProvider>
-            {children}
+            <CookieConsent ids={campaignTags} initialChoice={cookieChoice} documentAllowsTags={campaignSourcesAllowed(campaignTags, cookieChoice)} nonce={nonce}>
+              {children}
+            </CookieConsent>
             <Toaster />
           </TooltipProvider>
         </ThemeProvider>
