@@ -41,7 +41,7 @@ export default async function OperatorAccountsPage() {
         <PageHeader
           eyebrow="Operación de la plataforma"
           title="Bajas y suspensiones"
-          description="Las bajas que pidieron las personas, los avisos de inactividad y de suspensión con su plazo para aclarar, y las cuentas inhabilitadas o suspendidas. Reactivar devuelve el acceso con el saldo intacto: ninguna baja ni suspensión toca el saldo."
+          description="Los estados de las cuentas (Términos, sección 14.1): las bajas, los avisos de inactividad y de suspensión con su plazo, las cuentas inactivas, suspendidas, bloqueadas y terminadas, con sus registros. Ningún estado toca el saldo ni borra avalúos."
           actions={
             <Link href={OPERATOR_USER_DIRECTORY_HREF} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-10")}>
               Usuarios de la plataforma

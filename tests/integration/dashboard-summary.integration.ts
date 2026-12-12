@@ -200,5 +200,7 @@ test("credits show only while the firm pays per valuation, to who sees the billi
 
   await prisma.organizacion.update({ where: { IdOrganizacion: fixture.organizationId }, data: { BCobroPorAvaluo: true } });
   await adjustCredits({ organizationId: fixture.organizationId, credits: 5, reason: "Prueba" });
-  assert.deepEqual((await getDashboardSummary(admin)).credits, { balance: 5, trialAvailable: 0, trialExpiresAt: null });
+  const { smsEnabled, ...credits } = (await getDashboardSummary(admin)).credits!;
+  assert.equal(typeof smsEnabled, "boolean");
+  assert.deepEqual(credits, { balance: 5, paid: 5, trialAvailable: 0, trialExpiresAt: null, trialOffer: null });
 });

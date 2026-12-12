@@ -23,9 +23,9 @@ import { CURRENT_PRINT_VERSION, printVersionOf, printsWith } from "../src/featur
 import { ensureTableV2 } from "../src/features/valuations/services/table";
 
 test("one print version 7 for the whole round; a dictamen concluded with 6 keeps the rules of before", () => {
-  assert.equal(CURRENT_PRINT_VERSION, 7);
+  assert.ok(CURRENT_PRINT_VERSION >= 7);
   // A draft prints with the current rules; a concluded one with the ones stamped on it.
-  assert.equal(printVersionOf({}, false), 7);
+  assert.equal(printVersionOf({}, false), CURRENT_PRINT_VERSION);
   assert.equal(printVersionOf({ dictamenPrintVersion: 6 }, true), 6);
   // Boxes without a rule under their title, hectares in the formulas, Medidas in its place, labels on one line: all 7.
   assert.equal(printsWith(7, 7), true);

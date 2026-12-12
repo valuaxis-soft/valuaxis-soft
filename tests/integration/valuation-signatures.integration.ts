@@ -6,11 +6,11 @@ import { getFirmSettings, getValuationDefaults, saveFirmSettings } from "../../s
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
 import {
   concludeValuation,
-  reopenValuation,
   saveValuationSections,
   type CaratulaPayload,
 } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -193,7 +193,7 @@ test("a concluded version keeps its signatures and validity after reopening and 
   await save(fixture, { fechaAvaluo: "2027-09-28", mesesVigencia: 6, firmas: [ana, beto] });
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
   const concluded = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: fixture.user,

@@ -121,5 +121,5 @@ export async function loadCalculationMemory(user: AuthUser, publicId: string, ge
   );
   // The «Apuntes» of every section close the memory, after the figures (video 9.16, 16:14; print rules 6).
   const workingNotes = printsWith(valuation.printVersion, 6) ? sectionsWithWorkingNotes(sections) : [];
-  return { memory, issued, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables, workingNotes };
+  return { memory, issued, printVersion: valuation.printVersion, sections, caratula, letterhead, propertyKind: valuation.propertyKind, comparables, workingNotes };
 }

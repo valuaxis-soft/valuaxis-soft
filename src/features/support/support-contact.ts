@@ -1,17 +1,24 @@
 /**
  * The support channels the platform shows (matrix 1.9; Términos y
- * condiciones 9.2 and 16.1): an email and a WhatsApp number. The owner fills
- * them here; while one is empty the help page says it is still to be
- * published instead of showing a made-up address.
+ * condiciones 1.1, 9.2 and 16.1): the email, the WhatsApp number and the
+ * hours of personal attention. The email and the hours are the ones the
+ * Terms publish. The WhatsApp number comes from SUPPORT_WHATSAPP (server
+ * env, read by the caller): while it is empty, the WhatsApp link is not shown
+ * instead of a made-up number. Client-safe: no env access here.
  */
-export const SUPPORT_CONTACT: { email: string; whatsapp: string } = {
-  // Pendiente: el correo de soporte que publique el titular (por ejemplo, soporte@…).
-  email: "",
-  // Pendiente: el WhatsApp de soporte, a 10 dígitos o con +52.
-  whatsapp: "",
-};
+export const SUPPORT_EMAIL = "contacto@valuaxissoft.com";
 
-export const SUPPORT_PENDING_TEXT = "Por publicar";
+/** Términos y condiciones 9.2: when a person answers. Literal. */
+export const SUPPORT_HOURS = "Días hábiles, de las 10:00 a las 18:00 horas";
+
+export type SupportContact = { email: string; whatsapp: { number: string; href: string } | null };
+
+/** The channels to show, with the WhatsApp number only when it makes a valid link. */
+export function supportContact(whatsapp: string | null | undefined): SupportContact {
+  const number = whatsapp?.trim() ?? "";
+  const href = number ? whatsappLink(number) : null;
+  return { email: SUPPORT_EMAIL, whatsapp: href ? { number, href } : null };
+}
 
 /** wa.me wants the number with its country code and digits only: 10 Mexican digits take 52 in front. */
 export function whatsappLink(number: string): string | null {

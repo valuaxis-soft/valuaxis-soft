@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { TRUSTED_STYLE_HASHES, contentSecurityPolicy, createNonce, googleMapsPage, securityHeaders } from "../src/security/headers/security-headers";
 import {
   createValuationSchema,
-  reopenValuationSchema,
   saveFullValuationSchema,
 } from "../src/features/valuations/validations/valuation-api.schemas";
 import { valuationErrorResponse } from "../src/features/valuations/services/valuation-error-response";
@@ -172,11 +171,6 @@ test("full save keeps presentation metadata the editor stores", () => {
 test("full save rejects abusive sizes", () => {
   const tooManySections = Array.from({ length: 41 }, (_, i) => ({ id: `s${i}` }));
   assert.equal(saveFullValuationSchema.safeParse({ sections: tooManySections }).success, false);
-});
-
-test("reopen requires a reason and the accepted terms", () => {
-  assert.equal(reopenValuationSchema.safeParse({ reason: " ", acceptedText: "Acepto" }).success, false);
-  assert.equal(reopenValuationSchema.safeParse({ reason: "Corrección", acceptedText: "Acepto" }).success, true);
 });
 
 /* ------------------------------------------------------------------ */

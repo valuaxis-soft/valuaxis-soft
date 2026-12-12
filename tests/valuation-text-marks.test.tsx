@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { activeTextMarks, applyTextMark, hasTextMarks, parseTextMarks, rawSelectionOf, stripTextMarks, textMarkOfShortcut, toggleTextMark } from "../src/features/valuations/services/text-marks";
 import { TextMarksField } from "../src/features/valuations/components/editor/text-marks-toolbar";
-import { draftFactsFor } from "../src/features/valuations/services/draft-facts";
 import { ConceptEditorList } from "../src/features/valuations/components/editor/concept-editor";
 import { commonSpacing, ConceptSelectionScope } from "../src/features/valuations/components/editor/concept-selection";
 import { createConcept } from "../src/features/valuations/components/workspace/model/content-factories";
@@ -116,18 +115,6 @@ test("V7.3-02: Ctrl+B, Ctrl+I and Ctrl+U (⌘ in a Mac) mark a word; other keys 
   // The word selected gets the mark, as the shortcut applies it: «sola» of «Casa sola».
   const raw = rawSelectionOf("Casa sola", 5, 9);
   assert.equal(applyTextMark("Casa sola", "bold", raw.start, raw.end).value, "Casa <b>sola</b>");
-});
-
-test("the facts an AI draft is written from carry the text without marks", () => {
-  const container = [
-    concept("target", "Descripción", ""),
-    concept("uso", "Uso", "Habitacional <b>unifamiliar</b>"),
-    concept("niveles", "Niveles", "2", { type: "text", valueFormat: "plain" }),
-  ];
-  assert.deepEqual(draftFactsFor(container[0], container, container), [
-    { label: "Uso", value: "Habitacional unifamiliar" },
-    { label: "Niveles", value: "2" },
-  ]);
 });
 
 /* ------------------------------------------------------------------ */

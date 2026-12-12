@@ -9,7 +9,7 @@ import { AccountClosureButton } from "./account-closure-button";
 /**
  * «Baja de la cuenta»: what happens to the balance when an account is closed
  * or disabled, and «Dar de baja mi cuenta» with its effects before confirming
- * (Terms 14.2; docs/CUENTAS.md). The balance is never zeroed.
+ * (Terms 14.3; docs/CUENTAS.md). The balance is never zeroed.
  */
 export function AccountClosureSection({ supportEmail = defaultSupportEmail() }: { supportEmail?: string }) {
   return (

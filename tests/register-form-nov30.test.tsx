@@ -24,6 +24,9 @@ const values = {
   paternalLastName: "Inventada",
   email: "persona@example.test",
   phone: "3312345678",
+  rfc: "GAPA800101AB1",
+  municipality: "Zapopan",
+  state: "Jalisco",
   specialty: "Inmuebles",
   password: "Clave-Inventada-1!",
   confirmPassword: "Clave-Inventada-1!",
@@ -62,13 +65,20 @@ test("the summary lists the errors in the order of the form", () => {
   const errors = currentFieldErrors("password", buildRegisterFormData(EMPTY_REGISTER_VALUES, { ...ticked, adult: false }, fixed));
   assert.deepEqual(
     errorSummary(errors).map(({ field }) => field),
-    ["name", "paternalLastName", "email", "phone", "specialty", "password", "adultDeclaration"],
+    ["name", "paternalLastName", "email", "phone", "rfc", "state", "municipality", "specialty", "password", "adultDeclaration"],
   );
 });
 
 test("Google asks only for the profile and the boxes", () => {
-  const data = buildRegisterFormData({ ...EMPTY_REGISTER_VALUES, phone: "3312345678", specialty: "Inmuebles" }, ticked, fixed);
+  const data = buildRegisterFormData(
+    { ...EMPTY_REGISTER_VALUES, phone: "3312345678", rfc: "GAPA800101AB1", municipality: "Zapopan", state: "Jalisco", specialty: "Inmuebles" },
+    ticked,
+    fixed,
+  );
   assert.deepEqual(currentFieldErrors("google", data), {});
+  // The RFC, the municipality and the state are required with Google too (matrix 1.1).
+  const without = buildRegisterFormData({ ...EMPTY_REGISTER_VALUES, phone: "3312345678", specialty: "Inmuebles" }, ticked, fixed);
+  assert.deepEqual(Object.keys(currentFieldErrors("google", without)).sort(), ["municipality", "rfc", "state"]);
 });
 
 const legal = {

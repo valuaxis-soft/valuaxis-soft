@@ -1,4 +1,5 @@
 import { AUTH_SESSION_COOKIE } from "@/features/auth/constants/auth.constants";
+import { COOKIE_CONSENT_COOKIE } from "./cookie-consent";
 
 /**
  * Facts «Mi cuenta» → «Privacidad» shows besides the boxes (matrix 1.10):
@@ -6,9 +7,10 @@ import { AUTH_SESSION_COOKIE } from "@/features/auth/constants/auth.constants";
  */
 
 /**
- * Every cookie the platform sets: technical, first-party, none for analytics
- * or ads (the integral notice, 9.1). A new one is added here and in
- * docs/SECURITY.md, and the notice is checked before it ships.
+ * Every cookie the platform itself sets: technical, first-party (the integral
+ * notice, 9.1, first type). The campaign ones are CAMPAIGN_COOKIE_INVENTORY.
+ * A new one is added here and in docs/SECURITY.md, and the notice is checked
+ * before it ships.
  */
 export const COOKIE_INVENTORY = [
   {
@@ -25,6 +27,35 @@ export const COOKIE_INVENTORY = [
     name: "valuaxis_registro",
     purpose: "Identificar la sesión de registro en la constancia de tu aceptación.",
     duration: "1 hora, solo al crear la cuenta.",
+  },
+  {
+    name: COOKIE_CONSENT_COOKIE,
+    purpose: "Recordar si aceptaste o rechazaste las cookies y píxeles de medición de campañas.",
+    duration: "180 días, o hasta que cambies tu elección en «Preferencias de cookies».",
+  },
+] as const;
+
+/**
+ * The cookies of the campaign measurement (the integral notice, 9.1, second
+ * type): Meta's pixel and Google's tags write them in this site only after
+ * «Aceptar» in the cookie banner, and «Rechazar» erases them
+ * (src/features/legal/campaign-tags.ts). Durations are the providers' defaults.
+ */
+export const CAMPAIGN_COOKIE_INVENTORY = [
+  {
+    name: "_fbp, _fbc",
+    purpose: "Píxel de Meta: medir el resultado de las campañas publicitarias de Valuaxis Soft en Meta. Solo si los aceptas.",
+    duration: "90 días.",
+  },
+  {
+    name: "_ga, _ga_<identificador>",
+    purpose: "Etiquetas de Google: medir las visitas a las páginas y el resultado de las campañas. Solo si los aceptas.",
+    duration: "2 años.",
+  },
+  {
+    name: "_gcl_au",
+    purpose: "Etiquetas de Google Ads: medir el resultado de las campañas publicitarias de Valuaxis Soft en Google. Solo si los aceptas.",
+    duration: "90 días.",
   },
 ] as const;
 

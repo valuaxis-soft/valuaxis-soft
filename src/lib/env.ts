@@ -47,6 +47,17 @@ const envObject = z.object({
    * IP or not at all. Optional: without it the server uses GOOGLE_MAPS_API_KEY.
    */
   GOOGLE_MAPS_SERVER_KEY: z.string().optional(),
+  /**
+   * Campaign measurement (integral privacy notice, 9.1), read at runtime: Meta's pixel id (digits) and
+   * Google's tag ids (G-…, AW-…, GT-…; comma-separated for more than one). Optional: without both there
+   * is no cookie banner and no tag. With them, nothing loads until the visitor accepts. docs/OPERACION.md.
+   */
+  META_PIXEL_ID: z.string().regex(/^\d{6,20}$/, "META_PIXEL_ID es el número del píxel de Meta").optional().or(z.literal("")),
+  GOOGLE_TAG_ID: z
+    .string()
+    .regex(/^\s*(?:G|AW|GT|DC)-[A-Z0-9]{4,20}\s*(?:,\s*(?:G|AW|GT|DC)-[A-Z0-9]{4,20}\s*)*$/, "GOOGLE_TAG_ID es una o varias etiquetas de Google (G-…, AW-…) separadas por comas")
+    .optional()
+    .or(z.literal("")),
   NEXT_PUBLIC_APP_URL: z.string().optional(),
   UPLOAD_DIR: z.string().default("public/uploads"),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().positive().default(10),
@@ -93,6 +104,16 @@ const envObject = z.object({
    * every user (/operador/usuarios). Without it nobody is an operator. Read on each request by
    * src/features/operator/operator-access.ts; see docs/AUTHORIZATION.md.
    */
+  /**
+   * The support WhatsApp number the platform shows (Términos y condiciones 1.1 and 9.2), 10 digits
+   * or with +52. Optional: empty, «Ayuda y soporte» and the footer show the email only.
+   */
+  SUPPORT_WHATSAPP: z
+    .string()
+    .optional()
+    .refine((value) => !value?.trim() || /^\+?[\d\s()-]{10,20}$/.test(value.trim()), {
+      message: "SUPPORT_WHATSAPP debe ser un teléfono a 10 dígitos o con lada internacional",
+    }),
   OPERATOR_EMAILS: z
     .string()
     .optional()
@@ -150,8 +171,9 @@ const envObject = z.object({
    */
   ACCOUNT_INACTIVITY_ENABLED: z.string().optional(),
   /**
-   * "true" lets `pnpm valuations:retention --apply` remove the stored PDF copies of the valuations concluded
-   * more than twelve months ago; the valuations stay (src/features/valuations/retention/retention.service.ts). Off: it only counts.
+   * "true" lets `pnpm valuations:retention --apply` email thirty days before a concluded valuation's retention expires
+   * and suppress it once expired, keeping its folio in the account's history
+   * (src/features/valuations/retention/retention.service.ts). Off: it only counts.
    */
   VALUATION_RETENTION_ENABLED: z.string().optional(),
 });

@@ -63,7 +63,6 @@ import {
   type TransferPosition,
 } from "@/features/valuations/services/structure-transfer";
 import { BlockFlowRenderer } from "../editor/block-flow-renderer";
-import { AssumptionsDraftAssist, DraftScopeProvider, ApartadoSummaryDraft } from "../editor/draft-assist";
 import type { EditorCapabilities } from "../editor/editor-capabilities";
 import { EditableContentLayout } from "../editor/editable-content-layout-v2";
 
@@ -1121,19 +1120,10 @@ function SortableBlockEditor(props: {
               readOnly={readOnly}
               onUpdate={(conceptId, patch) => props.onUpdateConcept(section.id, block.id, conceptId, patch)}
               onRemove={removeLongText}
-              renderAssist={(concept) => (
-                <AssumptionsDraftAssist
-                  concept={concept}
-                  title={block.title}
-                  sections={allSections}
-                  onInsert={(value) => props.onUpdateConcept(section.id, block.id, concept.id, { value })}
-                />
-              )}
             />
           ) : caratulaBlockKind === "conclusion" ? (
             <div className="space-y-3">
               {conclusionNarrativeConcepts.length ? (
-                // No draft assistance here: the checks of a draft cannot tell a restated conclusion from an argued one.
                 <LongTextConceptEditor
                   concepts={conclusionNarrativeConcepts}
                   readOnly={readOnly}
@@ -1150,8 +1140,6 @@ function SortableBlockEditor(props: {
             </div>
           ) : null}
           {/* Its subbloques go here, as in any block; one dragged from another block lands here too. */}
-          {/* A draft for a descriptive field goes with the title and the tables of its block or apartado. */}
-          <DraftScopeProvider title={block.title} tables={block.tables}>
           <BlockFlowRenderer
             block={block}
             showContentRows={caratulaBlockKind === "intermediate"}
@@ -1228,7 +1216,6 @@ function SortableBlockEditor(props: {
               />
             )}
           />
-          </DraftScopeProvider>
         </ConceptSelectionScope>
 
     </BlockCard>
@@ -1559,7 +1546,6 @@ function ContentApartadoEditor({
           onWidthChange={(valueChartWidth) => editor.onUpdateApartado(section.id, block.id, subBlock.id, { valueChartWidth })}
         />
       ) : null}
-      <DraftScopeProvider title={subBlock.title} tables={subBlock.tables}>
       <EditableContentLayout
         container={subBlock}
         allConcepts={allWorkspaceConcepts}
@@ -1614,15 +1600,6 @@ function ContentApartadoEditor({
         dndContextMode={dndState ? "external" : "standalone"}
         containerRef={{ kind: "apartado", blockId: block.id, apartadoId: subBlock.id }}
       />
-      <ApartadoSummaryDraft
-        title={subBlock.title}
-        concepts={subBlock.concepts}
-        allConcepts={allWorkspaceConcepts}
-        tables={subBlock.tables}
-        target={[...subBlock.concepts].reverse().find((concept) => concept.type === "longText" || (concept.type === "paragraph" && !concept.formulaDisplay)) ?? null}
-        onInsert={(conceptId, value) => editor.onUpdateSubConcept(section.id, block.id, subBlock.id, conceptId, { value })}
-      />
-      </DraftScopeProvider>
       </ConceptSelectionScope>
     </ApartadoEditor>
   );

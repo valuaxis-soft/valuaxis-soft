@@ -5,7 +5,7 @@ const messages: Record<string, string> = {
   required: "Inicia sesión para acceder al sistema.",
   forbidden: "No tienes permisos para acceder a esa ruta.",
   // After «Dar de baja mi cuenta» (docs/CUENTAS.md): not an error, the request was recorded.
-  closed: "Registramos la baja de tu cuenta y te enviamos un correo con sus efectos. Tu saldo a favor se conserva; para reactivarla, escríbenos por correo.",
+  closed: "Registramos la baja de tu cuenta y te enviamos un correo con sus efectos. Tu saldo a favor se conserva; para reactivarla, inicia sesión cuando quieras y confirma la reactivación.",
 };
 
 export function SessionExpiredAlert({ reason }: { reason?: string }) {

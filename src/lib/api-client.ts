@@ -70,7 +70,6 @@ import type { NotificationListDto, NotificationPreferences } from "@/features/no
 import type { FactorCatalog } from "@/features/valuations/calculation/factor-catalog";
 import type { CustomFactor } from "@/features/firm/custom-factors";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
-import type { DraftInput } from "@/features/ai/draft-writing";
 import type { ListingColumn, ListingProposal } from "@/features/ai/listing-extraction";
 import type { ComparableBasePage } from "@/features/valuations/comparable-base/comparable-base.service";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
@@ -229,6 +228,8 @@ export class ApiError extends Error {
     message: string,
     readonly link: string | null = null,
     readonly status: number | null = null,
+    /** The whole answer, for a refusal that carries more than its message (e.g. the price to confirm). */
+    readonly body: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -329,7 +330,7 @@ async function request<T>(url: string, options?: RequestInit, marked?: MarkedPar
         setSaveMark(marked.id, marked.part, conflict.mark);
         return send();
       }
-      throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status);
+      throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status, error && typeof error === "object" ? error : null);
     }
     const mark = marked ? res.headers.get(SAVE_MARK_HEADER) : null;
     if (marked && mark !== null) setSaveMark(marked.id, marked.part, Number.parseInt(mark, 10), { onlyFirst: !saves && marked.read !== "panel" });
@@ -368,7 +369,9 @@ export const api = {
         method: "PUT",
         body: JSON.stringify(data),
       }),
-    conclude: (id: ApiId) => request<JsonRecord>(`/avaluos/${id}/conclude`, { method: "POST" }),
+    /** `confirmCharge`: the user saw the price of concluding a trial valuation whose trial expired (409 EXPIRED_TRIAL_CHARGE). */
+    conclude: (id: ApiId, options: { confirmCharge?: boolean } = {}) =>
+      request<JsonRecord>(`/avaluos/${id}/conclude`, { method: "POST", ...(options.confirmCharge ? { body: JSON.stringify({ confirmCharge: true }) } : {}) }),
     /** A new valuation of the firm that starts as a copy of this one. */
     duplicate: (id: ApiId) => request<{ id: string; folio: string }>(`/avaluos/${id}/duplicar`, { method: "POST" }),
     /** Out of the main list (or back, with false). */
@@ -389,8 +392,6 @@ export const api = {
     /** One of the firm's statuses of the stage it is in, or the stage. */
     setStatus: (id: ApiId, status: string) => request<{ ownStatus: string | null; view: StatusView }>(`/avaluos/${id}/estado`, { method: "PUT", body: JSON.stringify({ status }) }),
     history: (id: ApiId) => request<ValuationHistory>(`/avaluos/${id}/historial`),
-    reopen: (id: ApiId, input: { reason: string; acceptedText: string }) =>
-      request<JsonRecord>(`/avaluos/${id}/reopen`, { method: "POST", body: JSON.stringify(input) }),
     saveFull: (id: ApiId, data: JsonRecord) =>
       request<JsonRecord>(`/avaluos/${id}/full`, {
         method: "PUT",
@@ -567,7 +568,6 @@ export const api = {
         { method: "PATCH", body: JSON.stringify({ photoId, main: true }) },
       ),
   },
-  /** AI assistance: both answer a draft to review; neither saves anything. */
   /** The firm's base of comparables (/comparables): import without a valuation, or to the valuations of each row's folio. */
   comparableBase: {
     /** «Borrar comparables viejos» (V8.8): how many older than 6, 12 or 24 months would go to the trash. */
@@ -607,14 +607,16 @@ export const api = {
     uploadScreenshot: (comparableId: string, file: File) => uploadForm<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { file }),
     deleteScreenshot: (comparableId: string) => request<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { method: "DELETE" }),
   },
+  /** «Pegar anuncio»: each answers a proposal to review and saves nothing but the count of the 25 with AI. */
   ai: {
-    extractListing: (id: ApiId, input: { text: string; url: string | null; columns?: ListingColumn[] }) =>
-      request<ListingProposal>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** The text of a pasted listing; it counts against the 25 with AI when it reads as one. */
+    extractListing: (id: ApiId, input: { text: string; url: string | null; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
+      request<{ proposal: ListingProposal; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** The comparables obtained with AI in the valuation, of its 25 («n de 25»). */
+    quota: (id: ApiId) => request<AiComparableQuota>(`/avaluos/${id}/ia/cupo`, { cache: "no-store" }),
     /** «Leer la liga» (R6): the provider opens the listing's page and it is read as a pasted one; it counts against the 25 with AI. */
     readListingLink: (id: ApiId, input: { url: string; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
       request<{ proposal: ListingProposal; listingText: string; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio/liga`, { method: "POST", body: JSON.stringify(input) }),
-    writeDraft: (id: ApiId, input: DraftInput) =>
-      request<{ text: string }>(`/avaluos/${id}/ia/redaccion`, { method: "POST", body: JSON.stringify(input) }),
     /** «Buscar con IA»: whether it can run, the request its box starts with and the searches already made (V8.8). */
     webSearchSetup: (id: ApiId, type: ComparableType, target: WebSearchTarget = "market") =>
       request<{
@@ -852,8 +854,9 @@ export const api = {
     portal: () => request<{ url: string }>(`/organizacion/facturacion/portal`, { method: "POST" }),
     /** Buys a credit package: answers the Stripe page to send the browser to. */
     /** Pays `quantity` Avalúos Disponibles by card at the unit price. */
-    buyCredits: (quantity: number) =>
-      request<{ url: string }>(`/organizacion/facturacion/creditos/checkout`, { method: "POST", body: JSON.stringify({ quantity }) }),
+    /** `returnTo`: the page that pays now («Generar nuevo avalúo», or concluding an expired trial valuation); Stripe's answer comes back to it. */
+    buyCredits: (quantity: number, returnTo?: string) =>
+      request<{ url: string }>(`/organizacion/facturacion/creditos/checkout`, { method: "POST", body: JSON.stringify({ quantity, ...(returnTo ? { returnTo } : {}) }) }),
     /** The organization's fiscal data for its CFDI. */
     saveFiscalData: (data: FiscalData) => request<FiscalDataDto>(`/organizacion/facturacion/datos-fiscales`, { method: "PUT", body: JSON.stringify(data) }),
     /** «Reintentar factura» of a purchase. */

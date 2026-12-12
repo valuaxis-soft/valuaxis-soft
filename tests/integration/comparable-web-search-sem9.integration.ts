@@ -39,7 +39,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   url: `${site}/propiedades/${path}-1234567`, urlKind: "anuncio", pageStatus: "sin_abrir", listingDate: "", notes: "",
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 

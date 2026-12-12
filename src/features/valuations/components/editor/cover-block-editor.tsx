@@ -35,6 +35,7 @@ import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { CaptionControls } from "./image-editor";
 import { ImageFramingControl } from "./image-framing-control";
 import { ImageThumbnail } from "./image-lightbox";
+import { ImageRightsNotice } from "../legal-notice";
 
 /**
  * The name of the document as the block's title edits it: the automatic one
@@ -186,6 +187,7 @@ export function CoverImageRow({ caratula, image, captions, template, readOnly, u
         <p className="truncate text-xs text-muted-foreground" title={image?.filename}>
           {image ? image.filename : noImageText(template, uploadAvailable)}
         </p>
+        {uploadLock ? null : <ImageRightsNotice className="mt-1" />}
       </div>
       <div className="flex items-center gap-1">
         <label

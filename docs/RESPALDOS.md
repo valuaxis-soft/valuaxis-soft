@@ -187,3 +187,5 @@ Si falla la parte de configuración, la base ya quedó subida, el aviso de healt
 | 7. Cerrar | Borrar de la PC los archivos descifrados. Si se sospecha un ataque, rotar las llaves ([ACCESOS.md](ACCESOS.md)) |
 
 La llave privada **nunca** se copia al servidor, ni siquiera al restaurar: se descifra en la PC y se sube el resultado.
+
+**Avalúos suprimidos al vencer su guarda** ([CUENTAS.md](CUENTAS.md#guarda-de-los-avalúos-concluidos)): un respaldo de la base puede traer de vuelta avalúos que ya se habían suprimido. Después de restaurar, correr `scripts/ops/guarda-avaluos.ts --dry-run` y luego `--apply` ([OPERACION.md](OPERACION.md) §21): los que ya tenían su aviso enviado hace treinta días o más se suprimen otra vez. Los respaldos con avalúos ya suprimidos salen solos de B2 con su ciclo de vida (~36 días) y del respaldo semanal de Hostinger (se conservan los dos más recientes). En S3, las versiones anteriores de los archivos borrados se van con la regla de ciclo de vida de versiones no actuales.

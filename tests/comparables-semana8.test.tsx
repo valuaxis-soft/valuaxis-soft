@@ -70,7 +70,7 @@ test("V8.12: «Importar Excel» is a menu with «Descargar plantilla», «Descar
 const LISTING = "Casa en venta en Fraccionamiento Inventado, Villa Ejemplo, Jalisco. Precio $2,350,000. Terreno 160 m2. Construcción 185 m2. Tel. 33 0000 2222.";
 const proposal = () => verifyListingExtraction(LISTING, "https://portal.example/casa-1", {
   ...EMPTY_EXTRACTION, operation: "venta", operationEvidence: "Casa en venta", price: "$2,350,000", landArea: "Terreno 160 m2", builtArea: "Construcción 185 m2",
-  municipality: "Villa Ejemplo", state: "Jalisco", contactPhone: "33 0000 2222",
+  municipality: "Villa Ejemplo", state: "Jalisco",
 });
 
 test("V8.12: «Extraer datos y crear ficha»; without a date in the listing the offer is dated today, and the row says so", () => {
@@ -149,8 +149,8 @@ test("V8.11: a typed «Ubicación» that does not name the card's street is told
 
 /* 6. Buscar con IA: the count, its words, the request and the history (V8.8) */
 
-test("V8.8: «N/25 anuncios encontrados con IA», and the listings «se contabilizan», never «se cobra»", () => {
-  assert.equal(quotaText({ used: 4, cap: 25 }), "4/25 anuncios encontrados con IA");
+test("V8.8 and AI annex 1.1: «n de 25» comparables con IA, and the listings «se contabilizan», never «se cobra»", () => {
+  assert.equal(quotaText({ used: 4, cap: 25 }), "4 de 25 comparables con IA");
   const note = QUOTA_NOTE(25, 5);
   assert.match(note, /se contabilizan aunque no uses ninguno/);
   assert.doesNotMatch(note, /cobra/);
@@ -187,8 +187,8 @@ test("audio of 26 nov: the machinery panel asks for the machine by name, brand, 
     { name: "Retroexcavadora", brand: "Marca Inventada", model: "X1", year: "2018" });
   assert.match(text, /^Retroexcavadora Marca Inventada X1 año 2018 en renta en Guadalajara, Jalisco/);
   const offer = offerFromListing({
-    title: "Retroexcavadora inventada 2018", price: 1_200_000, currency: "MXN", listingDate: "2026-11-20", contactName: "Vendedor Inventado", agency: null,
-    portal: "Portal Ejemplo", contactPhone: "33 0000 3333", url: "https://portal.example/retro", neighborhood: null, municipality: "Zapopan", state: "Jalisco",
+    title: "Retroexcavadora inventada 2018", price: 1_200_000, currency: "MXN", listingDate: "2026-11-20",
+    portal: "Portal Ejemplo", url: "https://portal.example/retro", neighborhood: null, municipality: "Zapopan", state: "Jalisco",
     reference: null, notes: "3,000 horas",
   }, 150, 2);
   assert.deepEqual(
@@ -197,7 +197,7 @@ test("audio of 26 nov: the machinery panel asks for the machine by name, brand, 
   );
   assert.match(offer.notes, /3,000 horas.*ficha C-00150 de la base del despacho/);
   // A price in dollars is not written as pesos.
-  assert.equal(offerFromListing({ title: "x", currency: "USD", price: 50_000, listingDate: null, contactName: null, agency: null, portal: "p", contactPhone: null, url: "u", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, null, 0).price, null);
+  assert.equal(offerFromListing({ title: "x", currency: "USD", price: 50_000, listingDate: null, portal: "p", url: "u", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, null, 0).price, null);
 });
 
 /* 7. The search of the base: «Agregar seleccionados (N)» beside its boxes, and «Cerrar» (V8.7, 22:28) */

@@ -312,7 +312,7 @@ const declarations = () => [
 test("17:35: the legend is one more item of the declarations, its text literal; numbered in a numbered list; never on the carátula", () => {
   const sections = declarations();
   const place = aiToolsLegendPlace(sections, CURRENT_PRINT_VERSION);
-  assert.deepEqual(place, { sectionId: "conclusiones", blockId: "d", apartadoId: "decl" });
+  assert.deepEqual(place, { sectionId: "conclusiones", blockId: "d", apartadoId: "decl", legend: AI_TOOLS_LEGEND });
   const printed = sectionWithAiToolsLegend(sections[2], place);
   const items = printed.blocks[0].apartados[0].concepts;
   assert.deepEqual([items.at(-1)!.type, items.at(-1)!.value], ["paragraph", AI_TOOLS_LEGEND]);

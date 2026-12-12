@@ -17,6 +17,8 @@ import {
   candidateInputOf,
   comparableFromWebListing,
   normalizeWebListings,
+  webListingSearchPrompt,
+  webListingSearchSchema,
   type WebListingSearchAnswer,
 } from "../src/features/valuations/comparable-search/web-listings";
 
@@ -27,7 +29,7 @@ const bare = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
   title: "Terreno en venta en Ciudad Ejemplo", propertyType: "terreno", operation: "venta", landArea: 360, builtArea: null, price: 4_360_000,
   currency: "MXN", neighborhood: "", municipality: "Zapopan", state: "Jalisco", addressOrReference: "", street: "", streetNumber: "", subdivision: "",
   postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "", age: null, frontage: null, depth: null,
-  frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "", contactName: "", agency: "", contactPhone: "",
+  frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
   publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null, portal: "Portal Ejemplo", url: "https://portal.example/propiedades/terreno-145998.html", urlKind: "anuncio", pageStatus: "vigente",
   listingDate: "", notes: "",
   ...overrides,
@@ -42,7 +44,7 @@ const cardOf = (type: "TERRENO_VENTA" | "INMUEBLE_VENTA", candidate: ModelCandid
 test("V8.1: every datum the search model read of a land listing lands in its field of the card", () => {
   const card = cardOf("TERRENO_VENTA", bare({
     street: "Remanso de los Conejos Poniente", subdivision: "Ciudad Bugambilias", frontage: 12, depth: 30, shape: "irregular",
-    contactName: "Manuel Flores", agency: "Inmobiliaria Ficticia", postalCode: "C.P. 45238",
+    postalCode: "C.P. 45238",
   }));
   assert.equal(card.address?.street, "Remanso de los Conejos Poniente");
   assert.equal(card.address?.subdivision, "Ciudad Bugambilias");
@@ -50,17 +52,38 @@ test("V8.1: every datum the search model read of a land listing lands in its fie
   assert.equal(card.frontage, 12);
   assert.equal(card.depth, 30);
   assert.equal(card.shape, "irregular");
-  assert.equal(card.contactName, "Manuel Flores");
-  // The agency beside the person goes to the notes; without a person it is the contact.
-  assert.match(card.notes ?? "", /Inmobiliaria: Inmobiliaria Ficticia/);
-  assert.equal(cardOf("TERRENO_VENTA", bare({ agency: "Inmobiliaria Ficticia" })).contactName, "Inmobiliaria Ficticia");
+  // AI annex 3.3: the search never fills the advertiser; the appraiser captures it by hand if he needs it.
+  assert.equal(card.contactName, null);
+  assert.equal(card.contactPhone, null);
+});
+
+test("AI annex 3.1: a search that reports the advertiser anyway keeps nothing of him, not even in its free texts", () => {
+  const answer = {
+    ...bare({ title: "Terreno en venta, informes 33 1234 5678", notes: "Plano y bardeado. Llame al 33 1234 5678 o escriba a ventas@inmobiliaria.example.", addressOrReference: "Junto a la plaza" }),
+    contactName: "Manuel Flores", agency: "Inmobiliaria Ficticia", contactPhone: "33 1234 5678",
+  };
+  const [found] = normalizeWebListings("TERRENO_VENTA", { candidates: [answer], marketNote: "" }, { resultUrls: [], knownUrls: [] }).candidates;
+  const shown = JSON.stringify(found);
+  for (const secret of ["Manuel", "Ficticia", "1234 5678", "ventas@"]) assert.ok(!shown.includes(secret), secret);
+  assert.equal(found.notes, "Plano y bardeado.");
+  assert.equal(found.title, "Anuncio sin título");
+  assert.equal(found.reference, "Junto a la plaza");
+  // A listing kept with them before is sent back without them: the request schema drops what it does not know.
+  const input = addWebListingsSchema.parse({ candidates: [{ ...candidateInputOf(found), contactName: "Manuel Flores", contactPhone: "33 1234 5678" }] }).candidates[0];
+  assert.ok(!("contactName" in input) && !("contactPhone" in input));
+  const card = foundComparableSchema.parse(comparableFromWebListing("TERRENO_VENTA", input, "2026-12-12"));
+  assert.equal(card.contactName, null);
+  assert.equal(card.contactPhone, null);
+  // The search model is told not to look for him.
+  assert.match(webListingSearchPrompt({ type: "TERRENO_VENTA", text: "terrenos en Zapopan", count: 3, knownUrls: [], previous: [] }, "2026-12-12").system, /Nada del anunciante/);
+  const parsed = webListingSearchSchema.parse({ candidates: [answer], marketNote: "" }).candidates[0];
+  assert.ok(!("contactName" in parsed) && !("agency" in parsed) && !("contactPhone" in parsed), "the answer's shape has no place for him");
 });
 
 test("V8.2: a house's bedrooms, whole and half bathrooms, parking, floor and postal code land in their fields", () => {
   const card = cardOf("INMUEBLE_VENTA", bare({
     title: "Departamento en venta", propertyType: "Departamento", landArea: null, builtArea: 180, street: "Paseo de los Leones", streetNumber: "1200",
     subdivision: "Ciudad Bugambilias", bedrooms: 4, bathrooms: 4, halfBaths: 1, parking: 2, floor: "3", postalCode: "45238",
-    contactName: "Asesora Ficticia", agency: "Inmobiliaria Ficticia",
   }));
   assert.equal(card.bedrooms, 4);
   assert.equal(card.bathrooms, 4.5, "«4 baños, 1 medio» is 4.5, as the card keeps it");
@@ -110,14 +133,13 @@ const READING: ListingExtraction = {
   ...EMPTY_EXTRACTION,
   operation: "venta", operationEvidence: "Terreno en venta", price: "$3,910,000", landArea: "391 m²", frontage: "Terreno de 10 x 39.1 m",
   depth: "Terreno de 10 x 39.1 m", street: "Paseo de los Leones", subdivision: "Ciudad Bugambilias", municipality: "Zapopan", postalCode: "Código postal 45238",
-  shape: "forma irregular", contactName: "Manuel Flores", contactPhone: "Ver teléfono", publicationId: "ID 998877",
+  shape: "forma irregular", publicationId: "ID 998877",
 };
 
 test("V8.2: the page the provider opened fills, verified as written, what the search model left empty; never the address (V8.11)", () => {
   const proposal = verifyListingExtraction(PAGE, "https://portal.example/propiedades/terreno-145998.html", READING);
-  // Not in the page, or not a phone: dropped, never filled.
+  // Not in the page: dropped, never filled.
   assert.ok(proposal.discarded.includes("publicationId"));
-  assert.ok(proposal.discarded.includes("contactPhone"));
   const [candidate] = normalizeWebListings("TERRENO_VENTA", { candidates: [bare({ price: 3_910_000, landArea: 391 })], marketNote: "" }, {
     resultUrls: [], knownUrls: [], pages: new Map([["portal.example/propiedades/terreno-145998.html", PAGE]]),
   }).candidates;
@@ -130,12 +152,11 @@ test("V8.2: the page the provider opened fills, verified as written, what the se
   assert.equal(read.frontage, 10);
   assert.equal(read.depth, 39.1);
   assert.equal(read.shape, "forma irregular");
-  assert.equal(read.contactName, "Manuel Flores");
-  assert.equal(read.contactPhone, null);
+  assert.ok(!("contactName" in read) && !("contactPhone" in read), "nothing of the advertiser");
   assert.equal(read.publicationId, null);
   assert.deepEqual(
     [...read.verifiedFields].sort(),
-    ["contactName", "depth", "frontage", "landArea", "municipality", "price", "shape"],
+    ["depth", "frontage", "landArea", "municipality", "price", "shape"],
   );
   assert.equal(read.unitValue, 10_000);
   // What the search model gave and the page says the same is still confirmed.

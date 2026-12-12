@@ -7,8 +7,9 @@ import { DEFAULT_FACTOR_SLOTS, defaultCharacteristicFields } from "../../src/fea
 import type { StatisticalInputPayload } from "../../src/features/valuations/calculation/statistical-schemas";
 import { computeStatisticalGoal, computeStatisticalRegression, defaultStatisticalSettings } from "../../src/features/valuations/calculation/statistical-types";
 import { getStatisticalCalculation, saveStatisticalCalculation } from "../../src/features/valuations/calculation/statistical.service";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -141,7 +142,7 @@ test("the goal programming is solved on the server with HiGHS: LINGO's value, st
   });
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user });
   await assert.rejects(saveStatisticalCalculation(fixture.publicId, user, goalPayload()), (error: Error & { status?: number }) => error.status === 409);
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: { ...user, permissions: [...user.permissions, "AVALUO_REABRIR"] },

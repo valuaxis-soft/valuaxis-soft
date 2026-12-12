@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CreditCard, Download, Info, Landmark, Loader2, Minus, Plus, RotateCw, ShoppingCart } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, Download, Info, Loader2, Minus, Plus, RotateCw, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -12,12 +12,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { trackCampaignConversion } from "@/features/legal/campaign-tags";
 import { api, SessionExpiredError } from "@/lib/api-client";
 import type { BillingOverviewDto, BillingPlanDto, CreditsOverviewDto } from "../billing.service";
 import type { CreditMovementDto } from "../credits.service";
 import type { MovementInvoiceDto } from "../invoicing.service";
 import type { UnitPriceDto } from "../unit-price.service";
+import { dateTimeInMexico } from "../credit-rules";
 import { PriceChangeAlert } from "./price-change-alert";
+import { TrialOfferNotice } from "./trial-notices";
 import { FiscalDataCard } from "./fiscal-data-card";
 
 /** The words next to the balance; a negative balance counts valuations created without paying. */
@@ -90,8 +93,15 @@ export function BillingPanel({
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
+  // A payment Stripe confirmed, for the campaign tags (only if the visitor accepted them). The address loses its
+  // session id above, so a reload does not count it twice.
+  useEffect(() => {
+    if (notice === "paid" || notice === "purchased") trackCampaignConversion("Purchase", { currency: "MXN" });
+  }, [notice]);
+
   const leaveTo = async (key: string, open: () => Promise<{ url: string }>, fallback: string) => {
     setBusy(key);
+    if (key !== "portal") trackCampaignConversion("InitiateCheckout", { currency: "MXN" });
     try {
       window.location.assign((await open()).url);
     } catch (error) {
@@ -138,7 +148,6 @@ export function BillingPanel({
           cardEnabled={overview.enabled}
           canManage={canManage}
           busy={busy}
-          bankTransfer={overview.bankTransfer}
           onPay={buyCredits}
         />
       )}
@@ -232,7 +241,7 @@ function CreditsCard({
           {credits.enforced ? <Badge variant="secondary">Cobro por avalúo activo</Badge> : null}
           {negative ? <Badge variant="destructive">Pendiente de pago</Badge> : null}
         </CardTitle>
-        <CardDescription>Se usa uno al crear cada avalúo. Concluirlo o cancelarlo no usa otro.</CardDescription>
+        <CardDescription>Se usa uno al oprimir «Generar nuevo avalúo»; primero los de prueba vigentes. Concluirlo o cancelarlo no usa otro.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <p data-credit-balance={credits.balance}>
@@ -243,11 +252,17 @@ function CreditsCard({
           <dl className="grid gap-2 text-sm sm:grid-cols-2" data-credit-trial>
             <Detail label="Pagados (no vencen)" value={String(Math.max(credits.paid, 0))} />
             <Detail
-              label={trial.expired ? "Prueba gratuita" : `De prueba gratuita (vencen el ${formatDate(trial.expiresAt)})`}
-              value={trial.expired ? `Venció el ${formatDate(trial.expiresAt)}` : `${trial.available} de ${trial.granted}`}
+              label={trial.expired ? "Prueba gratuita" : `De prueba gratuita (vencen el ${dateTimeInMexico(trial.expiresAt)})`}
+              value={trial.expired ? `Venció el ${dateTimeInMexico(trial.expiresAt)}` : `${trial.available} de ${trial.granted}`}
             />
           </dl>
+        ) : credits.trialOffer ? (
+          <dl className="grid gap-2 text-sm sm:grid-cols-2" data-credit-trial>
+            <Detail label="Pagados (no vencen)" value={String(Math.max(credits.paid, 0))} />
+            <Detail label="De prueba gratuita" value={credits.trialOffer.state === "pending" ? "Por liberar" : "0"} />
+          </dl>
         ) : null}
+        <TrialOfferNotice offer={credits.trialOffer} smsEnabled={credits.smsEnabled} />
         {negative ? (
           <Alert variant="destructive">
             <AlertTriangle />
@@ -292,7 +307,6 @@ function BuyCard({
   cardEnabled,
   canManage,
   busy,
-  bankTransfer,
   onPay,
 }: {
   maxQuantity: number;
@@ -301,7 +315,6 @@ function BuyCard({
   cardEnabled: boolean;
   canManage: boolean;
   busy: string | null;
-  bankTransfer: BillingOverviewDto["bankTransfer"];
   onPay: (quantity: number) => void;
 }) {
   const [text, setText] = useState("1");
@@ -386,12 +399,14 @@ function BuyCard({
         <div className="grid gap-2 text-sm">
           <p className="font-medium">Términos y formas de pago</p>
           <ul className="grid list-disc gap-1 pl-5 text-muted-foreground">
-            <li>Tarjeta de crédito o débito, en la página segura de Stripe. Valuaxis no ve ni guarda tu tarjeta.</li>
+            <li>
+              Únicamente en la página segura de Stripe, con los medios de pago que ahí aparecen. No recibimos transferencias ni depósitos.
+              Valuaxis no ve ni guarda tu tarjeta.
+            </li>
             <li>Pago único: no es suscripción y no hay cobros automáticos recurrentes.</li>
             <li>Los avalúos se abonan a tu saldo en cuanto Stripe confirma el pago; recibes la confirmación en pantalla y por correo.</li>
-            <li>Los avalúos pagados no vencen. Los de la prueba gratuita vencen al mes del registro.</li>
+            <li>Los avalúos pagados no vencen. Los de la prueba gratuita vencen a los treinta días naturales del registro.</li>
             <li>Puedes revocar la compra de los avalúos que no hayas usado dentro de los cinco días hábiles siguientes (Políticas comerciales, sección 6.1).</li>
-            <li>También puedes pagar por transferencia o depósito en efectivo con los datos de abajo.</li>
           </ul>
         </div>
 
@@ -399,31 +414,15 @@ function BuyCard({
           cardEnabled ? (
             <Button className="w-fit" size="lg" onClick={() => onPay(quantity)} disabled={busy !== null || !valid} data-pay-button>
               {busy === "comprar" ? <Loader2 className="animate-spin" /> : <ShoppingCart />}
-              Pagar {total} con tarjeta
+              Pagar {total} en Stripe
             </Button>
           ) : (
-            <p className="text-sm text-muted-foreground">El pago con tarjeta todavía no está habilitado. Puedes pagar por transferencia o depósito.</p>
+            <p className="text-sm text-muted-foreground">El pago en línea todavía no está habilitado.</p>
           )
         ) : (
           <p className="text-sm text-muted-foreground">Solo quien administra el despacho puede comprar avalúos.</p>
         )}
 
-        <section aria-labelledby="transferencia-title" className="grid gap-2 rounded-xl border p-4">
-          <h3 id="transferencia-title" className="flex items-center gap-2 text-sm font-semibold">
-            <Landmark className="size-4" aria-hidden="true" />
-            Transferencia o depósito en efectivo
-          </h3>
-          <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            {bankTransfer.rows.map((row) => (
-              <Detail key={row.label} label={row.label} value={row.value} />
-            ))}
-          </dl>
-          <p className="text-xs text-muted-foreground">
-            {bankTransfer.ready
-              ? `Transfiere o deposita el total (${total} por ${quantity} ${quantity === 1 ? "avalúo" : "avalúos"}) y envía tu comprobante con el nombre de tu despacho. Al confirmarlo te avisamos por correo con tu saldo.`
-              : "Los datos bancarios se publicarán aquí. Mientras tanto, paga con tarjeta."}
-          </p>
-        </section>
       </CardContent>
     </Card>
   );

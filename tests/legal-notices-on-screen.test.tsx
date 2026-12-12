@@ -11,6 +11,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
+import { ImageRightsNotice, PasteListingNotice } from "../src/features/valuations/components/legal-notice";
 import { AiToolsLegend, SignatureLines } from "../src/features/valuations/components/caratula-preview-modules";
 import { SectionDocument } from "../src/features/valuations/components/report-preview";
 import { comparableInputSchema } from "../src/features/valuations/calculation/market-schemas";
@@ -20,6 +21,8 @@ import { comparableWarnings } from "../src/features/valuations/calculation/compa
 import {
   AI_RESULT_REVIEW_NOTICE,
   AI_TOOLS_LEGEND,
+  IMAGE_RIGHTS_NOTICE,
+  PASTE_LISTING_NOTICE,
   THIRD_PARTY_DATA_NOTICE,
 } from "../src/features/valuations/legal-notices";
 import { hydrateSectionMetadata, sectionMetadataFromContent } from "../src/features/valuations/metadata";
@@ -27,6 +30,7 @@ import { memoryComparableCards } from "../src/features/valuations/memory/calcula
 import type { CaratulaFormData, Letterhead } from "../src/features/valuations/model";
 import { createInitialSections } from "../src/features/valuations/sections";
 import { printableAdvertiser, printableMachineryContact, printsAdvertiserData } from "../src/features/valuations/services/advertiser-data";
+import { ISSUED_AI_TOOLS_LEGEND } from "../src/features/valuations/services/ai-tools-legend";
 import { describeAudit } from "../src/features/valuations/services/valuation-history";
 import {
   accreditedSpecialty,
@@ -39,7 +43,7 @@ import {
   failureReportSchema,
   failureResponseSchema,
 } from "../src/features/support/failure-report";
-import { SUPPORT_CONTACT, whatsappLink } from "../src/features/support/support-contact";
+import { SUPPORT_EMAIL, SUPPORT_HOURS, supportContact, whatsappLink } from "../src/features/support/support-contact";
 import { buildSupportReportHtml, buildSupportReportText } from "../src/features/notifications/templates/support-report";
 import { DEFAULT_MACHINERY_MARKET, emptyOffer } from "../src/features/valuations/calculation/machinery-types";
 import "./support/ssr-portal-shim";
@@ -57,28 +61,48 @@ test("the texts the matrix quotes are copied word for word", () => {
   );
   assert.equal(
     AI_RESULT_REVIEW_NOTICE,
-    "Los datos que propone esta función pueden contener errores. Revíselos y corríjalos antes de guardarlos; usted responde de los datos que usa en su avalúo.",
+    "Los datos que propone esta función pueden contener errores. Verifique en la fuente que la información sea correcta, que la oferta sea verídica y que el anuncio siga vigente; usted responde de los datos que usa en su avalúo.",
   );
+  assert.equal(PASTE_LISTING_NOTICE, "Pegue solo el texto del anuncio, sin datos del solicitante, del propietario ni de otras personas.");
+  assert.equal(IMAGE_RIGHTS_NOTICE, "Al subir imágenes, usted declaró al aceptar los Términos que tiene derecho a usarlas en sus avalúos.");
   assert.equal(
     AI_TOOLS_LEGEND,
-    "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial, bajo la revisión y responsabilidad del valuador que lo firma.",
+    "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial para localizar comparables, bajo la revisión y responsabilidad del valuador que lo firma.",
   );
 });
 
-test("pasting a listing and uploading images show no notice each time: the Terms accepted at sign-up declare it (26 Nov 2026)", () => {
-  const notices = source("src/features/valuations/legal-notices.ts");
-  assert.doesNotMatch(notices, /Pegue solo el texto|derecho a usarla|pendiente de redacción/);
+test("matrix v2 1.5: a fixed line beside the box of «Pegar anuncio» and beside each button that uploads a comparable's images; never a dialog", () => {
+  const paste = source("src/features/valuations/components/calculation/paste-listing-dialog.tsx");
+  // Right under the box, and the box points to it.
+  assert.match(paste, /aria-describedby="paste-listing-text-notice"/);
+  assert.match(paste, /<PasteListingNotice id="paste-listing-text-notice" \/>\s*<\/Field>/);
   for (const path of [
-    "src/features/valuations/components/legal-notice.tsx",
-    "src/features/valuations/components/calculation/paste-listing-dialog.tsx",
     "src/features/valuations/components/calculation/listing-images-picker.tsx",
+    "src/features/valuations/components/calculation/screenshot-slot.tsx",
     "src/features/valuations/components/calculation/comparable-dialog.tsx",
-    "src/features/valuations/components/editor/caratula-editor.tsx",
-    "src/features/valuations/components/editor/image-upload-control.tsx",
-    "src/features/valuations/components/editor/content-creation-control.tsx",
-  ]) {
-    assert.doesNotMatch(source(path), /PasteListingReminder|ImageRightsNotice|remindImageRights|image-rights/, path);
+  ]) assert.match(source(path), /<ImageRightsNotice \/>/, path);
+  // They inform: no checkbox, no confirmation per image or per listing.
+  const notices = source("src/features/valuations/components/legal-notice.tsx");
+  assert.doesNotMatch(notices, /from "@\/components\/ui\/(?:alert-dialog|dialog|checkbox)"|Checkbox|AlertDialog/);
+  assert.match(renderToStaticMarkup(<PasteListingNotice id="x" />), /Pegue solo el texto del anuncio, sin datos del solicitante, del propietario ni de otras personas\./);
+  assert.match(renderToStaticMarkup(<ImageRightsNotice />), /Al subir imágenes, usted declaró al aceptar los Términos que tiene derecho a usarlas en sus avalúos\./);
+});
+
+test("Terms 7.1: the same fixed line beside every image upload of the editor too (carátula, image blocks, annexes, working notes); never printed", () => {
+  for (const [path, line] of [
+    ["src/features/valuations/components/editor/image-editor.tsx", /\{onUpload && !readOnly \? <ImageRightsNotice className="mt-1\.5" \/> : null\}/],
+    ["src/features/valuations/components/editor/content-creation-control.tsx", /\{canAddImage && onAddImage && !readOnly \? <ImageRightsNotice className="px-2 py-1" \/> : null\}/],
+    ["src/features/valuations/components/editor/caratula-editor.tsx", /\{uploadDisabled \? null : <ImageRightsNotice className="mt-1" \/>\}/],
+    ["src/features/valuations/components/editor/cover-block-editor.tsx", /\{uploadLock \? null : <ImageRightsNotice className="mt-1" \/>\}/],
+    ["src/features/valuations/components/editor/working-notes-button.tsx", /\{canUpload && room > 0 \? <ImageRightsNotice className="basis-full" \/> : null\}/],
+  ] as const) {
+    const code = source(path);
+    assert.match(code, line, path);
+    assert.equal(code.match(/<ImageRightsNotice/g)?.length, 1, `${path}: one line, not one per image`);
   }
+  // A line that informs (the notice itself has no dialog nor checkbox, test above); on screen only: the printed document never carries it.
+  assert.match(renderToStaticMarkup(<ImageRightsNotice />), /class="[^"]*print:hidden/);
+  assert.doesNotMatch(source("src/features/valuations/components/report-preview.tsx"), /ImageRightsNotice|IMAGE_RIGHTS_NOTICE/);
 });
 
 test("the third parties' notice shows once where the solicitante, the propietario and the comparables are captured", () => {
@@ -229,9 +253,10 @@ test("the legend of AI tools prints only when the appraiser adds it, and there i
   // Video 8.16, 17:35: never on the carátula, unless it was concluded with it there.
   const withLegend = { ...cover, aiToolsLegend: true };
   assert.doesNotMatch(print(withLegend), new RegExp(AI_TOOLS_LEGEND));
+  // Concluded before print rule 2, with the words it was concluded with (print rule 8).
   assert.match(renderToStaticMarkup(
     <PrintVersionProvider version={1}><SectionDocument caratula={caratula} letterhead={letterhead} meta={meta} principalCoverImage={null} section={withLegend} /></PrintVersionProvider>,
-  ), new RegExp(AI_TOOLS_LEGEND));
+  ), new RegExp(ISSUED_AI_TOOLS_LEGEND));
   assert.match(renderToStaticMarkup(<AiToolsLegend />), /data-ai-tools-legend/);
   assert.match(print(cover, { ...letterhead, logoUrl: "/logo-del-despacho.png" }), /data-header-logo="true"><img[^>]*src="\/logo-del-despacho\.png"/);
 });
@@ -254,7 +279,7 @@ test("every action on a valuation records the version it was in; AI use records 
   const audit = source("src/features/valuations/services/valuation-audit.ts");
   assert.match(audit, /INumeroVersionActual/);
   assert.match(audit, /\{ \.\.\.input\.metadata, versionAvaluo \}/);
-  assert.match(audit, /ip: clientIp\(input\.request\.headers\)/);
+  assert.match(audit, /ip: input\.request \? clientIp\(input\.request\.headers\) : null/);
   const save = describeAudit({ id: "2", at: new Date(), actor: "Persona", action: "VALUATION_SAVE", metadata: { versionAvaluo: 3 } });
   assert.equal(save?.version, 3);
   assert.equal(describeAudit({ id: "3", at: new Date(), actor: "Persona", action: "VALUATION_SAVE", metadata: null })?.version, null, "a row of before has none");
@@ -294,12 +319,17 @@ test("a report's status is its last response; without one it is «Recibido»", (
   assert.equal(view.valuation, "PRB-1 · Casa");
 });
 
-test("support shows the email and WhatsApp from one module, placeholders until the owner fills them; no refunds anywhere", () => {
-  assert.deepEqual(Object.keys(SUPPORT_CONTACT).sort(), ["email", "whatsapp"]);
+test("support shows the email of the Terms, the WhatsApp of SUPPORT_WHATSAPP only when there is one, and the hours; no refunds anywhere", () => {
+  assert.equal(SUPPORT_EMAIL, "contacto@valuaxissoft.com");
+  assert.equal(SUPPORT_HOURS, "Días hábiles, de las 10:00 a las 18:00 horas");
+  assert.deepEqual(supportContact(""), { email: SUPPORT_EMAIL, whatsapp: null }, "no made-up number");
+  assert.deepEqual(supportContact("123"), { email: SUPPORT_EMAIL, whatsapp: null });
+  assert.deepEqual(supportContact(" 33 1234 5678 ").whatsapp, { number: "33 1234 5678", href: "https://wa.me/523312345678" });
   assert.equal(whatsappLink("33 1234 5678"), "https://wa.me/523312345678");
   assert.equal(whatsappLink("+52 33 1234 5678"), "https://wa.me/523312345678");
   assert.equal(whatsappLink("123"), null);
-  assert.match(source("src/app/(private)/soporte/page.tsx"), /SUPPORT_PENDING_TEXT/);
+  assert.match(source("src/app/(private)/soporte/page.tsx"), /supportContact\(env\.SUPPORT_WHATSAPP\)/);
+  assert.match(source("src/app/(private)/soporte/page.tsx"), /SUPPORT_HOURS/);
   assert.match(source("src/features/dashboard/components/user-menu.tsx"), /Ayuda y soporte/);
   const content = { reporterName: "Persona", reporterEmail: "p@ejemplo.test", organizationName: "Despacho", valuation: "", happenedOn: "2026-11-24", description: "No guardó.", hasScreenshot: false, reportsUrl: "https://ejemplo.test/operador/fallas" };
   assert.match(buildSupportReportText(content), /Fecha de la falla: 2026-11-24/);

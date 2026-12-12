@@ -24,11 +24,12 @@ import {
   valuaxisMetadata,
   type DesiredPrice,
 } from "./billing-rules";
-import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing, purchaseTotals, stripePackageLookupKey, stripePackageProductId } from "./credit-rules";
-import { PAYMENT_METHODS, creditPurchase, paymentMethodLabel, type PaymentMethod, type PurchaseRecord } from "./credits.service";
+import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing, stripePackageLookupKey, stripePackageProductId } from "./credit-rules";
+import { PAYMENT_METHODS, creditPurchase, paymentMethodLabel, type PurchaseRecord } from "./credits.service";
 import { getActiveDiscount } from "./operator-benefits.service";
 import { findBillingCustomer } from "./subscription-sync.service";
 import { getUnitPrice } from "./unit-price.service";
+import { safePayReturnPath, withPayResult } from "./pay-now-rules";
 import { getEmailService } from "@/infrastructure/email/email.service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,7 +106,14 @@ export async function syncCreditPackages(gateway: BillingGateway, options: { pac
  * page only sells the unit package (startUnitPurchase); the session's tags
  * record the credits, the quantity and the unit price shown.
  */
-export async function startPackageCheckout(user: AuthUser, packagePublicId: string, gatewayOrNull: BillingGateway | null, quantity = 1): Promise<{ url: string }> {
+export async function startPackageCheckout(
+  user: AuthUser,
+  packagePublicId: string,
+  gatewayOrNull: BillingGateway | null,
+  quantity = 1,
+  /** A page that pays now (pay-now-rules.ts): after paying the billing page credits it and returns there. */
+  returnTo: string | null = null,
+): Promise<{ url: string }> {
   const gateway = requireGateway(gatewayOrNull);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PURCHASE_QUANTITY) throw new BillingError(400, `Puedes comprar de 1 a ${MAX_PURCHASE_QUANTITY} avalúos por pago.`);
   const found = await prisma.paqueteCreditos.findUnique({ where: { UIdentificadorPublico: packagePublicId } });
@@ -124,6 +132,7 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
   const charged = discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing;
   const unitTotal = charged.total;
   const page = buildPublicAppUrl(BILLING_PAGE_PATH).toString();
+  const back = safePayReturnPath(returnTo);
   const session = await gateway.createPaymentCheckoutSession({
     customerId,
     priceId: synced.SIdentificadorExterno,
@@ -134,8 +143,8 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
     clientReferenceId: organization.UIdentificadorPublico,
     description: `Valuaxis Soft: ${credits} ${credits === 1 ? "Avalúo Disponible" : "Avalúos Disponibles"}`,
     // Stripe replaces the placeholder; the page reconciles with that session.
-    successUrl: `${page}?compra=exito&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${page}?compra=cancelado`,
+    successUrl: `${page}?compra=exito&session_id={CHECKOUT_SESSION_ID}${back ? `&volver=${encodeURIComponent(back)}` : ""}`,
+    cancelUrl: back ? buildPublicAppUrl(withPayResult(back, "cancelado")).toString() : `${page}?compra=cancelado`,
     metadata: valuaxisMetadata({
       organizacion: organization.UIdentificadorPublico,
       paquete: pkg.UIdentificadorPublico,
@@ -164,11 +173,11 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
  * price (commercial policies 1.2 and 3.1: by unit, no packages). A price
  * change whose date arrived applies first, so the charge is the price shown.
  */
-export async function startUnitPurchase(user: AuthUser, quantity: number, gatewayOrNull: BillingGateway | null): Promise<{ url: string }> {
+export async function startUnitPurchase(user: AuthUser, quantity: number, gatewayOrNull: BillingGateway | null, returnTo: string | null = null): Promise<{ url: string }> {
   requireGateway(gatewayOrNull);
   const unit = await getUnitPrice();
   if (!unit) throw new BillingError(404, "Todavía no hay precio por avalúo publicado.");
-  return startPackageCheckout(user, unit.UIdentificadorPublico, gatewayOrNull, quantity);
+  return startPackageCheckout(user, unit.UIdentificadorPublico, gatewayOrNull, quantity, returnTo);
 }
 
 export type PurchaseReconcileResult =
@@ -315,55 +324,4 @@ async function sendPurchaseConfirmation(input: { organizationId: number; credits
     console.error("[BILLING_PURCHASE_CONFIRMATION]", { organizationId: input.organizationId, reference: input.reference }, error);
     return false;
   }
-}
-
-/**
- * A transfer or cash deposit the operator confirmed in the bank (commercial
- * policies 5.1), from `pnpm billing:credits payment`: the Avalúos Disponibles
- * at the current unit price, once per (method, reference), and the same
- * confirmation email as a card purchase.
- */
-export async function recordOfflinePayment(input: {
-  organizationId: number;
-  credits: number;
-  method: Exclude<PaymentMethod, "TARJETA">;
-  reference: string;
-  userId?: number | null;
-  /** Who paid, when it was a user with the operator's discount: in their own space the price is the discounted one, as their page showed it. */
-  buyerUserId?: number | null;
-}) {
-  if (!Number.isInteger(input.credits) || input.credits < 1) throw new Error("Los avalúos deben ser un entero positivo.");
-  const reference = input.reference.trim();
-  if (!reference) throw new Error("Falta la referencia del pago (folio o número de operación).");
-  if (input.method !== PAYMENT_METHODS.transfer && input.method !== PAYMENT_METHODS.deposit) throw new Error("La forma de pago es TRANSFERENCIA o DEPOSITO.");
-  const unit = await getUnitPrice();
-  if (!unit) throw new Error("No hay precio por avalúo publicado (pnpm billing:set-unit-price).");
-  const discount = input.buyerUserId ? await getActiveDiscount(input.buyerUserId, input.organizationId) : null;
-  const listPricing = { ...packagePricing(unit), taxPercent: unit.NImpuestoPorcentaje.toNumber() };
-  const totals = purchaseTotals(discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing, input.credits);
-  const purchase: PurchaseRecord = { quantity: input.credits, unitPrice: totals.unitTotal, amount: totals.total, method: input.method };
-  const result = await creditPurchase({
-    organizationId: input.organizationId,
-    packageId: unit.IdPaqueteCreditos,
-    credits: input.credits,
-    provider: input.method,
-    reference,
-    description: `Compra de ${input.credits} ${input.credits === 1 ? "avalúo disponible" : "avalúos disponibles"} por ${paymentMethodLabel(input.method).toLowerCase()}${discount ? ` (${discount.percent} % de descuento)` : ""}`,
-    purchase,
-    metadata: discount ? { discount: { percent: discount.percent, listUnitPrice: listPricing.total } } : undefined,
-    userId: input.userId ?? input.buyerUserId ?? null,
-  });
-  if (result.credited) {
-    await recordAuditEvent({
-      typeKey: "CREACION",
-      organizationId: input.organizationId,
-      userId: input.userId ?? undefined,
-      entity: "MovimientoCreditos",
-      entityId: reference,
-      action: "BILLING_CREDITS_PURCHASED",
-      metadata: { method: input.method, credits: input.credits, amount: purchase.amount, balance: result.balance },
-    });
-    await sendPurchaseConfirmation({ organizationId: input.organizationId, credits: input.credits, purchase, reference, balance: result.balance });
-  }
-  return { ...result, purchase };
 }

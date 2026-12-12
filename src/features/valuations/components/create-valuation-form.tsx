@@ -1,16 +1,16 @@
 "use client";
 
-import { FormEvent, useId, useMemo, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleAlert, Loader2, Plus } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, CreditCard, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import type { ValuationCreationCatalogs } from "@/features/valuations/services/valuation-catalogs.service";
 import { PHONE_ACCOUNT_LINK } from "@/features/account/phone/phone-link";
@@ -32,7 +32,9 @@ import {
 } from "@/features/valuations/services/appraisal-subject";
 import type { FirmLists } from "@/features/firm/firm-lists";
 import { api } from "@/lib/api-client";
+import { PAY_NOW_CODES, formatPrice, type PayNowTerms } from "@/features/billing/pay-now-rules";
 import { DEFAULT_IDENTITY, OWN_NAME_MAX, valuationIdentity, type IdentityPart } from "@/features/firm/valuation-identity";
+import { BASE_TEMPLATES, BASE_TEMPLATE_NOTICE, baseTemplateForClass, baseTemplateOf } from "@/features/valuations/services/base-templates";
 import { ExtendableSelect } from "./extendable-select";
 
 type CatalogMissing = {
@@ -47,14 +49,20 @@ export function choosesOwnKind(options: ReadonlyArray<{ id: number; key?: string
   return isOwnKindKey(options.find((option) => option.id.toString() === id)?.key);
 }
 
-/** The templates offered for an appraisal type: the firm's documents serve any type. */
-function templatesFor(templates: TemplateOption[], appraisalTypeId: string) {
-  return templates.filter((template) => template.document || template.appraisalTypeId === Number(appraisalTypeId));
+/** «Una plantilla mía»: what «¿Con qué plantilla empiezas?» holds when a template of the firm's own is chosen. */
+export const OWN_TEMPLATE_START = "own";
+
+/** The choice of a base template of the Provider in «¿Con qué plantilla empiezas?». */
+const baseStart = (key: string) => `base:${key}`;
+
+/** The base template a start chooses, or null for one of the firm's own. */
+export function baseTemplateOfStart(start: string) {
+  return start.startsWith("base:") ? baseTemplateOf(start.slice("base:".length)) : null;
 }
 
-/** "Plantilla base" starts on the system's template of the type, when there is one. */
-function defaultTemplateId(templates: TemplateOption[], appraisalTypeId: string) {
-  return templatesFor(templates, appraisalTypeId).find((template) => template.system)?.id.toString() ?? "";
+/** A base template chosen follows the «Clase de avalúo»: machinery's for machinery, the real estate one for the rest. */
+export function startForClass(start: string, appraisalClass: AppraisalClass) {
+  return baseTemplateOfStart(start) ? baseStart(baseTemplateForClass(appraisalClass)) : start;
 }
 
 /** The firm's template the "Plantillas" page sent (by its public id), when it is one of the offered documents. */
@@ -92,6 +100,18 @@ export function propertyTypeIdFor(catalog: ReadonlyArray<{ id: number; key?: str
   return (catalog.find((option) => normalizePropertyKind(option.key) === key) ?? catalog[0])?.id;
 }
 
+/** The form kept in this tab while Stripe takes the payment of «Generar nuevo avalúo», to fill it again on coming back. */
+const PAY_NOW_DRAFT_KEY = "valuaxis:generar-avaluo";
+
+/** What the page says when the browser comes back from paying (the billing page adds `pago`). */
+export type PayReturn = "exito" | "pendiente" | "cancelado";
+
+const PAY_RETURN_TEXT: Record<PayReturn, string> = {
+  exito: "Pago recibido: ya tienes un avalúo disponible. Oprime «Generar nuevo avalúo» para crear el expediente.",
+  pendiente: "Stripe aún está confirmando tu pago. En cuanto se acredite, oprime «Generar nuevo avalúo».",
+  cancelado: "No se hizo ningún cargo. Puedes intentar el pago otra vez cuando quieras.",
+};
+
 const EMPTY_FIRM_LISTS: FirmLists = { essences: { INMUEBLE: [], MAQUINARIA: [], AGROPECUARIO: [] }, appraisalKinds: [] };
 
 /** The responsible user proposed: who creates the valuation, not the first of the list (the administrator, by name); the first when he is not in it. */
@@ -106,7 +126,10 @@ export function CreateValuationForm({
   phoneRequired = null,
   identityParts = DEFAULT_IDENTITY,
   currentUserId = null,
+  payReturn = null,
 }: {
+  /** The browser came back from paying one Avalúo Disponible to generate this valuation. */
+  payReturn?: PayReturn | null;
   /** Who creates it: proposed as its responsible user when he is one of the firm's. */
   currentUserId?: number | null;
   /** What names the firm's valuations in its lists. */
@@ -118,16 +141,21 @@ export function CreateValuationForm({
   phoneRequired?: string | null;
 }) {
   const router = useRouter();
+  const startGroup = useId();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(phoneRequired);
   /** A page where the person can fix the error, as the server offers it. */
   const [errorLink, setErrorLink] = useState<string | null>(phoneRequired ? PHONE_ACCOUNT_LINK : null);
   const [missingCatalog, setMissingCatalog] = useState<string | null>(null);
+  /** No balance: «Generar nuevo avalúo» offers to pay one now (commercial policies v2, section 4). */
+  const [payNow, setPayNow] = useState<PayNowTerms | null>(null);
+  const [paying, setPaying] = useState(false);
   const [firmLists, setFirmLists] = useState<FirmLists>(catalogs.firmLists ?? EMPTY_FIRM_LISTS);
   const [form, setForm] = useState(() => {
     const preselected = preselectedTemplateId(catalogs.templates, preselectedTemplate);
     const templateTypes = preselected ? typesOfTemplate(catalogs.templates, preselected) : {};
     const subject = subjectOfPropertyType(catalogs.propertyTypes, templateTypes.propertyTypeId);
+    const firstOwn = catalogs.templates.find((template) => template.document)?.id.toString() ?? "";
     return {
       title: "",
       clientName: "",
@@ -135,7 +163,9 @@ export function CreateValuationForm({
       appraisalTypeId: catalogs.appraisalTypes[0]?.id?.toString() ?? "",
       propertyTypeId: catalogs.propertyTypes[0]?.id?.toString() ?? "",
       operationTypeId: catalogs.operationTypes[0]?.id?.toString() ?? "",
-      templateId: preselected ?? defaultTemplateId(catalogs.templates, catalogs.appraisalTypes[0]?.id?.toString() ?? ""),
+      templateId: preselected ?? firstOwn,
+      // «Plantilla base del Proveedor» of the class, unless the «Plantillas» page sent one of the firm's.
+      start: preselected ? OWN_TEMPLATE_START : baseStart(baseTemplateForClass(subject.appraisalClass)),
       responsibleUserId: defaultResponsibleUserId(catalogs.responsibleUsers, currentUserId),
       appraisalTypeOther: "",
       operationTypeOther: "",
@@ -154,10 +184,10 @@ export function CreateValuationForm({
     return null;
   }, [catalogs]);
 
-  const templatesForType = templatesFor(catalogs.templates, form.appraisalTypeId);
-  const systemTemplates = templatesForType.filter((template) => template.system);
-  const firmTemplates = templatesForType.filter((template) => !template.system);
-  const chosenTemplate = catalogs.templates.find((template) => template.id.toString() === form.templateId);
+  // The firm's own templates hold a whole document and serve any type; the system's row is not offered: the base templates are.
+  const firmTemplates = catalogs.templates.filter((template) => template.document);
+  const chosenTemplate = firmTemplates.find((template) => template.id.toString() === form.templateId);
+  const chosenBase = baseTemplateOfStart(form.start);
   const ownKinds = {
     operation: choosesOwnKind(catalogs.operationTypes, form.operationTypeId),
   };
@@ -195,13 +225,16 @@ export function CreateValuationForm({
 
   const update = (key: keyof typeof form, value: string) => {
     setForm((current) => {
-      // A firm's document serves any type, so changing the type keeps it chosen.
-      const keepsTemplate = catalogs.templates.some((template) => template.document && template.id.toString() === current.templateId);
       const templateTypes = key === "templateId" ? typesOfTemplate(catalogs.templates, value) : null;
+      const base = key === "start" ? baseTemplateOfStart(value) : null;
       return {
         ...current,
         [key]: value,
-        ...(key === "appraisalTypeId" && !keepsTemplate ? { templateId: defaultTemplateId(catalogs.templates, value) } : null),
+        // A base template proposes its class; another class keeps a base template of its own.
+        ...(base && base.appraisalClass !== current.appraisalClass ? { appraisalClass: base.appraisalClass, essence: defaultEssence(base.appraisalClass), essenceOther: "" } : null),
+        ...(key === "appraisalClass" ? { start: startForClass(current.start, value as AppraisalClass) } : null),
+        // Choosing a template of the firm's starts on it.
+        ...(key === "templateId" ? { start: OWN_TEMPLATE_START } : null),
         // Choosing a firm's template sets the kinds of valuation and property it is meant for; they still change.
         ...templateTypes,
         ...(templateTypes?.propertyTypeId ? { ...subjectOfPropertyType(catalogs.propertyTypes, templateTypes.propertyTypeId), essenceOther: "" } : null),
@@ -211,11 +244,41 @@ export function CreateValuationForm({
     });
   };
 
+  // Back from paying: the form as it was left before going to Stripe.
+  useEffect(() => {
+    if (!payReturn) return;
+    let saved: string | null = null;
+    try {
+      saved = window.sessionStorage.getItem(PAY_NOW_DRAFT_KEY);
+      window.sessionStorage.removeItem(PAY_NOW_DRAFT_KEY);
+    } catch { return; }
+    if (!saved) return;
+    try {
+      const draft = JSON.parse(saved) as Partial<typeof form>;
+      const frame = requestAnimationFrame(() => setForm((current) => ({ ...current, ...draft })));
+      return () => cancelAnimationFrame(frame);
+    } catch { /* a draft that does not read is left behind */ }
+  }, [payReturn]);
+
+  const payAndGenerate = async () => {
+    setPaying(true);
+    try {
+      try { window.sessionStorage.setItem(PAY_NOW_DRAFT_KEY, JSON.stringify(form)); } catch { /* without storage the form is filled again by hand */ }
+      const back = `/workspace?action=new${preselectedTemplate ? `&plantilla=${encodeURIComponent(preselectedTemplate)}` : ""}`;
+      const { url } = await api.billing.buyCredits(1, back);
+      window.location.assign(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo iniciar el pago. Intenta de nuevo.");
+      setPaying(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setErrorLink(null);
     setMissingCatalog(null);
+    setPayNow(null);
 
     if (missing) {
       setError("No podemos crear el avalúo porque falta configuración del sistema. Avísale a quien administra tu despacho.");
@@ -238,7 +301,9 @@ export function CreateValuationForm({
           operationTypeId: Number(form.operationTypeId),
           appraisalClass: form.appraisalClass,
           essence: essenceName,
-          templateId: form.templateId ? Number(form.templateId) : null,
+          ...(chosenBase
+            ? { baseTemplate: chosenBase.key, templateId: null }
+            : { templateId: form.templateId ? Number(form.templateId) : null }),
           responsibleUserId: form.responsibleUserId ? Number(form.responsibleUserId) : null,
           // «¿Cuál?» goes only with a kind chosen as «Otro».
           ...(isOwnKindKey(chosenAppraisalType?.key) ? { appraisalTypeOther: form.appraisalTypeOther.trim() } : null),
@@ -251,6 +316,7 @@ export function CreateValuationForm({
         setError(json?.error ?? "No pudimos crear el avalúo. Revisa los datos e inténtalo de nuevo.");
         setMissingCatalog(json?.missingCatalog ?? null);
         setErrorLink(typeof json?.link === "string" ? json.link : null);
+        if (json?.code === PAY_NOW_CODES.create) setPayNow({ price: typeof json.price === "number" ? json.price : null, canPay: json.canPay === true });
         return;
       }
 
@@ -283,13 +349,39 @@ export function CreateValuationForm({
           Con estos datos se crea el avalúo y abres el editor. El folio se asigna solo y todo lo puedes cambiar después.
         </p>
 
+        {payReturn && !error ? (
+          <div role="status" className="mt-6 flex gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm" data-pay-return={payReturn}>
+            <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <p className="font-medium text-foreground">{PAY_RETURN_TEXT[payReturn]}</p>
+          </div>
+        ) : null}
+
         {error ? (
           <div role="alert" className="mt-6 flex gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
             <div>
               <p className="font-medium text-foreground">{error}</p>
               {missingCatalog ? <p className="mt-1 text-muted-foreground">Catálogo faltante: {missingCatalog}</p> : null}
-              {errorLink === PHONE_ACCOUNT_LINK ? (
+              {payNow ? (
+                <div className="mt-3 grid gap-2" data-pay-now>
+                  {payNow.price !== null ? (
+                    <p className="text-muted-foreground">
+                      Precio por avalúo: <span className="font-medium text-foreground tabular-nums">{formatPrice(payNow.price)}</span> con IVA incluido; se paga con
+                      tarjeta en la página segura de Stripe y vuelves aquí para generar el avalúo.
+                    </p>
+                  ) : null}
+                  {payNow.canPay ? (
+                    <div>
+                      <Button type="button" className="h-11 gap-2 sm:h-9" onClick={payAndGenerate} disabled={paying} data-pay-now-button>
+                        {paying ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CreditCard aria-hidden="true" />}
+                        {payNow.price !== null ? `Pagar ${formatPrice(payNow.price)} y continuar` : "Pagar y continuar"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">Pide a quien administra los pagos de tu despacho que compre avalúos en «Plan y facturación».</p>
+                  )}
+                </div>
+              ) : errorLink === PHONE_ACCOUNT_LINK ? (
                 <Link href={errorLink} className="mt-2 inline-block font-medium text-primary underline underline-offset-4" data-phone-required-link>
                   Verificar mi teléfono en «Mi cuenta»
                 </Link>
@@ -415,41 +507,61 @@ export function CreateValuationForm({
             </FieldGroup>
           </fieldset>
 
-          <fieldset className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-            <legend className="px-1 text-sm font-semibold">Cómo empieza</legend>
-            <FieldGroup className="mt-2">
-              <Field>
-                <FieldLabel htmlFor="create-valuation-template">Plantilla base</FieldLabel>
+          <fieldset className="rounded-2xl border border-border bg-card p-4 sm:p-6" data-template-choice>
+            <legend className="px-1 text-sm font-semibold">¿Con qué plantilla empiezas?</legend>
+            <p className="mt-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-foreground" data-template-notice>
+              {BASE_TEMPLATE_NOTICE}
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plantilla con que empieza el avalúo">
+              {BASE_TEMPLATES.map((template) => (
+                <TemplateOption
+                  key={template.key}
+                  name={startGroup}
+                  title={template.name}
+                  hint={template.description}
+                  checked={form.start === `base:${template.key}`}
+                  onChoose={() => update("start", `base:${template.key}`)}
+                  data-base-template={template.key}
+                />
+              ))}
+              {firmTemplates.length ? (
+                <TemplateOption
+                  name={startGroup}
+                  title="Una plantilla mía"
+                  hint="Una que guardaste en tu cuenta o en tu despacho, con o sin datos."
+                  checked={form.start === OWN_TEMPLATE_START}
+                  onChoose={() => update("start", OWN_TEMPLATE_START)}
+                  data-own-template-choice
+                />
+              ) : null}
+            </div>
+            {form.start === OWN_TEMPLATE_START && firmTemplates.length ? (
+              <Field className="mt-4">
+                <FieldLabel htmlFor="create-valuation-template">Plantilla</FieldLabel>
                 <NativeSelect
                   id="create-valuation-template"
                   className="w-full [&_select]:h-11 sm:[&_select]:h-9"
                   value={form.templateId}
                   onChange={(event) => update("templateId", event.target.value)}
                 >
-                  <NativeSelectOption value="">Estructura del sistema</NativeSelectOption>
-                  {systemTemplates.map((template) => (
+                  {firmTemplates.map((template) => (
                     <NativeSelectOption key={template.id} value={template.id}>
                       {template.label}
                     </NativeSelectOption>
                   ))}
-                  {firmTemplates.length ? (
-                    <NativeSelectOptGroup label="Plantillas del despacho">
-                      {firmTemplates.map((template) => (
-                        <NativeSelectOption key={template.id} value={template.id}>
-                          {template.label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelectOptGroup>
-                  ) : null}
                 </NativeSelect>
                 {chosenTemplate?.description ? (
                   <FieldDescription data-template-description>{chosenTemplate.description}</FieldDescription>
                 ) : null}
                 <FieldDescription>
-                  Una plantilla del despacho trae las secciones, bloques y apartados con que se guardó; los valores, solo si se guardaron con ella.
+                  Trae las secciones, bloques y apartados con que la guardaste; los valores, solo si la guardaste con ellos.
                 </FieldDescription>
               </Field>
-            </FieldGroup>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Trae solo los apartados y campos de un avalúo y su orden, sin información, imágenes, valores ni datos. Agrega, quita o cambia lo que necesites.
+              </p>
+            )}
           </fieldset>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -458,12 +570,43 @@ export function CreateValuationForm({
             </Button>
             <Button type="submit" className="h-11 gap-2 px-5 sm:h-10" disabled={submitting || Boolean(missing) || Boolean(phoneRequired)}>
               {submitting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {submitting ? "Creando…" : "Crear y abrir el editor"}
+              {submitting ? "Generando…" : "Generar nuevo avalúo"}
             </Button>
           </div>
+          <p className="-mt-3 text-right text-xs text-muted-foreground" data-consumption-note>
+            Al oprimirlo se aplica un avalúo disponible (primero los de prueba vigentes). Concluirlo o cancelarlo no usa otro.
+          </p>
         </form>
       </main>
     </div>
+  );
+}
+
+function TemplateOption({
+  checked,
+  hint,
+  name,
+  onChoose,
+  title,
+  ...data
+}: {
+  checked: boolean;
+  hint: string;
+  name: string;
+  onChoose: () => void;
+  title: string;
+} & Record<`data-${string}`, string | boolean>) {
+  return (
+    <label
+      className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 motion-reduce:transition-none"
+      {...data}
+    >
+      <input type="radio" name={name} className="mt-1 accent-primary" checked={checked} onChange={onChoose} />
+      <span className="grid gap-0.5">
+        <span className="font-medium text-foreground">{title}</span>
+        <span className="text-muted-foreground">{hint}</span>
+      </span>
+    </label>
   );
 }
 

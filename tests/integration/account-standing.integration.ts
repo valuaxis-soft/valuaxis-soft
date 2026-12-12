@@ -1,10 +1,13 @@
 /**
- * Closing and suspending accounts and the retention of concluded valuations
- * (docs/CUENTAS.md) against the local database, with the emails captured in
- * memory: the voluntary closure, a suspension with its notice, inactivity,
- * and the retention (a concluded valuation is never deleted; after twelve
- * months only the stored copies of its exports go). Every flow checks that the
- * balance never changes; with the flags off nothing is sent or deleted.
+ * The states of an account and the retention of concluded valuations (the
+ * lawyer's documents of 9 Dec 2026; docs/CUENTAS.md) against the local
+ * database, with the emails captured in memory: the voluntary closure and its
+ * reactivation by the person, a suspension with its notice, deliveries and
+ * termination, the identity check, inactivity, and the retention (the
+ * acceptance control of matrix 1.12: a fictitious expired valuation gets the
+ * warning first, then is suppressed, and its folio stays in the history).
+ * Every flow checks that the balance never changes; with the flags off
+ * nothing is sent or deleted.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -21,15 +24,23 @@ import {
   listAccountRestrictions,
   noticeSuspension,
   recordClosureByEmail,
+  recordDelivery,
   recordSuspensionResponse,
+  recordTerminationRefund,
   requestAccountClosure,
+  terminateAccount,
 } from "../../src/features/account/standing/account-standing.service";
 import { runInactivity } from "../../src/features/account/standing/inactivity.service";
+import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
+import { AUTH_PERMISSIONS } from "../../src/features/auth/model";
 import { authenticateWithPassword } from "../../src/features/auth/services/authentication.service";
+import { getCurrentSession } from "../../src/features/auth/services/session.service";
 import { adjustCredits, getCreditBalance } from "../../src/features/billing/credits.service";
 import { runRetention } from "../../src/features/valuations/retention/retention.service";
+import { SUPPRESSED_VALUATION_TITLE } from "../../src/features/valuations/retention/valuation-suppression";
 import { getEmailService, type AccountNoticeEmailInput } from "../../src/infrastructure/email/email.service";
-import { createAuthUserFixture, createValuationFixture, prisma, testIp } from "./support";
+import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
+import { TestCookieJar, createAuthUserFixture, createValuationFixture, prisma, testIp, withCookies } from "./support";
 
 after(async () => {
   await prisma.$disconnect();
@@ -60,8 +71,22 @@ async function operator() {
 
 const noticesOf = (userId: number) => prisma.avisoCorreo.findMany({ where: { IdUsuario: userId }, orderBy: { IdAvisoCorreo: "asc" } });
 
+const login = (email: string, password: string, extra: { reactivate?: boolean } = {}) =>
+  withCookies(new TestCookieJar(), () => authenticateWithPassword({ email, password, ip: testIp(), userAgent: "node-test", ...extra }));
+
+/** A browser with a session of the user, to read what getCurrentSession says. */
+async function sessionOf(userId: number, organizationId: number) {
+  const token = createSecureToken();
+  await prisma.sesion.create({
+    data: { IdUsuario: userId, IdOrganizacion: organizationId, STokenHash: hashToken(token), DFechaExpiracion: addDays(new Date(), 1) },
+  });
+  const jar = new TestCookieJar();
+  jar.set(AUTH_SESSION_COOKIE, token);
+  return withCookies(jar, () => getCurrentSession());
+}
+
 describe("voluntary closure", () => {
-  test("records the request, blocks the access, schedules the data's blocking and keeps the balance", async (t) => {
+  test("records the request, closes the access, keeps the balance, and the person reactivates it by signing in", async (t) => {
     const sent = captureNotices(t);
     const fixture = await createAuthUserFixture({ label: "baja" });
     await adjustCredits({ organizationId: fixture.organizationId, credits: 7, reason: "Saldo de prueba" });
@@ -80,15 +105,16 @@ describe("voluntary closure", () => {
     const [row] = await prisma.suspensionCuenta.findMany({ where: { IdUsuario: fixture.userId } });
     assert.equal(row.STipo, "BAJA");
     assert.equal(row.SOrigen, "USUARIO");
-    assert.equal(row.BBloqueaAcceso, true);
     assert.equal(row.DFechaInicio?.toISOString(), now.toISOString());
     assert.equal(row.DFechaSupresionProgramada?.getUTCFullYear(), now.getUTCFullYear() + 10);
     assert.equal((await prisma.sesion.findUniqueOrThrow({ where: { IdSesion: session.IdSesion } })).BRevocada, true);
 
     const standing = await getAccountStanding(fixture.userId);
-    assert.deepEqual(standing, { access: false, canProduce: false, restriction: "BAJA" });
-    const login = await authenticateWithPassword({ email: fixture.email, password: fixture.password as string, ip: testIp() });
-    assert.deepEqual(login, { ok: false, reason: "ACCOUNT_CLOSED" });
+    assert.equal(standing.state, "DADA_DE_BAJA");
+    assert.equal(standing.access, false);
+    assert.deepEqual(await login(fixture.email, fixture.password as string), { ok: false, reason: "ACCOUNT_CLOSED" });
+    // A wrong password does not reveal the closure, nor reactivates.
+    assert.deepEqual(await login(fixture.email, "Otra-clave-123!", { reactivate: true }), { ok: false, reason: "INVALID_CREDENTIALS" });
 
     // The email with the effects, logged with its text and version.
     assert.equal(sent.length, 1);
@@ -105,33 +131,39 @@ describe("voluntary closure", () => {
     // Asking again returns the same request.
     await requestAccountClosure({ id: fixture.userId, name: "baja Prueba", email: fixture.email, organizationId: fixture.organizationId });
     assert.equal(await prisma.suspensionCuenta.count({ where: { IdUsuario: fixture.userId } }), 1);
-
-    // The operator sees it and reactivates it: access back, balance intact.
-    const op = await operator();
     const listed = (await listAccountRestrictions()).find((entry) => entry.id === row.UIdentificadorPublico);
-    assert.equal(listed?.kind, "BAJA");
-    await endRestriction(op, row.UIdentificadorPublico, "REACTIVACION");
-    assert.deepEqual(await getAccountStanding(fixture.userId), { access: true, canProduce: true, restriction: null });
+    assert.equal(listed?.stateLabel, "Dada de baja");
+    assert.ok(listed?.arcoAnswerDue, "the twenty business days to answer the cancellation");
+
+    // Terms 14.3: the person reactivates it with the same email and password, whenever they want.
+    assert.deepEqual(await login(fixture.email, fixture.password as string, { reactivate: true }), { ok: true, reactivated: true });
+    assert.equal((await getAccountStanding(fixture.userId)).state, "ACTIVA");
+    const ended = await prisma.suspensionCuenta.findUniqueOrThrow({ where: { IdSuspensionCuenta: row.IdSuspensionCuenta } });
+    assert.equal(ended.SMotivoFin, "REACTIVACION");
+    assert.equal(ended.IdUsuarioOperadorFin, null);
+    assert.deepEqual((ended.JBitacora as Array<{ tipo: string; por: string }>).map((step) => [step.tipo, step.por]), [["REACTIVACION_USUARIO", "USUARIO"]]);
     assert.equal(sent.at(-1)?.subject, "Tu cuenta está activa de nuevo · Valuaxis Soft");
     assert.equal(await getCreditBalance(fixture.organizationId), 7);
   });
 
-  test("a closure asked for by email is recorded by the operator the same way", async (t) => {
+  test("a closure asked for by email is recorded by the operator the same way, and the operator may reactivate it", async (t) => {
     captureNotices(t);
     const fixture = await createAuthUserFixture({ label: "baja-correo" });
     const op = await operator();
-    const { created } = await recordClosureByEmail(op, fixture.email.toUpperCase());
+    const { created, id } = await recordClosureByEmail(op, fixture.email.toUpperCase());
     assert.equal(created, true);
     const row = await prisma.suspensionCuenta.findFirstOrThrow({ where: { IdUsuario: fixture.userId } });
     assert.equal(row.SOrigen, "CORREO");
     assert.equal(row.IdUsuarioOperador, op.id);
     assert.equal((await getAccountStanding(fixture.userId)).access, false);
     await assert.rejects(recordClosureByEmail(op, "nadie-registrado@example.test"), AccountStandingError);
+    await endRestriction(op, id, "REACTIVACION");
+    assert.equal((await getAccountStanding(fixture.userId)).state, "ACTIVA");
   });
 });
 
-describe("suspension decided by the operator", () => {
-  test("notice with the cause and five business days, then the suspension: consult yes, produce no, balance intact", async (t) => {
+describe("suspension, deliveries and termination", () => {
+  test("notice with the cause and five business days, then the suspension without access; deliveries recorded; balance intact", async (t) => {
     const sent = captureNotices(t);
     const fixture = await createAuthUserFixture({ label: "suspension" });
     await adjustCredits({ organizationId: fixture.organizationId, credits: 3, reason: "Saldo de prueba" });
@@ -140,35 +172,36 @@ describe("suspension decided by the operator", () => {
     // the five business days are 10, 11, 12, 13 and 17 Nov.
     const noticedAt = new Date("2026-11-09T16:00:00Z");
 
-    const notice = await noticeSuspension(op, { email: fixture.email, cause: "PRESTAMO", detail: "La cuenta se usó desde dos despachos.", urgent: false, blockAccess: false }, noticedAt);
+    const notice = await noticeSuspension(op, { email: fixture.email, cause: "PRESTAMO", detail: "La cuenta se usó desde dos despachos.", urgent: false }, noticedAt);
     assert.equal(notice.deadline, "2026-11-18T05:59:59.999Z");
     assert.equal(notice.startedAt, null);
     const pendingView = await getAccountStandingView(fixture.userId, noticedAt);
-    assert.equal(pendingView.standing.canProduce, true);
+    assert.equal(pendingView.standing.state, "ACTIVA");
     assert.equal(pendingView.pendingNotice?.cause, "PRESTAMO");
     assert.match(sent[0].text, /Préstamo de la cuenta a otra persona\. La cuenta se usó desde dos despachos\./);
     assert.match(sent[0].text, /cinco días hábiles/);
 
     await assert.rejects(applySuspension(op, notice.id, addDays(noticedAt, 2)), /Todavía corre el plazo/);
-    await assert.rejects(
-      noticeSuspension(op, { email: fixture.email, cause: "PRESTAMO", urgent: false, blockAccess: true }),
-      /Solo la verificación de identidad/,
-    );
     await recordSuspensionResponse(op, notice.id, "Fue un error de mi asistente.", addDays(noticedAt, 1));
+    await assert.rejects(recordDelivery(op, notice.id, "Antes de tiempo"), /suspensión en vigor/);
 
     const startedAt = addDays(noticedAt, 9);
     await applySuspension(op, notice.id, startedAt);
     const standing = await getAccountStanding(fixture.userId, addDays(startedAt, 1));
-    assert.deepEqual(standing, { access: true, canProduce: false, restriction: "OTRA" });
+    assert.equal(standing.state, "SUSPENDIDA");
+    assert.equal(standing.access, false);
+    assert.deepEqual(await login(fixture.email, fixture.password as string), { ok: false, reason: "ACCOUNT_SUSPENDED" });
     const blocked = await accountSuspendedResponse(fixture.userId);
     assert.equal(blocked?.status, 403);
-    assert.equal((await blocked?.json()).code, "ACCOUNT_SUSPENDED");
 
+    // The person asked by email for their reports; the operator delivered them.
+    await recordDelivery(op, notice.id, "Reportes y memorias de dos folios, por correo.", addDays(startedAt, 2));
     const row = await prisma.suspensionCuenta.findFirstOrThrow({ where: { IdUsuario: fixture.userId } });
     assert.equal(row.SCausa, "PRESTAMO");
     assert.equal(row.DFechaAviso?.toISOString(), noticedAt.toISOString());
     assert.equal(row.SRespuesta, "Fue un error de mi asistente.");
     assert.equal(row.DFechaInicio?.toISOString(), startedAt.toISOString());
+    assert.deepEqual((row.JBitacora as Array<{ tipo: string; detalle: string }>).map((step) => step.tipo), ["ENTREGA"]);
 
     await endRestriction(op, notice.id, "ACLARADA");
     assert.equal(await accountSuspendedResponse(fixture.userId), null);
@@ -176,17 +209,65 @@ describe("suspension decided by the operator", () => {
     assert.equal(await getCreditBalance(fixture.organizationId), 3);
   });
 
-  test("an urgent identity check suspends at once and closes the door until it is lifted", async (t) => {
+  test("termination after a suspension: ten days to download only, never recovered, the refund recorded by a person", async (t) => {
+    const sent = captureNotices(t);
+    const fixture = await createAuthUserFixture({ label: "terminada" });
+    await adjustCredits({ organizationId: fixture.organizationId, credits: 5, reason: "Saldo de prueba" });
+    const op = await operator();
+    const suspension = await noticeSuspension(op, { email: fixture.email, cause: "USO_ILICITO", urgent: true });
+    assert.ok(suspension.startedAt);
+    // Only a suspension in effect can be terminated.
+    const other = await createAuthUserFixture({ label: "sin-suspension" });
+    const pending = await noticeSuspension(op, { email: other.email, cause: "PRESTAMO", urgent: false });
+    await assert.rejects(terminateAccount(op, pending.id, null), /suspensión en vigor/);
+
+    const now = new Date();
+    const terminated = await terminateAccount(op, suspension.id, "Uso del sistema para emitir avalúos de terceros.", now);
+    assert.equal(terminated.downloadUntil, addDays(now, 10).toISOString());
+    const closedSuspension = await prisma.suspensionCuenta.findUniqueOrThrow({ where: { UIdentificadorPublico: suspension.id } });
+    assert.equal(closedSuspension.SMotivoFin, "TERMINACION");
+    const standing = await getAccountStanding(fixture.userId, now);
+    assert.equal(standing.state, "TERMINADA");
+    assert.equal(standing.downloadOnly, true);
+    assert.equal(standing.canProduce, false);
+    assert.match(sent.at(-1)?.text ?? "", /diez días naturales/);
+
+    // During the ten days it signs in only to consult and download.
+    const login1 = await login(fixture.email, fixture.password as string);
+    assert.deepEqual(login1, { ok: true });
+    const session = await sessionOf(fixture.userId, fixture.organizationId);
+    assert.ok(session);
+    assert.deepEqual([...session.user.permissions].sort(), [AUTH_PERMISSIONS.exportValuations, AUTH_PERMISSIONS.printValuations, AUTH_PERMISSIONS.viewValuations].sort());
+    assert.equal((await accountSuspendedResponse(fixture.userId))?.status, 403);
+    // Afterwards, nothing; and it is never recovered.
+    assert.equal((await getAccountStanding(fixture.userId, addDays(now, 10))).access, false);
+    await assert.rejects(endRestriction(op, terminated.id, "REACTIVACION"), /no se recupera/);
+
+    // The refund is done by a person in Stripe and written down; the balance is never touched by the system.
+    await recordTerminationRefund({ id: op.id }, fixture.userId, { amount: "1170.00", reference: "re_prueba_inventada" });
+    const row = await prisma.suspensionCuenta.findUniqueOrThrow({ where: { UIdentificadorPublico: terminated.id } });
+    assert.deepEqual((row.JBitacora as Array<{ tipo: string; monto: string; referencia: string }>).map((step) => [step.tipo, step.monto, step.referencia]), [
+      ["DEVOLUCION", "1170.00", "re_prueba_inventada"],
+    ]);
+    assert.equal(await getCreditBalance(fixture.organizationId), 5);
+    assert.deepEqual((await noticesOf(fixture.userId)).map((log) => log.STipo), ["SUSPENSION", "TERMINACION"]);
+  });
+
+  test("a possible identity theft blocks the access at once until the identity is verified", async (t) => {
     const sent = captureNotices(t);
     const fixture = await createAuthUserFixture({ label: "suplantacion" });
     const op = await operator();
-    const notice = await noticeSuspension(op, { email: fixture.email, cause: "SUPLANTACION", urgent: true, blockAccess: true });
-    assert.ok(notice.startedAt);
-    assert.equal((await getAccountStanding(fixture.userId)).access, false);
-    assert.match(sent[0].text, /Por tratarse de un caso urgente/);
-    assert.match(sent[0].text, /restablecemos de inmediato la consulta y la descarga/);
-    await endRestriction(op, notice.id, "ACLARADA");
-    assert.equal((await getAccountStanding(fixture.userId)).access, true);
+    const notice = await noticeSuspension(op, { email: fixture.email, cause: "SUPLANTACION", urgent: false });
+    assert.ok(notice.startedAt, "an identity check starts at once");
+    assert.equal((await getAccountStanding(fixture.userId)).state, "BLOQUEADA");
+    assert.deepEqual(await login(fixture.email, fixture.password as string), { ok: false, reason: "ACCOUNT_IDENTITY_CHECK" });
+    assert.match(sent[0].subject, /verificamos tu identidad/);
+    await endRestriction(op, notice.id, "ACLARADA", new Date(), { note: "Identificación cotejada por videollamada." });
+    assert.equal((await getAccountStanding(fixture.userId)).state, "ACTIVA");
+    const row = await prisma.suspensionCuenta.findUniqueOrThrow({ where: { UIdentificadorPublico: notice.id } });
+    assert.deepEqual((row.JBitacora as Array<{ tipo: string; detalle: string }>).map((step) => [step.tipo, step.detalle]), [
+      ["VERIFICACION_IDENTIDAD", "Identificación cotejada por videollamada."],
+    ]);
   });
 });
 
@@ -202,42 +283,51 @@ describe("inactivity", () => {
     assert.equal(await prisma.suspensionCuenta.count({ where: { IdUsuario: fixture.userId } }), 0);
   });
 
-  test("email after three months, disabled afterwards, reactivated by the operator with the balance intact", async (t) => {
+  test("email fifteen days before the three months, inactive without access at the three months, reactivated with the request's date", async (t) => {
     const sent = captureNotices(t);
     withFlag(t, "ACCOUNT_INACTIVITY_ENABLED", "true");
     const fixture = await createAuthUserFixture({ label: "inactiva" });
     await adjustCredits({ organizationId: fixture.organizationId, credits: 4, reason: "Saldo de prueba" });
     const now = new Date();
-    await prisma.usuario.update({ where: { IdUsuario: fixture.userId }, data: { DFechaCreacion: addMonths(now, -3) } });
+    const createdAt = addDays(addMonths(now, -3), 15);
+    await prisma.usuario.update({ where: { IdUsuario: fixture.userId }, data: { DFechaCreacion: createdAt } });
 
-    // A dry run counts and writes nothing.
+    // A day earlier it is not due; a dry run counts and writes nothing.
+    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: addDays(now, -1) })).notices, 0);
     assert.equal((await runInactivity({ apply: false, userIds: [fixture.userId], now })).notices, 1);
     assert.equal(sent.length, 0);
 
     const first = await runInactivity({ apply: true, userIds: [fixture.userId], now });
     assert.equal(first.notices, 1);
-    assert.match(sent[0].text, /durante tres meses/);
-    assert.equal((await getAccountStanding(fixture.userId, now)).canProduce, true);
+    assert.match(sent[0].text, /no podrás entrar a tu cuenta/);
+    assert.equal((await getAccountStanding(fixture.userId, now)).state, "ACTIVA");
     // The next day nothing repeats.
     assert.deepEqual(await runInactivity({ apply: true, userIds: [fixture.userId], now: addDays(now, 1) }), {
       reviewed: 1, notices: 0, disabled: 0, withdrawn: 0, failedEmails: 0, applied: true,
     });
 
-    const later = addDays(now, 30);
-    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: later })).disabled, 1);
+    const threeMonths = addMonths(createdAt, 3);
+    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: addDays(threeMonths, -1) })).disabled, 0);
+    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: threeMonths })).disabled, 1);
     const row = await prisma.suspensionCuenta.findFirstOrThrow({ where: { IdUsuario: fixture.userId } });
     assert.equal(row.STipo, "INACTIVIDAD");
     assert.equal(row.DFechaAviso?.toISOString(), now.toISOString());
-    assert.equal(row.DFechaInicio?.toISOString(), later.toISOString());
-    assert.deepEqual(await getAccountStanding(fixture.userId, later), { access: true, canProduce: false, restriction: "INACTIVIDAD" });
-    assert.match(sent[1].text, /doce horas naturales, con tu saldo intacto/);
+    assert.equal(row.DFechaInicio?.toISOString(), threeMonths.toISOString());
+    const inactive = await getAccountStanding(fixture.userId, threeMonths);
+    assert.equal(inactive.state, "INACTIVA");
+    assert.equal(inactive.access, false);
+    assert.match(sent[1].text, /doce horas naturales/);
 
-    await endRestriction(await operator(), row.UIdentificadorPublico, "REACTIVACION", addDays(later, 1));
-    assert.equal((await getAccountStanding(fixture.userId)).canProduce, true);
+    const requestedAt = addDays(threeMonths, 1);
+    await endRestriction(await operator(), row.UIdentificadorPublico, "REACTIVACION", addDays(threeMonths, 1), { requestedAt });
+    assert.equal((await getAccountStanding(fixture.userId)).state, "ACTIVA");
     const ended = await prisma.suspensionCuenta.findUniqueOrThrow({ where: { IdSuspensionCuenta: row.IdSuspensionCuenta } });
     assert.equal(ended.SMotivoFin, "REACTIVACION");
+    // The records of Terms 14.1: the notice, the inactivation, the request and the reactivation.
+    assert.deepEqual((ended.JBitacora as Array<{ tipo: string; fecha: string }>).map((step) => [step.tipo, step.fecha]), [["SOLICITUD_REACTIVACION", requestedAt.toISOString()]]);
+    assert.ok(ended.DFechaAviso && ended.DFechaInicio && ended.DFechaFin);
     // The reactivation restarts the count: no new notice the day after.
-    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: addDays(later, 2) })).notices, 0);
+    assert.equal((await runInactivity({ apply: true, userIds: [fixture.userId], now: addDays(threeMonths, 2) })).notices, 0);
     assert.deepEqual((await noticesOf(fixture.userId)).map((log) => log.STipo), ["INACTIVIDAD", "INHABILITACION", "REACTIVACION"]);
     assert.equal(await getCreditBalance(fixture.organizationId), 4);
   });
@@ -359,8 +449,8 @@ async function concludedValuationFixture(concludedAt: Date) {
   };
 }
 
-describe("retention of concluded valuations (matrix 1.12; client, 26 Nov 2026)", () => {
-  test("a concluded valuation is never deleted: after twelve months only its stored export copies go", async (t) => {
+describe("retention of concluded valuations (matrix 1.12; Terms 14.5)", () => {
+  test("acceptance: a fictitious expired valuation gets the warning email first, then is suppressed, and its folio stays in the history", async (t) => {
     const sent = captureNotices(t);
     const deleted: string[] = [];
     const storage = { deleteObject: async (key: string) => void deleted.push(key) };
@@ -369,49 +459,157 @@ describe("retention of concluded valuations (matrix 1.12; client, 26 Nov 2026)",
     const scope = { valuationIds: [fixture.valuationId], storage };
     const balance = await getCreditBalance(fixture.organizationId);
     assert.equal(balance, 4);
+    const before = await prisma.avaluo.findUniqueOrThrow({ where: { IdAvaluo: fixture.valuationId } });
 
-    // Flag off: --apply only counts; nothing deleted.
+    // Flag off: --apply only counts; nothing sent, nothing deleted.
     withFlag(t, "VALUATION_RETENTION_ENABLED", undefined);
     assert.deepEqual(await runRetention({ apply: true, now, ...scope }), {
-      reviewed: 1, pruned: 1, blocked: 0, filesDeleted: 0, fileErrors: 0, applied: false,
+      reviewed: 1, warnings: 1, suppressed: 0, blocked: 0, failedEmails: 0, filesDeleted: 0, fileErrors: 0, deferred: 0, applied: false,
     });
-    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: fixture.exportKey } }), 1);
-
-    withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
-    const result = await runRetention({ apply: true, now, ...scope });
-    assert.deepEqual({ pruned: result.pruned, blocked: result.blocked, filesDeleted: result.filesDeleted }, { pruned: 1, blocked: 0, filesDeleted: 1 });
-    assert.deepEqual(deleted, [fixture.exportKey]);
-    assert.equal(sent.length, 0, "no email: nothing of the valuation is lost");
-
-    // The copy is gone; its export row stays as history, without a file.
-    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: fixture.exportKey } }), 0);
-    const exportRow = await prisma.exportacionAvaluo.findUniqueOrThrow({ where: { IdExportacionAvaluo: fixture.exportId } });
-    assert.equal(exportRow.IdArchivo, null);
-    assert.equal(exportRow.DFechaExpiracion?.toISOString(), now.toISOString());
-
-    // The valuation, its content, its comparables, its images and its ledger stay as they were.
-    const row = await prisma.avaluo.findUniqueOrThrow({ where: { IdAvaluo: fixture.valuationId } });
-    assert.equal(row.DFechaSupresion, null);
-    assert.equal(row.BActivo, true);
-    assert.equal(row.SNombreCliente, "Cliente Inventado");
+    assert.equal(sent.length, 0);
     assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
-    assert.equal(await prisma.seccionDocumento.count({ where: { IdVersionAvaluo: fixture.versionId } }), 1);
-    assert.equal(await prisma.comparableAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 2);
-    assert.equal(await prisma.propiedad.count({ where: { IdPropiedad: { in: [fixture.listedPropertyId, fixture.subjectPropertyId] } } }), 2);
-    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: { in: [fixture.editorKey, fixture.coverKey] } } }), 2);
+
+    // On: the warning first, even though the retention already expired; nothing suppressed yet.
+    withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
+    const warned = await runRetention({ apply: true, now, ...scope });
+    assert.equal(warned.warnings, 1);
+    assert.equal(warned.suppressed, 0);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /Descarga o respalda el avalúo TEST-/);
+    assert.match(sent[0].text, /Memoria de cálculo con las fichas de los Comparables/);
+    assert.doesNotMatch(sent[0].text, /Cliente Inventado/);
+    const [log] = await noticesOf(fixture.userId);
+    assert.equal(log.STipo, "GUARDA_POR_VENCER");
+    assert.equal(log.SIdentificadorEntidad, fixture.publicId);
+    // Idempotent: the same day again sends nothing and deletes nothing.
+    assert.deepEqual({ ...(await runRetention({ apply: true, now, ...scope })), applied: true }, {
+      reviewed: 1, warnings: 0, suppressed: 0, blocked: 0, failedEmails: 0, filesDeleted: 0, fileErrors: 0, deferred: 0, applied: true,
+    });
+    // Twenty-nine days after the warning, still kept.
+    assert.equal((await runRetention({ apply: true, now: addDays(now, 29), ...scope })).suppressed, 0);
+    assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
+
+    // Thirty days after the warning: suppressed, without a second email.
+    const later = addDays(now, 30);
+    const dry = await runRetention({ apply: false, now: later, ...scope });
+    assert.equal(dry.suppressed, 1);
+    assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
+    const result = await runRetention({ apply: true, now: later, ...scope });
+    assert.deepEqual({ suppressed: result.suppressed, blocked: result.blocked, warnings: result.warnings }, { suppressed: 1, blocked: 0, warnings: 0 });
+    assert.equal(sent.length, 1);
+
+    // The history of the account: folio, conclusion date and type of property, without third-party data.
+    const row = await prisma.avaluo.findUniqueOrThrow({ where: { IdAvaluo: fixture.valuationId } });
+    assert.equal(row.DFechaSupresion?.toISOString(), later.toISOString());
+    assert.equal(row.SFolio, before.SFolio);
+    assert.equal(row.DFechaConclusion?.toISOString(), before.DFechaConclusion?.toISOString());
+    assert.equal(row.IdTipoInmueble, before.IdTipoInmueble);
+    assert.equal(row.STitulo, SUPPRESSED_VALUATION_TITLE);
+    assert.equal(row.SNombreCliente, null);
+    assert.equal(row.SNombrePropio, null);
+    assert.equal(row.BActivo, false);
+    // The folio cannot be reused: the row that holds it stays.
+    assert.equal(await prisma.avaluo.count({ where: { IdOrganizacion: fixture.organizationId, SFolio: before.SFolio } }), 1);
+    // Everything else is gone: content, comparables with the advertiser's contact, properties, files (database and storage).
+    assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 0);
+    assert.equal(await prisma.seccionDocumento.count({ where: { IdVersionAvaluo: fixture.versionId } }), 0);
+    assert.equal(await prisma.comparableAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 0);
+    assert.equal(await prisma.publicacionPropiedad.count({ where: { IdPublicacionPropiedad: fixture.publicationId } }), 0);
+    assert.equal(await prisma.propiedad.count({ where: { IdPropiedad: { in: [fixture.listedPropertyId, fixture.subjectPropertyId] } } }), 0);
+    assert.equal(await prisma.propiedad.count({ where: { IdPropiedad: fixture.sharedPropertyId } }), 1, "the firm's base keeps its property");
+    assert.equal(await prisma.exportacionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 0);
+    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: { in: [fixture.editorKey, fixture.coverKey, fixture.exportKey] } } }), 0);
+    assert.deepEqual([...deleted].sort(), [fixture.coverKey, fixture.editorKey, fixture.exportKey].sort());
+    // Each suppression is in the audit; the ledger and the email log stay as they were.
+    const audit = await prisma.auditoria.findMany({ where: { SEntidad: "Avaluo", SIdentificadorEntidad: fixture.publicId, SAccion: "VALUATION_RETENTION_SUPPRESSED" } });
+    assert.equal(audit.length, 1);
     assert.equal(await prisma.movimientoCreditos.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
     assert.equal(await getCreditBalance(fixture.organizationId), balance);
+    assert.equal((await noticesOf(fixture.userId)).length, 1);
 
-    // Done once: the next run has nothing to remove.
-    assert.equal((await runRetention({ apply: true, now: addDays(now, 1), ...scope })).pruned, 0);
+    // Done once: the next run has nothing to do.
+    assert.equal((await runRetention({ apply: true, now: addDays(later, 1), ...scope })).reviewed, 0);
   });
 
-  test("a valuation concluded less than twelve months ago keeps its copies", async (t) => {
+  test("a valuation within its retention, or never concluded, is left alone", async (t) => {
+    const sent = captureNotices(t);
     withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
     const now = new Date();
-    const fixture = await concludedValuationFixture(addMonths(now, -11));
-    const result = await runRetention({ apply: true, now, valuationIds: [fixture.valuationId], storage: { deleteObject: async () => undefined } });
-    assert.equal(result.pruned, 0);
-    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: fixture.exportKey } }), 1);
+    const fixture = await concludedValuationFixture(addMonths(now, -2));
+    const open = await createValuationFixture();
+    const openRow = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: open.publicId } });
+    // Created long ago and never concluded: it has no retention.
+    await prisma.avaluo.update({ where: { IdAvaluo: openRow.IdAvaluo }, data: { DFechaCreacion: addMonths(now, -30) } });
+    const result = await runRetention({
+      apply: true, now: addMonths(now, 20), valuationIds: [openRow.IdAvaluo], storage: { deleteObject: async () => undefined },
+    });
+    assert.deepEqual({ reviewed: result.reviewed, warnings: result.warnings, suppressed: result.suppressed }, { reviewed: 0, warnings: 0, suppressed: 0 });
+    const within = await runRetention({ apply: true, now, valuationIds: [fixture.valuationId], storage: { deleteObject: async () => undefined } });
+    assert.deepEqual({ warnings: within.warnings, suppressed: within.suppressed }, { warnings: 0, suppressed: 0 });
+    assert.equal(sent.length, 0);
+    assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
+  });
+
+  test("a warning that could not be sent does not count: no suppression until one goes out", async (t) => {
+    withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
+    t.mock.method(getEmailService(), "sendAccountNotice", async () => {
+      throw new Error("SMTP caído");
+    });
+    const now = new Date();
+    const fixture = await concludedValuationFixture(addMonths(now, -13));
+    const scope = { valuationIds: [fixture.valuationId], storage: { deleteObject: async () => undefined } };
+    assert.equal((await runRetention({ apply: true, now, ...scope })).failedEmails, 1);
+    const later = await runRetention({ apply: true, now: addDays(now, 40), ...scope });
+    assert.equal(later.suppressed, 0);
+    assert.equal(later.warnings, 1, "it tries the warning again");
+    assert.equal(await prisma.versionAvaluo.count({ where: { IdAvaluo: fixture.valuationId } }), 1);
+  });
+
+  test("in batches: what does not fit waits for the next run", async (t) => {
+    captureNotices(t);
+    withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
+    const now = new Date();
+    const first = await concludedValuationFixture(addMonths(now, -13));
+    const second = await concludedValuationFixture(addMonths(now, -13));
+    const scope = { valuationIds: [first.valuationId, second.valuationId], storage: { deleteObject: async () => undefined }, batchSize: 1 };
+    const run = await runRetention({ apply: true, now, ...scope });
+    assert.deepEqual({ warnings: run.warnings, deferred: run.deferred }, { warnings: 1, deferred: 1 });
+    assert.equal((await runRetention({ apply: true, now, ...scope })).warnings, 1);
+  });
+
+  test("an image another valuation of the firm still uses is kept, in the database and in storage", async (t) => {
+    captureNotices(t);
+    withFlag(t, "VALUATION_RETENTION_ENABLED", "true");
+    const deleted: string[] = [];
+    const now = new Date();
+    const fixture = await concludedValuationFixture(addMonths(now, -13));
+    // A copy of the valuation (as «Duplicar» leaves it) whose content points to the same image.
+    const copy = await prisma.avaluo.findUniqueOrThrow({ where: { IdAvaluo: fixture.valuationId } });
+    const copyRow = await prisma.avaluo.create({
+      data: {
+        IdOrganizacion: copy.IdOrganizacion, IdUsuarioCreador: copy.IdUsuarioCreador, IdEstadoAvaluo: copy.IdEstadoAvaluo, IdTipoAvaluo: copy.IdTipoAvaluo,
+        IdTipoInmueble: copy.IdTipoInmueble, IdTipoOperacion: copy.IdTipoOperacion, SFolio: `${copy.SFolio}-C`, STitulo: "Copia", IdAvaluoOrigen: copy.IdAvaluo,
+      },
+    });
+    const version = await prisma.versionAvaluo.create({
+      data: { IdAvaluo: copyRow.IdAvaluo, IdUsuarioCreador: copy.IdUsuarioCreador, IdEstadoVersionAvaluo: (await prisma.estadoVersionAvaluo.findFirstOrThrow({ where: { BActivo: true } })).IdEstadoVersionAvaluo, INumeroVersion: 1 },
+    });
+    const section = await prisma.seccionDocumento.create({ data: { IdVersionAvaluo: version.IdVersionAvaluo, SClave: "DATOS", SNombre: "Datos generales" } });
+    await prisma.nodoDocumento.create({
+      data: {
+        IdSeccionDocumento: section.IdSeccionDocumento,
+        IdTipoNodoDocumento: (await prisma.tipoNodoDocumento.findFirstOrThrow({ where: { BActivo: true } })).IdTipoNodoDocumento,
+        SClave: "foto",
+        STitulo: "Fotografía",
+        JConfiguracion: { kind: "image", src: `/api/archivos/imagen?key=${encodeURIComponent(fixture.editorKey)}` },
+      },
+    });
+
+    const storage = { deleteObject: async (key: string) => void deleted.push(key) };
+    await runRetention({ apply: true, now, valuationIds: [fixture.valuationId], storage });
+    const result = await runRetention({ apply: true, now: addDays(now, 30), valuationIds: [fixture.valuationId], storage });
+    assert.equal(result.suppressed, 1);
+    assert.equal(await prisma.archivo.count({ where: { SClaveObjeto: fixture.editorKey } }), 1);
+    assert.deepEqual([...deleted].sort(), [fixture.coverKey, fixture.exportKey].sort());
   });
 });

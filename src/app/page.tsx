@@ -470,7 +470,7 @@ export default async function Home() {
                 Crear cuenta
                 <ArrowRight className="vx-nudge size-4" aria-hidden="true" />
               </Link>
-              <p className="mt-3 text-center text-xs text-muted-foreground">Pago con tarjeta en la página segura de Stripe.</p>
+              <p className="mt-3 text-center text-xs text-muted-foreground">Pago únicamente en la página segura de Stripe.</p>
             </div>
           </div>
         </section>

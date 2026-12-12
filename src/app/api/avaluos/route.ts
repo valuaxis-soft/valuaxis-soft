@@ -5,6 +5,7 @@ import { AUTH_PERMISSIONS } from "@/features/auth/model";
 import { phoneRequiredResponse } from "@/features/account/phone/phone-http";
 import { accountSuspendedResponse } from "@/features/account/standing/account-standing-http";
 import { saveValuation } from "@/features/valuations/actions/save-valuation.action";
+import { payNowTerms } from "@/features/billing/pay-now.service";
 import { listValuations } from "@/features/valuations/repositories/valuation.repository";
 import { createValuationSchema } from "@/features/valuations/validations/valuation-api.schemas";
 import { internalError, readJsonBody } from "@/lib/api-response";
@@ -47,14 +48,16 @@ export async function POST(request: Request) {
       appraisalClass: input.appraisalClass,
       essence: input.essence,
       templateId: input.templateId ?? null,
+      baseTemplate: input.baseTemplate ?? null,
       responsibleUserId: input.responsibleUserId ?? auth.user.id,
       status: "NUEVO",
     });
 
     if (!result.ok) {
-      // Without Avalúos Disponibles (and the charge on) the answer carries the page to buy them.
+      // Without Avalúos Disponibles (and the charge on) the answer offers to pay one now, with its price (policies v2, section 4).
+      const payNow = result.code === "NO_CREDITS" ? await payNowTerms(auth.user) : null;
       return NextResponse.json(
-        { error: result.error, code: result.code, missingCatalog: result.missingCatalog, ...(result.link ? { link: result.link } : {}) },
+        { error: result.error, code: result.code, missingCatalog: result.missingCatalog, ...(result.link ? { link: result.link } : {}), ...payNow },
         { status: result.code === "NO_CREDITS" ? 409 : 400 },
       );
     }

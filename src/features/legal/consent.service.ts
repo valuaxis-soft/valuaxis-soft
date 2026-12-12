@@ -208,6 +208,9 @@ export function registrationFormRecord(input: {
   maternalLastName?: string | null;
   email: string;
   phone: string;
+  rfc?: string | null;
+  municipality?: string | null;
+  state?: string | null;
   cedula?: string | null;
   specialty: string;
   organizationName?: string | null;
@@ -218,6 +221,9 @@ export function registrationFormRecord(input: {
     apellidoMaterno: input.maternalLastName ?? null,
     correo: input.email,
     telefono: input.phone,
+    rfc: input.rfc ?? null,
+    municipio: input.municipality ?? null,
+    estado: input.state ?? null,
     cedula: input.cedula ?? null,
     especialidad: input.specialty,
     organizacion: input.organizationName ?? null,

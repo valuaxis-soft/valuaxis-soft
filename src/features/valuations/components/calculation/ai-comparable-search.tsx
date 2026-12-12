@@ -38,6 +38,7 @@ import type {
   AiComparableQuota, MachineryListingOutcome, WebSearchCandidateDto, WebSearchPhase, WebSearchRoundDto, WebSearchStatusDto,
 } from "@/features/valuations/comparable-search/web-search.service";
 import type { WebSearchTarget } from "@/features/valuations/comparable-search/web-search-history";
+import { aiQuotaText, publishAiQuota } from "./ai-quota";
 import { ListingImagesPicker } from "./listing-images-picker";
 import { ComparableKindField } from "./comparable-kind-field";
 import { MARKET_ACCENT } from "./market-accent";
@@ -57,12 +58,16 @@ type Setup = {
   subject: WebSearchSubject; kind: ComparableKind | null; history: WebSearchRoundDto[];
 };
 
-/** «3/25 anuncios encontrados con IA» (V8.8, 00:26): the listings found, used or not, of the 25 of the valuation. */
-export const quotaText = (quota: Pick<AiComparableQuota, "used" | "cap">) => `${quota.used}/${quota.cap} anuncios encontrados con IA`;
+/**
+ * «3 de 25 comparables con IA» (V8.8, 00:26; «n de 25», AI annex 1.1): the
+ * listings found, used or not, and those read with «Pegar anuncio», of the 25
+ * of the valuation.
+ */
+export const quotaText = (quota: Pick<AiComparableQuota, "used" | "cap">) => `${aiQuotaText(quota)} comparables con IA`;
 
 /** What the box says of the count (V8.8: «no es que se cobre, más bien se contabiliza»). */
 export const QUOTA_NOTE = (cap: number, batch: number) =>
-  `El avalúo puede tener hasta ${cap} anuncios encontrados con IA, sumando todos sus mercados. Cada búsqueda propone hasta ${batch} anuncios y `
+  `El avalúo puede tener hasta ${cap} comparables obtenidos con IA, sumando «Pegar anuncio», la búsqueda y todos sus mercados. Cada búsqueda propone hasta ${batch} anuncios y `
   + "se contabilizan aunque no uses ninguno: elige bien dónde buscar. Lo que ya encontraste queda abajo, por búsqueda, para usarlo cuando quieras sin volver a buscar. "
   + "Si te faltan comparables, captúralos o búscalos a mano.";
 
@@ -110,16 +115,13 @@ type SortKey = "area" | "price" | "unitValue" | "zone" | "portal" | "year" | "me
 type Sort = { key: SortKey; direction: "asc" | "desc" };
 
 /** «Recámaras 3», «Frente 12 m», «Edad 10 años»: a detail the listing published, as the table lists it. */
-/** The labels of a listing's details; a car's or a machine's seller is not a real estate agency (video 9.10). */
-const detailLabel = (key: keyof WebListingDetails, machinery: boolean) => (machinery && key === "agency" ? "Anunciante" : WEB_LISTING_DETAIL_LABELS[key]);
-
-function detailText(candidate: WebListingDetails, key: keyof WebListingDetails, machinery = false) {
+function detailText(candidate: WebListingDetails, key: keyof WebListingDetails) {
   const value = candidate[key];
   const shown = typeof value === "number" ? number(value) : value ?? "";
   // A year is not a quantity: «2021», never «2,021».
-  if (key === "year") return `${detailLabel(key, machinery)} ${value ?? ""}`;
+  if (key === "year") return `${WEB_LISTING_DETAIL_LABELS[key]} ${value ?? ""}`;
   const unit = key === "frontage" || key === "depth" ? " m" : key === "age" ? ` año${value === 1 ? "" : "s"}` : key === "mileage" ? " km" : key === "hours" ? " h" : "";
-  return `${detailLabel(key, machinery)} ${shown}${unit}`;
+  return `${WEB_LISTING_DETAIL_LABELS[key]} ${shown}${unit}`;
 }
 
 /** «94,900 km» or «3,200 h»: what a vehicle or a machine has been used, as the listing published it. */
@@ -183,6 +185,10 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   const [count, setCount] = useState(WEB_SEARCH_BATCH);
   /** Listings found with AI in the valuation, across its markets, and how many it may have. */
   const [quota, setQuota] = useState<AiComparableQuota | null>(null);
+  // The count is the valuation's, «Pegar anuncio» included: the counter of the screen follows it.
+  useEffect(() => {
+    if (quota) publishAiQuota(valuationId, quota);
+  }, [quota, valuationId]);
   // The appraiser's own screenshot and photos of each listing, by its key, until its comparable is created.
   const [images, setImages] = useState<Record<string, PendingImages>>({});
   const requested = useRef(false);
@@ -667,7 +673,7 @@ export function AiComparableSearchPanel({
             </>
           ) : (
             <p className="text-sm text-highlight-strong" role="status">
-              Este avalúo ya tiene sus {quota.cap} anuncios encontrados con IA. Usa los de abajo, captura los demás a mano o búscalos en la base del despacho.
+              Este avalúo ya tiene sus {quota.cap} comparables obtenidos con IA. Usa los de abajo y agrega los demás con «Capturar a mano», sin costo, o desde la base del despacho.
             </p>
           )}
           {refining || rounds.length ? (
@@ -868,7 +874,7 @@ export function AiComparableSearchPanel({
                             {details.length ? (
                               <span className="mt-0.5 block" data-listing-details>
                                 <span className="font-medium">Datos del anuncio ({details.length}):</span>{" "}
-                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key, machinery)).join(" · ")}</span>
+                                <span className="text-muted-foreground">{details.map((key) => detailText(candidate, key)).join(" · ")}</span>
                               </span>
                             ) : null}
                             {takesImages ? (

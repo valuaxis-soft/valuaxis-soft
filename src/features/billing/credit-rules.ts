@@ -27,9 +27,12 @@ const MOVEMENT_LABELS: Record<CreditMovementType, string> = {
  * consumption says when it happened (CREATION since the policies, CONCLUSION
  * before) and whether it used a trial or a paid one. Rows written before
  * these tags have none: a consumption without them is a paid one at conclusion.
- * A gift of the operator is an AJUSTE tagged OPERATOR_GIFT.
+ * A gift of the operator is an AJUSTE tagged OPERATOR_GIFT. A trial valuation
+ * concluded after the trial expired pays with an AJUSTE of -1 tagged
+ * TRIAL_OVERRUN and linked to it (policies v2, 2.3): one per valuation, by a
+ * unique index (migration 073).
  */
-export const CREDIT_KINDS = { trialGrant: "TRIAL_GRANT", trialExpiry: "TRIAL_EXPIRY", operatorGift: "OPERATOR_GIFT" } as const;
+export const CREDIT_KINDS = { trialGrant: "TRIAL_GRANT", trialExpiry: "TRIAL_EXPIRY", operatorGift: "OPERATOR_GIFT", trialOverrun: "TRIAL_OVERRUN" } as const;
 export type ConsumptionMoment = "CREATION" | "CONCLUSION";
 export type CreditSource = "TRIAL" | "PAID";
 
@@ -41,6 +44,7 @@ export function creditMovementLabel(type: string, metadata?: unknown) {
   if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.trialGrant) return "Prueba gratuita";
   if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.trialExpiry) return "Vencimiento de la prueba";
   if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.operatorGift) return "Regalo";
+  if (type === "AJUSTE" && tags.kind === CREDIT_KINDS.trialOverrun) return "Avalúo de prueba concluido tras vencer";
   if (type === "CONSUMO") {
     const base = tags.moment === "CREATION" ? "Avalúo creado" : "Avalúo concluido";
     return tags.source === "TRIAL" ? `${base} (prueba)` : base;
@@ -59,12 +63,29 @@ export const ACCOUNT_CLOSURE_BALANCE_NOTICE =
 /** At this many credits or fewer, the dashboard card and a notification say it is time to buy more. */
 export const LOW_CREDIT_BALANCE = 3;
 
-/** The free trial (policies, section 2): three Avalúos Disponibles for the month after registration. */
+/** The free trial (policies v2, section 2): three Avalúos Disponibles, released once the phone is verified by SMS. */
 export const TRIAL_CREDITS = 3;
+
+/** The trial lasts thirty calendar days from registration (policies v2, 2.2). */
+export const TRIAL_DAYS = 30;
+
+/** When a trial that starts at `registeredAt` ends: thirty days later, to the minute. */
+export function trialExpiryFor(registeredAt: Date): Date {
+  return new Date(registeredAt.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** «11 de enero de 2027, 10:15 h», in Mexico City: the trial's expiry is shown with its time (policies v2, 2.2). */
+export function dateTimeInMexico(date: Date | string) {
+  const at = new Date(date);
+  const day = at.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" });
+  const time = at.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Mexico_City" });
+  return `${day}, ${time} h`;
+}
 
 /**
  * The same day of the next month at the same time; a day the next month does
- * not have becomes its last (31 Jan → 28 or 29 Feb).
+ * not have becomes its last (31 Jan → 28 or 29 Feb). The notice of a price
+ * change (policies 7.1) and the trials granted before the policies v2.
  */
 export function addOneMonth(date: Date): Date {
   const next = new Date(date.getTime());
@@ -86,7 +107,7 @@ export type TrialState = {
   available: number;
   expiresAt: Date;
   expired: boolean;
-  /** Unused trial credits past their month whose TRIAL_EXPIRY movement is not written yet. */
+  /** Unused trial credits past their expiry whose TRIAL_EXPIRY movement is not written yet. */
   pendingExpiry: number;
 };
 
@@ -100,7 +121,7 @@ export type CreditSummary = {
 
 /**
  * The balance as of `now`. It is the ledger's sum, except that unused trial
- * credits past their month no longer count even before their expiry movement
+ * credits past their expiry no longer count even before their expiry movement
  * is written (the next ledger write or the ops script writes it): reads never
  * depend on that write having happened.
  */
@@ -121,6 +142,35 @@ export function creditSummary(rawBalance: number, trial: TrialLedger | null, now
 /** Trial credits are consumed before paid ones (policies, section 4). */
 export const consumptionSource = (summary: CreditSummary): CreditSource => ((summary.trial?.available ?? 0) > 0 ? "TRIAL" : "PAID");
 
+export type ExpiredTrialChargeDecision =
+  | { action: "none" }
+  /** The price is shown and the user must confirm before anything is charged. */
+  | { action: "confirm" }
+  /** Confirmed, with a paid one to apply (or the charge off, which records it anyway). */
+  | { action: "charge" }
+  /** Confirmed, the charge on and nothing paid to apply: the user pays first. */
+  | { action: "pay" };
+
+/**
+ * A valuation created with a trial credit and concluded after the trial
+ * expired (policies v2, 2.3 and 4): the platform shows the price, asks to
+ * confirm and applies a paid Avalúo Disponible (or takes the payment) before
+ * the report exists. Once, ever, per valuation: never a double charge.
+ */
+export function expiredTrialChargeDecision(input: {
+  consumedFromTrial: boolean;
+  trialExpired: boolean;
+  alreadyCharged: boolean;
+  confirmed: boolean;
+  paidBalance: number;
+  enforced: boolean;
+}): ExpiredTrialChargeDecision {
+  if (!input.consumedFromTrial || !input.trialExpired || input.alreadyCharged) return { action: "none" };
+  if (!input.confirmed) return { action: "confirm" };
+  if (input.enforced && input.paidBalance <= 0) return { action: "pay" };
+  return { action: "charge" };
+}
+
 /** The sign each movement type must have, as the database also checks. */
 export function isValidMovement(type: CreditMovementType, credits: number): boolean {
   if (!Number.isInteger(credits)) return false;
@@ -132,7 +182,7 @@ export function isValidMovement(type: CreditMovementType, credits: number): bool
 export type CreateCreditDecision = { action: "consume" } | { action: "block"; reason: "NO_BALANCE" };
 
 /**
- * What pressing «Crear avalúo» (or «Duplicar») does to the ledger: it consumes
+ * What pressing «Generar nuevo avalúo» (or «Duplicar») does to the ledger: it consumes
  * one Avalúo Disponible (policies, section 4). With `enforced` (the
  * organization's BCobroPorAvaluo) a zero or negative balance blocks the
  * creation; without it the consumption is recorded anyway and the balance

@@ -37,7 +37,7 @@ test("no answer at all reads in Spanish, with the likely cause and what to do", 
   globalThis.fetch = (async () => {
     throw new TypeError("Failed to fetch");
   }) as typeof fetch;
-  await assert.rejects(api.ai.extractListing("v1", { text: "Casa en venta", url: null }), (error: unknown) => {
+  await assert.rejects(api.ai.extractListing("v1", { text: "Casa en venta", url: null, type: "INMUEBLE_VENTA", target: "market" }), (error: unknown) => {
     assert.ok(error instanceof ApiError);
     assert.equal(error.message, NETWORK_FAILURE_MESSAGE);
     assert.doesNotMatch(error.message, /Failed to fetch/);

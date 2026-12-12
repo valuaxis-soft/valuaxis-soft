@@ -202,7 +202,7 @@ test("the API takes the new captures and refuses a factor that is not one, or on
 });
 
 test("an offer of the AI search keeps the number of its card, and the summary prints it beside the reference", () => {
-  const found = offerFromListing({ title: "Montacargas", price: 150000, currency: "MXN", listingDate: null, contactName: null, agency: null, portal: "Portal", contactPhone: null, url: "https://ejemplo.test/1", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, 91, 0);
+  const found = offerFromListing({ title: "Montacargas", price: 150000, currency: "MXN", listingDate: null, portal: "Portal", url: "https://ejemplo.test/1", neighborhood: null, municipality: null, state: null, reference: null, notes: null }, 91, 0);
   assert.equal(found.folio, 91);
   const dto = { ...market, offers: [{ ...found, ...offer(0, { price: 150000, conservation: 1 }), folio: 91 }] };
   const summary = tableIn(machineryMarketBlocks(dto, subject, valueOf(dto))[0], "resumen")!;

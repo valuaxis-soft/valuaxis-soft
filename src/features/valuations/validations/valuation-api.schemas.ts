@@ -12,6 +12,7 @@ import { BLOCK_TITLE_STYLES } from "@/features/valuations/services/block-title";
 import { DOCUMENT_TITLE_MAX } from "@/features/valuations/services/page-presentation";
 import { WORKING_NOTE_TITLE_MAX, WORKING_NOTES_MAX } from "@/features/valuations/services/working-notes";
 import { APPRAISAL_CLASSES, MAX_ESSENCE_LENGTH } from "@/features/valuations/services/appraisal-subject";
+import { BASE_TEMPLATE_KEYS } from "@/features/valuations/services/base-templates";
 
 const id = z.string().trim().min(1).max(200);
 const shortText = z.string().max(250);
@@ -27,6 +28,8 @@ export const createValuationSchema = z.object({
   propertyTypeId: positiveId,
   operationTypeId: positiveId,
   templateId: positiveId.nullish(),
+  /** A base template of the Provider (base-templates.ts) instead of `templateId`. */
+  baseTemplate: z.enum(BASE_TEMPLATE_KEYS).nullish(),
   responsibleUserId: positiveId.nullish(),
   /** «¿Cuál?» of a kind chosen as «Otro»: required then, checked on creation. */
   appraisalTypeOther: z.string().trim().max(120).optional(),
@@ -151,7 +154,3 @@ export const saveFullValuationSchema = z.object({
     .optional(),
 });
 
-export const reopenValuationSchema = z.object({
-  reason: z.string().trim().min(1, "El motivo es obligatorio").max(1_000),
-  acceptedText: z.string().trim().min(1, "La aceptación de términos es obligatoria").max(2_000),
-});

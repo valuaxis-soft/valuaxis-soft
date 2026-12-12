@@ -1,7 +1,7 @@
 /**
- * The assisted features as the API uses them. Both run only for a valuation
- * of the user's organization that is not concluded, and both return a draft:
- * nothing here writes to the valuation. What is recorded of each call is who
+ * What the assisted features of «Pegar anuncio» share: they run only for a
+ * valuation of the user's organization that is not concluded, and they return
+ * a proposal: nothing here writes to the valuation. What is recorded of each call is who
  * made it and what it cost, never the text sent or received.
  */
 import type { AuthUser } from "@/features/auth/model";
@@ -12,8 +12,7 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { consumeAiRateLimit } from "@/security/rate-limit/ai-limit";
 import { AiGatewayError, type AiGateway, type AiUsage } from "./ai-gateway";
 import { getAiGateway } from "./ai-gateway-provider";
-import { DRAFT_TOO_LITTLE_DATA, DraftRejectedError, hasEnoughFacts, tableCells, usableFacts, usableTables, writeDraft, type DraftInput } from "./draft-writing";
-import { countProposed, extractListing, LISTING_TEXT_MIN, type ListingColumn, type ListingProposal } from "./listing-extraction";
+import { extractListing, type ListingColumn } from "./listing-extraction";
 
 export const AI_NOT_ENABLED = "La asistencia con IA no está habilitada en esta instalación.";
 
@@ -29,7 +28,7 @@ export class AiAssistError extends Error {
   }
 }
 
-export type AiFeature = "LISTING_EXTRACT" | "LISTING_LINK" | "DRAFT_WRITE";
+export type AiFeature = "LISTING_EXTRACT" | "LISTING_LINK";
 export type RequestOrigin = { ip: string | null; userAgent: string | null };
 
 /** Not found for another organization's valuation; a concluded one is not assisted. */
@@ -102,55 +101,4 @@ export async function extractListingOnce(gateway: AiGateway, input: { text: stri
       throw again;
     });
   });
-}
-
-/** The facts of a pasted listing, proposed for the comparable form (and its own columns, when the card has them). */
-export async function proposeComparableFromListing(
-  publicId: string,
-  user: AuthUser,
-  input: { text: string; url: string | null; columns?: readonly ListingColumn[] },
-  origin: RequestOrigin,
-): Promise<ListingProposal> {
-  await assertEditableValuation(publicId, user);
-  if (input.text.trim().length < LISTING_TEXT_MIN) {
-    throw new AiAssistError(`El texto es muy corto para ser un anuncio: pega al menos ${LISTING_TEXT_MIN} caracteres.`, 422);
-  }
-  const gateway = await gatewayFor(user);
-  try {
-    const { proposal, usage } = await extractListingOnce(gateway, input);
-    await recordUsage({
-      feature: "LISTING_EXTRACT", publicId, user, origin, usage: [usage], result: "EXITOSO",
-      detail: { characters: input.text.length, proposed: countProposed(proposal), discarded: proposal.discarded.length },
-    });
-    return proposal;
-  } catch (error) {
-    logFailure("LISTING_EXTRACT", error);
-    throw error;
-  }
-}
-
-/** A paragraph for a descriptive field, from the data already captured in that part of the valuation. */
-export async function draftDescriptiveText(
-  publicId: string,
-  user: AuthUser,
-  input: DraftInput,
-  origin: RequestOrigin,
-): Promise<{ text: string }> {
-  await assertEditableValuation(publicId, user);
-  if (!hasEnoughFacts(input.facts, input.tables)) throw new AiAssistError(DRAFT_TOO_LITTLE_DATA, 422);
-  const gateway = await gatewayFor(user);
-  const tables = usableTables(input.tables);
-  const detail = { facts: usableFacts(input.facts).length, tables: tables.length, tableCells: tableCells(tables) };
-  try {
-    const { text, usage, attempts } = await writeDraft(gateway, input);
-    await recordUsage({ feature: "DRAFT_WRITE", publicId, user, origin, usage, result: "EXITOSO", detail: { ...detail, attempts, characters: text.length } });
-    return { text };
-  } catch (error) {
-    if (error instanceof DraftRejectedError) {
-      await recordUsage({ feature: "DRAFT_WRITE", publicId, user, origin, usage: error.usage, result: "RECHAZADO", detail: { ...detail, attempts: error.usage.length } });
-      throw new AiAssistError(error.message, 422);
-    }
-    logFailure("DRAFT_WRITE", error);
-    throw error;
-  }
 }

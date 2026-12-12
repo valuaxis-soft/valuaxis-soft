@@ -30,7 +30,7 @@ type ModelCandidate = WebListingSearchAnswer["candidates"][number];
 const NOT_PUBLISHED = {
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 } satisfies Partial<ModelCandidate>;
 const listing = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
   title: "Terreno en Las Lomas", propertyType: "terreno", operation: "venta", landArea: 7881, builtArea: null, price: 4_216_335,
@@ -190,9 +190,11 @@ test("the request tells the model the rules and carries the appraiser's words as
   // 3 dic 2026: the range asked for travels apart, and the server holds it too.
   assert.match(prompt.user, /Rango de superficie pedido: de 5,000 a 7,000 m²/);
   // Every datum of the listing in its field: the examples of the appraiser's videos are in the rules.
-  for (const example of ["Remanso de los Conejos Poniente", "Ciudad Bugambilias", "Terreno de 12 x 30 m", "M² de frente: 12", "forma irregular", "Manuel Flores", "4 baños, 1 medio", "Piso 3", "C.P. 45238"]) {
+  for (const example of ["Remanso de los Conejos Poniente", "Ciudad Bugambilias", "Terreno de 12 x 30 m", "M² de frente: 12", "forma irregular", "4 baños, 1 medio", "Piso 3", "C.P. 45238"]) {
     assert.ok(prompt.system.includes(example), example);
   }
+  // Nothing of the advertiser is asked for (AI annex 3.1).
+  assert.ok(!prompt.system.includes("Manuel Flores") && !/contactName|contactPhone|agency/.test(prompt.system));
   assert.match(prompt.system, /SU PROPIA página/);
   assert.match(prompt.system, /ya no está publicado/);
   const first = webListingSearchPrompt({ type: "INMUEBLE_RENTA", text: "otra cosa distinta", previous: [], knownUrls: [], count: 5 }, "2026-01-01");
@@ -264,14 +266,14 @@ test("everything else a listing publishes lands in its field of the card; what i
       title: "Casa en Fraccionamiento Ejemplo", propertyType: "Casa", landArea: 160, builtArea: 185, price: 2_350_000, url: "https://portal.example/casa/7",
       street: "Av. Inventada 245", postalCode: "C.P. 47600", bedrooms: 3, bathrooms: 2, halfBaths: 1, parking: 2, levels: 2, age: 10,
       frontage: 8, depth: 20, frontCount: 1, landUse: "Habitacional", topography: "Plana", services: "Todos los servicios", shape: "Regular",
-      conservation: "Buen estado", amenities: "jardín, cocina integral", contactName: "Asesora Ficticia", contactPhone: "33 0000 0000",
+      conservation: "Buen estado", amenities: "jardín, cocina integral",
       publicationId: "EB-XX0001", notes: "Orientación norte.",
     })],
   }, { resultUrls: [], knownUrls: [] });
   const [candidate] = candidates;
   assert.equal(candidate.bathrooms, 2.5, "two whole bathrooms and a half one are 2.5, as the card keeps them");
   assert.equal(candidate.postalCode, "47600");
-  assert.deepEqual(publishedDetails(candidate).length, 19);
+  assert.deepEqual(publishedDetails(candidate).length, 17);
   const parsed = addWebListingsSchema.parse({ candidates: [candidateInputOf(candidate)] }).candidates[0];
   const comparable = foundComparableSchema.parse(comparableFromWebListing("INMUEBLE_VENTA", parsed, "2026-11-23"));
   assert.equal(comparable.area, 185);
@@ -287,8 +289,9 @@ test("everything else a listing publishes lands in its field of the card; what i
   assert.equal(comparable.topography, "Plana");
   assert.equal(comparable.services, "Todos los servicios");
   assert.equal(comparable.shape, "Regular");
-  assert.equal(comparable.contactName, "Asesora Ficticia");
-  assert.equal(comparable.contactPhone, "33 0000 0000");
+  // AI annex 3.3: nothing of the advertiser; the appraiser captures it by hand if he needs it.
+  assert.equal(comparable.contactName, null);
+  assert.equal(comparable.contactPhone, null);
   assert.equal(comparable.address?.street, "Av. Inventada 245");
   assert.equal(comparable.address?.postalCode, "47600");
   assert.equal(comparable.listingDetails?.publicationId, "EB-XX0001");
@@ -310,10 +313,9 @@ test("everything else a listing publishes lands in its field of the card; what i
   assert.equal(landComparable.bedrooms, undefined);
   assert.match(landComparable.notes ?? "", /El anuncio publica 90 m² de construcción\. 2 recámaras\. 30 años de antigüedad\./);
 
-  // What is not a usable value is «no publicado», never a guess: a year is not an age, a word is not a phone.
-  const odd = normalize([listing({ age: 1998, contactPhone: "por WhatsApp", postalCode: "476", bedrooms: 2.5, frontCount: 0 })]).candidates[0];
+  // What is not a usable value is «no publicado», never a guess: a year is not an age.
+  const odd = normalize([listing({ age: 1998, postalCode: "476", bedrooms: 2.5, frontCount: 0 })]).candidates[0];
   assert.equal(odd.age, null);
-  assert.equal(odd.contactPhone, null);
   assert.equal(odd.postalCode, null);
   assert.equal(odd.bedrooms, null);
   assert.equal(odd.frontCount, null);
@@ -321,7 +323,7 @@ test("everything else a listing publishes lands in its field of the card; what i
 
 test("a client of before that does not send the details still creates the card", () => {
   const [candidate] = normalize([listing()]).candidates;
-  const { street: _street, bedrooms: _bedrooms, contactPhone: _phone, ...before } = candidateInputOf(candidate);
+  const { street: _street, bedrooms: _bedrooms, publicationId: _id, ...before } = candidateInputOf(candidate);
   const parsed = addWebListingsSchema.parse({ candidates: [before] }).candidates[0];
   assert.equal(parsed.street, null);
   assert.equal(parsed.bedrooms, null);

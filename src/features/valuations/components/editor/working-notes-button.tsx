@@ -28,6 +28,7 @@ import {
 } from "@/features/valuations/services/working-notes";
 import { newId } from "../workspace/model/content-factories";
 import { useConfirmDelete } from "./delete-confirm";
+import { ImageRightsNotice } from "../legal-notice";
 
 export function WorkingNotesButton({ sectionTitle, notes = [], readOnly, canUpload, onChange }: {
   sectionTitle: string;
@@ -140,6 +141,7 @@ export function WorkingNotesButton({ sectionTitle, notes = [], readOnly, canUplo
               </Button>
               {!canUpload ? <span className="text-xs text-muted-foreground">Guarda el avalúo para agregar apuntes.</span> : null}
               {room <= 0 ? <span className="text-xs text-muted-foreground">Llegaste al máximo de {WORKING_NOTES_MAX} apuntes en la sección.</span> : null}
+              {canUpload && room > 0 ? <ImageRightsNotice className="basis-full" /> : null}
             </div>
           ) : null}
         </DialogContent>

@@ -1,22 +1,39 @@
 /**
- * Closing and suspending an account, and keeping the concluded valuations
- * (the lawyer's documents of 15 Nov 2026: Terms 14.1–14.3, commercial
- * policies 3.2, license 17.10, privacy notice 7.3 and 8.3; docs/CUENTAS.md).
+ * The states of an account and the retention of its concluded valuations (the
+ * lawyer's documents of 9 Dec 2026: Terms 14.1–14.5, commercial policies 3.2,
+ * 6.4 and 6.5, license 17.10, privacy notice 7.3 and 8.3; docs/CUENTAS.md).
  * Pure rules, so each term is named once and tested without a database.
  *
- * A closure (BAJA) ends the access to the account; a suspension (INACTIVIDAD
- * or OTRA) only stops making and concluding valuations: the person still
- * signs in to consult and download the concluded ones. None of them touches
- * the balance, and none deletes data.
+ * Only an active account signs in. Inactive, suspended, blocked, closed and
+ * terminated accounts have no access; they differ by their cause and by how
+ * the access comes back. A terminated account keeps, for ten calendar days
+ * from the notice, an access limited to downloading its concluded valuations.
+ * No state touches the balance or deletes a valuation: valuations go only
+ * when their retention expires.
  */
+
+import { AUTH_PERMISSIONS } from "@/features/auth/model";
 
 export const ACCOUNT_RESTRICTION_KINDS = {
   closure: "BAJA",
   inactivity: "INACTIVIDAD",
   other: "OTRA",
+  termination: "TERMINACION",
 } as const;
 
 export type AccountRestrictionKind = (typeof ACCOUNT_RESTRICTION_KINDS)[keyof typeof ACCOUNT_RESTRICTION_KINDS];
+
+/** The one name of each state in the Terms, the commercial policies and the platform (Terms 14.1). */
+export const ACCOUNT_STATES = {
+  ACTIVA: "Activa",
+  INACTIVA: "Inactiva",
+  SUSPENDIDA: "Suspendida",
+  BLOQUEADA: "Bloqueada",
+  DADA_DE_BAJA: "Dada de baja",
+  TERMINADA: "Terminada",
+} as const;
+
+export type AccountState = keyof typeof ACCOUNT_STATES;
 
 /** The causes of Terms 14.1 other than inactivity (points 2 to 5), as the operator picks them. */
 export const SUSPENSION_CAUSES = {
@@ -40,22 +57,26 @@ export const SUSPENSION_CAUSE_LABELS: Record<SuspensionCause, string> = {
 export const isSuspensionCause = (value: unknown): value is SuspensionCause =>
   typeof value === "string" && Object.hasOwn(SUSPENSION_CAUSES, value);
 
-/** Only an identity check may close the door entirely, and only while it lasts (Terms 14.1, last paragraph). */
-export const causeMayBlockAccess = (cause: SuspensionCause) => cause === "SUPLANTACION";
-
-/** Why it ended. */
-export type AccountRestrictionEnd = "REACTIVACION" | "ACLARADA" | "ACTIVIDAD";
-
-/** Three months without generating a valuation (Terms 14.1, point 1). */
-export const INACTIVITY_MONTHS = 3;
 /**
- * Days between the inactivity email and disabling the account. The Terms only
- * say the account «puede» be disabled after the email; the client asked for
- * thirty days on 26 Nov 2026 (it was fifteen), the lawyer updates the Terms.
+ * A possible identity theft makes the account «Bloqueada», not «Suspendida»
+ * (Terms 14.1): no access while the holder's identity is checked, and it
+ * starts at once, as an urgent security case (Terms 14.2).
  */
-export const INACTIVITY_DISABLE_AFTER_NOTICE_DAYS = 30;
-/** Business days to clarify the cause of a suspension (Terms 14.1). */
+export const isIdentityCheck = (cause: string | null | undefined) => cause === "SUPLANTACION";
+
+/** Why it ended. TERMINACION: the suspension gave way to the termination of the Terms (14.4). */
+export type AccountRestrictionEnd = "REACTIVACION" | "ACLARADA" | "ACTIVIDAD" | "TERMINACION";
+
+/** Three months without generating a valuation make the account inactive (Terms 14.1). */
+export const INACTIVITY_MONTHS = 3;
+/** The email to download the reports goes fifteen calendar days before (Terms 14.1). */
+export const INACTIVITY_NOTICE_DAYS = 15;
+/** Business days to clarify the cause of a suspension, and to deliver the reports asked for while suspended (Terms 14.2). */
 export const CLARIFICATION_BUSINESS_DAYS = 5;
+/** A terminated account may download its concluded valuations for ten calendar days from the notice (Terms 14.4). */
+export const TERMINATION_DOWNLOAD_DAYS = 10;
+/** Business days to answer a request of cancellation (a closure is one; privacy notice 7.3). */
+export const ARCO_ANSWER_BUSINESS_DAYS = 20;
 /**
  * Years the data of a closed account stay blocked before they would be
  * suppressed: the prescription of the actions of the relationship (privacy
@@ -66,12 +87,10 @@ export const CLARIFICATION_BUSINESS_DAYS = 5;
  */
 export const ACCOUNT_DATA_BLOCKING_YEARS = 10;
 
-/**
- * A concluded valuation is never deleted; twelve months after its conclusion
- * only the stored copies of its exports go (client, 26 Nov 2026; the lawyer
- * updates Terms 14.3 and has to confirm it).
- */
-const RETENTION_MAX_MONTHS = 12;
+/** A concluded valuation is kept during its validity, at most twelve months from its conclusion (Terms 14.5). */
+export const RETENTION_MAX_MONTHS = 12;
+/** The email to download or back up the report goes thirty calendar days before the retention expires. */
+export const RETENTION_WARNING_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -149,43 +168,104 @@ export function businessDaysDeadline(from: Date, days: number) {
 /** What a restriction row says, whatever its storage. */
 export type AccountRestriction = {
   kind: AccountRestrictionKind;
+  /** For OTRA: the cause (SUPLANTACION makes it «Bloqueada»). */
+  cause?: string | null;
+  noticedAt?: Date | null;
   startedAt: Date | null;
   endedAt: Date | null;
-  blocksAccess: boolean;
 };
+
+/** A restriction row as the database keeps it (devpware_suspensiones_cuentas). */
+export const restrictionFromRow = (row: {
+  STipo: string;
+  SCausa: string | null;
+  DFechaAviso: Date | null;
+  DFechaInicio: Date | null;
+  DFechaFin: Date | null;
+}): AccountRestriction => ({
+  kind: row.STipo as AccountRestrictionKind,
+  cause: row.SCausa,
+  noticedAt: row.DFechaAviso,
+  startedAt: row.DFechaInicio,
+  endedAt: row.DFechaFin,
+});
+
+/** What a terminated account keeps during its ten days: consulting and downloading (Terms 14.4). */
+export const DOWNLOAD_ONLY_PERMISSIONS = [AUTH_PERMISSIONS.viewValuations, AUTH_PERMISSIONS.exportValuations, AUTH_PERMISSIONS.printValuations] as const;
+
+export const downloadOnlyPermissions = (permissions: readonly string[]) =>
+  permissions.filter((permission) => (DOWNLOAD_ONLY_PERMISSIONS as readonly string[]).includes(permission));
 
 export const restrictionInEffect = (restriction: AccountRestriction, now = new Date()) =>
   Boolean(restriction.startedAt && restriction.startedAt.getTime() <= now.getTime() && !restriction.endedAt);
 
+/** The end of the ten days a terminated account may still download, counted from the notice. */
+export const terminationDownloadEnds = (restriction: Pick<AccountRestriction, "noticedAt" | "startedAt">) =>
+  addDays((restriction.noticedAt ?? restriction.startedAt) as Date, TERMINATION_DOWNLOAD_DAYS);
+
 export type AccountStanding = {
+  /** The state of Terms 14.1. */
+  state: AccountState;
   /** The person may sign in at all. */
   access: boolean;
+  /** Signed in only to consult and download the concluded valuations (a terminated account, during its ten days). */
+  downloadOnly: boolean;
   /** The person may create, duplicate and conclude valuations. */
   canProduce: boolean;
   /** The restriction in effect that decides it, the strictest first. */
   restriction: AccountRestrictionKind | null;
+  /** For a terminated account: until when it may download. */
+  downloadUntil: Date | null;
 };
 
-/** The account's standing from its restriction rows: a closure or an access block first, then any suspension. */
+const ACTIVE: AccountStanding = { state: "ACTIVA", access: true, downloadOnly: false, canProduce: true, restriction: null, downloadUntil: null };
+
+/**
+ * The account's state from its restriction rows. Only «Activa» signs in; a
+ * terminated account downloads for its ten days. When several are in effect,
+ * the strictest decides: terminated, closed, blocked, suspended, inactive.
+ */
 export function accountStanding(restrictions: readonly AccountRestriction[], now = new Date()): AccountStanding {
   const inEffect = restrictions.filter((restriction) => restrictionInEffect(restriction, now));
-  if (!inEffect.length) return { access: true, canProduce: true, restriction: null };
-  const blocking = inEffect.find((restriction) => restriction.kind === ACCOUNT_RESTRICTION_KINDS.closure || restriction.blocksAccess);
-  if (blocking) return { access: false, canProduce: false, restriction: blocking.kind };
-  const kind = inEffect.some((restriction) => restriction.kind === ACCOUNT_RESTRICTION_KINDS.other)
-    ? ACCOUNT_RESTRICTION_KINDS.other
-    : ACCOUNT_RESTRICTION_KINDS.inactivity;
-  return { access: true, canProduce: false, restriction: kind };
+  if (!inEffect.length) return ACTIVE;
+  const closed = (state: AccountState, restriction: AccountRestrictionKind): AccountStanding => ({
+    state, access: false, downloadOnly: false, canProduce: false, restriction, downloadUntil: null,
+  });
+  const termination = inEffect.find((restriction) => restriction.kind === ACCOUNT_RESTRICTION_KINDS.termination);
+  if (termination) {
+    const until = terminationDownloadEnds(termination);
+    const open = now.getTime() < until.getTime();
+    return { state: "TERMINADA", access: open, downloadOnly: open, canProduce: false, restriction: termination.kind, downloadUntil: until };
+  }
+  if (inEffect.some((restriction) => restriction.kind === ACCOUNT_RESTRICTION_KINDS.closure)) return closed("DADA_DE_BAJA", "BAJA");
+  const other = inEffect.filter((restriction) => restriction.kind === ACCOUNT_RESTRICTION_KINDS.other);
+  if (other.some((restriction) => isIdentityCheck(restriction.cause))) return closed("BLOQUEADA", "OTRA");
+  if (other.length) return closed("SUSPENDIDA", "OTRA");
+  return closed("INACTIVA", "INACTIVIDAD");
 }
 
-/** What creating or concluding answers while the account is suspended. */
+/** Where a person lands after reactivating their closed account; with Google, it also carries the intent across the sign-in. */
+export const REACTIVATION_RETURN_PATH = "/cuenta/reactivada";
+
+/** Why a sign-in is refused, by the account's state (the closed one may reactivate). */
+export const SIGN_IN_REFUSAL = {
+  INACTIVA: "ACCOUNT_STATE_INACTIVE",
+  SUSPENDIDA: "ACCOUNT_SUSPENDED",
+  BLOQUEADA: "ACCOUNT_IDENTITY_CHECK",
+  DADA_DE_BAJA: "ACCOUNT_CLOSED",
+  TERMINADA: "ACCOUNT_TERMINATED",
+} as const satisfies Record<Exclude<AccountState, "ACTIVA">, string>;
+
+export type SignInRefusal = (typeof SIGN_IN_REFUSAL)[keyof typeof SIGN_IN_REFUSAL];
+
+/** What creating or concluding answers while the account may not produce. */
 export const ACCOUNT_SUSPENDED_CODE = "ACCOUNT_SUSPENDED";
 
-export function suspendedMessage(kind: AccountRestrictionKind | null) {
-  if (kind === ACCOUNT_RESTRICTION_KINDS.inactivity) {
-    return "Tu cuenta está inhabilitada temporalmente por inactividad: puedes consultar y descargar tus avalúos concluidos, pero no elaborar ni concluir avalúos. Pide la reactivación por correo; tu saldo se conserva.";
+export function suspendedMessage(standing: Pick<AccountStanding, "state" | "downloadUntil">) {
+  if (standing.state === "TERMINADA") {
+    return "Tu cuenta está terminada: solo puedes descargar el Reporte y la Memoria de cálculo de tus avalúos concluidos durante los diez días naturales siguientes al aviso. No puedes elaborar ni concluir avalúos.";
   }
-  return "Tu cuenta está suspendida: puedes consultar y descargar tus avalúos concluidos, pero no elaborar ni concluir avalúos mientras dure la suspensión. Tu saldo se conserva.";
+  return `Tu cuenta está ${ACCOUNT_STATES[standing.state].toLowerCase()}: no puedes elaborar ni concluir avalúos. Tu saldo se conserva.`;
 }
 
 /** The last day the person generated something: the newest valuation they created, their sign-up or their last reactivation. */
@@ -195,16 +275,53 @@ export function lastActivity(input: { accountCreatedAt: Date; lastValuationCreat
     .reduce((latest, date) => (date.getTime() > latest.getTime() ? date : latest));
 }
 
-export const inactivityDue = (activity: Date, now = new Date()) => addMonths(activity, INACTIVITY_MONTHS).getTime() <= now.getTime();
+/** When the account becomes inactive if nothing changes: three months after the last activity. */
+export const inactivityDate = (activity: Date) => addMonths(activity, INACTIVITY_MONTHS);
 
-export const inactivityDisableDue = (noticedAt: Date, now = new Date()) =>
-  addDays(noticedAt, INACTIVITY_DISABLE_AFTER_NOTICE_DAYS).getTime() <= now.getTime();
+/** The email goes fifteen calendar days before the three months. */
+export const inactivityNoticeDue = (activity: Date, now = new Date()) =>
+  addDays(inactivityDate(activity), -INACTIVITY_NOTICE_DAYS).getTime() <= now.getTime();
 
 /**
- * When the stored copies of a concluded valuation's exports (the PDFs kept at
- * each download) may go: twelve months after its conclusion, whatever its
- * validity. The valuation itself is never deleted (client, 26 Nov 2026).
+ * The account becomes inactive at the three months, and never less than
+ * fifteen days after the email: a person always gets the fifteen days the
+ * Terms promise, even when the daily task was turned on late.
  */
-export const exportCopiesExpiry = (concludedAt: Date) => addMonths(concludedAt, RETENTION_MAX_MONTHS);
+export function inactivityDisableDue(activity: Date, noticedAt: Date, now = new Date()) {
+  const due = Math.max(inactivityDate(activity).getTime(), addDays(noticedAt, INACTIVITY_NOTICE_DAYS).getTime());
+  return due <= now.getTime();
+}
 
-export const exportCopiesDue = (concludedAt: Date, now = new Date()) => exportCopiesExpiry(concludedAt).getTime() <= now.getTime();
+/** The day the account becomes inactive, as the email states it. */
+export const inactivityDisableDate = (activity: Date, noticedAt: Date) =>
+  new Date(Math.max(inactivityDate(activity).getTime(), addDays(noticedAt, INACTIVITY_NOTICE_DAYS).getTime()));
+
+/**
+ * When the retention of a concluded valuation expires: its validity (the
+ * carátula's «vigencia»), never later than twelve months from the conclusion
+ * (Terms 14.5). A validity on or before the conclusion is not a validity: the
+ * twelve months apply.
+ */
+export function retentionExpiry(input: { concludedAt: Date; validUntil: Date | null }) {
+  const cap = addMonths(input.concludedAt, RETENTION_MAX_MONTHS);
+  const { validUntil } = input;
+  if (validUntil && validUntil.getTime() > input.concludedAt.getTime() && validUntil.getTime() < cap.getTime()) return validUntil;
+  return cap;
+}
+
+export const retentionWarningDue = (expiry: Date, now = new Date()) => addDays(expiry, -RETENTION_WARNING_DAYS).getTime() <= now.getTime();
+
+/**
+ * Suppression waits for the expiry and for thirty days after the warning was
+ * sent: never without the warning, and a person always gets the thirty days
+ * the Terms promise, even when the daily task was turned on late.
+ */
+export function retentionSuppressionDue(expiry: Date, warnedAt: Date | null, now = new Date()) {
+  if (!warnedAt) return false;
+  const due = Math.max(expiry.getTime(), addDays(warnedAt, RETENTION_WARNING_DAYS).getTime());
+  return due <= now.getTime();
+}
+
+/** The day a valuation is suppressed, as the warning states it. */
+export const retentionSuppressionDate = (expiry: Date, warnedAt: Date) =>
+  new Date(Math.max(expiry.getTime(), addDays(warnedAt, RETENTION_WARNING_DAYS).getTime()));

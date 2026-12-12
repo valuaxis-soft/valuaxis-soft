@@ -6,9 +6,10 @@ import { getMachineryCalculation, saveMachineryCalculation } from "../../src/fea
 import { MACHINERY_PROPERTY_TYPE } from "../../src/features/valuations/calculation/machinery-types";
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
 import { initiallyHiddenSections } from "../../src/features/valuations/sections/section-registry";
-import { concludeValuation, initializeWorkingVersionStructure, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, initializeWorkingVersionStructure, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { workbookCost, workbookMarket } from "../machinery-workbook.fixture";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -151,7 +152,7 @@ test("a concluded valuation rejects edits, and reopening copies the captures and
   assert.equal(concluded.locked, true);
   assert.deepEqual(concluded.cost, { ...workbookCost, formulas: {} }, "the final version still shows its capture");
 
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user,

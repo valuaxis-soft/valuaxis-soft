@@ -22,9 +22,7 @@ import {
   incomePayload,
   marketPayload,
   prisma,
-  reopenPayload,
   shortListingPayload,
-  thinDraftPayload,
   valuationCatalogIds,
   waitForServer,
   webListingsPayload,
@@ -87,7 +85,7 @@ const reads: Attempt[] = [
   ["POST", (id) => `/api/avaluos/${id}/dictamen/correo`, { json: emailPayload }],
   // The AI assistance writes nothing, but it would send the valuation's data out.
   ["POST", (id) => `/api/avaluos/${id}/ia/anuncio`, { json: shortListingPayload }],
-  ["POST", (id) => `/api/avaluos/${id}/ia/redaccion`, { json: thinDraftPayload }],
+  ["GET", (id) => `/api/avaluos/${id}/ia/cupo`],
   // «Buscar con IA»: a valid request; the valuation is not found before the search is turned on, counted or started.
   ["GET", (id) => `/api/avaluos/${id}/mercado/comparables/buscar-ia?tipo=TERRENO_VENTA`],
   ["POST", (id) => `/api/avaluos/${id}/mercado/comparables/buscar-ia?tipo=TERRENO_VENTA`, { json: { text: "Terrenos en venta en Villa Ejemplo, Jalisco" } }],
@@ -152,10 +150,10 @@ describe("organization B cannot reach organization A's valuation", () => {
     });
   }
 
-  test("write: reopen A's concluded valuation → refused and it stays concluded", async () => {
-    const response = await call(world.b.admin, "POST", `/api/avaluos/${concludedTarget}/reopen`, { json: reopenPayload });
-    // Nobody reopens (lifecycle-rules.ts): the same 409 for any id, so it tells nothing about A's valuation.
-    assert.equal(response.status, 409, describeCall("org B admin POST reopen", response));
+  test("write: there is no way to reopen A's concluded valuation, and it stays concluded", async () => {
+    const response = await call(world.b.admin, "POST", `/api/avaluos/${concludedTarget}/reopen`, { json: {} });
+    // Closed for good (Terms 10.1): the route does not exist, for any id.
+    assert.equal(response.status, 404, describeCall("org B admin POST reopen", response));
     const row = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: concludedTarget }, select: { BBloqueado: true } });
     assert.equal(row.BBloqueado, true);
   });

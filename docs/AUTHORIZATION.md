@@ -15,7 +15,6 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `editValuations` | `AVALUO_EDITAR` |
 | `reviewValuations` | `AVALUO_REVISAR` |
 | `concludeValuations` | `AVALUO_CONCLUIR` |
-| `reopenValuations` | `AVALUO_REABRIR` |
 | `exportValuations` | `AVALUO_EXPORTAR` |
 | `purgeValuations` | `AVALUO_ELIMINAR_DEFINITIVO` (migración 059; solo `ADMINISTRADOR`) |
 | `manageUsers` | `USUARIO_ADMINISTRAR` |
@@ -39,7 +38,6 @@ Las claves están en `AUTH_PERMISSIONS` (`src/features/auth/model.ts`):
 | `GET /api/organizacion/despacho/identificacion-avaluos` | `AVALUO_VER` |
 | `PUT /api/organizacion/despacho/identificacion-avaluos` y `PUT /api/organizacion/despacho/estados-avaluos` | `USUARIO_ADMINISTRAR` |
 | `POST /api/avaluos/[id]/conclude` | `AVALUO_CONCLUIR` |
-| `POST /api/avaluos/[id]/reopen` | `AVALUO_REABRIR` |
 | `GET /api/avaluos/[id]/export` | `AVALUO_EXPORTAR` |
 | `GET /api/exportar/avaluos` («Exportar a Excel» de la lista), `GET /api/avaluos/[id]/historial` | `AVALUO_VER` |
 | `GET /api/avaluos/[id]/historial/pdf/[fileId]` y `/avaluos/<uuid>/dictamen?version=<n>` (versión anterior en solo lectura) | `AVALUO_EXPORTAR` |

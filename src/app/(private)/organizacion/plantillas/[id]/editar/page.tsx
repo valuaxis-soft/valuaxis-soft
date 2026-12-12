@@ -6,9 +6,12 @@ import { hasPermission } from "@/features/auth/permissions";
 import { getCustomUnits, getLetterhead } from "@/features/firm/firm.service";
 import { EditLockGate } from "@/features/edit-lock/components/edit-lock-gate";
 import { canReleaseEditLock, currentEditLock } from "@/features/edit-lock/edit-lock.service";
+import { PrivateFooter } from "@/features/legal/components/private-footer";
+import { supportContact } from "@/features/support/support-contact";
 import { TemplateEditor } from "@/features/valuations/components/template-editor";
 import { getValuationCreationCatalogs } from "@/features/valuations/services/valuation-catalogs.service";
 import { getValuationTemplate } from "@/features/valuations/services/valuation-template.service";
+import { env } from "@/lib/env";
 import { requireSession } from "@/security/guards/require-session";
 
 export const metadata: Metadata = { title: "Editar plantilla" };
@@ -39,7 +42,8 @@ export default async function TemplateEditorPage({ params, searchParams }: {
 
   return (
     // The editor needs a fixed-height shell, as in /workspace: its panels scroll on their own.
-    <div className="flex h-dvh flex-col overflow-y-auto overscroll-none">
+    <div className="flex h-dvh flex-col">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none">
       <EditLockGate
         key={id}
         object="PLANTILLA"
@@ -63,6 +67,8 @@ export default async function TemplateEditorPage({ params, searchParams }: {
         propertyTypes={catalogs.propertyTypes}
       />
       </EditLockGate>
+      </div>
+      <PrivateFooter contact={supportContact(env.SUPPORT_WHATSAPP)} variant="strip" />
     </div>
   );
 }

@@ -18,7 +18,7 @@ const source = (path: string) => readFileSync(path, "utf8");
 test("the export notice reads exactly as the lawyer wrote it", () => {
   assert.equal(
     EXPORT_NOTICE_TEXT,
-    "El reporte es suyo. Usted responde de sus datos, criterios, conclusiones y firma, y de conservarlo por el plazo que le exijan sus obligaciones profesionales.",
+    "El Reporte es suyo. Usted responde de sus datos, criterios, conclusiones y firma, y de conservarlo por el plazo que le exijan sus obligaciones profesionales.",
   );
   assert.equal(EXPORT_NOTICE_CONFIRM, "Exportar");
   assert.equal(EXPORT_NOTICE_CANCEL, "Cancelar");

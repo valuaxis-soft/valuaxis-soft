@@ -3,11 +3,11 @@ import { after, test } from "node:test";
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
 import {
   concludeValuation,
-  reopenValuation,
   saveValuationSections,
   type CaratulaPayload,
 } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -60,7 +60,7 @@ test("a reopened valuation starts with the focus of the concluded version, which
   await save(fixture, { fechaAvaluo: "2027-09-28", mesesVigencia: 6, firmas: [signer], enfoqueImagenPrincipal: { x: 35, y: 10 } });
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
   const concluded = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: fixture.user,

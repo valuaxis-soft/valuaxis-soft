@@ -4,7 +4,6 @@ import { getCanonicalSectionKey, getOrderedValuationSections, sectionKeyToWorksp
 import {
   concludeValuation,
   initializeWorkingVersionStructure,
-  reopenValuation,
   saveValuationSections,
   ValuationWorkflowError,
   type SectionPayload,
@@ -15,8 +14,6 @@ import { createValuationFixture, prisma } from "./support";
 after(() => prisma.$disconnect());
 
 type Fixture = Awaited<ReturnType<typeof createValuationFixture>>;
-
-const REOPEN = { reason: "Corrección de superficie", acceptedText: "Acepto reabrir el avalúo" };
 
 /** Rejects with a ValuationWorkflowError of `status` (and `message`, when given). */
 async function rejectsWith(promise: Promise<unknown>, status: number, message?: string | RegExp) {
@@ -53,8 +50,6 @@ const save = (fixture: Fixture, sections: SectionPayload[] = document(), user = 
   saveValuationSections({ publicId: fixture.publicId, organizationId, user, sections });
 const conclude = (fixture: Fixture, organizationId = fixture.organizationId) =>
   concludeValuation({ publicId: fixture.publicId, organizationId, user: fixture.user });
-const reopen = (fixture: Fixture, input: Partial<typeof REOPEN> = {}, organizationId = fixture.organizationId) =>
-  reopenValuation({ publicId: fixture.publicId, organizationId, user: fixture.user, ...REOPEN, ...input });
 const avaluo = (fixture: Fixture) => prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
 
 /** Live nodes of a version, by the editor's id (the payload's id). */
@@ -73,7 +68,7 @@ async function liveNodes(versionId: number) {
 /*  Tenant isolation                                                   */
 /* ------------------------------------------------------------------ */
 
-test("another organization can neither save, conclude nor reopen a valuation, and nothing changes", async () => {
+test("another organization can neither save nor conclude a valuation, and nothing changes", async () => {
   const fixture = await createValuationFixture();
   const intruder = await createValuationFixture();
   await save(fixture);
@@ -82,22 +77,20 @@ test("another organization can neither save, conclude nor reopen a valuation, an
   await rejectsWith(save(fixture, document({ value: "1.00" }), intruder.user, intruder.organizationId), 404, "Avaluo no encontrado");
   await rejectsWith(conclude(fixture, intruder.organizationId), 404);
   await conclude(fixture);
-  await rejectsWith(reopen(fixture, {}, intruder.organizationId), 404);
 
   const after = await avaluo(fixture);
   assert.equal(after.IdVersionFinal, before.IdVersionTrabajo, "only the owner concluded it");
-  assert.equal(after.IdVersionTrabajo, null, "the intruder did not reopen it");
+  assert.equal(after.IdVersionTrabajo, null);
   const nodes = await liveNodes(after.IdVersionFinal!);
   assert.equal(nodes.get("concepto-valor-unitario")?.valores[0]?.SValorTexto, "7,000.00", "the intruder's value was not saved");
 });
 
-test("a deleted valuation cannot be saved, concluded or reopened", async () => {
+test("a deleted valuation cannot be saved nor concluded", async () => {
   const fixture = await createValuationFixture();
   await save(fixture);
   await prisma.avaluo.update({ where: { UIdentificadorPublico: fixture.publicId }, data: { BActivo: false, DFechaEliminacion: new Date() } });
   await rejectsWith(save(fixture), 404);
   await rejectsWith(conclude(fixture), 404);
-  await rejectsWith(reopen(fixture), 404);
 });
 
 /* ------------------------------------------------------------------ */
@@ -197,96 +190,6 @@ test("a concluded valuation rejects edits and keeps its content", async () => {
   await rejectsWith(save(fixture, document({ value: "9,999.00" })), 409, "El avaluo esta bloqueado");
   const { IdVersionFinal } = await avaluo(fixture);
   assert.equal((await liveNodes(IdVersionFinal!)).get("concepto-valor-unitario")?.valores[0]?.SValorTexto, "7,000.00");
-});
-
-/* ------------------------------------------------------------------ */
-/*  Reopen                                                             */
-/* ------------------------------------------------------------------ */
-
-test("reopening needs a reason and the accepted terms", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture);
-  await conclude(fixture);
-  await rejectsWith(reopen(fixture, { reason: "   " }), 400, "El motivo es obligatorio");
-  await rejectsWith(reopen(fixture, { acceptedText: "" }), 400, "La aceptacion de terminos es obligatoria");
-  assert.equal((await avaluo(fixture)).BBloqueado, true, "still concluded");
-});
-
-test("a valuation that was never concluded cannot be reopened", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture);
-  await rejectsWith(reopen(fixture), 409, "No existe version final para reabrir");
-});
-
-test("reopening creates the next version from the final one and records who, why and what was accepted", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture);
-  await conclude(fixture);
-  const concluded = await avaluo(fixture);
-  const result = await reopen(fixture);
-
-  const after = await avaluo(fixture);
-  assert.equal(after.BBloqueado, false);
-  assert.equal(after.DFechaBloqueo, null);
-  assert.equal(after.INumeroVersionActual, concluded.INumeroVersionActual + 1);
-  assert.equal(after.IdVersionFinal, concluded.IdVersionFinal, "the final version stays as it was");
-  assert.ok("versionId" in result && after.IdVersionTrabajo === result.versionId);
-  const version = await prisma.versionAvaluo.findUniqueOrThrow({ where: { IdVersionAvaluo: after.IdVersionTrabajo! }, include: { estadoVersionAvaluo: true } });
-  assert.equal(version.IdVersionOrigen, concluded.IdVersionFinal);
-  assert.equal(version.INumeroVersion, after.INumeroVersionActual);
-  assert.equal(version.SMotivoReapertura, REOPEN.reason);
-  assert.equal(version.STextoAceptacion, REOPEN.acceptedText);
-  assert.equal(version.BTerminosAceptados, true);
-  assert.equal(version.estadoVersionAvaluo.BPermiteEdicion, true);
-  const reopening = await prisma.reaperturaAvaluo.findFirstOrThrow({ where: { IdAvaluo: after.IdAvaluo } });
-  assert.deepEqual(
-    [reopening.IdVersionAnterior, reopening.IdVersionNueva, reopening.IdUsuario, reopening.SMotivo, reopening.STextoAceptado],
-    [concluded.IdVersionFinal, after.IdVersionTrabajo, fixture.user.id, REOPEN.reason, REOPEN.acceptedText],
-  );
-  const history = await prisma.estadoAvaluoHistorial.findMany({ where: { IdAvaluo: after.IdAvaluo }, orderBy: { IdEstadoAvaluoHistorial: "asc" } });
-  assert.equal(history.length, 2);
-  assert.equal(history[1].SMotivo, REOPEN.reason);
-  assert.equal(history[1].IdVersionAvaluo, after.IdVersionTrabajo);
-});
-
-test("reopening an open valuation does nothing", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture);
-  await conclude(fixture);
-  await reopen(fixture);
-  const open = await avaluo(fixture);
-  assert.deepEqual(await reopen(fixture), { id: fixture.publicId, alreadyOpen: true });
-  const after = await avaluo(fixture);
-  assert.equal(after.IdVersionTrabajo, open.IdVersionTrabajo);
-  assert.equal(after.INumeroVersionActual, open.INumeroVersionActual);
-  assert.equal(await prisma.reaperturaAvaluo.count({ where: { IdAvaluo: after.IdAvaluo } }), 1);
-});
-
-test("conclude, reopen, edit, conclude again: each final version keeps its own content", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture, document({ value: "100.00" }));
-  await conclude(fixture);
-  const first = (await avaluo(fixture)).IdVersionFinal!;
-  await reopen(fixture);
-  await save(fixture, document({ value: "200.00" }));
-  await conclude(fixture);
-  const second = await avaluo(fixture);
-
-  assert.notEqual(second.IdVersionFinal, first);
-  assert.equal(second.INumeroVersionActual, 2);
-  assert.equal((await liveNodes(first)).get("concepto-valor-unitario")?.valores[0]?.SValorTexto, "100.00");
-  assert.equal((await liveNodes(second.IdVersionFinal!)).get("concepto-valor-unitario")?.valores[0]?.SValorTexto, "200.00");
-  await reopen(fixture);
-  assert.equal((await avaluo(fixture)).INumeroVersionActual, 3);
-});
-
-test("a reopened valuation is in the REABIERTO status", async () => {
-  const fixture = await createValuationFixture();
-  await save(fixture);
-  await conclude(fixture);
-  await reopen(fixture);
-  const after = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId }, include: { estadoAvaluo: true } });
-  assert.equal(after.estadoAvaluo.SClave, "REABIERTO");
 });
 
 /* ------------------------------------------------------------------ */

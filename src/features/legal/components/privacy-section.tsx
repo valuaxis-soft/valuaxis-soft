@@ -11,7 +11,8 @@ import { api, SessionExpiredError } from "@/lib/api-client";
 import { CONSENT_EVENT_LABELS, OPTIONAL_CONSENT_BOX, OPTIONAL_CONSENT_KEYS, type OptionalConsentKey, type OptionalConsents } from "../consent-rules";
 import type { PrivacyHistoryEntry } from "../consent.service";
 import { LEGAL_DOCUMENT_TITLES, isLegalDocumentKey, legalDocumentHref } from "../legal-documents";
-import { BROWSER_STORAGE_INVENTORY, COOKIE_INVENTORY } from "../privacy-facts";
+import { BROWSER_STORAGE_INVENTORY, CAMPAIGN_COOKIE_INVENTORY, COOKIE_INVENTORY } from "../privacy-facts";
+import { CookiePreferencesButton } from "./cookie-consent";
 
 /**
  * «Privacidad» in «Mi cuenta» (matrix 1.10): casillas 2 to 4, changed at once
@@ -131,7 +132,11 @@ export function PrivacySection({
 
         <section className="grid gap-2" aria-labelledby="privacidad-cookies">
           <h3 id="privacidad-cookies" className="text-sm font-semibold">Cookies</h3>
-          <p className="text-sm text-muted-foreground">Solo usamos cookies técnicas, propias, para iniciar y mantener tu sesión. No usamos cookies de analítica ni de publicidad.</p>
+          <p className="text-sm text-muted-foreground">
+            Las cookies técnicas, propias, inician y mantienen tu sesión; no requieren consentimiento. Las cookies y píxeles de medición de campañas (el píxel de
+            Meta y las etiquetas de Google) solo se activan si los aceptas en el aviso de cookies, y rechazarlos no afecta el uso de la plataforma.{" "}
+            <CookiePreferencesButton className="font-medium text-brand underline underline-offset-2" />
+          </p>
           <Table data-cookie-inventory="">
             <TableHeader>
               <TableRow>
@@ -141,7 +146,7 @@ export function PrivacySection({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {COOKIE_INVENTORY.map((cookie) => (
+              {[...COOKIE_INVENTORY, ...CAMPAIGN_COOKIE_INVENTORY].map((cookie) => (
                 <TableRow key={cookie.name}>
                   <TableCell className="font-mono text-xs">{cookie.name}</TableCell>
                   <TableCell className="whitespace-normal">{cookie.purpose}</TableCell>

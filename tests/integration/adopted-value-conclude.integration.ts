@@ -1,7 +1,7 @@
 /**
  * Observation 4.12: a value adopted outside the ±30 % of the homologated mean
  * and median is saved as typed, but the server refuses to conclude while that
- * market is in the dictamen; left out of it ("Agregar al informe" off), or
+ * market is in the dictamen, and records the blocked attempt; left out of it ("Agregar al informe" off), or
  * with a value within the range, the valuation concludes.
  */
 import assert from "node:assert/strict";
@@ -68,6 +68,15 @@ test("a value adopted outside the ±30 % is saved, but the valuation does not co
   });
   const avaluo = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
   assert.equal(avaluo.BBloqueado, false, "not concluded");
+  // The blocked attempt is recorded: who, when and which market held it back (Terms 12.1, AI annex 4.4).
+  const attempts = await prisma.auditoria.findMany({ where: { SIdentificadorEntidad: fixture.publicId, SAccion: "VALUATION_CONCLUDE" } });
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].SResultado, "RECHAZADO");
+  assert.equal(attempts[0].IdUsuario, fixture.user.id);
+  assert.deepEqual(
+    [(attempts[0].JMetadatos as Record<string, unknown>).motivo, (attempts[0].JMetadatos as Record<string, unknown>).mercados],
+    ["VALOR_ADOPTADO_FUERA_DE_RANGO", "TERRENO_VENTA"],
+  );
 
   await adopt(fixture, 10_500);
   const concluded = await conclude(fixture);

@@ -225,7 +225,7 @@ test("sign-in cannot start when Google is not configured", async () => {
 test("a new Google user gets a verified account without password, a personal space and a session", async () => {
   const claims = googleAccount();
   const { browser, started, result } = await signInWithGoogle(claims, "/avaluos/nuevo");
-  assert.deepEqual(result, { redirectTo: "/avaluos/nuevo" });
+  assert.deepEqual(result, { redirectTo: "/avaluos/nuevo", created: true });
 
   const user = await prisma.usuario.findUniqueOrThrow({
     where: { SCorreo: claims.email },
@@ -535,7 +535,7 @@ test("ensuring a membership reuses the first active one and never duplicates the
 
 test("signing up with Google from «Crear cuenta» records the boxes, the profile and the ALTA entry when the account is created", async () => {
   const registration = {
-    profile: { phone: "+523300001111", cedula: "1234567", specialty: "Maquinaria y equipo" },
+    profile: { phone: "+523300001111", cedula: "1234567", specialty: "Maquinaria y equipo", rfc: "GAPA800101AB1", municipality: "Zapopan", state: "Jalisco" },
     optional: { comercial: true, boletin: false, estadistica: false },
     documents: [
       { documento: "terminos" as const, version: 1, publicable: false, hash: "a".repeat(64), id: 1 },
@@ -556,7 +556,7 @@ test("signing up with Google from «Crear cuenta» records the boxes, the profil
   await callback(browser, { code: consent(started, claims), state: started.state, ip });
   const user = await prisma.usuario.findUniqueOrThrow({ where: { SCorreo: claims.email } });
   assert.equal(user.STelefono, "+523300001111");
-  assert.deepEqual(user.JPerfilProfesional, { cedula: "1234567", especialidad: "Maquinaria y equipo" });
+  assert.deepEqual(user.JPerfilProfesional, { cedula: "1234567", especialidad: "Maquinaria y equipo", rfc: "GAPA800101AB1", municipio: "Zapopan", estado: "Jalisco" });
   const entries = await prisma.bitacoraConsentimiento.findMany({ where: { IdUsuario: user.IdUsuario } });
   assert.equal(entries.length, 1);
   assert.equal(entries[0].SEvento, "ALTA");
@@ -591,7 +591,7 @@ test("signing up with Google from an invitation enters the firm at once, and onl
     },
   });
   const registration = {
-    profile: { phone: "+523312345678", specialty: "Inmuebles" },
+    profile: { phone: "+523312345678", specialty: "Inmuebles", rfc: "GAPA800101AB1", municipality: "Zapopan", state: "Jalisco" },
     optional: { comercial: false, boletin: false, estadistica: false },
     documents: [],
     ip: null,
@@ -611,11 +611,11 @@ test("signing up with Google from an invitation enters the firm at once, and onl
 
   // Another Google account: no member, and the invitation's page explains it.
   const stranger = await signUp(googleAccount());
-  assert.deepEqual(stranger.result, { redirectTo: returnTo });
+  assert.deepEqual(stranger.result, { redirectTo: returnTo, created: true });
   assert.equal(stranger.user.miembros.some((member) => member.IdOrganizacion === organization.IdOrganizacion), false);
 
   const { result, user } = await signUp(invited);
-  assert.deepEqual(result, { redirectTo: "/dashboard", joined: { organizationId: organization.IdOrganizacion, userId: user.IdUsuario } });
+  assert.deepEqual(result, { redirectTo: "/dashboard", joined: { organizationId: organization.IdOrganizacion, userId: user.IdUsuario }, created: true });
   assert.equal(user.miembros.find((member) => member.IdOrganizacion === organization.IdOrganizacion)?.rol.SClave, "VALUADOR");
   assert.deepEqual(user.sesiones.map((session) => session.IdOrganizacion), [organization.IdOrganizacion]);
 });

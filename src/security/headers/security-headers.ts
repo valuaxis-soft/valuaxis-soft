@@ -65,10 +65,55 @@ const PRINTED_DOCUMENT = /^\/(?:avaluos\/[^/]+\/(?:dictamen|memoria-calculo)|wor
  * data, already allowed.
  */
 export function googleMapsPage(pathname: string) {
-  return !PRINTED_DOCUMENT.test(pathname);
+  return !printedDocumentPage(pathname);
 }
 
-export function contentSecurityPolicy(options: { development: boolean; nonce: string; googleMaps?: boolean }) {
+/** The dictamen, the calculation memory and the editor's preview window: printed, so nothing from outside. */
+export function printedDocumentPage(pathname: string) {
+  return PRINTED_DOCUMENT.test(pathname);
+}
+
+/**
+ * Sources of Meta's pixel and Google's tags (Analytics and Ads), the campaign
+ * measurement of the integral privacy notice, 9.1. The proxy adds them only
+ * when the tags are configured, the page is not a printed document and the
+ * visitor has not rejected them (src/features/legal/cookie-consent.ts): before
+ * a choice the banner may still be accepted on the same page. Adding them
+ * loads nothing; only the banner's «Aceptar» writes the scripts (with
+ * 'strict-dynamic' a script the app's code inserts runs, and the hosts are
+ * for CSP2 browsers). Google's list follows its CSP guide for Google Analytics 4
+ * and Google Ads, with google.com.mx for visitors in Mexico.
+ */
+const CAMPAIGN_TAG_SOURCES: Record<string, string[]> = {
+  "script-src": ["https://connect.facebook.net", "https://www.googletagmanager.com", "https://googleads.g.doubleclick.net", "https://www.googleadservices.com"],
+  "img-src": [
+    "https://www.facebook.com",
+    "https://www.googletagmanager.com",
+    "https://*.google-analytics.com",
+    "https://googleads.g.doubleclick.net",
+    "https://*.g.doubleclick.net",
+    "https://www.googleadservices.com",
+    "https://www.google.com",
+    "https://www.google.com.mx",
+  ],
+  "connect-src": [
+    "https://connect.facebook.net",
+    "https://www.facebook.com",
+    "https://www.googletagmanager.com",
+    "https://*.google-analytics.com",
+    "https://*.analytics.google.com",
+    "https://googleads.g.doubleclick.net",
+    "https://*.g.doubleclick.net",
+    "https://pagead2.googlesyndication.com",
+    "https://www.googleadservices.com",
+    "https://www.google.com",
+    "https://www.google.com.mx",
+  ],
+  // Google Ads measures conversions in a hidden frame; 'self' keeps the frames the app had under default-src.
+  "frame-src": ["'self'", "https://td.doubleclick.net", "https://www.googletagmanager.com"],
+};
+
+export function contentSecurityPolicy(options: { development: boolean; nonce: string; googleMaps?: boolean; campaignTags?: boolean }) {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": [
@@ -90,9 +135,10 @@ export function contentSecurityPolicy(options: { development: boolean; nonce: st
     "form-action": ["'self'"],
     "object-src": ["'none'"],
   };
-  if (options.googleMaps) {
-    for (const [name, sources] of Object.entries(GOOGLE_MAPS_SOURCES)) {
-      directives[name] = [...(directives[name] ?? []), ...sources];
+  const extra = [...(options.googleMaps ? [GOOGLE_MAPS_SOURCES] : []), ...(options.campaignTags ? [CAMPAIGN_TAG_SOURCES] : [])];
+  for (const group of extra) {
+    for (const [name, sources] of Object.entries(group)) {
+      directives[name] = [...new Set([...(directives[name] ?? []), ...sources])];
     }
   }
   const policy = Object.entries(directives)

@@ -7,13 +7,16 @@ import {
   endRestriction,
   noticeSuspension,
   recordClosureByEmail,
+  recordDelivery,
   recordSuspensionResponse,
+  terminateAccount,
 } from "@/features/account/standing/account-standing.service";
 import { internalError, readJsonBody } from "@/lib/api-response";
 import { requireOperatorApi } from "@/security/guards/operator-guard";
 
 const email = z.string().trim().email("Escribe un correo válido.").max(180);
 const id = z.string().uuid();
+const note = z.string().trim().max(2000);
 const causes = Object.keys(SUSPENSION_CAUSES) as [SuspensionCause, ...SuspensionCause[]];
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -25,20 +28,24 @@ const actionSchema = z.discriminatedUnion("action", [
       cause: z.enum(causes),
       detail: z.string().trim().max(2000).optional(),
       urgent: z.boolean(),
-      blockAccess: z.boolean(),
     })
     .strict(),
   z.object({ action: z.literal("aplicar"), id }).strict(),
   z.object({ action: z.literal("respuesta"), id, response: z.string().trim().min(1, "Escribe la respuesta.").max(2000) }).strict(),
-  z.object({ action: z.literal("reactivar"), id }).strict(),
-  z.object({ action: z.literal("levantar"), id }).strict(),
+  // An inactive account: the day the person asked by email (Terms 14.1: within twelve hours).
+  z.object({ action: z.literal("reactivar"), id, requestedAt: z.iso.datetime({ offset: true }).optional(), note: note.optional() }).strict(),
+  // A suspension clarified, or an identity verified (the note says how).
+  z.object({ action: z.literal("levantar"), id, note: note.optional() }).strict(),
+  z.object({ action: z.literal("entrega"), id, detail: z.string().trim().min(1, "Escribe qué se entregó.").max(2000) }).strict(),
+  z.object({ action: z.literal("terminar"), id, detail: note.optional() }).strict(),
 ]);
 
 /**
  * The operator's actions on /operador/cuentas (docs/CUENTAS.md): record a
  * closure asked for by email, notice or apply a suspension, write down the
- * person's answer, and reactivate or lift. Operator only (OPERATOR_EMAILS);
- * anyone else gets 404. Every action is audited.
+ * person's answer or a delivery of reports, reactivate or lift, and terminate
+ * after a suspension. Operator only (OPERATOR_EMAILS); anyone else gets 404.
+ * Every action is audited.
  */
 export async function POST(request: Request) {
   try {
@@ -58,7 +65,16 @@ export async function POST(request: Request) {
             ? await applySuspension(operator, input.id)
             : input.action === "respuesta"
               ? await recordSuspensionResponse(operator, input.id, input.response)
-              : await endRestriction(operator, input.id, input.action === "reactivar" ? "REACTIVACION" : "ACLARADA");
+              : input.action === "entrega"
+                ? await recordDelivery(operator, input.id, input.detail)
+                : input.action === "terminar"
+                  ? await terminateAccount(operator, input.id, input.detail ?? null)
+                  : input.action === "reactivar"
+                    ? await endRestriction(operator, input.id, "REACTIVACION", new Date(), {
+                        requestedAt: input.requestedAt ? new Date(input.requestedAt) : null,
+                        note: input.note,
+                      })
+                    : await endRestriction(operator, input.id, "ACLARADA", new Date(), { note: input.note });
     return NextResponse.json({ data }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof AccountStandingError) return NextResponse.json({ error: error.message }, { status: error.status });

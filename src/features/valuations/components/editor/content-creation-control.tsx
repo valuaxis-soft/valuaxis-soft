@@ -18,6 +18,7 @@ import { AddSignatureItems } from "./document-signers-context";
 import type { EditorCapabilities } from "./editor-capabilities";
 import { openNextFormula } from "./formula-concept-field";
 import { UploadButton } from "./image-upload-control";
+import { ImageRightsNotice } from "../legal-notice";
 import { usePopoverDragGuard } from "./popover-drag-guard";
 import { DOCUMENT_IMAGE_ACCEPT } from "@/features/valuations/services/document-image-upload";
 import { filesAsChangeEvent } from "@/features/files/clipboard-image";
@@ -136,6 +137,7 @@ export function ContentCreationControl({
               onFiles={(files) => onAddImage(filesAsChangeEvent(files))}
             />
           ) : null}
+          {canAddImage && onAddImage && !readOnly ? <ImageRightsNotice className="px-2 py-1" /> : null}
           {canAddImage && onAddCroquis ? (
             <Button
               type="button"

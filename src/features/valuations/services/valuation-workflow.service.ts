@@ -7,7 +7,7 @@
  * - save-sections: saveValuationSections (sections, nodes, concepts, images, tables)
  * - document-nodes / document-tables: node, value and table persistence
  * - caratula: saveCaratula
- * - lifecycle: concludeValuation, reopenValuation
+ * - lifecycle: concludeValuation
  * - review: changeReviewState (enviar a revisión, aprobar, regresar a edición)
  * - db-values: database key, text and value-column helpers
  */
@@ -16,7 +16,7 @@ export type { CaratulaPayload, SectionPayload } from "./valuation-workflow/types
 export { initializeWorkingVersionStructure } from "./valuation-workflow/working-version";
 export { saveCaratula } from "./valuation-workflow/caratula";
 export { saveValuationSections } from "./valuation-workflow/save-sections";
-export { concludeValuation, reopenValuation } from "./valuation-workflow/lifecycle";
+export { concludeValuation } from "./valuation-workflow/lifecycle";
 export { changeReviewState, type ReviewAction } from "./valuation-workflow/review";
 export {
   normalizeDocumentTableColumnForPersistence,

@@ -15,6 +15,13 @@ import { printsWith } from "./print-version";
 
 const LEGEND_CONCEPT_ID = "ai-tools-legend";
 
+/** The legend as dictámenes concluded before print rule 8 print it, before the AI annex of 9 Dec 2026. */
+export const ISSUED_AI_TOOLS_LEGEND =
+  "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial, bajo la revisión y responsabilidad del valuador que lo firma.";
+
+/** The words of the legend in a document with the print rules of `version`. */
+export const aiToolsLegendText = (version: number) => (printsWith(version, 8) ? AI_TOOLS_LEGEND : ISSUED_AI_TOOLS_LEGEND);
+
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Which titles hold declarations and limiting conditions, the closest first. */
@@ -24,7 +31,8 @@ const TITLES: ReadonlyArray<(title: string) => boolean> = [
   (title) => title.includes("declaraciones"),
 ];
 
-type Target = { sectionId: string; blockId: string; apartadoId?: string };
+/** Where the legend prints, and its words (those of the document's print rules; the current ones by default). */
+type Target = { sectionId: string; blockId: string; apartadoId?: string; legend?: string };
 
 const SECTIONS: readonly string[] = ["CONCLUSIONES", "CONSIDERACIONES"];
 
@@ -54,16 +62,16 @@ export function aiToolsLegendTarget(sections: readonly AppSection[]): Target | n
 }
 
 /** The legend as one more item of the list: with the next number where the items are numbered («13:»), a paragraph otherwise. */
-function legendConcept(concepts: readonly Concept[]): Concept {
+function legendConcept(concepts: readonly Concept[], legend: string): Concept {
   const numbers = concepts.filter(conceptPrints).map((concept) => /^(\d+)\s*[.:)-]?$/.exec(concept.label.trim())?.[1]);
   const numbered = numbers.length > 0 && numbers.every(Boolean);
   return numbered
-    ? { id: LEGEND_CONCEPT_ID, label: String(Math.max(...numbers.map(Number)) + 1), value: AI_TOOLS_LEGEND, type: "longText", enabled: true, layoutSpan: "full" }
-    : { id: LEGEND_CONCEPT_ID, label: "", value: AI_TOOLS_LEGEND, type: "paragraph", enabled: true };
+    ? { id: LEGEND_CONCEPT_ID, label: String(Math.max(...numbers.map(Number)) + 1), value: legend, type: "longText", enabled: true, layoutSpan: "full" }
+    : { id: LEGEND_CONCEPT_ID, label: "", value: legend, type: "paragraph", enabled: true };
 }
 
-function withLegend<T extends Block | Apartado>(container: T): T {
-  const concept = legendConcept(container.concepts);
+function withLegend<T extends Block | Apartado>(container: T, legend: string): T {
+  const concept = legendConcept(container.concepts, legend);
   const next = { ...container, concepts: [...container.concepts, concept] };
   return { ...next, contentLayout: contentLayoutWithOwnRowFor(next, { type: "concept", id: concept.id }) };
 }
@@ -71,17 +79,19 @@ function withLegend<T extends Block | Apartado>(container: T): T {
 /** The section as it prints, with the legend when it goes in it; the same section otherwise. */
 export function sectionWithAiToolsLegend(section: AppSection, target: Target | null): AppSection {
   if (!target || section.id !== target.sectionId) return section;
+  const legend = target.legend ?? AI_TOOLS_LEGEND;
   return {
     ...section,
     blocks: section.blocks.map((block) => {
       if (block.id !== target.blockId) return block;
-      if (!target.apartadoId) return withLegend(block);
-      return { ...block, apartados: block.apartados.map((apartado) => (apartado.id === target.apartadoId ? withLegend(apartado) : apartado)) };
+      if (!target.apartadoId) return withLegend(block, legend);
+      return { ...block, apartados: block.apartados.map((apartado) => (apartado.id === target.apartadoId ? withLegend(apartado, legend) : apartado)) };
     }),
   };
 }
 
 /** Where the legend goes in a document that prints with the rules of `version`: those concluded before print it on their carátula. */
 export function aiToolsLegendPlace(sections: readonly AppSection[], version: number): Target | null {
-  return printsWith(version, 2) && printsAiToolsLegend(sections) ? aiToolsLegendTarget(sections) : null;
+  const target = printsWith(version, 2) && printsAiToolsLegend(sections) ? aiToolsLegendTarget(sections) : null;
+  return target ? { ...target, legend: aiToolsLegendText(version) } : null;
 }
