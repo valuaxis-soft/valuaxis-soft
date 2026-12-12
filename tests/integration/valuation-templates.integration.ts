@@ -648,3 +648,59 @@ test("video 9.11: a firm's template is given to another as its own, without data
   assert.deepEqual(await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: origin.organizationId, toOrganizationId: receiver.organizationId }), { status: "name-taken", name: "Casa base inventada" });
   assert.deepEqual(await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: receiver.organizationId, toOrganizationId: origin.organizationId }), { status: "not-found" });
 });
+
+test("a valuation starts from a base template of the Provider: its structure without data, all of it adaptable; another firm's template is not found", async () => {
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture);
+  const catalogs = await getValuationCreationCatalogs(fixture.organizationId);
+  const typeOf = (key: string) => catalogs.propertyTypes.find((type) => type.key?.toUpperCase() === key)?.id ?? catalogs.propertyTypes[0].id;
+  const create = (body: Record<string, unknown>) => call(jar, postValuation as Handler, "POST", "/api/avaluos", {
+    title: "Casa inventada",
+    clientName: "Cliente Inventado",
+    appraisalTypeId: catalogs.appraisalTypes[0].id,
+    propertyTypeId: catalogs.propertyTypes[0].id,
+    operationTypeId: catalogs.operationTypes[0].id,
+    ...body,
+  });
+
+  for (const [baseTemplate, appraisalClass, essence, kind] of [
+    ["TERRENO_URBANO_CONSTRUCCION", "INMUEBLE", "Casa habitación", "CASA_HABITACION"],
+    ["EQUIPO_MAQUINARIA", "MAQUINARIA", "Retroexcavadora", "MAQUINARIA_EQUIPO"],
+  ] as const) {
+    const created = await create({ baseTemplate, appraisalClass, essence, propertyTypeId: typeOf(kind) });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const publicId = (created.body!.data as { publicId: string }).publicId;
+    const sections = await load(publicId, fixture.organizationId);
+    const row = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: publicId }, select: { IdPlantillaAvaluo: true } });
+    assert.equal(row.IdPlantillaAvaluo, null, "a base template is the platform's, not a template of the firm");
+    // Outside the carátula (which takes this valuation's own title, client, date and signer) nothing is written.
+    const written = sections.filter((section) => section.id !== "caratula").flatMap((section) => section.blocks.filter((block) => !block.id.startsWith("motor-"))
+      .flatMap((block) => [block, ...block.apartados]).flatMap((container) => [
+        ...container.concepts.filter((concept) => concept.value.trim() && !concept.calculationKey).map((concept) => `${section.id} › ${concept.label}: ${concept.value}`),
+        ...container.images.filter((image) => image.src.trim()).map((image) => `${section.id} › ${image.title}`),
+      ]));
+    assert.deepEqual(written, [], baseTemplate);
+    const caratula = sections.find((section) => section.id === "caratula")!;
+    assert.ok(caratula.blocks.length > 2, `${baseTemplate}: the carátula's structure`);
+
+    // The appraiser adapts it all: renames, removes and adds, and captures his own information.
+    const adapted = sections.map((section): AppSection => section.id === "consideraciones"
+      ? { ...section, title: "MIS CONSIDERACIONES", titleEdited: true, blocks: [{ ...section.blocks[0], title: "PROPIAS", apartados: [], concepts: [{ id: "propio-1", label: "Nota propia", value: "Información capturada por el valuador", enabled: true }] }] }
+      : section);
+    await save({ ...fixture, publicId }, [...adapted, createCustomSection()], publicId);
+    const reread = (await load(publicId, fixture.organizationId)).find((section) => section.id === "consideraciones")!;
+    assert.equal(reread.title, "MIS CONSIDERACIONES");
+    assert.deepEqual(reread.blocks.map((block) => [block.title, block.apartados.length, block.concepts.map((concept) => concept.value)]), [["PROPIAS", 0, ["Información capturada por el valuador"]]]);
+  }
+
+  // Templates are not shared between accounts: another firm's id is not found.
+  const other = await createValuationFixture();
+  const foreign = await prisma.plantillaAvaluo.create({
+    data: { IdOrganizacion: other.organizationId, IdTipoAvaluo: catalogs.appraisalTypes[0].id, SNombre: "De otra cuenta" },
+    select: { IdPlantillaAvaluo: true },
+  });
+  const refused = await create({ templateId: foreign.IdPlantillaAvaluo });
+  assert.equal(refused.status, 400);
+  assert.equal((refused.body as { code?: string }).code, "TEMPLATE_MISSING");
+  assert.equal((await create({ baseTemplate: "PLANTILLA_INVENTADA" })).status, 400, "only the two base templates");
+});

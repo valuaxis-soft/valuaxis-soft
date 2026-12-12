@@ -63,10 +63,10 @@ test("a new valuation numbers its menu as its dictamen, and a first visit to the
     if (request.method() === "PUT" && /\/api\/avaluos\/[^/]+\/full$/.test(request.url())) documentSaves.push(request.url());
   });
 
-  // «Nuevo avalúo» with what the screen proposes: the default template.
+  // «Nuevo avalúo» with what the screen proposes: the base template of its class.
   await page.goto(`${origin}/workspace?action=new`, { waitUntil: "load", timeout: 120_000 });
   // The form answers once hydrated: the template it proposes is chosen by then.
-  await page.waitForFunction(() => (document.querySelector("#create-valuation-template") as HTMLSelectElement | null)?.value, null, { timeout: 60_000 });
+  await page.waitForFunction(() => Boolean(document.querySelector("[data-base-template] input:checked")), null, { timeout: 60_000 });
   await page.waitForTimeout(1000);
   await page.getByPlaceholder("Ej. Casa en Providencia").fill("Casa inventada E2E");
   await page.getByPlaceholder("Persona o empresa que lo solicita").fill("Cliente Inventado");

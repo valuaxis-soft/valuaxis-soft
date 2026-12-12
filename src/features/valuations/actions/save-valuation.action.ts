@@ -38,6 +38,8 @@ import {
 } from "@/features/valuations/services/property-kinds";
 import { inheritedTextsOf } from "@/features/valuations/services/template-texts";
 import { templateDocumentForCreation } from "@/features/valuations/services/valuation-template.service";
+import { baseTemplateSections } from "@/features/valuations/services/base-template-document";
+import type { BaseTemplateKey } from "@/features/valuations/services/base-templates";
 import {
   classOfPropertyKind,
   essenceKey,
@@ -82,6 +84,8 @@ export type SaveValuationInput = {
   propertyTypeId?: number;
   operationTypeId?: number;
   templateId?: number | null;
+  /** A base template of the Provider to start from (base-templates.ts); then `templateId` is not read. */
+  baseTemplate?: BaseTemplateKey | null;
   responsibleUserId?: number | null;
   status?: string;
 };
@@ -215,7 +219,7 @@ export async function saveValuation(input: SaveValuationInput) {
       prisma.tipoOperacion.findFirst({
         where: { IdTipoOperacion: input.operationTypeId, BActivo: true },
       }),
-      input.templateId
+      input.templateId && !input.baseTemplate
         ? prisma.plantillaAvaluo.findFirst({
             where: {
               IdPlantillaAvaluo: input.templateId,
@@ -246,11 +250,13 @@ export async function saveValuation(input: SaveValuationInput) {
     if (!tipoAvaluo) return missingCatalog("CATALOG_TYPE_APPRAISAL_MISSING", "Tipo de avaluo");
     if (!tipoInmueble) return missingCatalog("CATALOG_PROPERTY_TYPE_MISSING", "Tipo de inmueble");
     if (!tipoOperacion) return missingCatalog("CATALOG_OPERATION_TYPE_MISSING", "Tipo de operacion");
-    if (input.templateId && !plantilla) return missingCatalog("TEMPLATE_MISSING", "Plantilla");
-    // A template of the firm's own carries a whole document: it starts valuations of any type.
-    const templateDocument = plantilla && !plantilla.BEsSistema
-      ? await templateDocumentForCreation(prisma, plantilla.IdPlantillaAvaluo, user.organizationId)
-      : null;
+    if (input.templateId && !input.baseTemplate && !plantilla) return missingCatalog("TEMPLATE_MISSING", "Plantilla");
+    // A base template is a structure without data; a template of the firm's own carries a whole document: both start valuations of any type.
+    const templateDocument = input.baseTemplate
+      ? { sections: baseTemplateSections(input.baseTemplate, tipoInmueble.SClave, essence), valuationTexts: [] as string[], coverImage: null }
+      : plantilla && !plantilla.BEsSistema
+        ? await templateDocumentForCreation(prisma, plantilla.IdPlantillaAvaluo, user.organizationId)
+        : null;
     const templateSections = templateDocument?.sections ?? null;
     if (input.templateId && !templateSections && plantilla?.IdTipoAvaluo !== tipoAvaluo.IdTipoAvaluo) {
       return missingCatalog("TEMPLATE_NOT_APPLICABLE", "Plantilla aplicable al tipo seleccionado");

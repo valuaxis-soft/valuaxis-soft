@@ -116,6 +116,15 @@ Desde el 12 dic 2026 (versión 2 de los documentos). El aviso integral, 9.1, dis
 - **Qué se mide:** la visita a cada página (PageView / `page_view`, la dirección sin su consulta) y tres eventos estándar: registro completado (`CompleteRegistration` / `sign_up`: al crear la cuenta con correo o con Google), inicio de pago (`InitiateCheckout` / `begin_checkout`: al pulsar el pago con tarjeta o una suscripción en «Plan y facturación») y pago completado (`Purchase` / `purchase`: cuando Stripe confirma la compra o la suscripción al volver). Los eventos de pago van con moneda MXN y sin monto. Los eventos automáticos de Meta (clics, metadatos) van apagados (`autoConfig`), y una página cuya dirección lleva un secreto o una referencia (`token`, `invitacion`, `session_id`, `code`, `state`) no carga nada ni reporta su visita, porque el píxel envía la dirección completa.
 - Meta y Google están en la tabla de terceros del aviso integral (6.1, «Medición de campañas», fuera de México).
 
+## Plantillas base y plantillas del usuario (matriz 1.5 bis)
+
+Términos 1.3 y 1.6; Licencia 17.3 y 17.6. Detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#plantillas-base-del-proveedor).
+
+- Dos plantillas base: «Terreno urbano con construcción» y «Equipo y maquinaria» (`base-templates.ts`). Son solo estructura: secciones, bloques, subbloques, conceptos y columnas y su orden, sin información, imágenes, valores ni datos (`base-template-document.ts`, que vacía todo lo que traiga). Las elabora Álvaro; mientras tanto son la estructura del sistema vacía.
+- Al crear un avalúo, «¿Con qué plantilla empiezas?» ofrece las dos y, si las hay, las del usuario, con el texto literal «Esta plantilla es solo una estructura para empezar. Adáptela y capture en ella su propia información.» Lo que se crea es un avalúo como cualquiera: todo se cambia, se quita o se agrega.
+- Plantillas del usuario: con o sin datos, a su elección («Guardar como plantilla»); sin datos no conservan ninguno del avalúo de origen; son de su organización y no se ven ni se usan desde otra cuenta (404 / `TEMPLATE_MISSING`).
+- Prueba: `tests/base-templates.test.ts` y la última prueba de `tests/integration/valuation-templates.integration.ts`.
+
 ## Publicar (lo hace una persona)
 
 Ver [OPERACION.md](OPERACION.md) §19. En resumen:
