@@ -15,7 +15,7 @@ import { POST as benefitsRoute } from "../../src/app/api/operador/usuarios/[id]/
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import type { AuthUser } from "../../src/features/auth/model";
 import { getBillingOverview } from "../../src/features/billing/billing.service";
-import { reconcilePackageCheckout, recordOfflinePayment, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
+import { reconcilePackageCheckout, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
 import { discountedUnitPrice } from "../../src/features/billing/credit-rules";
 import { getCreditSummary, listCreditMovements } from "../../src/features/billing/credits.service";
 import { getOperatorUserBenefits } from "../../src/features/billing/operator-benefits.service";
@@ -186,10 +186,6 @@ test("A3: a 30 % discount makes Stripe charge $119.00 per avalúo to that user, 
   assert.equal(otherSession.amountTotal, 17000);
   assert.equal(fake.writes.filter((write) => write.startsWith("price.")).length, pricesBefore, "no price was created for the discount");
 
-  // A transfer registered in the friend's name takes the discount too.
-  const transfer = await recordOfflinePayment({ organizationId: friend.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: friend.userId });
-  assert.equal(transfer.purchase.amount, discounted.total, "a transfer is priced from the unit package");
-
   // Changing it keeps the history; removing it brings back the published price.
   assert.equal((await act(jar, friend.publicId, { action: "descuento", percent: 40 })).status, 200);
   assert.equal((await act(jar, friend.publicId, { action: "quitar-descuento" })).status, 200);
@@ -267,8 +263,6 @@ test("7 Dec: the discount applies only when buying for the person's own space, i
   const firmSession = await checkoutTotal(memberInFirm);
   assert.equal(firmSession.amountTotal, 17000);
   assert.equal(firmSession.metadata.descuento_porcentaje, undefined);
-  const firmTransfer = await recordOfflinePayment({ organizationId: titular.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: member.userId });
-  assert.equal(firmTransfer.purchase.amount, listUnit.total);
 
   // In their personal space the same person keeps the discount.
   assert.equal((await getBillingOverview(member.organizationId, fake.gateway, new Date(), member.userId)).credits.discount?.percent, 30);
@@ -279,6 +273,4 @@ test("7 Dec: the discount applies only when buying for the person's own space, i
   assert.equal(titularOverview.credits.discount?.percent, 30);
   assert.equal(titularOverview.credits.unitPrice?.total, discounted.total);
   assert.equal((await checkoutTotal(titular.user)).amountTotal, 11900);
-  const titularTransfer = await recordOfflinePayment({ organizationId: titular.organizationId, credits: 1, method: "TRANSFERENCIA", reference: `REF-${randomUUID().slice(0, 8)}`, buyerUserId: titular.userId });
-  assert.equal(titularTransfer.purchase.amount, discounted.total);
 });

@@ -40,7 +40,7 @@ Los documentos del abogado (We Law: versión 1 del 15 nov 2026, versión 2 del 9
 - `/legal/<clave>`: la versión vigente, con su número, su fecha de actualización, la huella SHA-256 y la lista de versiones publicadas.
 - `/legal/<clave>/v/<n>`: la versión publicada `n` (las anteriores siguen disponibles). Un borrador solo mientras el documento no tiene ninguna publicada, y solo de los avisos de privacidad; los demás dicen «Se publicará próximamente».
 - `/legal/avisos-de-terceros`: atribuciones y licencias (`src/features/legal/third-party-notices.ts`).
-- El pie de la página pública, de los documentos y de las pantallas de acceso enlaza Términos, Aviso de privacidad, Políticas comerciales, Anexo de IA, Información disociada y Avisos de terceros (`legal-links.ts`).
+- El pie de **todas** las pantallas (la página pública, los documentos, las de acceso y las privadas) enlaza, a un clic, Términos y condiciones, Licencia de uso, Políticas comerciales, Anexo de IA, Aviso de privacidad, Información disociada y Avisos de terceros (`legal-links.ts`). En las privadas lo dibuja `PrivateFooter` (`src/app/(private)/layout.tsx`) junto con el correo, el WhatsApp y el horario de soporte; en los editores (`/workspace` y la plantilla), cuyo marco mide una pantalla, va como una línea discreta al fondo.
 
 ## Registro (matriz 1.1 y 2)
 

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Mail, MessageCircle } from "lucide-react";
+import { Clock, Mail, MessageCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardHeader } from "@/features/dashboard/components/header";
 import { PageContainer, PageHeader } from "@/features/dashboard/components/page-header";
@@ -9,8 +9,9 @@ import { nameOfValuation, namedValuationSelect } from "@/features/valuations/ser
 import { FailureReportForm } from "@/features/support/components/failure-report-form";
 import { FailureReportList } from "@/features/support/components/failure-report-list";
 import { listFailureReports } from "@/features/support/failure-report.service";
-import { SUPPORT_CONTACT, SUPPORT_HREF, SUPPORT_PENDING_TEXT, whatsappLink } from "@/features/support/support-contact";
+import { SUPPORT_HOURS, SUPPORT_HREF, supportContact } from "@/features/support/support-contact";
 import { prisma } from "@/infrastructure/database/prisma-client";
+import { env } from "@/lib/env";
 import { requireSession } from "@/security/guards/require-session";
 
 export const metadata: Metadata = { title: "Ayuda y soporte" };
@@ -34,7 +35,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
   ]);
   const options = valuations.map((valuation) => ({ id: valuation.UIdentificadorPublico, label: [nameOfValuation(valuation, display).name, valuation.SFolio].filter((text, index, all) => all.indexOf(text) === index).join(" · ") }));
   const initialValuationId = typeof requested === "string" && options.some((option) => option.id === requested) ? requested : null;
-  const whatsapp = SUPPORT_CONTACT.whatsapp ? whatsappLink(SUPPORT_CONTACT.whatsapp) : null;
+  const contact = supportContact(env.SUPPORT_WHATSAPP);
 
   return (
     <div className="min-h-dvh bg-background">
@@ -45,22 +46,25 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
           <Card data-support-contact="">
             <CardHeader>
               <CardTitle>Contacto de soporte</CardTitle>
-              <CardDescription>Para dudas, soporte y quejas.</CardDescription>
+              <CardDescription>Para dudas, fallas, quejas y aclaraciones.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-2 text-sm">
               <p className="flex items-center gap-2">
                 <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
                 <span className="font-medium">Correo:</span>
-                {SUPPORT_CONTACT.email
-                  ? <a className="text-primary underline-offset-2 hover:underline" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
-                  : <span className="text-muted-foreground">{SUPPORT_PENDING_TEXT}</span>}
+                <a className="text-primary underline-offset-2 hover:underline" href={`mailto:${contact.email}`}>{contact.email}</a>
               </p>
-              <p className="flex items-center gap-2">
-                <MessageCircle className="size-4 text-muted-foreground" aria-hidden="true" />
-                <span className="font-medium">WhatsApp:</span>
-                {whatsapp
-                  ? <a className="text-primary underline-offset-2 hover:underline" href={whatsapp} target="_blank" rel="noopener noreferrer">{SUPPORT_CONTACT.whatsapp}</a>
-                  : <span className="text-muted-foreground">{SUPPORT_PENDING_TEXT}</span>}
+              {contact.whatsapp ? (
+                <p className="flex items-center gap-2">
+                  <MessageCircle className="size-4 text-muted-foreground" aria-hidden="true" />
+                  <span className="font-medium">WhatsApp:</span>
+                  <a className="text-primary underline-offset-2 hover:underline" href={contact.whatsapp.href} target="_blank" rel="noopener noreferrer">{contact.whatsapp.number}</a>
+                </p>
+              ) : null}
+              <p className="flex items-center gap-2" data-support-hours="">
+                <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
+                <span className="font-medium">Atención personal:</span>
+                <span>{SUPPORT_HOURS}</span>
               </p>
             </CardContent>
           </Card>

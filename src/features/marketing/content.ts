@@ -138,7 +138,7 @@ export const FAQS = [
   {
     question: "¿Cuánto cuesta Valuaxis Soft?",
     answer:
-      `Crear tu cuenta no tiene costo. Pagas $${PRICE_PER_VALUATION_MXN} MXN, IVA incluido, por cada avalúo que creas, y al registrarte recibes tres avalúos de prueba sin costo para usar en tu primer mes. Pagas con tarjeta en la página segura de Stripe (Valuaxis Soft no ve ni guarda tus tarjetas) o por transferencia; no hay suscripción ni cobros recurrentes.`,
+      `Crear tu cuenta no tiene costo. Pagas $${PRICE_PER_VALUATION_MXN} MXN, IVA incluido, por cada avalúo que creas, y al registrarte recibes tres avalúos de prueba sin costo para usar en tu primer mes. Pagas únicamente en la página segura de Stripe (Valuaxis Soft no ve ni guarda tus tarjetas); no recibimos transferencias ni depósitos, y no hay suscripción ni cobros recurrentes.`,
   },
   {
     question: "¿Es para valuadores independientes o para despachos?",

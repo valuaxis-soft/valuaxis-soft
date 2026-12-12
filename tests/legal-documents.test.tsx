@@ -314,12 +314,13 @@ test("what is kept in the browser is listed too, and the draft of a valuation on
   assert.doesNotMatch(draft, /window\.localStorage/);
 });
 
-test("footers link the five documents and «Avisos de terceros», which lists OpenStreetMap and Google Maps", () => {
+test("footers link the Terms with their License, the policies, the annex, the notice, the dissociated information and «Avisos de terceros», which lists OpenStreetMap and Google Maps", () => {
   assert.deepEqual(LEGAL_FOOTER_LINKS.map((link) => link.href), [
     "/legal/terminos",
-    "/legal/privacidad-integral",
+    "/legal/licencia",
     "/legal/politicas-comerciales",
     "/legal/anexo-ia",
+    "/legal/privacidad-integral",
     "/legal/informacion-disociada",
     "/legal/avisos-de-terceros",
   ]);

@@ -43,7 +43,7 @@ import {
   failureReportSchema,
   failureResponseSchema,
 } from "../src/features/support/failure-report";
-import { SUPPORT_CONTACT, whatsappLink } from "../src/features/support/support-contact";
+import { SUPPORT_EMAIL, SUPPORT_HOURS, supportContact, whatsappLink } from "../src/features/support/support-contact";
 import { buildSupportReportHtml, buildSupportReportText } from "../src/features/notifications/templates/support-report";
 import { DEFAULT_MACHINERY_MARKET, emptyOffer } from "../src/features/valuations/calculation/machinery-types";
 import "./support/ssr-portal-shim";
@@ -319,12 +319,17 @@ test("a report's status is its last response; without one it is «Recibido»", (
   assert.equal(view.valuation, "PRB-1 · Casa");
 });
 
-test("support shows the email and WhatsApp from one module, placeholders until the owner fills them; no refunds anywhere", () => {
-  assert.deepEqual(Object.keys(SUPPORT_CONTACT).sort(), ["email", "whatsapp"]);
+test("support shows the email of the Terms, the WhatsApp of SUPPORT_WHATSAPP only when there is one, and the hours; no refunds anywhere", () => {
+  assert.equal(SUPPORT_EMAIL, "contacto@valuaxissoft.com");
+  assert.equal(SUPPORT_HOURS, "Días hábiles, de las 10:00 a las 18:00 horas");
+  assert.deepEqual(supportContact(""), { email: SUPPORT_EMAIL, whatsapp: null }, "no made-up number");
+  assert.deepEqual(supportContact("123"), { email: SUPPORT_EMAIL, whatsapp: null });
+  assert.deepEqual(supportContact(" 33 1234 5678 ").whatsapp, { number: "33 1234 5678", href: "https://wa.me/523312345678" });
   assert.equal(whatsappLink("33 1234 5678"), "https://wa.me/523312345678");
   assert.equal(whatsappLink("+52 33 1234 5678"), "https://wa.me/523312345678");
   assert.equal(whatsappLink("123"), null);
-  assert.match(source("src/app/(private)/soporte/page.tsx"), /SUPPORT_PENDING_TEXT/);
+  assert.match(source("src/app/(private)/soporte/page.tsx"), /supportContact\(env\.SUPPORT_WHATSAPP\)/);
+  assert.match(source("src/app/(private)/soporte/page.tsx"), /SUPPORT_HOURS/);
   assert.match(source("src/features/dashboard/components/user-menu.tsx"), /Ayuda y soporte/);
   const content = { reporterName: "Persona", reporterEmail: "p@ejemplo.test", organizationName: "Despacho", valuation: "", happenedOn: "2026-11-24", description: "No guardó.", hasScreenshot: false, reportsUrl: "https://ejemplo.test/operador/fallas" };
   assert.match(buildSupportReportText(content), /Fecha de la falla: 2026-11-24/);

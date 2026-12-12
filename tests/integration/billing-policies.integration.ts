@@ -22,10 +22,11 @@ import { getLegalAcceptanceContext } from "../../src/features/legal/consent.serv
 import { parseRegisterInput } from "../../src/features/auth/validations/register.schema";
 import { getBillingOverview } from "../../src/features/billing/billing.service";
 import { addOneMonth } from "../../src/features/billing/credit-rules";
-import { reconcilePackageCheckout, recordOfflinePayment, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
+import { reconcilePackageCheckout, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
 import {
   NoCreditsError,
   consumeCreditOnCreation,
+  creditPurchase,
   getCreditSummary,
   grantTrialCredits,
   listCreditMovements,
@@ -447,23 +448,28 @@ describe("purchase by unit", () => {
     assert.equal(fake.writes.filter((write) => write.startsWith("checkout")).length, 0);
   });
 
-  test("a transfer confirmed by the operator is credited once at the unit price, with its reference, and confirmed by email", async (t) => {
-    const sent = captureBillingEmails(t);
-    const { user } = await createAdmin("transferencia");
+  test("only Stripe takes payments: no way to record a transfer, and one recorded before still reads as it was paid", async () => {
+    const service = await import("../../src/features/billing/credit-packages.service");
+    assert.equal("recordOfflinePayment" in service, false, "there is no service that credits a transfer or a deposit");
+    // A transfer from before the policies of 9 Dec 2026, written as the old command wrote it.
+    const { user } = await createAdmin("transferencia-historica");
+    const pkg = await createUnitPackage();
     const reference = `SPEI-${randomUUID().slice(0, 8)}`;
-    const first = await recordOfflinePayment({ organizationId: user.organizationId, credits: 2, method: "TRANSFERENCIA", reference });
-    assert.ok(first.credited);
-    assert.equal(first.balance, 2);
-    assert.equal(first.purchase.amount, first.purchase.unitPrice * 2);
-    const again = await recordOfflinePayment({ organizationId: user.organizationId, credits: 2, method: "TRANSFERENCIA", reference });
-    assert.equal(again.credited, false);
-    assert.equal((await getCreditSummary(user.organizationId)).balance, 2);
-    assert.equal(sent.length, 1);
+    await creditPurchase({
+      organizationId: user.organizationId,
+      packageId: pkg.IdPaqueteCreditos,
+      credits: 2,
+      provider: "TRANSFERENCIA",
+      reference,
+      description: "Compra de 2 avalúos disponibles por transferencia",
+      purchase: { quantity: 2, unitPrice: 170, amount: 340, method: "TRANSFERENCIA" },
+    });
+    assert.equal((await getCreditSummary(user.organizationId)).balance, 2, "what was paid that way is kept");
     const [movement] = await listCreditMovements(user.organizationId, 1);
     assert.deepEqual([movement.purchase?.methodLabel, movement.purchase?.reference], ["Transferencia", reference]);
   });
 
-  test("the overview shows the unit price, the balance split, the transfer data placeholders and no plans on offer", async () => {
+  test("the overview shows the unit price, the balance split, no bank data and no plans on offer", async () => {
     const { user } = await createAdmin("resumen-politicas");
     await prisma.$transaction((tx) => grantTrialCredits(tx, user.organizationId));
     const overview = await getBillingOverview(user.organizationId, null);
@@ -471,8 +477,7 @@ describe("purchase by unit", () => {
     assert.equal(overview.credits.maxQuantity, 100);
     assert.deepEqual([overview.credits.balance, overview.credits.paid, overview.credits.trial?.available], [3, 0, 3]);
     assert.equal(overview.subscriptionsOffered, false);
-    assert.equal(overview.bankTransfer.ready, false);
-    assert.ok(overview.bankTransfer.rows.some((row) => row.value === "Por definir"));
+    assert.equal("bankTransfer" in overview, false, "no bank account is published (commercial policies 5.1)");
   });
 });
 
