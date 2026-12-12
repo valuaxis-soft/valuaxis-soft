@@ -87,6 +87,23 @@ test("matrix v2 1.5: a fixed line beside the box of «Pegar anuncio» and beside
   assert.match(renderToStaticMarkup(<ImageRightsNotice />), /Al subir imágenes, usted declaró al aceptar los Términos que tiene derecho a usarlas en sus avalúos\./);
 });
 
+test("Terms 7.1: the same fixed line beside every image upload of the editor too (carátula, image blocks, annexes, working notes); never printed", () => {
+  for (const [path, line] of [
+    ["src/features/valuations/components/editor/image-editor.tsx", /\{onUpload && !readOnly \? <ImageRightsNotice className="mt-1\.5" \/> : null\}/],
+    ["src/features/valuations/components/editor/content-creation-control.tsx", /\{canAddImage && onAddImage && !readOnly \? <ImageRightsNotice className="px-2 py-1" \/> : null\}/],
+    ["src/features/valuations/components/editor/caratula-editor.tsx", /\{uploadDisabled \? null : <ImageRightsNotice className="mt-1" \/>\}/],
+    ["src/features/valuations/components/editor/cover-block-editor.tsx", /\{uploadLock \? null : <ImageRightsNotice className="mt-1" \/>\}/],
+    ["src/features/valuations/components/editor/working-notes-button.tsx", /\{canUpload && room > 0 \? <ImageRightsNotice className="basis-full" \/> : null\}/],
+  ] as const) {
+    const code = source(path);
+    assert.match(code, line, path);
+    assert.equal(code.match(/<ImageRightsNotice/g)?.length, 1, `${path}: one line, not one per image`);
+  }
+  // A line that informs (the notice itself has no dialog nor checkbox, test above); on screen only: the printed document never carries it.
+  assert.match(renderToStaticMarkup(<ImageRightsNotice />), /class="[^"]*print:hidden/);
+  assert.doesNotMatch(source("src/features/valuations/components/report-preview.tsx"), /ImageRightsNotice|IMAGE_RIGHTS_NOTICE/);
+});
+
 test("the third parties' notice shows once where the solicitante, the propietario and the comparables are captured", () => {
   const panel = source("src/features/valuations/components/workspace/valuation-editor-panel.tsx");
   assert.match(panel, /props\.valuationId && \(\(isCaratula && !caratulaSettingsOnly\) \|\| isDatosGenerales\) \? <ThirdPartyDataNotice \/> : null/);

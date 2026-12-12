@@ -11,9 +11,10 @@ import { GET as getQuota } from "../../src/app/api/avaluos/[id]/ia/cupo/route";
 import { overrideAiGateway, overrideAiWebSearch } from "../../src/features/ai/ai-gateway-provider";
 import { readListingFromLink } from "../../src/features/valuations/comparable-search/listing-link.service";
 import { recordWebSearch } from "../../src/features/valuations/comparable-search/web-search-history";
-import { AI_CAP_REACHED, startWebSearch } from "../../src/features/valuations/comparable-search/web-search.service";
+import { AI_CAP_REACHED, reserveAiComparables, startWebSearch, valuationAiQuota } from "../../src/features/valuations/comparable-search/web-search.service";
 import { LISTING_TEXT_MAX } from "../../src/features/ai/listing-extraction";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
+import { findValuation } from "../../src/features/valuations/calculation/access";
 import { getMarketCalculation } from "../../src/features/valuations/calculation/market.service";
 import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { rateLimits } from "../../src/security/rate-limit/rate-limiter";
@@ -267,4 +268,57 @@ test("AI annex 1.1: «Pegar anuncio» and the search count together; at 25 both 
   const intruderJar = await signIn(intruder, "ADMINISTRADOR");
   const foreign = await withCookies(intruderJar, () => getQuota(new Request(`http://localhost/api/avaluos/${fixture.publicId}/ia/cupo`), { params: Promise.resolve({ id: fixture.publicId }) }));
   assert.equal(foreign.status, 404);
+});
+
+test("AI annex 1.1, point 3: with 24 used, two readings at once take the last place once; a failed or empty reading spends none", async () => {
+  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER });
+  // A provider that takes its time, so both requests are counted before either answers.
+  const slow: typeof fake.gateway = {
+    ...fake.gateway,
+    extract: async (prompt, schema) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return fake.gateway.extract(prompt, schema);
+    },
+  };
+  overrideAiGateway(slow);
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture, "VALUADOR");
+  const used = async () => (await valuationAiQuota(fixture.publicId, fixture.user)).used;
+  const valuation = await prisma.avaluo.findFirstOrThrow({ where: { UIdentificadorPublico: fixture.publicId }, select: { IdAvaluo: true, IdVersionTrabajo: true, IdVersionFinal: true } });
+  await recordWebSearch({
+    valuation, organizationId: fixture.organizationId, userId: fixture.user.id,
+    search: {
+      type: "TERRENO_VENTA", target: "market", request: "terrenos inventados", previous: [], kind: null, count: 5, marketNote: null,
+      discards: { listingPage: 0, unpublished: 0, extra: 0, other: 0 }, searches: 1, elapsedSeconds: 1,
+      candidates: Array.from({ length: 24 }, (_, index) => ({ key: `portal.example/${index}`, url: `https://portal.example/${index}` }) as never),
+    },
+  });
+
+  // A failed call and a text that is not a listing give their place back.
+  overrideAiGateway(createFakeAiGateway({ failure: "overloaded" }).gateway);
+  assert.equal((await post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" })).status, 503);
+  assert.equal(await used(), 24, "a failed call spends no place");
+  overrideAiGateway(createFakeAiGateway({ extraction: { otherFacts: ["Arandas, Jalisco"] } }).gateway);
+  assert.equal((await post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" })).status, 200);
+  assert.equal(await used(), 24, "a text that is not a listing spends no place");
+
+  overrideAiGateway(slow);
+  const calls = fake.prompts.length;
+  const answers = await Promise.all([
+    post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" }),
+    post(jar, fixture.publicId, "anuncio", { text: `${LISTING} Otra copia.`, type: "TERRENO_VENTA" }),
+  ]);
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 409], answers.map((answer) => answer.body.error ?? "").join(" | "));
+  assert.equal(answers.find((answer) => answer.status === 409)?.body.error, AI_CAP_REACHED);
+  assert.equal(fake.prompts.length, calls + 1, "the 26th never reached the provider");
+  assert.equal(await used(), 25);
+
+  // Many at once with one place left: exactly one takes it (the lock of the valuation, not luck).
+  const last = await prisma.busquedaComparable.findFirstOrThrow({ where: { IdAvaluo: valuation.IdAvaluo, JFiltros: { path: ["origen"], equals: "IA_ANUNCIO" } } });
+  await prisma.busquedaComparable.delete({ where: { IdBusquedaComparable: last.IdBusquedaComparable } });
+  const full = await findValuation(prisma, fixture.publicId, fixture.organizationId);
+  const takes = await Promise.allSettled(Array.from({ length: 8 }, () => reserveAiComparables(full, fixture.user, { places: 1, type: "TERRENO_VENTA", target: "market" })));
+  assert.equal(takes.filter((take) => take.status === "fulfilled").length, 1);
+  assert.ok(takes.every((take) => take.status === "fulfilled" || (take.reason instanceof Error && take.reason.message === AI_CAP_REACHED)));
+  assert.equal(await used(), 25);
 });

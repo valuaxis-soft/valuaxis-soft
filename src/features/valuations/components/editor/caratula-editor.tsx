@@ -59,6 +59,7 @@ import {
 import { VALUE_TITLE_MAX } from "@/features/valuations/metadata";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { UploadButton } from "./image-upload-control";
+import { ImageRightsNotice } from "../legal-notice";
 import { ConfigFold, ConfigHint } from "./editor-config-panel";
 
 /** 1 to 12 whole months, at the appraiser's discretion. */
@@ -335,6 +336,7 @@ function DocumentHeaderImageEditor({
         <FieldDescription className={image?.src || !firmLogoUrl ? "truncate" : undefined}>
           {image?.title || (firmLogoUrl ? "El logo del despacho («Datos del despacho»). Si subes otra imagen, cambia solo en este avalúo." : "Opcional; el logo del documento.")}
         </FieldDescription>
+        {uploadDisabled ? null : <ImageRightsNotice className="mt-1" />}
       </div>
       <div className="flex items-center gap-1">
         <UploadButton

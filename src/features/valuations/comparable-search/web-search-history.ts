@@ -113,38 +113,62 @@ const whereSearches = (valuationId: number) => ({
 }) satisfies Prisma.BusquedaComparableWhereInput;
 
 /**
+ * What marks a row as places of the 25 held while a reading of «Pegar
+ * anuncio» or a search runs (AI annex 1.1, point 3: the 26th never runs). The
+ * places are taken under a lock of the valuation before the provider is
+ * called, so two requests at once cannot both take the last one; a reading
+ * that gives a listing turns its place into the reading, and anything else
+ * gives it back. A place held longer than the longest search (a server that
+ * stopped mid-way) is not counted.
+ */
+const AI_RESERVATION_ORIGIN = "IA_RESERVA";
+/** Longer than the whole search (`WEB_SEARCH_TIMEOUT_MS`, 5 min) and a reading of a link. */
+export const AI_RESERVATION_TTL_MS = 10 * 60_000;
+
+const byOrigin = (origen: string) => ({ JFiltros: { path: ["origen"], equals: origen } }) satisfies Prisma.BusquedaComparableWhereInput;
+
+/**
  * The listings found with AI in the valuation, across its markets and the
  * searches of every version, plus the listings read with «Pegar anuncio»
- * (from their text or their link).
+ * (from their text or their link) and the places held by readings and
+ * searches still running.
  */
 export async function webListingsFound(client: Tx | typeof prisma, valuationId: number): Promise<number> {
   const total = await client.busquedaComparable.aggregate({
-    where: { IdAvaluo: valuationId, OR: [WEB_SEARCH_ORIGIN, LINK_READING_ORIGIN, PASTED_LISTING_ORIGIN].map((origen) => ({ JFiltros: { path: ["origen"], equals: origen } })) },
+    where: {
+      IdAvaluo: valuationId,
+      OR: [
+        ...[WEB_SEARCH_ORIGIN, LINK_READING_ORIGIN, PASTED_LISTING_ORIGIN].map(byOrigin),
+        { AND: [byOrigin(AI_RESERVATION_ORIGIN), { DFechaEjecucion: { gte: new Date(Date.now() - AI_RESERVATION_TTL_MS) } }] },
+      ],
+    },
     _sum: { ITotalResultados: true },
   });
   return total._sum.ITotalResultados ?? 0;
 }
 
-/** Keeps that a listing was read with AI in «Pegar anuncio», from its link or its text: it counts as one listing found. */
-export async function recordListingReading(input: {
+/**
+ * Holds `places` of the 25 for a reading or a search about to run. Called by
+ * `reserveAiComparables`, inside its transaction and under its lock. A
+ * valuation without a version yet (it never happens once it exists) keeps
+ * nothing, as its searches and readings are not kept either: null.
+ */
+export async function createAiReservation(tx: Tx, input: {
   valuation: Valuation;
   organizationId: number;
   userId: number;
-  /** «link»: the provider opened the link; «text»: the appraiser pasted the text. */
-  from: "link" | "text";
+  places: number;
   type: ComparableType | null;
   target: WebSearchTarget;
-  url: string | null;
-}): Promise<void> {
+}): Promise<bigint | null> {
   const versionId = input.valuation.IdVersionTrabajo ?? input.valuation.IdVersionFinal;
-  if (!versionId) return;
   const [kind, type] = await Promise.all([
-    prisma.tipoBusquedaGeografica.findFirst({ where: { SClave: GEOGRAPHIC_KIND }, select: { IdTipoBusquedaGeografica: true } }),
-    input.type ? prisma.tipoComparable.findUnique({ where: { SClave: input.type }, select: { IdTipoComparable: true } }) : null,
+    tx.tipoBusquedaGeografica.findFirst({ where: { SClave: GEOGRAPHIC_KIND }, select: { IdTipoBusquedaGeografica: true } }),
+    input.type ? tx.tipoComparable.findUnique({ where: { SClave: input.type }, select: { IdTipoComparable: true } }) : null,
   ]);
-  const geographic = kind ?? await prisma.tipoBusquedaGeografica.findFirst({ orderBy: { IOrden: "asc" }, select: { IdTipoBusquedaGeografica: true } });
-  if (!geographic) return;
-  await prisma.busquedaComparable.create({
+  const geographic = kind ?? await tx.tipoBusquedaGeografica.findFirst({ orderBy: { IOrden: "asc" }, select: { IdTipoBusquedaGeografica: true } });
+  if (!versionId || !geographic) return null;
+  const row = await tx.busquedaComparable.create({
     data: {
       IdOrganizacion: input.organizationId,
       IdAvaluo: input.valuation.IdAvaluo,
@@ -152,8 +176,34 @@ export async function recordListingReading(input: {
       IdUsuario: input.userId,
       IdTipoBusquedaGeografica: geographic.IdTipoBusquedaGeografica,
       IdTipoComparable: type?.IdTipoComparable ?? null,
+      ILimiteResultados: input.places,
+      ITotalResultados: input.places,
+      JFiltros: { origen: AI_RESERVATION_ORIGIN, type: input.type, target: input.target },
+    },
+    select: { IdBusquedaComparable: true },
+  });
+  return row.IdBusquedaComparable;
+}
+
+/** Gives the held places back: the reading gave no listing, the call failed, or the search kept its own row. */
+export async function releaseAiReservation(id: bigint | null): Promise<void> {
+  if (id === null) return;
+  await prisma.busquedaComparable.deleteMany({ where: { IdBusquedaComparable: id, ...byOrigin(AI_RESERVATION_ORIGIN) } });
+}
+
+/**
+ * The held place becomes the listing read with AI in «Pegar anuncio», from
+ * its link or its text: it counts as one listing found. It keeps the link
+ * only, never the page nor the text.
+ */
+export async function confirmListingReading(id: bigint | null, input: { from: "link" | "text"; type: ComparableType | null; target: WebSearchTarget; url: string | null }): Promise<void> {
+  if (id === null) return;
+  await prisma.busquedaComparable.updateMany({
+    where: { IdBusquedaComparable: id, ...byOrigin(AI_RESERVATION_ORIGIN) },
+    data: {
       ILimiteResultados: 1,
       ITotalResultados: 1,
+      DFechaEjecucion: new Date(),
       JFiltros: {
         origen: input.from === "link" ? LINK_READING_ORIGIN : PASTED_LISTING_ORIGIN,
         type: input.type, target: input.target, url: input.url?.slice(0, 1000) ?? null,

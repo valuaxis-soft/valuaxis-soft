@@ -26,9 +26,8 @@ import type { AuthUser } from "@/features/auth/model";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { findValuation } from "../calculation/access";
 import type { ComparableType } from "../calculation/market-types";
-import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
-import { AI_CAP_REACHED, aiComparableQuota, type AiComparableQuota } from "./web-search.service";
-import { recordListingReading, type WebSearchTarget } from "./web-search-history";
+import { aiComparableQuota, reserveAiComparables, type AiComparableQuota } from "./web-search.service";
+import { confirmListingReading, releaseAiReservation, type WebSearchTarget } from "./web-search-history";
 
 /** Opening one page: the provider's reader answers in seconds, or the page is not going to open. */
 export const LINK_FETCH_TIMEOUT_MS = 45_000;
@@ -69,9 +68,10 @@ export async function readListingFromLink(
 ): Promise<ListingLinkReading> {
   await assertEditableValuation(publicId, user);
   const valuation = await findValuation(prisma, publicId, user.organizationId);
-  const quota = await aiComparableQuota(prisma, valuation);
-  if (quota.used >= quota.cap) throw new ValuationWorkflowError(AI_CAP_REACHED, 409);
   const gateway = await gatewayFor(user);
+  // The place is taken before the provider opens the page (the 26th never runs) and given back if no listing is read.
+  const reservation = await reserveAiComparables(valuation, user, { places: 1, type: input.type, target: input.target });
+  let counted = false;
   try {
     const opened = await gateway.fetchPage(input.url, { timeoutMs: LINK_FETCH_TIMEOUT_MS });
     const text = opened.page?.text.replace(/\n{3,}/g, "\n\n").trim().slice(0, LISTING_TEXT_MAX) ?? "";
@@ -90,7 +90,8 @@ export async function readListingFromLink(
       });
       throw new AiAssistError(LINK_NOT_A_LISTING, 422);
     }
-    await recordListingReading({ valuation, organizationId: user.organizationId, userId: user.id, from: "link", type: input.type, target: input.target, url: input.url });
+    await confirmListingReading(reservation.id, { from: "link", type: input.type, target: input.target, url: input.url });
+    counted = true;
     await recordUsage({
       feature: "LISTING_LINK", publicId, user, origin, usage: [opened.usage, usage], result: "EXITOSO",
       detail: { opened: 1, characters: text.length, proposed: countProposed(proposal), discarded: proposal.discarded.length },
@@ -99,6 +100,8 @@ export async function readListingFromLink(
   } catch (error) {
     logFailure("LISTING_LINK", error);
     throw error;
+  } finally {
+    if (!counted) await releaseAiReservation(reservation.id);
   }
 }
 
@@ -122,24 +125,29 @@ export async function readPastedListing(
     throw new AiAssistError(`El texto es muy corto para ser un anuncio: pega al menos ${LISTING_TEXT_MIN} caracteres.`, 422);
   }
   const valuation = await findValuation(prisma, publicId, user.organizationId);
-  const quota = await aiComparableQuota(prisma, valuation);
-  if (quota.used >= quota.cap) throw new ValuationWorkflowError(AI_CAP_REACHED, 409);
   const gateway = await gatewayFor(user);
+  // The place is taken before the text goes to the provider (the 26th never runs) and given back if it is not a listing.
+  const target = input.target ?? "market";
+  const reservation = await reserveAiComparables(valuation, user, { places: 1, type: input.type ?? null, target });
+  let counted = false;
   try {
     const { proposal, usage } = await extractListingOnce(gateway, input);
     const listing = readsAsListing(proposal);
     if (listing) {
-      await recordListingReading({
-        valuation, organizationId: user.organizationId, userId: user.id, from: "text", type: input.type ?? null, target: input.target ?? "market", url: input.url,
-      });
+      await confirmListingReading(reservation.id, { from: "text", type: input.type ?? null, target, url: input.url });
+      counted = true;
+    } else {
+      await releaseAiReservation(reservation.id);
     }
     await recordUsage({
       feature: "LISTING_EXTRACT", publicId, user, origin, usage: [usage], result: "EXITOSO",
       detail: { characters: input.text.length, proposed: countProposed(proposal), discarded: proposal.discarded.length, listing: listing ? 1 : 0 },
     });
-    return { proposal, quota: listing ? await aiComparableQuota(prisma, valuation) : quota };
+    return { proposal, quota: await aiComparableQuota(prisma, valuation) };
   } catch (error) {
     logFailure("LISTING_EXTRACT", error);
     throw error;
+  } finally {
+    if (!counted) await releaseAiReservation(reservation.id);
   }
 }

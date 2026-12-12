@@ -38,7 +38,7 @@ export function PasteListingNotice({ className, id }: { className?: string; id?:
   return <NoticeLine id={id} icon={<ClipboardPaste />} kind="paste-listing" className={className}>{PASTE_LISTING_NOTICE}</NoticeLine>;
 }
 
-/** Matrix 1.5: fixed, beside the button that uploads images; no dialog per image. */
+/** Fixed, beside every button that uploads images (Terms 7.1: every image the user uploads); no dialog per image, never printed. */
 export function ImageRightsNotice({ className }: { className?: string }) {
-  return <NoticeLine icon={<ImageIcon />} kind="image-rights" className={className}>{IMAGE_RIGHTS_NOTICE}</NoticeLine>;
+  return <NoticeLine icon={<ImageIcon />} kind="image-rights" className={cn("print:hidden", className)}>{IMAGE_RIGHTS_NOTICE}</NoticeLine>;
 }

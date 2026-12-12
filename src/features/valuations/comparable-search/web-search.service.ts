@@ -67,7 +67,16 @@ import {
   type WebListingSearchInput,
   type WebSearchSubject,
 } from "./web-listings";
-import { recordWebSearch, webListingsFound, webSearchHistory, webSearchKnownUrls, type WebSearchRound, type WebSearchTarget } from "./web-search-history";
+import {
+  createAiReservation,
+  recordWebSearch,
+  releaseAiReservation,
+  webListingsFound,
+  webSearchHistory,
+  webSearchKnownUrls,
+  type WebSearchRound,
+  type WebSearchTarget,
+} from "./web-search-history";
 
 /**
  * What the provider may do for a request of `count` listings: general
@@ -195,6 +204,33 @@ export async function aiComparableQuota(tx: Tx, valuation: Valuation): Promise<A
     return !key || !searched.has(key);
   }).length;
   return { used: found + untracked, cap: AI_COMPARABLES_PER_VALUATION, cards: cards.length };
+}
+
+/** The lock that puts the requests of one valuation in line to take its places of the 25. */
+const AI_QUOTA_LOCK_NAMESPACE = 7264;
+
+/**
+ * Takes up to `places` of the 25 comparables with AI of the valuation before
+ * the provider is called (AI annex 1.1, point 3: the 26th never runs). The
+ * count and the taking happen in one transaction under a lock of the
+ * valuation, so two requests at once with 24 used cannot both pass. The
+ * caller gives the places back (`releaseAiReservation`) when the call fails or
+ * gives nothing; with none left, 409.
+ */
+export async function reserveAiComparables(
+  valuation: Valuation,
+  user: Pick<AuthUser, "id" | "organizationId">,
+  input: { places: number; type: ComparableType | null; target: WebSearchTarget },
+): Promise<{ id: bigint | null; places: number }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${AI_QUOTA_LOCK_NAMESPACE}::int, ${valuation.IdAvaluo}::int)`;
+    const quota = await aiComparableQuota(tx, valuation);
+    const left = quota.cap - quota.used;
+    if (left <= 0) throw new ValuationWorkflowError(AI_CAP_REACHED, 409);
+    const places = Math.max(1, Math.min(input.places, left));
+    const id = await createAiReservation(tx, { valuation, organizationId: user.organizationId, userId: user.id, places, type: input.type, target: input.target });
+    return { id, places };
+  });
 }
 
 /** The count of the valuation's comparables with AI, for the screen of the comparables. */
@@ -404,7 +440,7 @@ function pageReader(gateway: AiGateway, maxPages: number) {
 
 type SearchInput = WebListingSearchInput & { target: WebSearchTarget };
 
-async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
+async function runJob(job: Job, input: SearchInput, origin: RequestOrigin, reservation: bigint | null) {
   try {
     const gateway = await getAiGateway();
     if (!gateway) throw new AiAssistError(AI_NOT_ENABLED, 503);
@@ -489,6 +525,8 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
       console.error("[AI] COMPARABLE_SEARCH history not kept", error);
       return null;
     });
+    // The search kept counts its listings now: the places held for it are given back before the count is answered.
+    await releaseAiReservation(reservation);
     const marked = await withExisting(job.valuationId, job.organizationId, candidates);
     job.outcome = {
       status: "done",
@@ -513,6 +551,8 @@ async function runJob(job: Job, input: SearchInput, origin: RequestOrigin) {
       : "No se pudo completar la búsqueda con IA. Intenta de nuevo.";
     job.outcome = { status: "failed", error: message };
   } finally {
+    // The listings found are counted by the search kept; a failed search spends no place.
+    await releaseAiReservation(reservation).catch((error: unknown) => console.error("[AI] COMPARABLE_SEARCH places not given back", error));
     job.finishedAt = Date.now();
   }
 }
@@ -534,22 +574,27 @@ export async function startWebSearch(
   assertKindOfTarget(input.type, input.kind, target);
   const availability = aiWebSearchAvailability();
   if (!availability.enabled) throw new AiAssistError(WEB_SEARCH_DISABLED[availability.reason], 503);
-  const quota = await aiComparableQuota(prisma, valuation);
-  const left = quota.cap - quota.used;
-  if (left <= 0) throw new ValuationWorkflowError(AI_CAP_REACHED, 409);
   const now = Date.now();
   purgeJobs(now);
   if ([...jobs.values()].some((job) => job.userId === user.id && job.finishedAt === null)) {
     throw new ValuationWorkflowError("Ya tienes una búsqueda con IA en curso. Espera a que termine.", 409);
   }
   if (jobs.size >= MAX_JOBS) throw new AiAssistError("Hay demasiadas búsquedas con IA en curso. Intenta de nuevo en unos minutos.", 503);
-  const limit = consumeAiWebSearchRateLimit(user, now);
-  if (!limit.allowed) {
-    throw new AiAssistError("Llegaste al límite de búsquedas con IA por ahora. Espera unos minutos antes de volver a buscar.", 429, limit.retryAfterSeconds);
+  // The places of the 25 are taken before anything else is spent: with none left, 409 and no search.
+  const reservation = await reserveAiComparables(valuation, user, { places: Math.min(input.count, WEB_SEARCH_BATCH), type: input.type, target });
+  const count = reservation.places;
+  let known: string[];
+  try {
+    const limit = consumeAiWebSearchRateLimit(user, now);
+    if (!limit.allowed) {
+      throw new AiAssistError("Llegaste al límite de búsquedas con IA por ahora. Espera unos minutos antes de volver a buscar.", 429, limit.retryAfterSeconds);
+    }
+    // The listings on screen, those found before in this valuation and those already in it are not proposed again.
+    known = [...new Set([...input.knownUrls, ...await webSearchKnownUrls(valuation.IdAvaluo), ...await valuationUrls(valuation)])].slice(0, WEB_SEARCH_MAX_KNOWN * 2);
+  } catch (error) {
+    await releaseAiReservation(reservation.id);
+    throw error;
   }
-  const count = Math.min(input.count, left, WEB_SEARCH_BATCH);
-  // The listings on screen, those found before in this valuation and those already in it are not proposed again.
-  const known = [...new Set([...input.knownUrls, ...await webSearchKnownUrls(valuation.IdAvaluo), ...await valuationUrls(valuation)])].slice(0, WEB_SEARCH_MAX_KNOWN * 2);
   const jobId = randomUUID();
   const job: Job = {
     organizationId: user.organizationId, userId: user.id, valuationId: publicId, startedAt: now, finishedAt: null,
@@ -557,7 +602,7 @@ export async function startWebSearch(
   };
   jobs.set(jobId, job);
   // Not awaited: the request that started it has already answered when the search ends.
-  void runJob(job, { ...input, target, count, knownUrls: known }, origin);
+  void runJob(job, { ...input, target, count, knownUrls: known }, origin, reservation.id);
   return { jobId, count };
 }
 
