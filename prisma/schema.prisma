@@ -297,6 +297,7 @@ model Organizacion {
   cfdisPagos                 CfdiPago[]
   comparablesBase           ComparableAvaluo[]       @relation("ComparableBaseOrganizacion")
   notificaciones             Notificacion[]
+  pruebasGratuitas           PruebaGratuita[]
 
   @@index([IdEstadoOrganizacion])
   @@index([IdUsuarioPropietario])
@@ -403,6 +404,7 @@ model Usuario {
   suspensionesOperadas         SuspensionCuenta[]            @relation("SuspensionCuentaOperador")
   suspensionesTerminadas       SuspensionCuenta[]            @relation("SuspensionCuentaOperadorFin")
   descuentos                   DescuentoUsuario[]
+  pruebaGratuita               PruebaGratuita?
   publicacionesBlogCreadas     PublicacionBlog[]             @relation("PublicacionBlogCreacion")
   publicacionesBlogModificadas PublicacionBlog[]             @relation("PublicacionBlogModificacion")
   avisosCorreo                 AvisoCorreo[]
@@ -477,6 +479,31 @@ model DescuentoUsuario {
 
   @@index([IdUsuario, DFechaInicio(sort: Desc)], map: "devpware_descuentos_usuarios_IdUsuario_idx")
   @@map("devpware_descuentos_usuarios")
+}
+
+/// The free trial of an account registered since the commercial policies v2 (migration 073): opened
+/// at sign-up (PENDIENTE) with its expiry, thirty calendar days later; GRANTED or DENIED when the
+/// phone is verified by SMS. One GRANTED per phone number: a partial unique index on STelefono WHERE
+/// SEstado = 'OTORGADA', only in the migration (Prisma cannot express it). Rows outlive the account.
+model PruebaGratuita {
+  IdPruebaGratuita   Int       @id @default(autoincrement()) @map("IdPruebaGratuita")
+  IdUsuario          Int?      @unique(map: "devpware_pruebas_gratuitas_IdUsuario_key") @map("IdUsuario")
+  IdOrganizacion     Int?      @map("IdOrganizacion")
+  DFechaRegistro     DateTime  @map("DFechaRegistro") @db.Timestamptz(3)
+  DFechaVencimiento  DateTime  @map("DFechaVencimiento") @db.Timestamptz(3)
+  /// PENDIENTE, OTORGADA or NEGADA.
+  SEstado            String    @default("PENDIENTE") @map("SEstado") @db.VarChar(20)
+  /// E.164: the verified number that decided it.
+  STelefono          String?   @map("STelefono") @db.VarChar(30)
+  DFechaVerificacion DateTime? @map("DFechaVerificacion") @db.Timestamptz(3)
+  DFechaCreacion     DateTime  @default(now()) @map("DFechaCreacion") @db.Timestamptz(3)
+  DFechaModificacion DateTime  @default(now()) @updatedAt @map("DFechaModificacion") @db.Timestamptz(3)
+
+  usuario      Usuario?      @relation(fields: [IdUsuario], references: [IdUsuario], onDelete: SetNull, onUpdate: Cascade)
+  organizacion Organizacion? @relation(fields: [IdOrganizacion], references: [IdOrganizacion], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([IdOrganizacion], map: "devpware_pruebas_gratuitas_IdOrganizacion_idx")
+  @@map("devpware_pruebas_gratuitas")
 }
 
 /// Every notice sent by email (inactivity, retention, suspension, closure, reactivation) with its date,

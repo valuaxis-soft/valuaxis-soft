@@ -1,9 +1,9 @@
 "use client";
 
-import { FormEvent, useId, useMemo, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleAlert, Loader2, Plus } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, CreditCard, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
@@ -32,6 +32,7 @@ import {
 } from "@/features/valuations/services/appraisal-subject";
 import type { FirmLists } from "@/features/firm/firm-lists";
 import { api } from "@/lib/api-client";
+import { PAY_NOW_CODES, formatPrice, type PayNowTerms } from "@/features/billing/pay-now-rules";
 import { DEFAULT_IDENTITY, OWN_NAME_MAX, valuationIdentity, type IdentityPart } from "@/features/firm/valuation-identity";
 import { BASE_TEMPLATES, BASE_TEMPLATE_NOTICE, baseTemplateForClass, baseTemplateOf } from "@/features/valuations/services/base-templates";
 import { ExtendableSelect } from "./extendable-select";
@@ -99,6 +100,18 @@ export function propertyTypeIdFor(catalog: ReadonlyArray<{ id: number; key?: str
   return (catalog.find((option) => normalizePropertyKind(option.key) === key) ?? catalog[0])?.id;
 }
 
+/** The form kept in this tab while Stripe takes the payment of «Generar nuevo avalúo», to fill it again on coming back. */
+const PAY_NOW_DRAFT_KEY = "valuaxis:generar-avaluo";
+
+/** What the page says when the browser comes back from paying (the billing page adds `pago`). */
+export type PayReturn = "exito" | "pendiente" | "cancelado";
+
+const PAY_RETURN_TEXT: Record<PayReturn, string> = {
+  exito: "Pago recibido: ya tienes un avalúo disponible. Oprime «Generar nuevo avalúo» para crear el expediente.",
+  pendiente: "Stripe aún está confirmando tu pago. En cuanto se acredite, oprime «Generar nuevo avalúo».",
+  cancelado: "No se hizo ningún cargo. Puedes intentar el pago otra vez cuando quieras.",
+};
+
 const EMPTY_FIRM_LISTS: FirmLists = { essences: { INMUEBLE: [], MAQUINARIA: [], AGROPECUARIO: [] }, appraisalKinds: [] };
 
 /** The responsible user proposed: who creates the valuation, not the first of the list (the administrator, by name); the first when he is not in it. */
@@ -113,7 +126,10 @@ export function CreateValuationForm({
   phoneRequired = null,
   identityParts = DEFAULT_IDENTITY,
   currentUserId = null,
+  payReturn = null,
 }: {
+  /** The browser came back from paying one Avalúo Disponible to generate this valuation. */
+  payReturn?: PayReturn | null;
   /** Who creates it: proposed as its responsible user when he is one of the firm's. */
   currentUserId?: number | null;
   /** What names the firm's valuations in its lists. */
@@ -131,6 +147,9 @@ export function CreateValuationForm({
   /** A page where the person can fix the error, as the server offers it. */
   const [errorLink, setErrorLink] = useState<string | null>(phoneRequired ? PHONE_ACCOUNT_LINK : null);
   const [missingCatalog, setMissingCatalog] = useState<string | null>(null);
+  /** No balance: «Generar nuevo avalúo» offers to pay one now (commercial policies v2, section 4). */
+  const [payNow, setPayNow] = useState<PayNowTerms | null>(null);
+  const [paying, setPaying] = useState(false);
   const [firmLists, setFirmLists] = useState<FirmLists>(catalogs.firmLists ?? EMPTY_FIRM_LISTS);
   const [form, setForm] = useState(() => {
     const preselected = preselectedTemplateId(catalogs.templates, preselectedTemplate);
@@ -225,11 +244,41 @@ export function CreateValuationForm({
     });
   };
 
+  // Back from paying: the form as it was left before going to Stripe.
+  useEffect(() => {
+    if (!payReturn) return;
+    let saved: string | null = null;
+    try {
+      saved = window.sessionStorage.getItem(PAY_NOW_DRAFT_KEY);
+      window.sessionStorage.removeItem(PAY_NOW_DRAFT_KEY);
+    } catch { return; }
+    if (!saved) return;
+    try {
+      const draft = JSON.parse(saved) as Partial<typeof form>;
+      const frame = requestAnimationFrame(() => setForm((current) => ({ ...current, ...draft })));
+      return () => cancelAnimationFrame(frame);
+    } catch { /* a draft that does not read is left behind */ }
+  }, [payReturn]);
+
+  const payAndGenerate = async () => {
+    setPaying(true);
+    try {
+      try { window.sessionStorage.setItem(PAY_NOW_DRAFT_KEY, JSON.stringify(form)); } catch { /* without storage the form is filled again by hand */ }
+      const back = `/workspace?action=new${preselectedTemplate ? `&plantilla=${encodeURIComponent(preselectedTemplate)}` : ""}`;
+      const { url } = await api.billing.buyCredits(1, back);
+      window.location.assign(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo iniciar el pago. Intenta de nuevo.");
+      setPaying(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setErrorLink(null);
     setMissingCatalog(null);
+    setPayNow(null);
 
     if (missing) {
       setError("No podemos crear el avalúo porque falta configuración del sistema. Avísale a quien administra tu despacho.");
@@ -267,6 +316,7 @@ export function CreateValuationForm({
         setError(json?.error ?? "No pudimos crear el avalúo. Revisa los datos e inténtalo de nuevo.");
         setMissingCatalog(json?.missingCatalog ?? null);
         setErrorLink(typeof json?.link === "string" ? json.link : null);
+        if (json?.code === PAY_NOW_CODES.create) setPayNow({ price: typeof json.price === "number" ? json.price : null, canPay: json.canPay === true });
         return;
       }
 
@@ -299,13 +349,39 @@ export function CreateValuationForm({
           Con estos datos se crea el avalúo y abres el editor. El folio se asigna solo y todo lo puedes cambiar después.
         </p>
 
+        {payReturn && !error ? (
+          <div role="status" className="mt-6 flex gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm" data-pay-return={payReturn}>
+            <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <p className="font-medium text-foreground">{PAY_RETURN_TEXT[payReturn]}</p>
+          </div>
+        ) : null}
+
         {error ? (
           <div role="alert" className="mt-6 flex gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
             <div>
               <p className="font-medium text-foreground">{error}</p>
               {missingCatalog ? <p className="mt-1 text-muted-foreground">Catálogo faltante: {missingCatalog}</p> : null}
-              {errorLink === PHONE_ACCOUNT_LINK ? (
+              {payNow ? (
+                <div className="mt-3 grid gap-2" data-pay-now>
+                  {payNow.price !== null ? (
+                    <p className="text-muted-foreground">
+                      Precio por avalúo: <span className="font-medium text-foreground tabular-nums">{formatPrice(payNow.price)}</span> con IVA incluido; se paga con
+                      tarjeta en la página segura de Stripe y vuelves aquí para generar el avalúo.
+                    </p>
+                  ) : null}
+                  {payNow.canPay ? (
+                    <div>
+                      <Button type="button" className="h-11 gap-2 sm:h-9" onClick={payAndGenerate} disabled={paying} data-pay-now-button>
+                        {paying ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CreditCard aria-hidden="true" />}
+                        {payNow.price !== null ? `Pagar ${formatPrice(payNow.price)} y continuar` : "Pagar y continuar"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">Pide a quien administra los pagos de tu despacho que compre avalúos en «Plan y facturación».</p>
+                  )}
+                </div>
+              ) : errorLink === PHONE_ACCOUNT_LINK ? (
                 <Link href={errorLink} className="mt-2 inline-block font-medium text-primary underline underline-offset-4" data-phone-required-link>
                   Verificar mi teléfono en «Mi cuenta»
                 </Link>
@@ -494,9 +570,12 @@ export function CreateValuationForm({
             </Button>
             <Button type="submit" className="h-11 gap-2 px-5 sm:h-10" disabled={submitting || Boolean(missing) || Boolean(phoneRequired)}>
               {submitting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {submitting ? "Creando…" : "Crear y abrir el editor"}
+              {submitting ? "Generando…" : "Generar nuevo avalúo"}
             </Button>
           </div>
+          <p className="-mt-3 text-right text-xs text-muted-foreground" data-consumption-note>
+            Al oprimirlo se aplica un avalúo disponible (primero los de prueba vigentes). Concluirlo o cancelarlo no usa otro.
+          </p>
         </form>
       </main>
     </div>

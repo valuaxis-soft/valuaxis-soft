@@ -8,6 +8,7 @@ import { BILLING_PAGE_PATH } from "@/features/billing/billing-rules";
 import { getBillingOverview } from "@/features/billing/billing.service";
 import { BillingPanel, type BillingNotice } from "@/features/billing/components/billing-panel";
 import { reconcilePackageCheckout } from "@/features/billing/credit-packages.service";
+import { safePayReturnPath, withPayResult } from "@/features/billing/pay-now-rules";
 import { getInvoicingGateway } from "@/features/billing/invoicing-gateway";
 import { invoicePurchaseInBackground } from "@/features/billing/invoicing.service";
 import { reconcileCheckoutSession, refreshOrganizationSubscription } from "@/features/billing/subscription-sync.service";
@@ -18,7 +19,7 @@ import { requireSession } from "@/security/guards/require-session";
 
 export const metadata: Metadata = { title: "Plan y facturación" };
 
-type SearchParams = Promise<{ checkout?: string | string[]; compra?: string | string[]; session_id?: string | string[] }>;
+type SearchParams = Promise<{ checkout?: string | string[]; compra?: string | string[]; session_id?: string | string[]; volver?: string | string[] }>;
 
 export default async function BillingPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireSession(BILLING_PAGE_PATH);
@@ -26,7 +27,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
   const canManageInvoicing = hasPermission(user, AUTH_PERMISSIONS.manageBilling);
   if (!canManage && !canManageInvoicing && !hasPermission(user, AUTH_PERMISSIONS.viewBilling)) redirect("/dashboard");
 
-  const { checkout, compra, session_id: sessionId } = await searchParams;
+  const { checkout, compra, session_id: sessionId, volver } = await searchParams;
   const gateway = await getBillingGateway();
   let stripeUnreachable = false;
   let purchaseApplied = false;
@@ -44,6 +45,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
       stripeUnreachable = true;
     }
   }
+
+  // Paid at the moment it was needed («Generar nuevo avalúo», or concluding an expired trial valuation): back there.
+  const back = compra === "exito" && !stripeUnreachable ? safePayReturnPath(volver) : null;
+  if (back) redirect(withPayResult(back, purchaseApplied ? "exito" : "pendiente"));
 
   const overview = await getBillingOverview(user.organizationId, gateway, new Date(), user.id);
   let notice: BillingNotice = null;

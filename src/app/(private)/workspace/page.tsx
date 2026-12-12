@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { googleMapsBrowserKey } from "@/features/maps/server/google-maps-keys";
 import { NONCE_HEADER } from "@/security/headers/security-headers";
 import { valuationIssuerNotice } from "@/features/accreditation/accreditation.service";
-import { CreateValuationForm } from "@/features/valuations/components/create-valuation-form";
+import { CreateValuationForm, type PayReturn } from "@/features/valuations/components/create-valuation-form";
 import { EditLockGate } from "@/features/edit-lock/components/edit-lock-gate";
 import { canReleaseEditLock, currentEditLock } from "@/features/edit-lock/edit-lock.service";
 import { ValuationWorkspace } from "@/features/valuations/components/workspace/valuation-workspace";
@@ -22,10 +22,12 @@ import { phoneRequirementBlock } from "@/features/account/phone/phone-verificati
 import { layoutRefreshPolicy } from "@/features/valuations/services/layout-refresh";
 import { env } from "@/lib/env";
 
+const payReturnOf = (value: string | undefined): PayReturn | null => (value === "exito" || value === "pendiente" || value === "cancelado" ? value : null);
+
 export default async function WorkspacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; action?: string; plantilla?: string }>;
+  searchParams: Promise<{ id?: string; action?: string; plantilla?: string; pago?: string }>;
 }) {
   const params = await searchParams;
   const user = await requireSession("/workspace");
@@ -35,7 +37,7 @@ export default async function WorkspacePage({
   if (action === "new") {
     if (!hasPermission(user, AUTH_PERMISSIONS.createValuations)) redirect("/dashboard");
     const [catalogs, phoneBlock] = await Promise.all([getValuationCreationCatalogs(user.organizationId), phoneRequirementBlock(user.id)]);
-    return <CreateValuationForm catalogs={catalogs} identityParts={(await getValuationDisplay(user.organizationId)).parts} preselectedTemplate={params.plantilla ?? null} phoneRequired={phoneBlock?.message ?? null} currentUserId={user.id} />;
+    return <CreateValuationForm catalogs={catalogs} identityParts={(await getValuationDisplay(user.organizationId)).parts} preselectedTemplate={params.plantilla ?? null} payReturn={payReturnOf(params.pago)} phoneRequired={phoneBlock?.message ?? null} currentUserId={user.id} />;
   }
 
   if (!valuationId || !hasPermission(user, AUTH_PERMISSIONS.viewValuations)) redirect("/dashboard");

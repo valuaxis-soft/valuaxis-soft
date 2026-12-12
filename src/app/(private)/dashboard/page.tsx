@@ -92,7 +92,7 @@ export default async function DashboardPage() {
             {canView ? <AttentionPanel items={summary.attention} /> : null}
           </div>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
-            {summary.credits ? <CreditsCard balance={summary.credits.balance} trialAvailable={summary.credits.trialAvailable} trialExpiresAt={summary.credits.trialExpiresAt} /> : null}
+            {summary.credits ? <CreditsCard credits={summary.credits} /> : null}
             <QuickActions
               canCreateValuation={canCreate}
               canViewValuations={canView}

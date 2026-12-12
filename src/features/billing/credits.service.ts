@@ -15,13 +15,15 @@ import {
   CREDIT_KINDS,
   CREDIT_MOVEMENT_TYPES,
   TRIAL_CREDITS,
-  addOneMonth,
   concludeCreditDecision,
   consumptionSource,
   createCreditDecision,
   creditMovementLabel,
   creditSummary,
+  dateTimeInMexico,
+  expiredTrialChargeDecision,
   isValidMovement,
+  trialExpiryFor,
   type ConsumptionMoment,
   type CreditMovementType,
   type CreditSource,
@@ -108,28 +110,25 @@ export async function writeTrialExpiry(organizationId: number, now = new Date())
   });
 }
 
-const dateInMexico = (date: Date) =>
-  date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" });
-
 /**
- * The free trial of a new account (policies, section 2): three Avalúos
- * Disponibles that expire a month after registration. Called by both
- * registrations (email and Google), inside their transaction; an
- * organization gets it once.
+ * The free trial of an account (policies v2, section 2): three Avalúos
+ * Disponibles until thirty days after registration. Since the policies v2 it
+ * is credited when the phone is verified by SMS (trial.service.ts), inside
+ * that transaction; an organization gets it once.
  */
-export async function grantTrialCredits(tx: Prisma.TransactionClient, organizationId: number, registeredAt = new Date()) {
+export async function grantTrialCredits(tx: Prisma.TransactionClient, organizationId: number, registeredAt = new Date(), expiresAt = trialExpiryFor(registeredAt)) {
   await lockCreditLedger(tx, organizationId);
-  if (await tx.movimientoCreditos.findFirst({ where: trialGrantWhere(organizationId), select: { IdMovimientoCreditos: true } })) return;
-  const expiresAt = addOneMonth(registeredAt);
+  if (await tx.movimientoCreditos.findFirst({ where: trialGrantWhere(organizationId), select: { IdMovimientoCreditos: true } })) return false;
   await tx.movimientoCreditos.create({
     data: {
       IdOrganizacion: organizationId,
       STipo: CREDIT_MOVEMENT_TYPES.adjustment,
       ICreditos: TRIAL_CREDITS,
-      SDescripcion: `Prueba gratuita: ${TRIAL_CREDITS} avalúos disponibles hasta el ${dateInMexico(expiresAt)}`,
+      SDescripcion: `Prueba gratuita: ${TRIAL_CREDITS} avalúos disponibles hasta el ${dateTimeInMexico(expiresAt)}`,
       JMetadatos: { kind: CREDIT_KINDS.trialGrant, expiresAt: expiresAt.toISOString(), registeredAt: registeredAt.toISOString() },
     },
   });
+  return true;
 }
 
 /** How a purchase was paid and for what, as each COMPRA keeps it in JMetadatos.purchase (matrix 3.4). */
@@ -213,9 +212,8 @@ export async function listCreditMovements(organizationId: number, limit = CREDIT
   }));
 }
 
-/** Shown when creating is blocked; the page to buy from goes with it. */
-export const NO_CREDITS_TO_CREATE_MESSAGE =
-  "Tu organización no tiene avalúos disponibles. Compra avalúos en Plan y facturación para crear uno nuevo.";
+/** Shown when creating is blocked; «Generar nuevo avalúo» offers to pay one now (policies v2, section 4), and the page to buy from goes with it. */
+const NO_CREDITS_TO_CREATE_MESSAGE = "No tienes avalúos disponibles. Para generar este avalúo, paga uno en este momento.";
 
 /** Shown when concluding a valuation created before the policies (never charged) is blocked. */
 export const NO_CREDITS_MESSAGE =
@@ -224,7 +222,13 @@ export const NO_CREDITS_MESSAGE =
 export type ConsumeCreditResult =
   | { action: "consumed"; balance: number; source: CreditSource }
   | { action: "already-consumed"; balance: number }
-  | { action: "blocked"; balance: number; message: string; link: string };
+  | { action: "blocked"; balance: number; message: string; link: string }
+  /** A trial valuation concluded after the trial expired: the price must be shown and confirmed first. */
+  | { action: "expired-trial-confirm"; balance: number; paid: number; expiredAt: Date }
+  /** Confirmed, but with the charge on there is nothing paid to apply: the user pays one first. */
+  | { action: "expired-trial-pay"; balance: number; paid: number; expiredAt: Date }
+  /** Confirmed and charged: a paid Avalúo Disponible was applied to the valuation (TRIAL_OVERRUN). */
+  | { action: "expired-trial-charged"; balance: number };
 
 async function recordConsumption(
   tx: Prisma.TransactionClient,
@@ -283,20 +287,59 @@ export async function consumeCreditOnCreation(
  * earlier conclusion) is not charged again. One created before the policies
  * and never charged consumes now, as before. With BCobroPorAvaluo on and no
  * balance it answers "blocked" and writes nothing, so the caller aborts.
+ *
+ * The one exception (policies v2, 2.3 and 4): a valuation created with a trial
+ * credit and concluded after the trial expired. The first call answers
+ * "expired-trial-confirm" and writes nothing; called again with
+ * `confirmExpiredTrialCharge` it applies a paid Avalúo Disponible (an AJUSTE
+ * of -1 tagged TRIAL_OVERRUN, unique per valuation) or, with the charge on and
+ * nothing paid, answers "expired-trial-pay" so the user pays first.
  */
 export async function consumeCreditForValuation(
   tx: Prisma.TransactionClient,
-  input: { organizationId: number; valuationId: number; folio: string; userId: number; previouslyConcluded?: boolean; now?: Date },
+  input: { organizationId: number; valuationId: number; folio: string; userId: number; previouslyConcluded?: boolean; confirmExpiredTrialCharge?: boolean; now?: Date },
 ): Promise<ConsumeCreditResult> {
   await lockCreditLedger(tx, input.organizationId);
   const consumed = await tx.movimientoCreditos.findFirst({
     where: { IdAvaluo: input.valuationId, STipo: CREDIT_MOVEMENT_TYPES.consumption },
-    select: { IdMovimientoCreditos: true },
+    select: { IdMovimientoCreditos: true, JMetadatos: true },
   });
   const [organization, summary] = await Promise.all([
     tx.organizacion.findUniqueOrThrow({ where: { IdOrganizacion: input.organizationId }, select: { BCobroPorAvaluo: true } }),
     getCreditSummary(input.organizationId, tx, input.now),
   ]);
+  if (consumed && summary.trial && !input.previouslyConcluded) {
+    const overrun = await tx.movimientoCreditos.findFirst({
+      where: { IdAvaluo: input.valuationId, STipo: CREDIT_MOVEMENT_TYPES.adjustment, JMetadatos: { path: ["kind"], equals: CREDIT_KINDS.trialOverrun } },
+      select: { IdMovimientoCreditos: true },
+    });
+    const charge = expiredTrialChargeDecision({
+      consumedFromTrial: (consumed.JMetadatos as { source?: unknown } | null)?.source === "TRIAL",
+      trialExpired: summary.trial.expired,
+      alreadyCharged: overrun !== null,
+      confirmed: input.confirmExpiredTrialCharge === true,
+      paidBalance: summary.paid,
+      enforced: organization.BCobroPorAvaluo,
+    });
+    const terms = { balance: summary.balance, paid: summary.paid, expiredAt: summary.trial.expiresAt };
+    if (charge.action === "confirm") return { action: "expired-trial-confirm", ...terms };
+    if (charge.action === "pay") return { action: "expired-trial-pay", ...terms };
+    if (charge.action === "charge") {
+      await settleTrialExpiry(tx, input.organizationId, input.now ?? new Date());
+      await tx.movimientoCreditos.create({
+        data: {
+          IdOrganizacion: input.organizationId,
+          STipo: CREDIT_MOVEMENT_TYPES.adjustment,
+          ICreditos: -1,
+          IdAvaluo: input.valuationId,
+          IdUsuario: input.userId,
+          SDescripcion: `Avalúo ${input.folio} concluido después de vencer la prueba gratuita: se aplicó un avalúo pagado`,
+          JMetadatos: { kind: CREDIT_KINDS.trialOverrun, moment: "CONCLUSION", source: "PAID" },
+        },
+      });
+      return { action: "expired-trial-charged", balance: summary.balance - 1 };
+    }
+  }
   const decision = concludeCreditDecision({
     alreadyConsumed: consumed !== null,
     previouslyConcluded: input.previouslyConcluded,

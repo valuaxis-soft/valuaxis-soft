@@ -41,6 +41,8 @@ function overview(): BillingOverviewDto {
       unitPrice: { packageId: "00000000-0000-4000-8000-000000000001", subtotal: 146.55, tax: 23.45, total: 170, taxPercent: 16 },
       discount: null,
       maxQuantity: 100,
+      trialOffer: null,
+      smsEnabled: false,
     },
   };
 }

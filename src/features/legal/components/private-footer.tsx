@@ -3,11 +3,13 @@ import Link from "next/link";
 import { SUPPORT_HOURS, SUPPORT_HREF, type SupportContact } from "@/features/support/support-contact";
 import { cn } from "@/lib/utils";
 import { LEGAL_FOOTER_LINKS } from "../legal-links";
+import { CookiePreferencesButton } from "./cookie-consent";
 
 /**
  * The footer of every private screen (matrix, permanent links; Terms 9.2 and
  * 16.1): the legal documents one click away and the support channels with
- * the hours of personal attention. `page` closes a page that scrolls; `strip`
+ * the hours of personal attention, and «Preferencias de cookies» when campaign
+ * tags are configured (integral privacy notice 9.1). `page` closes a page that scrolls; `strip`
  * is one quiet line at the bottom of the editors, whose shell is exactly one
  * viewport tall.
  */
@@ -42,6 +44,7 @@ export function PrivateFooter({ contact, variant = "page" }: { contact: SupportC
               {link.label}
             </Link>
           ))}
+          <CookiePreferencesButton className="hover:text-foreground hover:underline" />
         </nav>
       </div>
     </footer>

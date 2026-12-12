@@ -1,6 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { consumeCreditForValuation } from "@/features/billing/credits.service";
+import { dateTimeInMexico } from "@/features/billing/credit-rules";
+import { BILLING_PAGE_PATH } from "@/features/billing/billing-rules";
+import { PAY_NOW_CODES } from "@/features/billing/pay-now-rules";
 import { adoptedValueConcludeError, machineryAdoptedValueOutside, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
 import { loadVersionMachineryMarket } from "@/features/valuations/calculation/machinery.service";
 import { reportExclusionsOf } from "@/features/valuations/calculation/conclusion.service";
@@ -42,7 +45,15 @@ class AdoptedValueOutsideError extends ValuationWorkflowError {
  * outside the ±30 % is recorded as a blocked attempt (AI annex 4.4, Terms
  * 12.1): who tried, when and which markets held it back.
  */
-export async function concludeValuation(input: { publicId: string; organizationId: number; user: AuthUser; request?: Request }) {
+export async function concludeValuation(input: {
+  publicId: string;
+  organizationId: number;
+  user: AuthUser;
+  request?: Request;
+  /** The user saw the price and confirmed paying a trial valuation concluded after the trial expired (policies v2, 2.3). */
+  confirmExpiredTrialCharge?: boolean;
+  now?: Date;
+}) {
   try {
     return await concludeInTransaction(input);
   } catch (error) {
@@ -64,6 +75,9 @@ async function concludeInTransaction(input: {
   publicId: string;
   organizationId: number;
   user: AuthUser;
+  /** The user saw the price and confirmed paying a trial valuation concluded after the trial expired (policies v2, 2.3). */
+  confirmExpiredTrialCharge?: boolean;
+  now?: Date;
 }) {
   return prisma.$transaction(async (tx) => {
     const avaluo = await tx.avaluo.findFirst({
@@ -133,8 +147,21 @@ async function concludeInTransaction(input: {
       folio: avaluo.SFolio,
       userId: input.user.id,
       previouslyConcluded: avaluo.IdVersionFinal !== null || avaluo.DFechaConclusion !== null,
+      confirmExpiredTrialCharge: input.confirmExpiredTrialCharge,
+      now: input.now,
     });
     if (credit.action === "blocked") throw new ValuationWorkflowError(credit.message, 409, { link: credit.link });
+    // A trial valuation whose trial expired: the price is shown and confirmed, and paid, before the report exists.
+    if (credit.action === "expired-trial-confirm" || credit.action === "expired-trial-pay") {
+      const mustPay = credit.action === "expired-trial-pay";
+      throw new ValuationWorkflowError(
+        mustPay
+          ? "No tienes avalúos pagados disponibles. Para concluir este avalúo de prueba, paga uno en este momento."
+          : `Tu prueba gratuita venció el ${dateTimeInMexico(credit.expiredAt)}. Para concluir este avalúo se aplica un avalúo pagado; confirma para continuar.`,
+        409,
+        { code: PAY_NOW_CODES.expiredTrial, link: BILLING_PAGE_PATH, details: { requiresPayment: mustPay, paidAvailable: Math.max(credit.paid, 0), trialExpiredAt: credit.expiredAt.toISOString() } },
+      );
+    }
 
     // The firm's data it is issued with: later changes in «Datos del despacho» do not reach it (issued-letterhead.ts).
     const firm = await tx.organizacion.findUniqueOrThrow({

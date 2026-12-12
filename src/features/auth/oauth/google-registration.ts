@@ -10,6 +10,10 @@ import { LEGAL_DOCUMENT_KEYS } from "@/features/legal/legal-documents";
 const registrationSchema = z.object({
   profile: z.object({
     phone: z.string().max(20),
+    // Optional only for a sign-up started before these fields existed (matrix 1.1).
+    rfc: z.string().max(13).optional(),
+    municipality: z.string().max(120).optional(),
+    state: z.string().max(40).optional(),
     cedula: z.string().max(10).optional(),
     specialty: z.string().max(120),
   }),

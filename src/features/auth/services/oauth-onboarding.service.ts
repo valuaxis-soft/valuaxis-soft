@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { grantTrialCredits } from "@/features/billing/credits.service";
+import { openTrial } from "@/features/billing/trial.service";
 import { buildOrganizationSlug, buildPersonalOrganizationName } from "../rules/registration.rules";
 import type { GoogleOAuthProfile } from "../providers/google-oauth.provider";
 
@@ -100,8 +100,8 @@ export async function ensureUserOrganizationMembership(
       IdRol: adminRole.IdRol,
     },
   });
-  // The free trial of a new account: three Avalúos Disponibles for a month (docs/COBRO.md).
-  await grantTrialCredits(tx, organization.IdOrganizacion);
+  // The free trial opens with the account and is credited once the phone is verified by SMS (docs/COBRO.md).
+  await openTrial(tx, { userId: input.userId, organizationId: organization.IdOrganizacion });
 
   return organization;
 }

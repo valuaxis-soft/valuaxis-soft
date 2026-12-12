@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { AuthUser } from "@/features/auth/model";
 import { recordAuditEvent } from "@/features/auth/repositories/audit.repository";
+import { releaseTrialForVerifiedPhone, type TrialRelease } from "@/features/billing/trial.service";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { rateLimits } from "@/security/rate-limit/rate-limiter";
 import { maskPhone, normalizePhone } from "./phone-number";
@@ -23,6 +24,8 @@ export type PhoneVerificationView = {
   phone: string | null;
   verified: boolean;
   verifiedAt: string | null;
+  /** Only in the answer to a confirmed code: what it did to the free trial (policies v2, 2.1). */
+  trial?: TrialRelease;
 };
 
 /** What creating a valuation answers while the phone is not verified and the requirement is on. */
@@ -140,7 +143,11 @@ export async function requestPhoneCode(input: { user: Pick<AuthUser, "id" | "org
   return { phone };
 }
 
-/** Confirms the code sent to the number; on success the number becomes the account's verified phone. */
+/**
+ * Confirms the code sent to the number; on success the number becomes the
+ * account's verified phone and, when the account is waiting for it, the free
+ * trial is released (or refused, if the number already gave one).
+ */
 export async function confirmPhoneCode(input: { user: Pick<AuthUser, "id" | "organizationId">; phone: string; code: string } & RequestMeta): Promise<PhoneVerificationView> {
   const gateway = gatewayOrThrow();
   const phone = toE164(input.phone);
@@ -163,6 +170,7 @@ export async function confirmPhoneCode(input: { user: Pick<AuthUser, "id" | "org
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new PhoneVerificationError("taken");
     throw error;
   }
+  const trial = await releaseTrialForVerifiedPhone({ userId: user.id, phone });
   await recordAuditEvent({
     typeKey: "MODIFICACION",
     organizationId: user.organizationId,
@@ -173,7 +181,8 @@ export async function confirmPhoneCode(input: { user: Pick<AuthUser, "id" | "org
     result: "VERIFICADO",
     ip: input.ip ?? null,
     userAgent: input.userAgent ?? null,
-    metadata: { telefono: maskPhone(phone) },
+    // What it did to the free trial: number, date and result (matrix 1.1).
+    metadata: { telefono: maskPhone(phone), prueba: trial },
   });
-  return getPhoneVerification(user.id);
+  return { ...(await getPhoneVerification(user.id)), trial };
 }

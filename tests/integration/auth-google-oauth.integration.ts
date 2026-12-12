@@ -535,7 +535,7 @@ test("ensuring a membership reuses the first active one and never duplicates the
 
 test("signing up with Google from «Crear cuenta» records the boxes, the profile and the ALTA entry when the account is created", async () => {
   const registration = {
-    profile: { phone: "+523300001111", cedula: "1234567", specialty: "Maquinaria y equipo" },
+    profile: { phone: "+523300001111", cedula: "1234567", specialty: "Maquinaria y equipo", rfc: "GAPA800101AB1", municipality: "Zapopan", state: "Jalisco" },
     optional: { comercial: true, boletin: false, estadistica: false },
     documents: [
       { documento: "terminos" as const, version: 1, publicable: false, hash: "a".repeat(64), id: 1 },
@@ -556,7 +556,7 @@ test("signing up with Google from «Crear cuenta» records the boxes, the profil
   await callback(browser, { code: consent(started, claims), state: started.state, ip });
   const user = await prisma.usuario.findUniqueOrThrow({ where: { SCorreo: claims.email } });
   assert.equal(user.STelefono, "+523300001111");
-  assert.deepEqual(user.JPerfilProfesional, { cedula: "1234567", especialidad: "Maquinaria y equipo" });
+  assert.deepEqual(user.JPerfilProfesional, { cedula: "1234567", especialidad: "Maquinaria y equipo", rfc: "GAPA800101AB1", municipio: "Zapopan", estado: "Jalisco" });
   const entries = await prisma.bitacoraConsentimiento.findMany({ where: { IdUsuario: user.IdUsuario } });
   assert.equal(entries.length, 1);
   assert.equal(entries[0].SEvento, "ALTA");
@@ -591,7 +591,7 @@ test("signing up with Google from an invitation enters the firm at once, and onl
     },
   });
   const registration = {
-    profile: { phone: "+523312345678", specialty: "Inmuebles" },
+    profile: { phone: "+523312345678", specialty: "Inmuebles", rfc: "GAPA800101AB1", municipality: "Zapopan", state: "Jalisco" },
     optional: { comercial: false, boletin: false, estadistica: false },
     documents: [],
     ip: null,

@@ -588,6 +588,7 @@ export function ValuationWorkspace({
   };
 
   const {
+    chargeDialog,
     concludeOpen,
     handleConclude,
     lifecyclePending,
@@ -1112,6 +1113,7 @@ export function ValuationWorkspace({
         )}
       </div>
       {deliverablesNotice}
+      {chargeDialog}
       <ConcludeValuationDialog
         open={concludeOpen}
         onOpenChange={setConcludeOpen}

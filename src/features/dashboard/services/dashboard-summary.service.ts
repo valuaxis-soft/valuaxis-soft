@@ -1,6 +1,8 @@
 import { AUTH_PERMISSIONS, type AuthUser } from "@/features/auth/model";
 import { buildAuthorizationContext } from "@/features/auth/services/authorization-context.service";
 import { getCreditSummary } from "@/features/billing/credits.service";
+import { getTrialOffer, type TrialOfferDto } from "@/features/billing/trial.service";
+import { isPhoneVerificationEnabled } from "@/features/account/phone/phone-verification-provider";
 import type { AttentionItem } from "@/features/dashboard/attention";
 import { listAttentionValuations, listRecentActivity, type ActivityItem } from "@/features/dashboard/services/dashboard-activity.service";
 import { listValuationsPage } from "@/features/valuations/repositories/valuation-list.repository";
@@ -61,20 +63,40 @@ export type DashboardSummary = {
   /** The last status changes; empty without AVALUO_VER. */
   activity: ActivityItem[];
   /** The credit balance, only for who sees the billing and only while the firm pays per valuation or has its free trial. */
-  credits: { balance: number; trialAvailable: number; trialExpiresAt: string | null } | null;
+  credits: DashboardCredits | null;
   /** When the summary was read: the dashboard words its dates against it. */
   generatedAt: Date;
 };
 
-/** The balance when the per-valuation charge is on (BCobroPorAvaluo) or the free trial is running; null otherwise. */
-async function enforcedCreditBalance(organizationId: number) {
-  const [organization, summary] = await Promise.all([
+export type DashboardCredits = {
+  balance: number;
+  /** The paid part, apart from the trial (policies v2, 2.2). */
+  paid: number;
+  trialAvailable: number;
+  trialExpiresAt: string | null;
+  /** The trial still to be released by SMS (or refused), with its expiry from the sign-up on. */
+  trialOffer: TrialOfferDto | null;
+  smsEnabled: boolean;
+};
+
+/** The balance when the per-valuation charge is on (BCobroPorAvaluo) or the free trial is running or waiting for the SMS; null otherwise. */
+async function enforcedCreditBalance(organizationId: number): Promise<DashboardCredits | null> {
+  const [organization, summary, offer] = await Promise.all([
     prisma.organizacion.findUnique({ where: { IdOrganizacion: organizationId }, select: { BCobroPorAvaluo: true } }),
     getCreditSummary(organizationId),
+    getTrialOffer(organizationId),
   ]);
   const trialAvailable = summary.trial?.available ?? 0;
-  if (!organization?.BCobroPorAvaluo && trialAvailable === 0) return null;
-  return { balance: summary.balance, trialAvailable, trialExpiresAt: trialAvailable > 0 ? summary.trial!.expiresAt.toISOString() : null };
+  const trialOffer = offer && (offer.state === "pending" || offer.state === "denied") ? offer : null;
+  if (!organization?.BCobroPorAvaluo && trialAvailable === 0 && !trialOffer) return null;
+  return {
+    balance: summary.balance,
+    paid: summary.paid,
+    trialAvailable,
+    trialExpiresAt: trialAvailable > 0 ? summary.trial!.expiresAt.toISOString() : null,
+    trialOffer,
+    smsEnabled: isPhoneVerificationEnabled(),
+  };
 }
 
 export async function getDashboardSummary(user: AuthUser): Promise<DashboardSummary> {

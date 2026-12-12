@@ -29,6 +29,7 @@ import { PAYMENT_METHODS, creditPurchase, paymentMethodLabel, type PurchaseRecor
 import { getActiveDiscount } from "./operator-benefits.service";
 import { findBillingCustomer } from "./subscription-sync.service";
 import { getUnitPrice } from "./unit-price.service";
+import { safePayReturnPath, withPayResult } from "./pay-now-rules";
 import { getEmailService } from "@/infrastructure/email/email.service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,7 +106,14 @@ export async function syncCreditPackages(gateway: BillingGateway, options: { pac
  * page only sells the unit package (startUnitPurchase); the session's tags
  * record the credits, the quantity and the unit price shown.
  */
-export async function startPackageCheckout(user: AuthUser, packagePublicId: string, gatewayOrNull: BillingGateway | null, quantity = 1): Promise<{ url: string }> {
+export async function startPackageCheckout(
+  user: AuthUser,
+  packagePublicId: string,
+  gatewayOrNull: BillingGateway | null,
+  quantity = 1,
+  /** A page that pays now (pay-now-rules.ts): after paying the billing page credits it and returns there. */
+  returnTo: string | null = null,
+): Promise<{ url: string }> {
   const gateway = requireGateway(gatewayOrNull);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PURCHASE_QUANTITY) throw new BillingError(400, `Puedes comprar de 1 a ${MAX_PURCHASE_QUANTITY} avalúos por pago.`);
   const found = await prisma.paqueteCreditos.findUnique({ where: { UIdentificadorPublico: packagePublicId } });
@@ -124,6 +132,7 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
   const charged = discount ? discountedUnitPrice(listPricing, discount.percent) : listPricing;
   const unitTotal = charged.total;
   const page = buildPublicAppUrl(BILLING_PAGE_PATH).toString();
+  const back = safePayReturnPath(returnTo);
   const session = await gateway.createPaymentCheckoutSession({
     customerId,
     priceId: synced.SIdentificadorExterno,
@@ -134,8 +143,8 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
     clientReferenceId: organization.UIdentificadorPublico,
     description: `Valuaxis Soft: ${credits} ${credits === 1 ? "Avalúo Disponible" : "Avalúos Disponibles"}`,
     // Stripe replaces the placeholder; the page reconciles with that session.
-    successUrl: `${page}?compra=exito&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${page}?compra=cancelado`,
+    successUrl: `${page}?compra=exito&session_id={CHECKOUT_SESSION_ID}${back ? `&volver=${encodeURIComponent(back)}` : ""}`,
+    cancelUrl: back ? buildPublicAppUrl(withPayResult(back, "cancelado")).toString() : `${page}?compra=cancelado`,
     metadata: valuaxisMetadata({
       organizacion: organization.UIdentificadorPublico,
       paquete: pkg.UIdentificadorPublico,
@@ -164,11 +173,11 @@ export async function startPackageCheckout(user: AuthUser, packagePublicId: stri
  * price (commercial policies 1.2 and 3.1: by unit, no packages). A price
  * change whose date arrived applies first, so the charge is the price shown.
  */
-export async function startUnitPurchase(user: AuthUser, quantity: number, gatewayOrNull: BillingGateway | null): Promise<{ url: string }> {
+export async function startUnitPurchase(user: AuthUser, quantity: number, gatewayOrNull: BillingGateway | null, returnTo: string | null = null): Promise<{ url: string }> {
   requireGateway(gatewayOrNull);
   const unit = await getUnitPrice();
   if (!unit) throw new BillingError(404, "Todavía no hay precio por avalúo publicado.");
-  return startPackageCheckout(user, unit.UIdentificadorPublico, gatewayOrNull, quantity);
+  return startPackageCheckout(user, unit.UIdentificadorPublico, gatewayOrNull, quantity, returnTo);
 }
 
 export type PurchaseReconcileResult =

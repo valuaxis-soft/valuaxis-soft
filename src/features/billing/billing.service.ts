@@ -29,6 +29,8 @@ import {
 import { findSellablePackages } from "./credit-packages.service";
 import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing } from "./credit-rules";
 import { getCreditSummary, listCreditMovements, type CreditMovementDto } from "./credits.service";
+import { getTrialOffer, type TrialOfferDto } from "./trial.service";
+import { isPhoneVerificationEnabled } from "@/features/account/phone/phone-verification-provider";
 import { getActivePriceNotice, getUnitPrice, unitPriceDto, type PriceNoticeDto, type UnitPriceDto } from "./unit-price.service";
 import { getActiveDiscount } from "./operator-benefits.service";
 import { getFiscalData, type InvoicingOverviewDto } from "./invoicing.service";
@@ -75,6 +77,10 @@ export type CreditsOverviewDto = {
   paid: number;
   /** The free trial of an account registered since the policies; null for every older one. */
   trial: { granted: number; used: number; available: number; expiresAt: string; expired: boolean } | null;
+  /** The trial before it is credited (released by SMS, policies v2 2.1), with its expiry from the sign-up on; null for older accounts. */
+  trialOffer: TrialOfferDto | null;
+  /** The SMS verification is configured (TWILIO_*): the trial can be released. */
+  smsEnabled: boolean;
   /** The organization's BCobroPorAvaluo: creating without balance is blocked. */
   enforced: boolean;
   movements: CreditMovementDto[];
@@ -146,7 +152,7 @@ export async function getBillingOverview(
 ): Promise<BillingOverviewDto> {
   // A price change whose date arrived takes effect before the price is shown.
   const unit = await getUnitPrice(now);
-  const [subscription, plans, organization, summary, movements, packages, customer, fiscalData, priceNotice, discount] = await Promise.all([
+  const [subscription, plans, organization, summary, movements, packages, customer, fiscalData, priceNotice, discount, trialOffer] = await Promise.all([
     findCurrentSubscription(organizationId),
     findSellablePlans({}, now),
     prisma.organizacion.findUniqueOrThrow({ where: { IdOrganizacion: organizationId }, select: { BCobroPorAvaluo: true } }),
@@ -157,6 +163,7 @@ export async function getBillingOverview(
     getFiscalData(organizationId),
     getActivePriceNotice(now),
     viewerUserId === null ? null : getActiveDiscount(viewerUserId, organizationId),
+    getTrialOffer(organizationId, now),
   ]);
   const listUnit = unit ? unitPriceDto(unit) : null;
   const paid = isLiveStripeSubscription(subscription);
@@ -179,6 +186,8 @@ export async function getBillingOverview(
         expiresAt: summary.trial.expiresAt.toISOString(),
         expired: summary.trial.expired,
       },
+      trialOffer,
+      smsEnabled: isPhoneVerificationEnabled(),
       enforced: organization.BCobroPorAvaluo,
       unitPrice: listUnit && discount ? discountedUnitPrice(listUnit, discount.percent) : listUnit,
       discount: listUnit && discount ? { percent: discount.percent, listTotal: listUnit.total } : null,

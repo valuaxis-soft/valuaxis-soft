@@ -19,6 +19,7 @@ import { LegalComingSoon } from "../src/features/legal/components/legal-document
 import { LegalText } from "../src/features/legal/components/legal-text";
 import {
   FALLBACK_BOX_TEXTS,
+  SCREEN_TEXTS_VERSION,
   TERMS_BOX_SEGMENTS,
   currentOptionalConsents,
   optionalConsentsPatchSchema,
@@ -204,6 +205,15 @@ test("the button accepts only with casillas 1 and T (and the age) ticked; 2 to 4
   assert.equal(requiredBoxesTicked({ ...EMPTY_CONSENT_BOXES, privacy: true, terms: true }, false), true);
 });
 
+test("casilla T reads literally as the matrix v2 writes it, and the screen texts went up a version", () => {
+  const text = TERMS_BOX_SEGMENTS.map((segment) => (typeof segment === "string" ? segment : segment.label)).join("");
+  assert.equal(
+    text,
+    "He leído y acepto los Términos y condiciones de uso de Valuaxis Soft, que incluyen la Licencia de uso del software, las Políticas comerciales y el Anexo de inteligencia artificial y uso de comparables.",
+  );
+  assert.equal(SCREEN_TEXTS_VERSION, 2);
+});
+
 test("the sign-up form needs the profile, the age and casillas 1 and T, and records 2 to 4 as chosen", () => {
   const form = (values: Record<string, string>) => {
     const data = new FormData();
@@ -214,6 +224,9 @@ test("the sign-up form needs the profile, the age and casillas 1 and T, and reco
       password: "Clave-Segura-2026!",
       confirmPassword: "Clave-Segura-2026!",
       phone: "33 1234 5678",
+      rfc: "gapa-800101-ab1",
+      municipality: "  San Pedro   Tlaquepaque ",
+      state: "Jalisco",
       specialty: "  Maquinaria   y equipo ",
       adultDeclaration: "on",
       consentPrivacy: "on",
@@ -228,17 +241,24 @@ test("the sign-up form needs the profile, the age and casillas 1 and T, and reco
   assert.equal(ok.data.phone, "+523312345678");
   assert.equal(ok.data.specialty, "Maquinaria y equipo");
   assert.equal(ok.data.cedula, "1234567");
+  assert.deepEqual([ok.data.rfc, ok.data.municipality, ok.data.state], ["GAPA800101AB1", "San Pedro Tlaquepaque", "Jalisco"]);
   assert.deepEqual(ok.data.consents, { optional: { comercial: false, boletin: true, estadistica: false }, versionIds: [3, 1, 2] });
   // None of the optional boxes is needed.
   assert.equal(form({}).ok, true);
   assert.deepEqual(form({}).data.consents.optional, { comercial: false, boletin: false, estadistica: false });
-  for (const missing of ["adultDeclaration", "consentPrivacy", "consentTerms", "phone", "specialty"]) {
+  for (const missing of ["adultDeclaration", "consentPrivacy", "consentTerms", "phone", "specialty", "rfc", "municipality", "state"]) {
     const parsed = form({ [missing]: "" });
     assert.equal(parsed.ok, false, missing);
     assert.ok(parsed.fieldErrors[missing]?.length, missing);
   }
   assert.ok(form({ cedula: "12ab" }).fieldErrors.cedula);
   assert.ok(form({ phone: "123" }).fieldErrors.phone);
+  // Matrix 1.1: RFC of a persona física (13) or moral (12), never the generic one; a state of the list.
+  assert.equal(form({ rfc: "ABC800101XY1" }).ok, true, "persona moral");
+  assert.match(form({ rfc: "GAPA801301AB1" }).fieldErrors.rfc?.[0] ?? "", /RFC válido/, "month 13 is no date");
+  assert.match(form({ rfc: "GAPA8001" }).fieldErrors.rfc?.[0] ?? "", /13 caracteres si eres persona física o 12 si es persona moral/);
+  assert.deepEqual(form({ rfc: "XAXX010101000" }).fieldErrors.rfc, ["Escribe tu propio RFC, no el genérico."]);
+  assert.deepEqual(form({ state: "Texas" }).fieldErrors.state, ["Elige un estado de la lista."]);
 });
 
 test("an account owes the newest published version that asks for acceptance; drafts never count", () => {

@@ -2,7 +2,7 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { appendConsentLog } from "@/features/legal/consent-log.repository";
 import { documentRefs, registrationFormRecord, type ConsentRequestContext } from "@/features/legal/consent.service";
 import type { LegalVersion } from "@/features/legal/legal-document.repository";
-import { grantTrialCredits } from "@/features/billing/credits.service";
+import { openTrial } from "@/features/billing/trial.service";
 import { hashPassword } from "./password.service";
 import { createEmailVerificationToken } from "./email-verification.service";
 import { buildOrganizationSlug, buildPersonalOrganizationName, invitedOrganizationField } from "../rules/registration.rules";
@@ -61,7 +61,14 @@ export async function registerLocalUser(
         SCorreo: input.email,
         SContrasenaHash: passwordHash,
         STelefono: input.phone,
-        JPerfilProfesional: { cedula: input.cedula ?? null, especialidad: input.specialty, ...invitedOrganizationField(invitation?.organizationPublicId) },
+        JPerfilProfesional: {
+          cedula: input.cedula ?? null,
+          especialidad: input.specialty,
+          rfc: input.rfc,
+          municipio: input.municipality,
+          estado: input.state,
+          ...invitedOrganizationField(invitation?.organizationPublicId),
+        },
       },
     });
 
@@ -107,8 +114,8 @@ export async function registerLocalUser(
         IdRol: adminRole.IdRol,
       },
     });
-    // The free trial of a new account: three Avalúos Disponibles for a month (docs/COBRO.md).
-    await grantTrialCredits(tx, organization.IdOrganizacion);
+    // The free trial opens with the account and is credited once the phone is verified by SMS (docs/COBRO.md).
+    await openTrial(tx, { userId: createdUser.IdUsuario, organizationId: organization.IdOrganizacion, registeredAt: createdUser.DFechaCreacion });
 
     return createdUser;
   });
