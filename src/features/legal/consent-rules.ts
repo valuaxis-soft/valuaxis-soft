@@ -30,14 +30,14 @@ export const TERMS_BOX_SEGMENTS: ReadonlyArray<string | { document: LegalDocumen
 export const ADULT_DECLARATION_TEXT = "Declaro que soy mayor de edad.";
 
 /**
- * The four boxes of the simplified notice, Part II, as the 15 nov 2026 version
+ * The four boxes of the simplified notice, Part II, as version 2 (9 Dec 2026)
  * writes them. The form quotes the version it shows; these are only the
  * fallback if that text cannot be read.
  */
 export const FALLBACK_BOX_TEXTS: Record<1 | 2 | 3 | 4, string> = {
-  1: "He leído el aviso de privacidad simplificado y el aviso de privacidad integral de Álvaro Gutiérrez Navarro, persona física, con nombre comercial Valuaxis Soft.",
-  2: "Acepto recibir información comercial sobre nuevas funciones y promociones de la plataforma Valuaxis Soft por parte de Álvaro Gutiérrez Navarro, persona física, con nombre comercial Valuaxis Soft.",
-  3: "Acepto recibir el boletín informativo de Álvaro Gutiérrez Navarro, persona física, con nombre comercial Valuaxis Soft.",
+  1: "He leído el aviso de privacidad simplificado y el aviso de privacidad integral de Valuaxis Soft.",
+  2: "Acepto recibir de Valuaxis Soft información comercial sobre nuevas funciones y promociones de la plataforma.",
+  3: "Acepto recibir el boletín informativo de Valuaxis Soft.",
   4: "Acepto que mi estado y municipio se incluyan en estadísticas agregadas sobre el uso de la plataforma Valuaxis Soft, que no me identifican.",
 };
 

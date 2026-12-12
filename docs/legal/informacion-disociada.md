@@ -1,12 +1,12 @@
 ---
 documento: informacion-disociada
 titulo: Política de información disociada
-version: 1
-fecha: 2026-11-15
+version: 2
+fecha: 2026-12-09
 ---
 # Política de información disociada de la plataforma Valuaxis Soft
 
-Esta política (la «Política») la emite Álvaro Gutiérrez Navarro, persona física, con nombre comercial Valuaxis Soft (el «Proveedor»). Su domicilio y sus medios de contacto son los de la sección 1.1 de los Términos y condiciones de uso.
+Esta política (la «Política») la emite Valuaxis Soft (el «Proveedor»). La identificación, el domicilio y los medios de contacto del Proveedor son los de la sección 1.1 de los Términos y condiciones de uso.
 
 Las palabras con mayúscula inicial, incluidas «Titular», «Anunciante», «Terceros del avalúo», «Valuador responsable», «Comparable», «Avalúo», «Cuenta», «Contenido del Usuario» y «Plataforma», tienen el significado que les dan los Términos y condiciones de uso.
 
@@ -14,7 +14,7 @@ Las palabras con mayúscula inicial, incluidas «Titular», «Anunciante», «Te
 
 Esta Política informa a los Usuarios de dos cosas: el estado actual del tratamiento de la información derivada de los Avalúos, y las reglas que el Proveedor deberá cumplir si en el futuro decide crear una base de información disociada a partir de esos Avalúos.
 
-Se publica en la Plataforma. No forma parte del acto de aceptación de los Términos y condiciones de uso, de las Políticas comerciales ni del Anexo de inteligencia artificial y uso de comparables (la Matriz de implementación, sección 0). No sustituye al Aviso de privacidad integral ni al Aviso de privacidad simplificado.
+Se publica en la Plataforma. No forma parte del acto de aceptación de los Términos y condiciones de uso, de las Políticas comerciales ni del Anexo de inteligencia artificial y uso de comparables. No sustituye al Aviso de privacidad integral ni al Aviso de privacidad simplificado.
 
 ## 2. DEFINICIONES
 
@@ -39,9 +39,12 @@ El tratamiento de datos personales se limita a las finalidades del aviso de priv
 2. El Proveedor no vende, no licencia y no da a terceros acceso a la información de los Avalúos.
 3. El Proveedor no usa los datos de los Usuarios, de sus Avalúos ni de los Anunciantes para entrenar modelos de inteligencia artificial (el Aviso de privacidad integral, sección 3.3; el Anexo de inteligencia artificial y uso de comparables, sección 2.3).
 4. El Proveedor no entra a ver la información de las Cuentas ni el Contenido del Usuario, salvo por instrucción o solicitud de soporte del Usuario, para atender una falla técnica, para el mantenimiento y la seguridad de la Plataforma o por mandato legal (los Términos y condiciones de uso, secciones 7.2 y 13).
-5. Buscar y copiar un Comparable capturado en otro Avalúo de la misma Cuenta, incluida la cuenta de un despacho, es una función del Usuario sobre su propia información; no forma una base del Proveedor (los Términos y condiciones de uso, sección 5.2; la Matriz de implementación, sección 1.5).
+5. Buscar y copiar un Comparable capturado en otro Avalúo de la misma Cuenta, incluida la cuenta de un despacho, es una función del Usuario sobre su propia información; no forma una base del Proveedor (los Términos y condiciones de uso, sección 5.2; el Anexo de inteligencia artificial y uso de comparables, sección 3.4).
+6. Cuando la Plataforma habilite la función de compartir Comparables entre Usuarios, cada Comparable compartido será el que un Valuador responsable decida poner a disposición de otros Usuarios, con su autorización expresa, separada de la verificación y revocable, sin datos de contacto del Anunciante ni datos personales de terceros (los Términos y condiciones de uso, sección 7.3). Esa consulta entre Usuarios tampoco forma una base del Proveedor: el Proveedor no reúne, explota ni comercializa esos Comparables por su cuenta, y la base de información disociada de esta Política sigue sujeta a sus propias reglas.
 
 La Licencia de uso del software no autoriza al Proveedor a usar el Contenido del Usuario para formar bases de datos ni para fines propios. Cualquier uso futuro de información disociada se rige por esta Política (la Licencia de uso del software, sección 17.6).
+
+La Plataforma tiene una estructura técnica de base de datos que las personas desarrolladoras dejaron preparada para usos futuros, para no tener que rehacer el software después. Esa estructura no es una base de información de esta Política: hoy no se usa con ninguna finalidad y no se alimenta con información de los Avalúos ni con datos personales. Antes de usarla, el Proveedor cumplirá las condiciones de la sección 5 de esta Política y actualizará el Aviso de privacidad integral (LFPDPPP arts. 11 y 15, fracción III).
 
 Las estadísticas agregadas por ubicación (estado y municipio del Usuario) que el Aviso de privacidad integral, sección 3.2, inciso (c), prevé solo si el Usuario las autoriza, no son una base de información disociada formada con Avalúos y se rigen por ese aviso, no por esta Política.
 
@@ -67,14 +70,14 @@ Si se crea, las finalidades se definirán por escrito conforme a la sección 5, 
 
 **7.1 Riesgo.** La disociación reduce el riesgo de identificar a una persona, pero no lo elimina por completo. Este riesgo es mayor en zonas con pocos inmuebles, con bienes poco comunes o cuando se combinan varios datos exactos. Por eso el Proveedor no afirma que la información disociada sea anónima de forma irreversible, y la información que conserve un riesgo razonable de identificación se trata como dato personal (sección 5).
 
-Ejemplo ilustrativo, sin datos reales. En una zona pequeña, la combinación de un código postal, una superficie exacta y la fecha de una oferta podría bastar para saber de qué inmueble se trata y, con ello, quién es su propietario. Las fotografías de fachada y los números visibles en ellas plantean el mismo riesgo.
+**Ejemplo ilustrativo, sin datos reales.** En una zona pequeña, la combinación de un código postal, una superficie exacta y la fecha de una oferta podría bastar para saber de qué inmueble se trata y, con ello, quién es su propietario. Las fotografías de fachada y los números visibles en ellas plantean el mismo riesgo.
 
 **7.2 Prohibición de reidentificación y de extracción masiva.** Si se crea la base, estará prohibido a los Usuarios y a cualquier tercero que acceda a ella:
 
 1. Intentar identificar, por cualquier medio, a las personas o los bienes a los que se refiere la información disociada, o combinarla con otras fuentes para ese fin.
 2. Extraer de forma masiva o automatizada la información de esa base.
 
-Hacerlo es un uso contrario a los Términos y condiciones de uso (sección 6, puntos 8 y 9) y da lugar a la suspensión de la Cuenta conforme a la sección 14.1, punto 4, de esos Términos, sin perjuicio de la responsabilidad que corresponda conforme a la ley.
+Hacerlo es un uso contrario a los Términos y condiciones de uso (sección 6, puntos 8 y 9) y da lugar a la suspensión de la Cuenta conforme a la sección 14.2 de esos Términos, sin perjuicio de la responsabilidad que corresponda conforme a la ley.
 
 Sigue además prohibido extraer de forma masiva o automatizada información de portales inmobiliarios o de otras fuentes ajenas a la Plataforma, en los términos de la sección 6, punto 3, de los Términos y condiciones de uso.
 
@@ -110,10 +113,10 @@ Si el cambio implica crear la base o variar las finalidades, los campos, las con
 
 Las comunicaciones sobre esta Política se envían a los medios de la sección 1.1 de los Términos y condiciones de uso:
 
-1. Domicilio: ______.
-2. Correo electrónico de atención: ______.
-3. Teléfono y WhatsApp de atención: ______.
-4. Sitio web: ______.
+1. Domicilio: Abasolo núm. 82, colonia Centro, C.P. 47180, Arandas, Jalisco, México.
+2. Correo electrónico de atención: contacto@valuaxissoft.com.
+3. Teléfono y WhatsApp de atención: 33 2179 4334.
+4. Sitio web: valuaxissoft.com.
 
 Las solicitudes relativas a datos personales se atienden por los medios de la sección 1 del Aviso de privacidad integral.
 

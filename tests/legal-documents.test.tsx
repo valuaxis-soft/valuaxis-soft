@@ -1,8 +1,9 @@
 /**
- * The legal documents (We Law, 15 nov 2026; docs/LEGAL.md): the sources in
- * docs/legal are the drafts migration 064 seeds, byte for byte; the form quotes
- * the simplified notice literally; the boxes load unticked; the log and the
- * versions are never rewritten.
+ * The legal documents (We Law; docs/LEGAL.md): docs/legal/v1 holds the drafts
+ * of 15 Nov 2026 that migration 064 seeds, byte for byte; docs/legal holds the
+ * lawyer's latest text (version 2, 9 Dec 2026), the one `pnpm legal:publish`
+ * takes, with no blanks left. The form quotes the simplified notice literally;
+ * the boxes load unticked; the log and the versions are never rewritten.
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -43,11 +44,15 @@ import { BROWSER_STORAGE_INVENTORY, COOKIE_INVENTORY, arcoEmailFrom } from "../s
 import { THIRD_PARTY_NOTICES } from "../src/features/legal/third-party-notices";
 
 const MIGRATION = "prisma/migrations/20261125000000_064_documentos_legales/migration.sql";
-const source = (key: string) => parseLegalSource(readFileSync(`docs/legal/${key}.md`, "utf8"));
+/** Version 1, the drafts migration 064 seeds. */
+const source = (key: string) => parseLegalSource(readFileSync(`docs/legal/v1/${key}.md`, "utf8"));
+/** Version 2 (We Law, 9 Dec 2026), the text to publish. */
+const latest = (key: string) => parseLegalSource(readFileSync(`docs/legal/${key}.md`, "utf8"));
 
 test("every document has its markdown source, and only the publishable ones (no research, no matrix)", () => {
-  const files = readdirSync("docs/legal").sort();
-  assert.deepEqual(files, [...LEGAL_DOCUMENT_KEYS].map((key) => `${key}.md`).sort());
+  const expected = [...LEGAL_DOCUMENT_KEYS].map((key) => `${key}.md`).sort();
+  assert.deepEqual(readdirSync("docs/legal").sort(), [...expected, "v1"].sort());
+  assert.deepEqual(readdirSync("docs/legal/v1").sort(), expected);
   for (const key of LEGAL_DOCUMENT_KEYS) {
     const parsed = source(key);
     assert.equal(parsed.document, key);
@@ -56,6 +61,39 @@ test("every document has its markdown source, and only the publishable ones (no 
     // The PDF's running header, footer and page numbers were removed.
     assert.doesNotMatch(parsed.body, /welaw\.com\.mx|Página \d+ de \d+|Elaborado por We Law/);
   }
+});
+
+test("version 2 (We Law, 9 Dec 2026): every document, dated, with no blanks and without the PDF's headers", () => {
+  for (const key of LEGAL_DOCUMENT_KEYS) {
+    const parsed = latest(key);
+    assert.equal(parsed.document, key);
+    assert.equal(parsed.version, 2, key);
+    assert.equal(parsed.date, "2026-12-09", key);
+    assert.equal(parsed.title, source(key).title, key);
+    assert.equal(hasLegalBlanks(parsed.body), false, `${key} still has «______»`);
+    assert.doesNotMatch(parsed.body, /welaw\.com\.mx|Página \d+ de \d+|Elaborado por We Law|9 de diciembre de 2026/, key);
+    assert.match(parsed.body, /^# .+ Valuaxis Soft\n/, key);
+    assert.notEqual(parsed.body, source(key).body, `${key}: version 2 is a new text`);
+  }
+  // We Law's correction of 12 Dec 2026: the SMS provider is from the United States.
+  for (const key of ["licencia", "privacidad-integral", "privacidad-simplificado"]) {
+    assert.match(latest(key).body, /proveedor estadounidense de mensajería SMS/i, key);
+  }
+  for (const key of LEGAL_DOCUMENT_KEYS) assert.doesNotMatch(latest(key).body, /mexicano de mensajería/, key);
+  assert.match(latest("privacidad-integral").body, /^\| Proveedor estadounidense de mensajería SMS \|.*\| Fuera de México \|$/m);
+});
+
+test("version 2 keeps what the platform reads from it: the four boxes, the ARCO email, the tables", () => {
+  const split = splitSimplifiedNotice(latest("privacidad-simplificado").body);
+  assert.ok(split);
+  assert.deepEqual(split.boxes, FALLBACK_BOX_TEXTS);
+  assert.match(split.partOne, /^# Parte I\. Aviso de privacidad simplificado/);
+  assert.doesNotMatch(split.partOne, /PARTE II/);
+  assert.equal(arcoEmailFrom(latest("privacidad-integral").body), "contacto@valuaxissoft.com");
+  const tables = (key: string) => parseLegalMarkdown(latest(key).body).filter((block) => block.type === "table");
+  assert.deepEqual(tables("privacidad-integral").map((table) => table.type === "table" && table.head.length), [3, 3, 4]);
+  assert.deepEqual(tables("terminos").map((table) => table.type === "table" && table.rows.length), [6]);
+  assert.deepEqual(tables("politicas-comerciales").map((table) => table.type === "table" && table.rows.length), [4]);
 });
 
 test("migration 064 seeds each draft with exactly the text of docs/legal and its SHA-256", () => {
@@ -95,7 +133,7 @@ test("the drafts still have the owner's blanks, and they render marked", () => {
 test("the form quotes Part I and the four boxes of the simplified notice literally", () => {
   const split = splitSimplifiedNotice(source("privacidad-simplificado").body);
   assert.ok(split);
-  assert.deepEqual(split.boxes, FALLBACK_BOX_TEXTS);
+  assert.match(split.boxes[1], /^He leído el aviso de privacidad simplificado y el aviso de privacidad integral de /);
   assert.match(split.partOne, /^# Parte I\. Aviso de privacidad simplificado/);
   assert.match(split.partOne, /Este aviso simplificado se presenta conforme al artículo 16, fracción II, de la Ley\./);
   assert.doesNotMatch(split.partOne, /PARTE II/);

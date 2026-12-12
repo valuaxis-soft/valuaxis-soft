@@ -95,6 +95,14 @@ async function main() {
   console.log(`  fecha de actualización ${date} · ${source.body.length} caracteres · sha256 ${legalTextHash(source.body)}`);
   console.log(`  ${published ? (flags.noReacceptance ? "no pide nueva aceptación" : "pide aceptarla a quien aceptó una versión anterior") : "borrador: nadie tiene que aceptarlo"}`);
   if (blanks) console.log(`  ${blanks} espacios en blanco («${LEGAL_BLANK}»)`);
+  // The stored number follows the last published one (drafts do not count), not the file's «version».
+  const lastPublished = await prisma.documentoLegal.findFirst({
+    where: { SDocumento: documento, BPublicable: true },
+    orderBy: { IVersion: "desc" },
+    select: { IVersion: true },
+  });
+  const number = (lastPublished?.IVersion ?? 0) + 1;
+  console.log(`  se guardará como la versión ${number} en la plataforma${source.version && source.version !== number ? ` (el archivo dice «version: ${source.version}»)` : ""}`);
   if (published && blanks) {
     throw new LegalPublishError("No se publica un texto con espacios en blanco: llénalos (domicilio, correos, teléfono, sitio web, banco…) y vuelve a correrlo.");
   }
