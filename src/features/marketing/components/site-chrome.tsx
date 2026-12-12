@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { buttonVariants } from "@/components/ui/button";
+import { CookiePreferencesButton } from "@/features/legal/components/cookie-consent";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 import { cn } from "@/lib/utils";
 import { NAV_LINKS, SITE_LINKS } from "../content";
@@ -109,6 +110,7 @@ export function SiteFooter() {
               {link.label}
             </Link>
           ))}
+          <CookiePreferencesButton className="py-1.5 text-muted-foreground hover:text-foreground" />
         </nav>
       </div>
       <div className="border-t">

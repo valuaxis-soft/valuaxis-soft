@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { trackCampaignConversion } from "@/features/legal/campaign-tags";
 import { api, SessionExpiredError } from "@/lib/api-client";
 import type { BillingOverviewDto, BillingPlanDto, CreditsOverviewDto } from "../billing.service";
 import type { CreditMovementDto } from "../credits.service";
@@ -90,8 +91,15 @@ export function BillingPanel({
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
+  // A payment Stripe confirmed, for the campaign tags (only if the visitor accepted them). The address loses its
+  // session id above, so a reload does not count it twice.
+  useEffect(() => {
+    if (notice === "paid" || notice === "purchased") trackCampaignConversion("Purchase", { currency: "MXN" });
+  }, [notice]);
+
   const leaveTo = async (key: string, open: () => Promise<{ url: string }>, fallback: string) => {
     setBusy(key);
+    if (key !== "portal") trackCampaignConversion("InitiateCheckout", { currency: "MXN" });
     try {
       window.location.assign((await open()).url);
     } catch (error) {

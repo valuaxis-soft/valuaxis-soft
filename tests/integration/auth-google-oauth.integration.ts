@@ -225,7 +225,7 @@ test("sign-in cannot start when Google is not configured", async () => {
 test("a new Google user gets a verified account without password, a personal space and a session", async () => {
   const claims = googleAccount();
   const { browser, started, result } = await signInWithGoogle(claims, "/avaluos/nuevo");
-  assert.deepEqual(result, { redirectTo: "/avaluos/nuevo" });
+  assert.deepEqual(result, { redirectTo: "/avaluos/nuevo", created: true });
 
   const user = await prisma.usuario.findUniqueOrThrow({
     where: { SCorreo: claims.email },
@@ -611,11 +611,11 @@ test("signing up with Google from an invitation enters the firm at once, and onl
 
   // Another Google account: no member, and the invitation's page explains it.
   const stranger = await signUp(googleAccount());
-  assert.deepEqual(stranger.result, { redirectTo: returnTo });
+  assert.deepEqual(stranger.result, { redirectTo: returnTo, created: true });
   assert.equal(stranger.user.miembros.some((member) => member.IdOrganizacion === organization.IdOrganizacion), false);
 
   const { result, user } = await signUp(invited);
-  assert.deepEqual(result, { redirectTo: "/dashboard", joined: { organizationId: organization.IdOrganizacion, userId: user.IdUsuario } });
+  assert.deepEqual(result, { redirectTo: "/dashboard", joined: { organizationId: organization.IdOrganizacion, userId: user.IdUsuario }, created: true });
   assert.equal(user.miembros.find((member) => member.IdOrganizacion === organization.IdOrganizacion)?.rol.SClave, "VALUADOR");
   assert.deepEqual(user.sesiones.map((session) => session.IdOrganizacion), [organization.IdOrganizacion]);
 });

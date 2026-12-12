@@ -36,6 +36,8 @@ Crean sus propios despachos y sesiones en la base local. CI corre este paso desp
 
 `maps-style-nonce.e2e.ts` abre además un navegador (con `E2E_BROWSER` o `CHROMIUM_PATH` apuntando a Chrome o Chromium, y el servidor con `GOOGLE_MAPS_API_KEY`; sin ellos se omite): va de Comparables «Lista» a «Mapa» sin recargar y comprueba que ningún estilo de Google quede bloqueado por la CSP (V7.3-08). Por ejemplo: `E2E_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pnpm test:e2e`.
 
+`cookie-consent.e2e.ts` abre el sitio en un navegador (mismas condiciones, y el servidor arrancado con `META_PIXEL_ID` y `GOOGLE_TAG_ID` de prueba; sin ellos se omite) y comprueba que antes de «Aceptar» no sale ninguna petición a Meta ni a Google, que «Rechazar» se respeta al recargar, que «Preferencias de cookies» del pie cambia la elección y que con «Aceptar» se cargan el píxel y la etiqueta. Las peticiones a Meta y Google se contestan en la prueba con un script vacío: nunca llegan a ellos.
+
 `croquis-generator.e2e.ts` maneja el generador de croquis con el ratón en un navegador (mismas condiciones; la llave puede ser cualquiera): como Google rechaza `localhost`, la página recibe un sustituto de la API de Maps (`google-maps-stub.ts`) y lo demás (componente, panel, servidor e imagen guardada) es lo real. `E2E_SHOTS=<carpeta>` guarda las capturas. No cubre los mosaicos, el arrastre táctil ni los estilos de Google.
 
 `preview-section-in-view.e2e.ts` se desplaza en un navegador por la vista previa de tres secciones unidas («Continuar donde terminó»): el nombre sigue a la que se ve y se olvida al mostrar otra (mismas condiciones, sin llave de Maps).

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { headers } from "next/headers";
 import { documentRefs, getLegalAcceptanceContext, shownVersionsAreCurrent } from "@/features/legal/consent.service";
+import { withRegistrationCompleted } from "@/features/legal/cookie-consent";
 import { registrationCookieHash } from "@/features/legal/registration-cookie";
 import { clientIp, rateLimits } from "@/security/rate-limit/rate-limiter";
 import { describeInvitation } from "@/features/team/team.service";
@@ -65,7 +66,8 @@ export async function registerAction(_state: RegisterActionState, formData: Form
       return failure(code, { email: [authErrorMessages[code]] });
     }
 
-    redirect(`/verificar-correo?sent=${result.emailSent ? "1" : "error"}`);
+    // The mark reports the completed sign-up to the campaign tags, only if the visitor accepted them.
+    redirect(withRegistrationCompleted(`/verificar-correo?sent=${result.emailSent ? "1" : "error"}`));
   } catch (error) {
     if (isRedirectError(error)) {
       throw error;

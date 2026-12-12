@@ -298,8 +298,8 @@ test("small rules: version ids, optional boxes, the patch schema and the ARCO em
   );
 });
 
-test("the cookies listed are the ones the code sets; none for analytics or ads", () => {
-  assert.deepEqual(COOKIE_INVENTORY.map((cookie) => cookie.name), [AUTH_SESSION_COOKIE, "valuaxis_oauth", "valuaxis_registro"]);
+test("the cookies listed are the ones the code sets; the campaign ones only after «Aceptar» (cookie-consent.test.tsx)", () => {
+  assert.deepEqual(COOKIE_INVENTORY.map((cookie) => cookie.name), [AUTH_SESSION_COOKIE, "valuaxis_oauth", "valuaxis_registro", "valuaxis_cookies"]);
   assert.match(readFileSync("src/features/auth/oauth/oauth-binding-cookie.ts", "utf8"), /OAUTH_BINDING_COOKIE = "valuaxis_oauth"/);
   assert.match(readFileSync("src/features/legal/registration-cookie.ts", "utf8"), /REGISTRATION_COOKIE = "valuaxis_registro"/);
 });

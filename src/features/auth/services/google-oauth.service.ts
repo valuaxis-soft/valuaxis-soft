@@ -221,8 +221,10 @@ export async function completeGoogleOAuth(input: {
     metadata: { provider: "google", mode: result.mode },
   });
 
-  if (joined) return { redirectTo: "/dashboard", joined: { organizationId: joined.organizationId, userId: result.userId } };
-  return { redirectTo: requestRecord.SURLRetorno ?? "/dashboard" };
+  // `created`: this sign-in made the account, a completed sign-up for the campaign tags.
+  const created = result.mode === "created_user";
+  if (joined) return { redirectTo: "/dashboard", joined: { organizationId: joined.organizationId, userId: result.userId }, created };
+  return { redirectTo: requestRecord.SURLRetorno ?? "/dashboard", created };
 }
 
 async function consumeOAuthState(state: string) {
