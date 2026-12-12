@@ -36,7 +36,6 @@ import { ValuationTopBar } from "@/features/valuations/components/workspace/valu
 import { ValuationReviewBar } from "@/features/valuations/components/workspace/valuation-review-bar";
 import {
   ConcludeValuationDialog,
-  ReopenValuationDialog,
 } from "@/features/valuations/components/workspace/valuation-lifecycle-dialogs";
 import {
   RemoveSectionDialog,
@@ -147,7 +146,6 @@ import { ValuationNameDialog } from "@/features/dashboard/components/valuation-n
 import type { ValuationDisplayDto } from "@/features/firm/valuation-display.service";
 import { DEFAULT_IDENTITY, valuationIdentity } from "@/features/firm/valuation-identity";
 import { defaultStatusCatalog } from "@/features/firm/valuation-statuses";
-import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
 
 // Kept for existing imports of the section numbering helper.
 export { resequenceSections } from "./model/section-numbering";
@@ -221,7 +219,7 @@ export function ValuationWorkspace({
   };
 
   const valuationId = propValuationId || null;
-  // A concluded valuation is read-only until it is reopened.
+  // A concluded valuation is closed for good: read-only, never reopened (Terms 10.1).
   const locked = initialValuation?.locked ?? false;
   const canEdit = canEditProject(currentUser) && !locked;
   const canExport = canExportProject(currentUser);
@@ -231,7 +229,6 @@ export function ValuationWorkspace({
   const canReview = canReviewComparables(currentUser) && !locked;
   const deliverablesNotice = useDeliverablesAfterConclude(valuationId, locked);
   const canConclude = !locked && Boolean(valuationId) && hasPermission(currentUser, AUTH_PERMISSIONS.concludeValuations);
-  const canReopen = CONCLUDED_VALUATIONS_CAN_BE_REOPENED && locked && Boolean(valuationId) && hasPermission(currentUser, AUTH_PERMISSIONS.reopenValuations);
 
   const editor = useEditorState({ canEdit, initialValuation, initialDocument: template?.sections, valuationId });
   const {
@@ -593,11 +590,8 @@ export function ValuationWorkspace({
   const {
     concludeOpen,
     handleConclude,
-    handleReopen,
     lifecyclePending,
-    reopenOpen,
     setConcludeOpen,
-    setReopenOpen,
   } = useValuationLifecycle({ handleSave, hasUnsavedChanges: documentBehind, onSessionExpired: openSessionExpired, valuationId });
 
   const blocks = useBlockMutations(editor);
@@ -989,11 +983,7 @@ export function ValuationWorkspace({
             autosaveNote={`Guardado automático: ${describeAutosave(autosaveSeconds)}. Se cambia en Mi cuenta → Autoguardado.`}
             canEdit={canEdit}
             lifecycleAction={
-              canConclude
-                ? { kind: "conclude", onClick: () => setConcludeOpen(true), disabled: saving || lifecyclePending }
-                : canReopen
-                  ? { kind: "reopen", onClick: () => setReopenOpen(true), disabled: lifecyclePending }
-                  : null
+              canConclude ? { onClick: () => setConcludeOpen(true), disabled: saving || lifecyclePending } : null
             }
             canExport={canExport}
             enabledSections={enabledSections}
@@ -1155,12 +1145,6 @@ export function ValuationWorkspace({
           onSaved={setOwnName}
         />
       ) : null}
-      <ReopenValuationDialog
-        open={reopenOpen}
-        onOpenChange={setReopenOpen}
-        onConfirm={(reason) => void handleReopen(reason)}
-        pending={lifecyclePending}
-      />
       <SessionExpiredDialog
         open={sessionExpiredOpen}
         onOpenChange={setSessionExpiredOpen}

@@ -22,7 +22,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/aval
     if (phoneRequired) return phoneRequired;
 
     const { id } = await params;
-    const result = await concludeValuation({ publicId: id, organizationId: auth.user.organizationId, user: auth.user });
+    // A conclusion refused for a value outside the ±30 % is recorded there as a blocked attempt.
+    const result = await concludeValuation({ publicId: id, organizationId: auth.user.organizationId, user: auth.user, request });
     await auditValuation({ action: "CONCLUDE", user: auth.user, valuationPublicId: id, request });
     // Tell the responsible appraiser when someone else concluded their valuation.
     after(() => notifyResponsible("concluido", id, auth.user));

@@ -389,8 +389,6 @@ export const api = {
     /** One of the firm's statuses of the stage it is in, or the stage. */
     setStatus: (id: ApiId, status: string) => request<{ ownStatus: string | null; view: StatusView }>(`/avaluos/${id}/estado`, { method: "PUT", body: JSON.stringify({ status }) }),
     history: (id: ApiId) => request<ValuationHistory>(`/avaluos/${id}/historial`),
-    reopen: (id: ApiId, input: { reason: string; acceptedText: string }) =>
-      request<JsonRecord>(`/avaluos/${id}/reopen`, { method: "POST", body: JSON.stringify(input) }),
     saveFull: (id: ApiId, data: JsonRecord) =>
       request<JsonRecord>(`/avaluos/${id}/full`, {
         method: "PUT",

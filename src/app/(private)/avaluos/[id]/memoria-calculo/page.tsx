@@ -12,6 +12,7 @@ import { CalculationMemoryToolbar } from "@/features/valuations/components/memor
 import { getDocumentHeaderImage } from "@/features/valuations/components/workspace/model/section-content";
 import { loadCalculationMemory } from "@/features/valuations/memory/calculation-memory.service";
 import { PagePresentationProvider } from "@/features/valuations/components/page-presentation-context";
+import { PrintVersionProvider } from "@/features/valuations/components/print-version-context";
 import { DEFAULT_PAGE_PRESENTATION, documentPagePresentation } from "@/features/valuations/services/page-presentation";
 import { ValuationWorkflowError } from "@/features/valuations/services/valuation-workflow/errors";
 import { auditValuation } from "@/features/valuations/services/valuation-audit";
@@ -59,7 +60,9 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
       {/* Before the conclusion the memory is read on screen; the paper only says why it is empty. */}
       <div className={loaded.memory.concluded ? undefined : "print:hidden"}>
         {/* The memory carries the document's name in its band; its layout is its own, not the dictamen's. */}
+        {/* The print rules it was concluded with: the words of the notice of an unaccredited issuer among them. */}
         <PagePresentationProvider presentation={{ ...DEFAULT_PAGE_PRESENTATION, ...(pages.documentTitle ? { documentTitle: pages.documentTitle } : {}) }}>
+          <PrintVersionProvider version={loaded.printVersion}>
           <MemoryDocument
             caratula={loaded.caratula}
             comparables={loaded.comparables}
@@ -72,6 +75,7 @@ export default async function CalculationMemoryPage({ params }: { params: Promis
             unaccreditedNotice={unaccreditedNotice}
             {...(loaded.issued ? {} : { workingNotes: loaded.workingNotes })}
           />
+          </PrintVersionProvider>
         </PagePresentationProvider>
       </div>
     </div>

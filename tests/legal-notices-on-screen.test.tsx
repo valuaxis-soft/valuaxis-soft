@@ -27,6 +27,7 @@ import { memoryComparableCards } from "../src/features/valuations/memory/calcula
 import type { CaratulaFormData, Letterhead } from "../src/features/valuations/model";
 import { createInitialSections } from "../src/features/valuations/sections";
 import { printableAdvertiser, printableMachineryContact, printsAdvertiserData } from "../src/features/valuations/services/advertiser-data";
+import { ISSUED_AI_TOOLS_LEGEND } from "../src/features/valuations/services/ai-tools-legend";
 import { describeAudit } from "../src/features/valuations/services/valuation-history";
 import {
   accreditedSpecialty,
@@ -61,7 +62,7 @@ test("the texts the matrix quotes are copied word for word", () => {
   );
   assert.equal(
     AI_TOOLS_LEGEND,
-    "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial, bajo la revisión y responsabilidad del valuador que lo firma.",
+    "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial para localizar comparables, bajo la revisión y responsabilidad del valuador que lo firma.",
   );
 });
 
@@ -229,9 +230,10 @@ test("the legend of AI tools prints only when the appraiser adds it, and there i
   // Video 8.16, 17:35: never on the carátula, unless it was concluded with it there.
   const withLegend = { ...cover, aiToolsLegend: true };
   assert.doesNotMatch(print(withLegend), new RegExp(AI_TOOLS_LEGEND));
+  // Concluded before print rule 2, with the words it was concluded with (print rule 8).
   assert.match(renderToStaticMarkup(
     <PrintVersionProvider version={1}><SectionDocument caratula={caratula} letterhead={letterhead} meta={meta} principalCoverImage={null} section={withLegend} /></PrintVersionProvider>,
-  ), new RegExp(AI_TOOLS_LEGEND));
+  ), new RegExp(ISSUED_AI_TOOLS_LEGEND));
   assert.match(renderToStaticMarkup(<AiToolsLegend />), /data-ai-tools-legend/);
   assert.match(print(cover, { ...letterhead, logoUrl: "/logo-del-despacho.png" }), /data-header-logo="true"><img[^>]*src="\/logo-del-despacho\.png"/);
 });
@@ -254,7 +256,7 @@ test("every action on a valuation records the version it was in; AI use records 
   const audit = source("src/features/valuations/services/valuation-audit.ts");
   assert.match(audit, /INumeroVersionActual/);
   assert.match(audit, /\{ \.\.\.input\.metadata, versionAvaluo \}/);
-  assert.match(audit, /ip: clientIp\(input\.request\.headers\)/);
+  assert.match(audit, /ip: input\.request \? clientIp\(input\.request\.headers\) : null/);
   const save = describeAudit({ id: "2", at: new Date(), actor: "Persona", action: "VALUATION_SAVE", metadata: { versionAvaluo: 3 } });
   assert.equal(save?.version, 3);
   assert.equal(describeAudit({ id: "3", at: new Date(), actor: "Persona", action: "VALUATION_SAVE", metadata: null })?.version, null, "a row of before has none");

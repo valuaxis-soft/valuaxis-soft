@@ -18,6 +18,6 @@ export const THIRD_PARTY_DATA_NOTICE =
 export const AI_RESULT_REVIEW_NOTICE =
   "Los datos que propone esta función pueden contener errores. Revíselos y corríjalos antes de guardarlos; usted responde de los datos que usa en su avalúo.";
 
-/** Matrix 1.7, «Leyenda de herramientas e IA»: off by default, the appraiser adds it (AI annex 6). Literal. */
+/** Matrix 1.7, «Leyenda de herramientas e IA»: off by default, the appraiser adds it (AI annex 6, 9 Dec 2026). Literal. */
 export const AI_TOOLS_LEGEND =
-  "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial, bajo la revisión y responsabilidad del valuador que lo firma.";
+  "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial para localizar comparables, bajo la revisión y responsabilidad del valuador que lo firma.";

@@ -1,7 +1,7 @@
 /**
  * Smoke test of the main flow through the real server: a valuador creates a
  * valuation, captures the approaches, reads them back, concludes, cannot edit
- * the concluded valuation, reopens it and edits again.
+ * the concluded valuation, and finds no way to reopen it.
  */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -17,7 +17,6 @@ import {
   emailPayload,
   incomePayload,
   prisma,
-  reopenPayload,
   shortListingPayload,
   thinDraftPayload,
   waitForServer,
@@ -114,9 +113,9 @@ test("create → capture → read back → conclude → locked for good", async 
     assert.equal(assisted.status, 409, describeCall(`ia/${route} on a concluded valuation`, assisted));
   }
 
-  // A concluded valuation is not reopened: it stays as it was concluded.
-  const reopen = await call(actor, "POST", `/api/avaluos/${id}/reopen`, { json: reopenPayload });
-  assert.equal(reopen.status, 409, describeCall("POST reopen", reopen));
+  // A concluded valuation is closed for good (Terms 10.1): there is no route to reopen it.
+  const reopen = await call(actor, "POST", `/api/avaluos/${id}/reopen`, { json: {} });
+  assert.equal(reopen.status, 404, describeCall("POST reopen", reopen));
   assert.equal((await call(actor, "GET", `/api/avaluos/${id}/costos`)).data.locked, true);
 
   // Delete: gone for everyone in the organization.

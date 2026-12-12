@@ -22,7 +22,6 @@ import {
   incomePayload,
   marketPayload,
   prisma,
-  reopenPayload,
   shortListingPayload,
   thinDraftPayload,
   valuationCatalogIds,
@@ -152,10 +151,10 @@ describe("organization B cannot reach organization A's valuation", () => {
     });
   }
 
-  test("write: reopen A's concluded valuation → refused and it stays concluded", async () => {
-    const response = await call(world.b.admin, "POST", `/api/avaluos/${concludedTarget}/reopen`, { json: reopenPayload });
-    // Nobody reopens (lifecycle-rules.ts): the same 409 for any id, so it tells nothing about A's valuation.
-    assert.equal(response.status, 409, describeCall("org B admin POST reopen", response));
+  test("write: there is no way to reopen A's concluded valuation, and it stays concluded", async () => {
+    const response = await call(world.b.admin, "POST", `/api/avaluos/${concludedTarget}/reopen`, { json: {} });
+    // Closed for good (Terms 10.1): the route does not exist, for any id.
+    assert.equal(response.status, 404, describeCall("org B admin POST reopen", response));
     const row = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: concludedTarget }, select: { BBloqueado: true } });
     assert.equal(row.BBloqueado, true);
   });

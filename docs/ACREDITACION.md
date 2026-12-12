@@ -1,6 +1,6 @@
 # Acreditación profesional
 
-Cualquier persona se registra y hace avalúos. Quien no ha acreditado su cédula profesional es **no acreditado**: sus dictámenes y memorias de cálculo imprimen el aviso «DOCUMENTO SIN VALIDEZ OFICIAL». Requisito del cliente acordado con su abogado (28 oct 2026).
+Cualquier persona se registra y hace avalúos. Quien no ha acreditado su cédula profesional es **no acreditado**: sus dictámenes y memorias de cálculo imprimen el aviso «Aviso: Documento sin validez oficial.». Requisito del cliente acordado con su abogado (28 oct 2026); el texto es el de los Términos, sección 4.2 (9 dic 2026).
 
 **Acreditación por grado (11 nov 2026, WA-03).** El aviso solo se quita si la constancia acredita una **especialidad, maestría o doctorado en valuación**, de cualquier tipo (inmobiliaria, industrial, maquinaria y equipo, agropecuaria…). Con licenciatura o ingeniería, o con un posgrado de otra área, el aviso sigue. La SEP no se puede consultar (captcha), así que el revisor registra el nivel y el programa al aprobar.
 
@@ -67,11 +67,15 @@ El **emisor** del avalúo: su usuario responsable (`devpware_avaluos.IdUsuarioRe
 
 Se imprime si el emisor no está `ACREDITADO`, o si lo está con un grado registrado que no es especialidad, maestría o doctorado en valuación. Una cuenta `ACREDITADO` sin grado registrado (anterior a la regla) no lo imprime, como antes.
 
-Texto exacto, en negritas, negro y enmarcado (`src/features/accreditation/accreditation-notice.ts`):
+Texto exacto de los Términos, sección 4.2 (9 dic 2026), en negritas, negro y enmarcado (`src/features/accreditation/accreditation-notice.ts`):
 
-> **AVISO: DOCUMENTO SIN VALIDEZ OFICIAL**
+> **Aviso: Documento sin validez oficial.**
 >
-> **El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado una cédula profesional o registro oficial vigente que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.**
+> **El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado ante la plataforma una cédula profesional de especialidad, maestría o doctorado en valuación que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.**
+
+Un dictamen concluido antes de la regla de impresión 8 (`print-version.ts`) se sigue imprimiendo con el texto anterior («AVISO: DOCUMENTO SIN VALIDEZ OFICIAL» y «…una cédula profesional o registro oficial vigente…»): un avalúo concluido se imprime igual que siempre. La vista previa y lo que se concluya desde entonces llevan el texto nuevo.
+
+En pantalla, el editor muestra el aviso completo arriba del documento mientras el emisor no esté acreditado; no tiene botón para cerrarlo.
 
 No es contenido del avalúo: se agrega al dibujar, así que no se edita ni se oculta. Aparece en:
 

@@ -17,8 +17,9 @@ import { DEFAULT_LAND, emptyInstallation, type CostInputDto } from "../../src/fe
 import { getConclusionCalculation, saveConclusionSettings } from "../../src/features/valuations/calculation/conclusion.service";
 import { getIncomeCalculation, saveIncomeCalculation } from "../../src/features/valuations/calculation/income.service";
 import { DEFAULT_ANNUITY, DEFAULT_DEDUCTIONS, DEFAULT_MARKET_RATE } from "../../src/features/valuations/calculation/income-types";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -147,7 +148,7 @@ test("a concluded valuation rejects edits, and reopening copies comparables, fac
   assert.equal(concluded.locked, true);
   assert.equal(concluded.comparables.length, 5, "the final version still shows its comparables");
 
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: { ...user, permissions: [...user.permissions, "AVALUO_REABRIR"] },
@@ -217,7 +218,7 @@ test("reopening copies constructions, installations and the cost approach", asyn
     sections: [{ id: "costos", label: "VI", title: "ENFOQUE DE COSTOS", blocks: [] }],
   });
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user });
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: { ...user, permissions: [...user.permissions, "AVALUO_REABRIR"] },

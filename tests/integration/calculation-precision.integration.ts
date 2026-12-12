@@ -4,8 +4,9 @@ import { getCalculationPrecision, saveCalculationPrecision } from "../../src/fea
 import { createComparable, getMarketCalculation, saveMarketSettings } from "../../src/features/valuations/calculation/market.service";
 import type { ComparableInputPayload } from "../../src/features/valuations/calculation/market-schemas";
 import { DEFAULT_FACTOR_SLOTS } from "../../src/features/valuations/calculation/market-types";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(async () => {
   await prisma.$disconnect();
@@ -45,7 +46,7 @@ test("a new valuation calculates with the precision shown; changing it recompute
     sections: [{ id: "mercadoVenta", label: "VII", title: "ENFOQUE DE MERCADO EN VENTA", blocks: [] }],
   });
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId, organizationId: fixture.organizationId,
     user: { ...fixture.user, permissions: [...fixture.user.permissions, "AVALUO_REABRIR"] },
     reason: "Revisión", acceptedText: "Acepto reabrir el avalúo",

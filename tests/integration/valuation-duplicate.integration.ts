@@ -51,12 +51,13 @@ import { ensureTableV2 } from "../../src/features/valuations/services/table";
 import { changesFactors, reviewCopies } from "../../src/features/valuations/services/copy-review.service";
 import { duplicateValuation } from "../../src/features/valuations/services/valuation-duplicate.service";
 import { copyVersionContent, referenceRemap } from "../../src/features/valuations/services/valuation-version-copy.service";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { storageProvider } from "../../src/infrastructure/storage/storage-provider";
 import { workbookCost, workbookMarket } from "../machinery-workbook.fixture";
 // Must load after the components so client-only libraries still see no DOM at import time.
 import "../support/ssr-portal-shim";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -494,7 +495,7 @@ describe("everything a copy says is what its source says", () => {
     const draft = plain(await everything(user, publicId));
     await concludeValuation({ publicId, organizationId, user });
     const from = await placeOf(publicId);
-    await reopenValuation({ publicId, organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
+    await legacyReopen({ publicId, organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
     const to = await placeOf(publicId);
     assert.notEqual(to.versionId, from.versionId);
     await assertNoSourceReference(from.versionId, to.versionId);

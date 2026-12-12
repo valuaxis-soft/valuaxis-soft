@@ -12,8 +12,9 @@ import type { TableContent } from "../../src/features/valuations/model";
 import type { TableV2 } from "../../src/features/valuations/services/table";
 import { serializeTableForSave } from "../../src/features/valuations/services/table-persistence";
 import { copyVersionContent } from "../../src/features/valuations/services/valuation-version-copy.service";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -380,7 +381,7 @@ test("after reopening, edits to the working version never reach the concluded ve
   const concluded = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
   const finalBefore = plain(await versionContent(concluded.IdVersionFinal!));
 
-  await reopenValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
+  await legacyReopen({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
   const reopened = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
   assert.deepEqual(plain(await versionContent(reopened.IdVersionTrabajo!)), finalBefore, "the reopened version starts as the concluded one");
 
@@ -413,7 +414,7 @@ test("editing a comparable after reopening leaves the concluded version's proper
   });
   const before = await finalComparable();
 
-  await reopenValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
+  await legacyReopen({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
   const market = await getMarketCalculation(fixture.publicId, fixture.organizationId, "TERRENO_VENTA");
   await updateComparable(fixture.publicId, user, market.comparables[0].id, comparable("Otra ubicación", 300, 3_000_000, { url: "https://example.test/otra" }));
 

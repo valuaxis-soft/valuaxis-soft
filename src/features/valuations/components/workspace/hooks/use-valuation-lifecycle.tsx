@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { api, ApiError, SessionExpiredError } from "@/lib/api-client";
-import { REOPEN_ACCEPTANCE_TEXT } from "@/features/valuations/components/workspace/valuation-lifecycle-dialogs";
 import { downloadValuationDocument } from "@/features/valuations/components/dictamen/download-dictamen-pdf-button";
 import { useMissingImagesChoice } from "@/features/valuations/components/dictamen/missing-images-choice";
 import { useExportNotice } from "@/features/valuations/components/dictamen/export-notice";
@@ -31,7 +30,7 @@ export function useDeliverablesAfterConclude(valuationId: string | null, conclud
   return <>{dialog}{missingDialog}</>;
 }
 
-/** Conclude and reopen: dialog state and the requests that change the valuation's lifecycle. */
+/** Conclude: dialog state and the requests that change the valuation's lifecycle. */
 export function useValuationLifecycle({
   handleSave,
   hasUnsavedChanges,
@@ -44,7 +43,6 @@ export function useValuationLifecycle({
   valuationId: string | null;
 }) {
   const [concludeOpen, setConcludeOpen] = useState(false);
-  const [reopenOpen, setReopenOpen] = useState(false);
   const [lifecyclePending, setLifecyclePending] = useState(false);
 
   const runLifecycleAction = async (action: () => Promise<unknown>, successMessage: string) => {
@@ -77,22 +75,10 @@ export function useValuationLifecycle({
     }, "Avalúo concluido.");
   };
 
-  const handleReopen = async (reason: string) => {
-    if (!valuationId) return;
-    setReopenOpen(false);
-    await runLifecycleAction(
-      () => api.valuations.reopen(valuationId, { reason, acceptedText: REOPEN_ACCEPTANCE_TEXT }),
-      "Avalúo reabierto. Ya puedes editar la nueva versión.",
-    );
-  };
-
   return {
     concludeOpen,
     handleConclude,
-    handleReopen,
     lifecyclePending,
-    reopenOpen,
     setConcludeOpen,
-    setReopenOpen,
   };
 }

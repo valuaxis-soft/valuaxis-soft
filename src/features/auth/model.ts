@@ -11,7 +11,6 @@ export const AUTH_PERMISSIONS = {
   editValuations: "AVALUO_EDITAR",
   reviewValuations: "AVALUO_REVISAR",
   concludeValuations: "AVALUO_CONCLUIR",
-  reopenValuations: "AVALUO_REABRIR",
   duplicateValuations: "AVALUO_DUPLICAR",
   exportValuations: "AVALUO_EXPORTAR",
   /** «Eliminar definitivamente» from the trash (migration 059: ADMINISTRADOR only). */

@@ -21,10 +21,11 @@ import {
 } from "../../src/features/valuations/calculation/market.service";
 import { DEFAULT_FACTOR_SLOTS, comparableFormValues, type ComparableType } from "../../src/features/valuations/calculation/market-types";
 import { addFoundComparables, searchComparables } from "../../src/features/valuations/comparable-search/comparable-search.service";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { REVIEW_COMPARABLES_PERMISSIONS } from "../../src/features/auth/permissions";
 import { authorizeApiUser } from "../../src/security/guards/api-guard";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 type Fixture = Awaited<ReturnType<typeof createValuationFixture>>;
 
@@ -83,7 +84,7 @@ async function concludeAndReopen(publicId: string, owner: Fixture) {
     sections: [{ id: "mercadoVenta", label: "VII", title: "ENFOQUE DE MERCADO EN VENTA", blocks: [] }],
   });
   await concludeValuation({ publicId, organizationId: owner.organizationId, user: owner.user });
-  await reopenValuation({
+  await legacyReopen({
     publicId, organizationId: owner.organizationId,
     user: { ...owner.user, permissions: [...owner.user.permissions, "AVALUO_REABRIR"] },
     reason: "Revisión de comparables", acceptedText: "Acepto reabrir el avalúo",

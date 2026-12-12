@@ -16,8 +16,9 @@ import { parseComparableListParams } from "../../src/features/valuations/compara
 import { addFoundComparables, searchComparables } from "../../src/features/valuations/comparable-search/comparable-search.service";
 import { ownBaseSource } from "../../src/features/valuations/comparable-search/sources/own-base.source";
 import type { ComparableSearchQuery } from "../../src/features/valuations/comparable-search/types";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -84,7 +85,7 @@ async function concludeAndReopen(publicId: string, fixture: Fixture) {
     sections: [{ id: "mercadoVenta", label: "VII", title: "ENFOQUE DE MERCADO EN VENTA", blocks: [] }],
   });
   await concludeValuation({ publicId, organizationId: fixture.organizationId, user: fixture.user });
-  await reopenValuation({
+  await legacyReopen({
     publicId, organizationId: fixture.organizationId,
     user: { ...fixture.user, permissions: [...fixture.user.permissions, "AVALUO_REABRIR"] },
     reason: "Revisión de comparables", acceptedText: "Acepto reabrir el avalúo",
@@ -240,7 +241,7 @@ test("after concluding and reopening, each comparable is offered once, as its va
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
   assert.equal((await locations(current, fixture, query("arandas"))).length, 3);
 
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId, organizationId: fixture.organizationId,
     user: { ...fixture.user, permissions: [...fixture.user.permissions, "AVALUO_REABRIR"] },
     reason: "Revisión de comparables", acceptedText: "Acepto reabrir el avalúo",

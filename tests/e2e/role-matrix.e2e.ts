@@ -3,7 +3,7 @@
  * API route on that organization's own data. Roles and their permissions come
  * from migrations 004 and 028:
  *   ADMINISTRADOR  everything, including team, firm data and factors
- *   VALUADOR       view, create, edit, conclude, reopen, export, share
+ *   VALUADOR       view, create, edit, conclude, export, share
  *   REVISOR        view, review, conclude, export (no edit, no sharing)
  *   CONSULTA       view and export only, and read the plan and billing
  */
@@ -28,7 +28,6 @@ import {
   incomePayload,
   marketPayload,
   prisma,
-  reopenPayload,
   shortListingPayload,
   shortWebSearchPayload,
   thinDraftPayload,
@@ -60,7 +59,7 @@ type Case = {
   form?: () => FormData;
   expected: Record<Role, Expected>;
   /**
-   * The call changes the valuation for good (delete, conclude, reopen): each
+   * The call changes the valuation for good (delete, conclude): each
    * role gets its own valuation, prepared by `prepare` when given.
    */
   fresh?: boolean;
@@ -134,9 +133,6 @@ const valuationCases: Case[] = [
   { name: "export the summary PDF before concluding", method: "GET", path: (id) => `/api/avaluos/${id}/export`, expected: all(409) },
   { name: "conclude", method: "POST", path: (id) => `/api/avaluos/${id}/conclude`, fresh: true,
     expected: { ADMINISTRADOR: 200, VALUADOR: 200, REVISOR: 200, CONSULTA: 403 } },
-  // Nobody reopens a concluded valuation (lifecycle-rules.ts): those with the permission are told so, the rest are still forbidden.
-  { name: "reopen", method: "POST", path: (id) => `/api/avaluos/${id}/reopen`, body: () => reopenPayload, fresh: true, prepare: concluded,
-    expected: { ADMINISTRADOR: 409, VALUADOR: 409, REVISOR: 403, CONSULTA: 403 } },
 ];
 
 // The comparable each fresh valuation was given, for the calls on one comparable.

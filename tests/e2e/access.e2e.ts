@@ -69,7 +69,6 @@ describe("without a session", () => {
     ["PUT", "/api/avaluos/{id}/maquinaria"],
     ["GET", "/api/avaluos/{id}/conclusion"],
     ["POST", "/api/avaluos/{id}/conclude"],
-    ["POST", "/api/avaluos/{id}/reopen"],
     ["GET", "/api/avaluos/{id}/export"],
     ["POST", "/api/avaluos/{id}/dictamen/pdf"],
     ["POST", "/api/avaluos/{id}/memoria-calculo/pdf"],

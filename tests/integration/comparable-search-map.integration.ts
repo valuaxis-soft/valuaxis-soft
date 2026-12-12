@@ -15,8 +15,9 @@ import { parseComparableListParams } from "../../src/features/valuations/compara
 import { searchMapQuery, type SearchMapFilters } from "../../src/features/valuations/comparable-search/map-query";
 import { parseComparableSearchQuery } from "../../src/features/valuations/comparable-search/schemas";
 import { ownBaseSource } from "../../src/features/valuations/comparable-search/sources/own-base.source";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -110,7 +111,7 @@ test("«Estatus» filters the list and its map alike, and a comparable in two ve
   // Concluded and reopened: two captures of each, one result and one pin.
   await saveValuationSections({ publicId, organizationId, user, sections: [{ id: "mercadoVenta", label: "VII", title: "ENFOQUE DE MERCADO EN VENTA", blocks: [] }] });
   await concludeValuation({ publicId, organizationId, user });
-  await reopenValuation({
+  await legacyReopen({
     publicId, organizationId, user: { ...user, permissions: [...user.permissions, "AVALUO_REABRIR"] },
     reason: "Revisión de comparables", acceptedText: "Acepto reabrir el avalúo",
   });

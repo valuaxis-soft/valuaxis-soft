@@ -5,7 +5,7 @@ import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DownloadDictamenPdfButton } from "./download-dictamen-pdf-button";
-import { ExportPrintButton } from "./export-notice";
+import { EXPORT_NOTICE_TEXT, ExportPrintButton } from "./export-notice";
 import { UnaccreditedNoticeProvider } from "@/features/accreditation/components/unaccredited-notice";
 import { SendDictamenEmailDialog } from "./send-dictamen-email-dialog";
 import { NumberPresentationProvider } from "@/features/valuations/components/number-presentation-context";
@@ -112,6 +112,9 @@ export function ValuationDictamen({
           <p role="status" className="border-t bg-highlight/15 px-4 py-2 text-center text-sm" data-readonly-version={readOnlyVersion}>
             Estás viendo la <strong>versión V{readOnlyVersion}</strong> en solo lectura. Su PDF guardado, si se generó, está en «Historial».
           </p>
+        ) : null}
+        {concluded && !readOnlyVersion ? (
+          <p className="border-t px-4 py-2 text-center text-sm text-muted-foreground" data-export-notice-inline="">{EXPORT_NOTICE_TEXT}</p>
         ) : null}
         {!concluded ? (
           <p role="status" className="border-t bg-highlight/15 px-4 py-2 text-center text-sm" data-preview-only="">

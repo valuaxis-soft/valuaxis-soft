@@ -14,9 +14,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ArrowDownToLine, CalendarCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { adoptedValueConcludeError, machineryAdoptedValueOutside, marketsWithAdoptedValueOutside } from "@/features/valuations/calculation/adopted-value-check";
 import type { MachineryMarketDto } from "@/features/valuations/calculation/machinery-types";
 import { COMPARABLE_TYPES } from "@/features/valuations/calculation/market-types";
@@ -24,13 +21,8 @@ import type { ReportApproach } from "@/features/valuations/services/report-appro
 import { MissingImagesList } from "@/features/valuations/components/dictamen/missing-images-choice";
 import { unavailableImages, type DocumentImageRef } from "@/features/valuations/services/document-images";
 import type { MissingImage } from "@/features/valuations/services/missing-images";
-import { CONCLUDED_VALUATIONS_CAN_BE_REOPENED } from "@/features/valuations/lifecycle-rules";
 import { PhoneConclusionNotice, usePhoneConclusionBlock } from "@/features/account/components/phone-conclusion-notice";
 import { formatDateValue } from "@/features/valuations/services/concept-value-format";
-
-/** Text the user accepts when reopening; it is stored with the reopening record. */
-export const REOPEN_ACCEPTANCE_TEXT =
-  "Entiendo que se creará una nueva versión editable del avalúo y que la versión concluida se conserva sin cambios.";
 
 /**
  * Comparables of the valuation still "por revisar", read when the dialog
@@ -232,9 +224,8 @@ export function ConcludeValuationDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>¿Concluir el avalúo?</AlertDialogTitle>
           <AlertDialogDescription>
-            {CONCLUDED_VALUATIONS_CAN_BE_REOPENED
-              ? "La versión actual queda cerrada y ya no se podrá editar. Para corregirla después habrá que reabrirla, lo que crea una versión nueva."
-              : "El avalúo queda cerrado tal como está: ya no se podrá editar ni reabrir. Revisa la vista previa antes de concluir. Al concluir se descargan el informe y su memoria de cálculo."}
+            El avalúo queda cerrado de forma definitiva: ya no se podrá editar, reabrir ni usar para otro bien, y su folio no se reutiliza. Revisa la vista previa antes de
+            concluir. Al concluir se descargan el informe y su memoria de cálculo.
             {hasUnsavedChanges ? " Antes de concluir se guardarán los cambios pendientes." : ""}
           </AlertDialogDescription>
           {unreviewed ? (
@@ -257,74 +248,9 @@ export function ConcludeValuationDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction type="button" onClick={onConfirm} disabled={pending || Boolean(blocked) || phoneBlocked || Boolean(pastDate)}>
+          {/* A value outside the ±30 % does not disable it: the server refuses the conclusion and records the blocked attempt. */}
+          <AlertDialogAction type="button" onClick={onConfirm} disabled={pending || phoneBlocked || Boolean(pastDate)}>
             {pending ? "Concluyendo..." : "Concluir avalúo"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-export function ReopenValuationDialog({
-  open,
-  onOpenChange,
-  onConfirm,
-  pending,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: (reason: string) => void;
-  pending: boolean;
-}) {
-  const [reason, setReason] = useState("");
-  const [accepted, setAccepted] = useState(false);
-  const canConfirm = reason.trim().length > 0 && accepted && !pending;
-
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) {
-          setReason("");
-          setAccepted(false);
-        }
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Reabrir el avalúo</AlertDialogTitle>
-          <AlertDialogDescription>
-            Se creará una versión nueva para editar. La versión concluida se conserva tal como está.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="grid gap-4">
-          <Field>
-            <FieldLabel htmlFor="reopen-reason">Motivo de la reapertura</FieldLabel>
-            <Textarea
-              id="reopen-reason"
-              value={reason}
-              maxLength={1000}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="Por ejemplo: corrección de la superficie de terreno."
-              disabled={pending}
-            />
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox
-              id="reopen-accept"
-              checked={accepted}
-              onCheckedChange={(checked) => setAccepted(checked === true)}
-              disabled={pending}
-            />
-            <FieldLabel htmlFor="reopen-accept">{REOPEN_ACCEPTANCE_TEXT}</FieldLabel>
-          </Field>
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction type="button" onClick={() => onConfirm(reason.trim())} disabled={!canConfirm}>
-            {pending ? "Reabriendo..." : "Reabrir avalúo"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
