@@ -19,7 +19,7 @@ const LISTING = {
   portal: "Portal Ejemplo", url: "https://portal.example/anuncio/1", urlKind: "anuncio" as const, pageStatus: "vigente" as const, listingDate: "", notes: "",
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: 40, depth: null, frontCount: null, landUse: "Habitacional", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 };
 const REPORT = { candidates: [LISTING], marketNote: "" };
 

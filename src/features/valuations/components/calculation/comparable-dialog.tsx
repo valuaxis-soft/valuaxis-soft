@@ -72,7 +72,7 @@ import { useExpandableDialog } from "./expandable-dialog";
 import { ScreenshotSlot } from "./screenshot-slot";
 import { ListingEvidence } from "./listing-evidence";
 import { DuplicateChoice, type DuplicateDecision } from "./duplicate-decision";
-import { AiResultReviewNotice, ThirdPartyDataNotice } from "../legal-notice";
+import { AiResultReviewNotice, ImageRightsNotice, ThirdPartyDataNotice } from "../legal-notice";
 import { previewUrl } from "./listing-images-picker";
 import { ComparablePhotoFraming } from "./comparable-photo-framing";
 import type { ImageFraming } from "@/features/valuations/services/image-framing";
@@ -1551,6 +1551,8 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
                   </span>
                 </div>
               ) : null}
+              {/* Matrix 1.5, «Fotografías y capturas»: fixed beside the upload buttons, no dialog per image. */}
+              {!readOnly ? <ImageRightsNotice /> : null}
             </SheetFormSection>
             <SheetFormSection title="Pantalla de referencia">
               <ScreenshotSlot
@@ -1566,7 +1568,6 @@ export function ComparableSheetForm(props: ComparableDialogProps & {
               />
             </SheetFormSection>
           </div>
-          {/* Matrix 1.5, «Fotografías y textos»: beside where the photos and the screenshot go up. */}
 
           <fieldset disabled={readOnly || saving} className="grid min-w-0 gap-3">
             <SheetSection title="Oferta"><SheetFieldTable items={renamable(offer)} autoComplete={NO_BROWSER_AUTOFILL} /></SheetSection>

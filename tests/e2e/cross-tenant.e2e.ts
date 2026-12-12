@@ -24,7 +24,6 @@ import {
   prisma,
   reopenPayload,
   shortListingPayload,
-  thinDraftPayload,
   valuationCatalogIds,
   waitForServer,
   webListingsPayload,
@@ -87,7 +86,7 @@ const reads: Attempt[] = [
   ["POST", (id) => `/api/avaluos/${id}/dictamen/correo`, { json: emailPayload }],
   // The AI assistance writes nothing, but it would send the valuation's data out.
   ["POST", (id) => `/api/avaluos/${id}/ia/anuncio`, { json: shortListingPayload }],
-  ["POST", (id) => `/api/avaluos/${id}/ia/redaccion`, { json: thinDraftPayload }],
+  ["GET", (id) => `/api/avaluos/${id}/ia/cupo`],
   // «Buscar con IA»: a valid request; the valuation is not found before the search is turned on, counted or started.
   ["GET", (id) => `/api/avaluos/${id}/mercado/comparables/buscar-ia?tipo=TERRENO_VENTA`],
   ["POST", (id) => `/api/avaluos/${id}/mercado/comparables/buscar-ia?tipo=TERRENO_VENTA`, { json: { text: "Terrenos en venta en Villa Ejemplo, Jalisco" } }],

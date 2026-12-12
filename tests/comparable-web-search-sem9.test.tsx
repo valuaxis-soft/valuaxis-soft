@@ -37,7 +37,7 @@ type ModelCandidate = WebListingSearchAnswer["candidates"][number];
 const NOT_PUBLISHED = {
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 } satisfies Partial<ModelCandidate>;
 let serial = 0;
 const listing = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
@@ -196,14 +196,14 @@ test("9.10: the model gives brand, model, year and km apart, and the result keep
 });
 
 test("9.10: «Crear ofertas» fills Marca, Modelo, Año, Kms, Fecha and Ubicación of the offer, not only its notes", () => {
-  const offer = offerFromListing({ ...JIMNY, listingDate: null, contactName: null, agency: null, contactPhone: null, neighborhood: null, reference: null, notes: null, mileage: 94_900, hours: null, amenities: null, brand: "Suzuki", model: "Jimny 1.5 GLX AT", year: 2021 }, 156, 3, TODAY);
+  const offer = offerFromListing({ ...JIMNY, listingDate: null, neighborhood: null, reference: null, notes: null, mileage: 94_900, hours: null, amenities: null, brand: "Suzuki", model: "Jimny 1.5 GLX AT", year: 2021 }, 156, 3, TODAY);
   assert.deepEqual(
     { brand: offer.brand, model: offer.model, year: offer.year, hours: offer.hours, date: offer.date, location: offer.location, price: offer.price },
     { brand: "Suzuki", model: "Jimny 1.5 GLX AT", year: "2021", hours: "94,900", date: "03/12/2026", location: "Zapopan, Jalisco", price: 369_900 },
   );
   assert.match(offer.notes, /Fecha de consulta: el anuncio no publica la suya/);
   // A machine measured in hours takes them in the same column.
-  assert.equal(offerFromListing({ ...JIMNY, listingDate: "2026-11-20", contactName: null, agency: null, contactPhone: null, neighborhood: null, reference: null, notes: null, mileage: null, hours: 3200 }, null, 0, TODAY).hours, "3,200");
+  assert.equal(offerFromListing({ ...JIMNY, listingDate: "2026-11-20", neighborhood: null, reference: null, notes: null, mileage: null, hours: 3200 }, null, 0, TODAY).hours, "3,200");
 });
 
 test("9.10: the card of the firm's base of a vehicle found with AI keeps its brand, model, year and odometer", () => {

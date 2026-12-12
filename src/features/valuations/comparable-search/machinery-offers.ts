@@ -1,7 +1,7 @@
 /**
  * A listing found with «Buscar con IA» in the machinery panel, as an offer of
  * its market approach (MEH book: «Resumen de comparables» and «Información de
- * contacto»). Only what the listing gave, each datum in its column: brand,
+ * contacto», whose contact and phone the appraiser writes by hand). Only what the listing gave, each datum in its column: brand,
  * model, year and km or hours (video 9.10: they came empty and all in
  * «Observaciones»). Without a date in the listing, the offer is dated the day
  * it was consulted, as the cards of the markets (V8.1). Pure.
@@ -11,7 +11,7 @@ import { formatComparableId, todayInMexico } from "../calculation/comparable-car
 import type { WebListingCandidate } from "./web-listings";
 
 type ListingOfOffer = Pick<WebListingCandidate,
-  "title" | "price" | "currency" | "listingDate" | "contactName" | "agency" | "portal" | "contactPhone" | "url" | "neighborhood" | "municipality" | "state"
+  "title" | "price" | "currency" | "listingDate" | "portal" | "url" | "neighborhood" | "municipality" | "state"
   | "reference" | "notes"> & Partial<Pick<WebListingCandidate, "brand" | "model" | "year" | "mileage" | "hours" | "amenities">>;
 
 const dayOf = (iso: string) => iso.split("-").reverse().join("/");
@@ -41,9 +41,10 @@ export function offerFromListing(candidate: ListingOfOffer, folio: number | null
     attachments: candidate.amenities ?? "",
     date: dayOf(candidate.listingDate ?? today),
     price: dollars ? null : candidate.price,
-    contact: candidate.contactName ?? "",
-    company: candidate.agency ?? candidate.portal,
-    phone: candidate.contactPhone ?? "",
+    // Nothing of the advertiser (AI annex 3.3): the appraiser writes contact and phone by hand if he needs them.
+    contact: "",
+    company: candidate.portal,
+    phone: "",
     link: candidate.url,
     location: place,
     notes: notes.slice(0, 500),

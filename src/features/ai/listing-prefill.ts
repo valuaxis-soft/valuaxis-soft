@@ -19,7 +19,8 @@ export const LISTING_FORM_FIELDS = [
   // Terreno y características.
   "frontCount", "frontage", "depth", "shape", "zone", "landUse", "topography", "services", "notes",
   // Fuente.
-  "sourceName", "contactName", "contactPhone", "url", "offerDate", "publicationId",
+  // Never the advertiser's name or phone: the appraiser captures them by hand if he needs them (AI annex 2.2 and 3.3).
+  "sourceName", "url", "offerDate", "publicationId",
   // Datos de la máquina o del vehículo (comparable-machinery-fields).
   "brand", "model", "year", "serial", "capacity", "meterReading", "meterKind", "color", "engine", "doors", "condition",
 ] as const;
@@ -182,14 +183,13 @@ export function listingRows(
   }
 
   if (proposal.amenities.length) asNotes.push(`${machinery ? "Equipamiento" : "Amenidades"}: ${proposal.amenities.map((item) => item.value).join(", ")}`);
-  // How it is paid and the email of the contact have no field in the card: they are told in the observations (A7, «acepto crédito»).
+  // How it is paid has no field in the card: it is told in the observations (A7, «acepto crédito»).
   if (proposal.financing) asNotes.push(`Forma de pago: ${proposal.financing.value}`);
   asNotes.push(...proposal.otherFacts.map((item) => item.value));
-  if (proposal.contactEmail) asNotes.push(`Correo del anunciante: ${proposal.contactEmail.value}`);
   const notesValue = asNotes.map((item) => sentence(item.replace(/[.;\s]+$/, ""))).join(". ");
   const notesEvidence = [
     ...(built || machinery ? [] : landRooms(proposal)), ...(machinery && proposal.transmission ? [proposal.transmission] : []), ...proposal.amenities,
-    ...(proposal.financing ? [proposal.financing] : []), ...proposal.otherFacts, ...(proposal.contactEmail ? [proposal.contactEmail] : []),
+    ...(proposal.financing ? [proposal.financing] : []), ...proposal.otherFacts,
   ].map((item) => (typeof item === "string" ? item : item.evidence));
   const notes: ListingRow = {
     field: "notes", label: "Observaciones",
@@ -235,8 +235,6 @@ export function listingRows(
       ...columns,
       notes,
       text("sourceName", "Fuente", source),
-      text("contactName", "Contacto", proposal.contactName),
-      text("contactPhone", "Teléfono", proposal.contactPhone),
       text("url", "Liga del anuncio", proposal.url),
       text("offerDate", "Fecha de la oferta", proposal.listingDate),
       text("publicationId", "ID de publicación", proposal.publicationId),
@@ -274,7 +272,7 @@ export function listingPrefill(proposal: ListingProposal, type: ComparableType, 
 export const LISTING_SECTIONS: Array<{ title: string; fields: ListingFormField[] }> = [
   { title: "Oferta", fields: ["price", "area", "offerDate"] },
   { title: "Ubicación", fields: ["state", "municipality", "postalCode", "neighborhood", "subdivision", "street", "number"] },
-  { title: "Fuente de información", fields: ["sourceName", "contactName", "contactPhone", "url", "publicationId"] },
+  { title: "Fuente de información", fields: ["sourceName", "url", "publicationId"] },
   { title: "Terreno", fields: ["frontCount", "frontage", "depth", "shape", "zone", "landUse", "topography", "services"] },
   { title: "Construcción", fields: ["landArea", "constructionType", "bedrooms", "bathrooms", "parking", "levels", "age", "conservation"] },
   { title: "Datos de la máquina o equipo", fields: ["brand", "model", "year", "serial", "capacity", "meterReading", "color", "engine", "doors", "condition"] },

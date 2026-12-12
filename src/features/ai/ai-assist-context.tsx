@@ -17,5 +17,5 @@ export function AiAssistProvider({ enabled, valuationId, children }: AiAssist & 
 
 export const useAiAssist = () => useContext(AiAssistContext);
 
-/** The note every AI dialog carries. */
-export const AI_NOTICE = "El texto se envía a un servicio de IA para procesarlo. El resultado es un borrador: revísalo antes de usarlo.";
+/** The note of «Pegar anuncio»: what goes to the provider (AI annex 2.2) and that the answer is a proposal. */
+export const AI_NOTICE = "El texto y la liga del anuncio se envían a un servicio de IA (Anthropic) para leerlo; las imágenes no se envían. El resultado es una propuesta: revísala antes de guardarla.";

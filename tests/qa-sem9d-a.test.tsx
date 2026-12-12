@@ -31,7 +31,7 @@ test("N4: a page with no price and nothing of the good is not a listing; a price
   const page = "Example Domain. This domain is for use in documentation examples. Portal Inventado. Informes con Rosa Ficticia, acepto crédito.";
   const read = (extraction: Partial<typeof EMPTY_EXTRACTION>) => verifyListingExtraction(page, "https://example.com/", { ...EMPTY_EXTRACTION, ...extraction });
   assert.equal(readsAsListing(read({})), false, "nothing read");
-  assert.equal(readsAsListing(read({ portal: "Portal Inventado", contactName: "Rosa Ficticia", financing: "acepto crédito", otherFacts: ["This domain is for use in documentation examples"] })), false,
+  assert.equal(readsAsListing(read({ portal: "Portal Inventado", financing: "acepto crédito", otherFacts: ["This domain is for use in documentation examples"] })), false,
     "who publishes it, how to pay and loose facts are not the good");
 
   const listing = "Retroexcavadora Caterpillar 420F modelo 2018 en venta, $1,250,000, 3,200 horas. Casa con jardín.";

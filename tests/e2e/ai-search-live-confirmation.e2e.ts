@@ -48,7 +48,7 @@ const car = (overrides: Partial<WebListingCandidate>): WebListingCandidate => ({
   unitValue: null, neighborhood: null, municipality: "Villa Ejemplo", state: "Jalisco", reference: null, portal: "Portal Ejemplo", url: "", listingDate: null, notes: null,
   street: null, streetNumber: null, subdivision: null, postalCode: null, bedrooms: null, bathrooms: null, parking: null, levels: null, floor: null, age: null,
   frontage: null, depth: null, frontCount: null, landUse: null, topography: null, services: null, shape: null, conservation: null, amenities: null,
-  contactName: null, agency: "Autos Inventados", contactPhone: null, publicationId: null, brand: "Marca Inventada", model: "Modelo X", year: 2021, mileage: 41_000, hours: null,
+  publicationId: null, brand: "Marca Inventada", model: "Modelo X", year: 2021, mileage: 41_000, hours: null,
   urlConfirmed: true, pageRead: false, listedInPage: false, verifiedFields: [], ...overrides,
 });
 

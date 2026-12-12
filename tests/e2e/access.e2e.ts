@@ -74,7 +74,7 @@ describe("without a session", () => {
     ["POST", "/api/avaluos/{id}/dictamen/pdf"],
     ["POST", "/api/avaluos/{id}/memoria-calculo/pdf"],
     ["POST", "/api/avaluos/{id}/ia/anuncio"],
-    ["POST", "/api/avaluos/{id}/ia/redaccion"],
+    ["GET", "/api/avaluos/{id}/ia/cupo"],
     ["POST", "/api/avaluos/{id}/dictamen/correo"],
     ["POST", "/api/avaluos/{id}/mercado/comparables?tipo=TERRENO_VENTA"],
     ["POST", "/api/avaluos/{id}/mercado/comparables/importar?tipo=TERRENO_VENTA"],

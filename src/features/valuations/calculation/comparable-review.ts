@@ -204,7 +204,7 @@ export type ComparableWarning = { key: ComparableWarningKey; message: string };
 export const WARNING_HELP: Record<ComparableWarningKey, string> = {
   BUILT_AREA: `La superficie construida difiere de la del sujeto más del porcentaje que fijó el despacho en «Revisión de comparables» (±${Math.round(BUILT_AREA_TOLERANCE * 100)} % si no lo cambió). Un inmueble mucho más grande o más chico suele no ser comparable; consérvalo solo si lo justificas.`,
   NO_NUMBER: "La dirección no trae número exterior: sin él no se puede ubicar ni verificar el inmueble. Captura el número o anota en las notas por qué falta.",
-  PORTAL_CONTACT: "El contacto es sólo por portal: el anunciante quedó como el nombre del portal (Inmuebles24, Lamudi…) o igual que la fuente, y no hay teléfono. Anota el nombre de la persona o inmobiliaria que anuncia, o su teléfono, para poder confirmar la oferta.",
+  PORTAL_CONTACT: "El contacto es sólo por portal: el anunciante quedó como el nombre del portal (Inmuebles24, Lamudi…) o igual que la fuente, y no hay teléfono. Los datos del anunciante son opcionales y la IA nunca los propone: si los necesitas para confirmar la oferta, captura a mano el nombre o el teléfono de quien anuncia.",
   NO_SCREENSHOT: "Falta pantalla de referencia: es la captura del anuncio como estaba el día de la consulta, la evidencia si el anuncio cambia o se borra. Pégala con Ctrl+V o súbela en la ficha del comparable.",
   OLD_OFFER: "La fecha de la oferta (o la de consulta) tiene más meses que la vigencia: el precio puede ya no ser el de mercado. Confirma la oferta o actualiza la fecha de consulta.",
   EXPIRED: "Pasó la vigencia desde la fecha de alta o actualización de sus datos. Revisa el anuncio y actualiza el comparable para renovarla.",
@@ -276,7 +276,7 @@ export function comparableWarnings(
   const contact = comparable.contactName?.trim() ?? "";
   const onlyPortal = !contact || isPortalName(contact) || plain(contact) === plain(comparable.sourceName);
   if (onlyPortal && !comparable.contactPhone?.trim()) {
-    warnings.push({ key: "PORTAL_CONTACT", message: "El contacto es solo el portal: anota el nombre o el teléfono del anunciante." });
+    warnings.push({ key: "PORTAL_CONTACT", message: "El contacto es solo el portal: si necesitas confirmar la oferta, captura a mano el nombre o el teléfono del anunciante (es opcional)." });
   }
   if (!comparable.hasScreenshot) warnings.push({ key: "NO_SCREENSHOT", message: "Sin pantalla de referencia." });
   if (missingExchangeRate(comparable)) {

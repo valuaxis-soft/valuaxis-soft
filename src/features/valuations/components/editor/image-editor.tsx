@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { useCroquisGenerator } from "@/features/maps/components/croquis-generator";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
 import { UploadButton } from "./image-upload-control";
+import { ImageRightsNotice } from "../legal-notice";
 import { ImageThumbnail } from "./image-lightbox";
 import { ImageFramingControl } from "./image-framing-control";
 import { DOCUMENT_IMAGE_ACCEPT } from "@/features/valuations/services/document-image-upload";
@@ -281,6 +282,8 @@ export function ImageEditorItem({
           </Button>
         </div>
       </div>
+
+      {onUpload && !readOnly ? <ImageRightsNotice className="mt-1.5" /> : null}
 
       {/* Caption controls — compact, generic, optional */}
       <CaptionControls image={image} readOnly={readOnly} onUpdate={onUpdate} />

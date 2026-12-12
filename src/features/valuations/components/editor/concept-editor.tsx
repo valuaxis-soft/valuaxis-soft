@@ -92,7 +92,6 @@ import { useRefusedDraft } from "./refused-draft";
 import { conclusiveLabelRefusal } from "@/features/valuations/services/intangible-labels";
 
 import { Textarea } from "@/components/ui/textarea";
-import { DraftAssist } from "./draft-assist";
 import { pastedHtmlHasRows, pastedRows } from "@/features/valuations/services/concept-paste";
 import { ConceptContextMenu } from "./concept-context-menu";
 import { SPACING_UNIT_HINT } from "@/features/valuations/services/concept-context-menu";
@@ -1734,9 +1733,6 @@ export function ConceptEditorRow({
                 />
               )}
             </TextMarksField>
-            {readOnly ? null : (
-              <DraftAssist concept={effectiveConcept} container={concepts} allConcepts={allConcepts} onInsert={(value) => handleLinkedAwareUpdate({ value })} />
-            )}
           </div>
         ) : wordsShown ? (
           withLinkedTextMarks((marked) => withValueFormatChip(
@@ -1829,10 +1825,6 @@ export function ConceptEditorRow({
         {field}
       </TextMarksField>
     ) : field(unmarkedField(effectiveConcept.value));
-  // Descriptive fields only: a draft written from the data captured next to them.
-  const draftAssist = readOnly || usesSingleLineEditor ? null : (
-    <DraftAssist concept={effectiveConcept} container={concepts} allConcepts={allConcepts} onInsert={(value) => onUpdate(concept.id, { value })} />
-  );
 
   return withContextMenu(
     <div
@@ -1895,7 +1887,6 @@ export function ConceptEditorRow({
           {withTextMarks((marked) => (
             <Textarea autoComplete="off" className="w-full" disabled={readOnly} value={marked.text} onChange={(event) => onUpdate(concept.id, { value: marked.valueOf(event.target.value) })} />
           ))}
-          {draftAssist}
         </div>
       ) : (
         <>
@@ -1975,8 +1966,7 @@ export function ConceptEditorRow({
               {withTextMarks((marked) => (
                 <Textarea autoComplete="off" disabled={readOnly} value={marked.text} onChange={(event) => onUpdate(concept.id, { value: marked.valueOf(event.target.value) })} />
               ))}
-              {draftAssist}
-            </div>
+                </div>
           )}
         </>
       )}
@@ -2023,7 +2013,6 @@ export function LongTextConceptEditor({
   onRemove,
   onUpdate,
   readOnly,
-  renderAssist,
 }: {
   concepts: Concept[];
   label?: string;
@@ -2031,8 +2020,6 @@ export function LongTextConceptEditor({
   onRemove?: (concept: Concept) => void;
   onUpdate: (conceptId: string, patch: Partial<Concept>) => void;
   readOnly: boolean;
-  /** The draft assistance of a fixed text that has one, under its field. */
-  renderAssist?: (concept: Concept) => ReactNode;
 }) {
   return (
     <div className="space-y-3">
@@ -2074,7 +2061,6 @@ export function LongTextConceptEditor({
             value={concept.value}
             onChange={(event) => onUpdate(concept.id, { value: event.target.value })}
           />
-          {readOnly ? null : renderAssist?.(concept)}
         </Field>
       ))}
     </div>

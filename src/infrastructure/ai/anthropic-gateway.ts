@@ -23,15 +23,12 @@ const EXTRACTION_TIMEOUT_MS = 30_000;
 const PAGE_FETCH_MAX_CONTENT_TOKENS = 12_000;
 /** The opening of a page asked by the appraiser: the address and, when it redirects, the one it lands on. */
 const PAGE_FETCH_MAX_USES = 2;
-const DRAFTING_TIMEOUT_MS = 45_000;
 /** A blog draft of 900 to 1,400 words, thinking included: measured 60 to 110 s (docs/BLOG.md). */
 const COMPOSING_TIMEOUT_MS = 240_000;
 /** The SDK retries rate limits, overloads and connection errors; once is enough for a person waiting. */
 const MAX_RETRIES = 1;
 /** A long listing with its amenities and other facts reached 2,048 and its answer came cut (V8.12). */
 const EXTRACTION_MAX_TOKENS = 4096;
-/** Thinking counts toward the limit on models that always think. */
-const DRAFTING_MAX_TOKENS = 4096;
 /** Below the SDK's ceiling for a request that is not streamed (about 21,000). */
 const COMPOSING_MAX_TOKENS = 16_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -337,33 +334,12 @@ export function createAnthropicGateway(options: { apiKey: string; extractionMode
           output_config: { format: { type: "json_schema" as const, schema: jsonSchema }, ...(takesEffort(draftingModel) ? { effort: "medium" as const } : {}) },
         };
         const response = takesFallbacks(draftingModel)
+          // A declined request is retried on the model Anthropic recommends, inside the same call.
           ? await client.beta.messages.create({ ...request, betas: [FALLBACK_BETA], fallbacks: "default" }, { timeout: COMPOSING_TIMEOUT_MS })
           : await client.messages.create(request, { timeout: COMPOSING_TIMEOUT_MS });
         assertCompleted(response.stop_reason);
         const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
         return { data: parseStructured(text, schema), usage: toUsage(response.model, response.usage) };
-      } catch (error) {
-        throw translate(error);
-      }
-    },
-
-    async write(prompt: AiPrompt) {
-      try {
-        const request = {
-          model: draftingModel,
-          max_tokens: DRAFTING_MAX_TOKENS,
-          system: system(prompt.system),
-          messages: [{ role: "user" as const, content: prompt.user }],
-          ...(takesEffort(draftingModel) ? { output_config: { effort: "low" as const } } : {}),
-        };
-        const response = takesFallbacks(draftingModel)
-          // A declined request is retried on the model Anthropic recommends, inside the same call.
-          ? await client.beta.messages.create({ ...request, betas: [FALLBACK_BETA], fallbacks: "default" }, { timeout: DRAFTING_TIMEOUT_MS })
-          : await client.messages.create(request, { timeout: DRAFTING_TIMEOUT_MS });
-        assertCompleted(response.stop_reason);
-        const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("").trim();
-        if (!text) throw new AiGatewayError("invalid_output");
-        return { text, usage: toUsage(response.model, response.usage) };
       } catch (error) {
         throw translate(error);
       }

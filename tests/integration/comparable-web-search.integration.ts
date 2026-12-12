@@ -109,7 +109,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   // What else a listing may publish; here, nothing.
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 const ANSWER = {
@@ -434,8 +434,9 @@ test("«Crear fichas» fills the card with everything the listing published and 
   assert.equal(house.depth, 20);
   assert.equal(house.landUse, "Habitacional");
   assert.equal(house.services, "Todos los servicios");
-  assert.equal(house.contactName, "Asesora Ficticia");
-  assert.equal(house.contactPhone, "33 0000 0000");
+  // AI annex 2.2 and 3.3: the advertiser is never taken, even if the model sends it.
+  assert.equal(house.contactName ?? null, null);
+  assert.equal(house.contactPhone ?? null, null);
   assert.equal(house.address?.street, "Av. Ficticia 245");
   assert.equal(house.address?.postalCode, "47600");
   assert.equal(house.listingDetails?.publicationId, "EB-XX0001");
@@ -579,7 +580,7 @@ test("V8.1 and V8.8: a valuation has 25 listings found with AI at most, across i
   const calls = fake.prompts.length;
   const refused = await start(jar, fixture.publicId, { text: REQUEST });
   assert.equal(refused.status, 409);
-  assert.match(refused.body.error ?? "", /ya tiene los 25 anuncios encontrados con IA que puede tener/);
+  assert.match(refused.body.error ?? "", /ya tiene 25 de 25 comparables obtenidos con IA/);
   assert.equal((await start(jar, fixture.publicId, { text: REQUEST }, "INMUEBLE_VENTA")).status, 409);
   assert.equal(fake.prompts.length, calls, "the provider was not called");
   const fifth = await createCards(jar, fixture.publicId, houses.slice(4), "INMUEBLE_VENTA");
@@ -631,7 +632,7 @@ test("V8.2: the page the provider opened is read again, verified as written, and
     },
     extraction: {
       operation: "venta", operationEvidence: "Terreno en venta", street: "Paseo de los Leones", subdivision: "Ciudad Bugambilias",
-      frontage: "Terreno de 10 x 39.1 m", depth: "Terreno de 10 x 39.1 m", shape: "forma irregular", contactName: "Manuel Flores",
+      frontage: "Terreno de 10 x 39.1 m", depth: "Terreno de 10 x 39.1 m", shape: "forma irregular",
       price: "$3,910,000", landArea: "391 m²", publicationId: "ID inventado que no está en la página",
     },
   });
@@ -653,7 +654,7 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   assert.equal(read.frontage, 10);
   assert.equal(read.depth, 39.1);
   assert.equal(read.shape, "forma irregular");
-  assert.equal(read.contactName, "Manuel Flores");
+  assert.ok(!("contactName" in read), "nothing of the advertiser (AI annex 3.3)");
   assert.equal(read.publicationId, null, "a fragment that is not in the page is never filled");
   assert.ok(read.verifiedFields.includes("price"));
   // Both pages the provider opened were read as they arrived; the reading is recorded apart.
@@ -674,5 +675,5 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   assert.equal(card.frontage, 10);
   assert.equal(card.depth, 39.1);
   assert.equal(card.shape, "forma irregular");
-  assert.equal(card.contactName, "Manuel Flores");
+  assert.equal(card.contactName ?? null, null, "the advertiser is never taken");
 });

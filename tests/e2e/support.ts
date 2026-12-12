@@ -278,12 +278,10 @@ export const foundComparablesPayload = {
 
 /**
  * Requests to the AI routes that never reach the AI service, whatever the
- * server's key: a text too short to be a listing and too little data to
- * write from are refused (422) after the permission and the valuation checks.
+ * server's key: a text too short to be a listing is refused (422) after the
+ * permission and the valuation checks.
  */
 export const shortListingPayload = { text: "Terreno en venta", url: null };
-// Nothing captured: the server answers 422 before reaching the provider (one datum is enough to draft).
-export const thinDraftPayload = { field: "Descripción del terreno", facts: [{ label: "Topografía", value: " " }] };
 
 /** «Buscar con IA»: a request too short to be searched, refused (400) before anything is asked, whatever the server's key. */
 export const shortWebSearchPayload = { text: "terrenos" };

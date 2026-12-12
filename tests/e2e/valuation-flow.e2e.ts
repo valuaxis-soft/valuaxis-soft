@@ -19,7 +19,6 @@ import {
   prisma,
   reopenPayload,
   shortListingPayload,
-  thinDraftPayload,
   waitForServer,
   type World,
 } from "./support";
@@ -109,10 +108,8 @@ test("create → capture → read back → conclude → locked for good", async 
   const importLocked = await call(actor, "POST", `/api/avaluos/${id}/mercado/comparables/importar?tipo=TERRENO_VENTA`, { form: comparablesCsv() });
   assert.equal(importLocked.status, 409, describeCall("import on a concluded valuation", importLocked));
   // The AI assistance is for a valuation being edited: refused before anything is sent out.
-  for (const [route, json] of [["anuncio", shortListingPayload], ["redaccion", thinDraftPayload]] as const) {
-    const assisted = await call(actor, "POST", `/api/avaluos/${id}/ia/${route}`, { json });
-    assert.equal(assisted.status, 409, describeCall(`ia/${route} on a concluded valuation`, assisted));
-  }
+  const assisted = await call(actor, "POST", `/api/avaluos/${id}/ia/anuncio`, { json: shortListingPayload });
+  assert.equal(assisted.status, 409, describeCall("ia/anuncio on a concluded valuation", assisted));
 
   // A concluded valuation is not reopened: it stays as it was concluded.
   const reopen = await call(actor, "POST", `/api/avaluos/${id}/reopen`, { json: reopenPayload });
