@@ -115,7 +115,7 @@ test("R6: a valuation with its 25 listings with AI reads no more links", async (
   });
   await assert.rejects(
     readListingFromLink(fixture.publicId, fixture.user, { url: "https://portal.example/anuncio/4", type: "INMUEBLE_VENTA", target: "market" }, origin),
-    (error: unknown) => error instanceof Error && /ya tiene los 25 anuncios/.test(error.message),
+    (error: unknown) => error instanceof Error && /ya tiene 25 de 25 comparables obtenidos con IA/.test(error.message),
   );
   assert.deepEqual(fake.fetched, [], "the provider is not called");
 });

@@ -434,8 +434,9 @@ test("«Crear fichas» fills the card with everything the listing published and 
   assert.equal(house.depth, 20);
   assert.equal(house.landUse, "Habitacional");
   assert.equal(house.services, "Todos los servicios");
-  assert.equal(house.contactName, "Asesora Ficticia");
-  assert.equal(house.contactPhone, "33 0000 0000");
+  // AI annex 2.2 and 3.3: the advertiser is never taken, even if the model sends it.
+  assert.equal(house.contactName ?? null, null);
+  assert.equal(house.contactPhone ?? null, null);
   assert.equal(house.address?.street, "Av. Ficticia 245");
   assert.equal(house.address?.postalCode, "47600");
   assert.equal(house.listingDetails?.publicationId, "EB-XX0001");
@@ -579,7 +580,7 @@ test("V8.1 and V8.8: a valuation has 25 listings found with AI at most, across i
   const calls = fake.prompts.length;
   const refused = await start(jar, fixture.publicId, { text: REQUEST });
   assert.equal(refused.status, 409);
-  assert.match(refused.body.error ?? "", /ya tiene los 25 anuncios encontrados con IA que puede tener/);
+  assert.match(refused.body.error ?? "", /ya tiene 25 de 25 comparables obtenidos con IA/);
   assert.equal((await start(jar, fixture.publicId, { text: REQUEST }, "INMUEBLE_VENTA")).status, 409);
   assert.equal(fake.prompts.length, calls, "the provider was not called");
   const fifth = await createCards(jar, fixture.publicId, houses.slice(4), "INMUEBLE_VENTA");
@@ -674,5 +675,5 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   assert.equal(card.frontage, 10);
   assert.equal(card.depth, 39.1);
   assert.equal(card.shape, "forma irregular");
-  assert.equal(card.contactName, "Manuel Flores");
+  assert.equal(card.contactName ?? null, null, "the advertiser is never taken");
 });
