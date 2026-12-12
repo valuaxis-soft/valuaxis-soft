@@ -142,6 +142,11 @@ export type PurchaseRecord = {
   method: PaymentMethod;
 };
 
+/**
+ * Only Stripe takes payments (commercial policies 5.1). TRANSFERENCIA and
+ * DEPOSITO stay so that a purchase recorded that way before the policies of
+ * 9 Dec 2026 still reads as it was paid; nothing records new ones.
+ */
 export const PAYMENT_METHODS = { card: "TARJETA", transfer: "TRANSFERENCIA", deposit: "DEPOSITO" } as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[keyof typeof PAYMENT_METHODS];
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { TARJETA: "Tarjeta (Stripe)", TRANSFERENCIA: "Transferencia", DEPOSITO: "Depósito en efectivo" };

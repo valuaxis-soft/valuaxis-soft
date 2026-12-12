@@ -93,6 +93,16 @@ const envObject = z.object({
    * every user (/operador/usuarios). Without it nobody is an operator. Read on each request by
    * src/features/operator/operator-access.ts; see docs/AUTHORIZATION.md.
    */
+  /**
+   * The support WhatsApp number the platform shows (Términos y condiciones 1.1 and 9.2), 10 digits
+   * or with +52. Optional: empty, «Ayuda y soporte» and the footer show the email only.
+   */
+  SUPPORT_WHATSAPP: z
+    .string()
+    .optional()
+    .refine((value) => !value?.trim() || /^\+?[\d\s()-]{10,20}$/.test(value.trim()), {
+      message: "SUPPORT_WHATSAPP debe ser un teléfono a 10 dígitos o con lada internacional",
+    }),
   OPERATOR_EMAILS: z
     .string()
     .optional()

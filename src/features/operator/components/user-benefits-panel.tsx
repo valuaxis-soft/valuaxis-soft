@@ -178,8 +178,7 @@ export function UserBenefitsPanel({ benefits }: { benefits: OperatorUserBenefits
             Descuento en cada avalúo
           </h2>
           <p className="text-sm text-muted-foreground">
-            Se aplica al precio por avalúo cada vez que esta persona compra para su espacio propio (con tarjeta, y por transferencia si se registra a
-            su nombre), hasta que lo quites. Si compra para un despacho donde solo es miembro, paga el precio publicado. El precio publicado y la
+            Se aplica al precio por avalúo cada vez que esta persona compra para su espacio propio, hasta que lo quites. Si compra para un despacho donde solo es miembro, paga el precio publicado. El precio publicado y la
             configuración de Stripe no cambian.
           </p>
           {benefits.discount ? (

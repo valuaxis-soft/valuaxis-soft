@@ -20,7 +20,6 @@ import {
   stripePackageProductId,
 } from "../src/features/billing/credit-rules";
 import { MAX_GIFT_CREDITS, isValidDiscountPercent } from "../src/features/billing/operator-benefit-rules";
-import { bankTransferForDisplay } from "../src/features/billing/payment-instructions";
 import { buildBillingNoticeHtml, buildBillingNoticeText } from "../src/features/notifications/templates/billing-notice";
 
 test("each movement type has the sign the database enforces", () => {
@@ -175,15 +174,6 @@ test("a price with IVA is stored before tax so that the total rounds back to it 
     const preTax = preTaxAmountFor(price, "16")!;
     assert.equal(packagePricing({ ICreditos: 1, NImporte: preTax, NImpuestoPorcentaje: "16" }).total, Number(price));
   }
-});
-
-test("transfer data are «Por definir» until the owner fills them; complete, they are ready", () => {
-  const empty = bankTransferForDisplay();
-  assert.equal(empty.ready, false);
-  assert.ok(empty.rows.every((row) => row.value === "Por definir"));
-  const filled = bankTransferForDisplay({ bank: "Banco Inventado", clabe: "000000000000000000", holder: "Titular de prueba", creditTerm: "2 días hábiles", receiptsEmail: "pagos@example.test" });
-  assert.equal(filled.ready, true);
-  assert.equal(filled.rows[3].value, "Dentro de 2 días hábiles siguientes a que se confirme el pago");
 });
 
 test("the billing notice email lays out the lines, the details and the link, escaped", () => {

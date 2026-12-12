@@ -29,7 +29,6 @@ import {
 import { findSellablePackages } from "./credit-packages.service";
 import { MAX_PURCHASE_QUANTITY, discountedUnitPrice, packagePricing } from "./credit-rules";
 import { getCreditSummary, listCreditMovements, type CreditMovementDto } from "./credits.service";
-import { bankTransferForDisplay } from "./payment-instructions";
 import { getActivePriceNotice, getUnitPrice, unitPriceDto, type PriceNoticeDto, type UnitPriceDto } from "./unit-price.service";
 import { getActiveDiscount } from "./operator-benefits.service";
 import { getFiscalData, type InvoicingOverviewDto } from "./invoicing.service";
@@ -98,8 +97,6 @@ export type BillingOverviewDto = {
   subscriptionsOffered: boolean;
   /** A future price announced and not in force yet (commercial policies 7.1). */
   priceNotice: PriceNoticeDto | null;
-  /** How to pay by transfer or deposit; «Por definir» until the owner gives the data. */
-  bankTransfer: ReturnType<typeof bankTransferForDisplay>;
   /** CFDI invoicing: on with FACTURAPI_KEY; the fiscal data its admins capture either way. */
   invoicing: InvoicingOverviewDto;
   current: {
@@ -172,7 +169,6 @@ export async function getBillingOverview(
     invoicing: { enabled: Boolean(env.FACTURAPI_KEY?.trim()), fiscalData },
     subscriptionsOffered: SUBSCRIPTIONS_OFFERED,
     priceNotice,
-    bankTransfer: bankTransferForDisplay(),
     credits: {
       balance: summary.balance,
       paid: summary.paid,

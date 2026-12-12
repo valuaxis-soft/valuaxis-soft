@@ -255,11 +255,7 @@ docker exec -it valuos-app node --import tsx scripts/billing-policies-report.ts
 docker exec -it valuos-app node --import tsx scripts/billing-credits.ts enforce <slug|uuid> on
 ```
 
-Un pago por transferencia o depósito confirmado en el banco se abona así (al precio vigente, una vez por referencia, con el correo de confirmación):
-
-```bash
-docker exec -it valuos-app node --import tsx scripts/billing-credits.ts payment <slug|uuid> <avalúos> transferencia|deposito "<referencia>"
-```
+Solo se cobra por Stripe (Políticas comerciales v2, 5.1): no se publican cuentas bancarias ni se abonan transferencias o depósitos, y `billing-credits.ts` ya no tiene el subcomando `payment`. El paso del precio a $199 sigue el procedimiento de [COBRO.md](COBRO.md) («Paso a $199»): aviso con un mes de anticipación y publicación de las Políticas ese día.
 
 Un cambio de precio se anuncia con al menos un mes de anticipación, solo cuando el cliente lo pida (aviso en la plataforma y correo a todos los usuarios; detalle en [COBRO.md](COBRO.md), «Cambio de precio»):
 
@@ -491,7 +487,7 @@ En local es `pnpm valuations:refresh-layout --dry-run`. Cada renglón dice el fo
 
 ## 17. Soporte y reportes de fallas (matriz de We Law 1.9)
 
-- **Correo y WhatsApp de soporte:** se escriben en `src/features/support/support-contact.ts` (`SUPPORT_CONTACT.email` y `SUPPORT_CONTACT.whatsapp`, a 10 dígitos o con +52). Mientras estén vacíos, «Ayuda y soporte» (`/soporte`, en el menú de la cuenta) dice «Por publicar». Cambiarlos requiere un PR y desplegar.
+- **Correo, WhatsApp y horario de soporte (Términos 1.1, 9.2 y 16.1):** el correo es `contacto@valuaxissoft.com` y el horario de atención personal «Días hábiles, de las 10:00 a las 18:00 horas», fijos en `src/features/support/support-contact.ts`. El WhatsApp sale de la variable `SUPPORT_WHATSAPP` de `production.env` (el número de la sección 1.1 de los Términos, a 10 dígitos o con +52; `pnpm env:check` lo valida): mientras esté vacía, «Ayuda y soporte» (`/soporte`) y el pie de las pantallas privadas muestran solo el correo. Para ponerlo: agregar la línea, `pnpm env:check` y recrear la app (paso 2).
 - **Reportar una falla:** el usuario elige el avalúo (opcional), la fecha, describe lo que pasó y puede subir una captura. Se guarda en la auditoría (acción `SUPPORT_FAILURE_REPORT`, entidad `ReporteFalla`, con cuenta, avalúo, fecha y descripción; la captura en el almacenamiento del despacho, carpeta `compartidos/soporte`) y llega un correo a cada `OPERATOR_EMAILS` con la liga a `/operador/fallas`.
 - **Responder:** en `/operador/fallas` el operador elige el estado («En revisión», «Corregido», «Cerrado») y escribe la respuesta; queda como otro renglón de la auditoría (`SUPPORT_FAILURE_RESPONSE`) y el usuario la ve en «Mis reportes». Control de la matriz: cada reporte debe tener respuesta registrada; los que siguen en «Recibido» no la tienen. La plataforma no ofrece ni calcula ningún remedio por fallas.
 
