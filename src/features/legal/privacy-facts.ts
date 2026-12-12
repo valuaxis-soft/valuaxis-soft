@@ -63,9 +63,10 @@ export const BROWSER_STORAGE_INVENTORY = [
 
 /**
  * The email for privacy and ARCO rights, as the integral notice in force
- * writes it (section 1). Null while the notice still has the blank.
+ * writes it (section 1): «derechos ARCO, <correo>» in version 1, «derechos ARCO:
+ * <correo>» in version 2. Null while the notice still has the blank.
  */
 export function arcoEmailFrom(integralNotice: string | null | undefined): string | null {
-  const match = /derechos ARCO, ([^\s,;]+@[^\s,;]+?)[,.;]?\s/.exec(integralNotice ?? "");
+  const match = /derechos ARCO[,:] ([^\s,;]+@[^\s,;]+?)[,.;]?\s/.exec(integralNotice ?? "");
   return match ? match[1] : null;
 }

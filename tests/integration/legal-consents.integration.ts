@@ -38,7 +38,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-const draftBody = (key: LegalDocumentKey) => parseLegalSource(readFileSync(`docs/legal/${key}.md`, "utf8")).body;
+const draftBody = (key: LegalDocumentKey) => parseLegalSource(readFileSync(`docs/legal/v1/${key}.md`, "utf8")).body;
 
 /** The draft with its blanks filled with invented data, as the owner would before publishing. */
 const filled = (key: LegalDocumentKey, note = "") => draftBody(key).replaceAll("______", "Calle Inventada 123, Ciudad de Prueba") + note;

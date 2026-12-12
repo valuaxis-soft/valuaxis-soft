@@ -517,15 +517,25 @@ Los textos del abogado viven por versión en la base, con su SHA-256, y una vers
 docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
 ```
 
-**Publicar una versión** cuando We Law la libere y el dueño de la cuenta haya llenado los datos (domicilio, correos, teléfono y WhatsApp, sitio web; en las Políticas comerciales, banco, CLABE, titular y plazo de abono):
+**Publicar una versión** cuando We Law la libere. La versión 2 de los siete documentos (9 dic 2026, con la corrección de We Law del 12 dic sobre el proveedor de SMS) está en `docs/legal/<documento>.md`, ya con todos los datos del Proveedor: no hay que llenar nada. Las versiones anteriores quedan en `docs/legal/v<n>/` ([LEGAL.md](LEGAL.md#documentos)). La imagen de la app no lleva `docs/` (`.dockerignore`): desde el checkout de `main` en el servidor, cópialos al contenedor con `docker cp docs/legal/. valuos-app:/tmp/legal/`.
 
-1. Prepara el archivo con el modelo de `docs/legal/<documento>.md` (el encabezado `---` es opcional; el cuerpo se guarda tal cual) y cópialo al contenedor: `docker cp terminos.md valuos-app:/tmp/terminos.md`. En tu equipo, `pnpm legal:fill --datos <datos.json> [<documento>…] [--salida <carpeta>]` escribe esas copias en `tmp/legal/` con los espacios en blanco llenos con los datos del Proveedor (un JSON fuera del repositorio con las llaves de `LEGAL_BLANK_FIELDS`, `src/features/legal/legal-blanks.ts`) y dice cuáles faltan; no toca la base ni cambia nada del texto fuera de los espacios. Qué datos faltan: [LEGAL.md](LEGAL.md#documentos).
-2. Simulación (no escribe nada; dice la versión, la fecha, la huella y si le quedan espacios en blanco):
+1. Simulación de cada documento (no escribe nada; dice la fecha, la huella, si le quedan espacios en blanco y con qué número se guardará; la base numera las publicadas 1, 2, … sin contar los borradores, así que la primera publicación es la versión 1 aunque el archivo diga «version: 2»):
    ```bash
-   docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts terminos /tmp/terminos.md --fecha 2026-12-01 --por "Brandon"
+   docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts privacidad-simplificado /tmp/legal/privacidad-simplificado.md --por "Brandon"
    ```
-3. Si está bien, lo mismo con `--apply`. **Se rechaza cualquier texto con «______»**. Un cambio que no toca derechos ni obligaciones de los usuarios lleva `--sin-nueva-aceptacion` (no detiene a nadie). `--borrador` guarda un borrador en lugar de publicar.
-4. Orden: primero `privacidad-simplificado` y `privacidad-integral` (se publican desde que se recaban datos); los demás cuando la plataforma ya hace lo que describen (regla 1 de la matriz).
+   La fecha sale del archivo (`fecha: 2026-12-09`); `--fecha` la cambia.
+2. Si está bien, lo mismo con `--apply`. **Se rechaza cualquier texto con «______»**. Un cambio que no toca derechos ni obligaciones de los usuarios lleva `--sin-nueva-aceptacion` (no detiene a nadie). `--borrador` guarda un borrador en lugar de publicar.
+3. Orden: primero `privacidad-simplificado` y `privacidad-integral` (se publican desde que se recaban datos); luego `terminos`, `licencia`, `politicas-comerciales`, `anexo-ia` e `informacion-disociada`, cuando la plataforma ya hace lo que describen (regla 1 de la matriz).
+   ```bash
+   for documento in privacidad-simplificado privacidad-integral; do
+     docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts "$documento" "/tmp/legal/$documento.md" --por "Brandon" --apply
+   done
+   for documento in terminos licencia politicas-comerciales anexo-ia informacion-disociada; do
+     docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts "$documento" "/tmp/legal/$documento.md" --por "Brandon" --apply
+   done
+   docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
+   ```
+4. Si una versión futura de `docs/legal/` trae espacios en blanco, `pnpm legal:fill --datos <datos.json> [<documento>…] [--salida <carpeta>]` escribe en tu equipo copias en `tmp/legal/` con los datos del Proveedor (un JSON fuera del repositorio con las llaves de `LEGAL_BLANK_FIELDS`, `src/features/legal/legal-blanks.ts`); no toca la base ni cambia nada del texto fuera de los espacios.
 
 **Pedir la aceptación a las cuentas previas:** con los seis documentos de la aceptación publicados (`terminos`, `licencia`, `politicas-comerciales`, `anexo-ia`, `privacidad-simplificado`, `privacidad-integral`), en `production.env`:
 

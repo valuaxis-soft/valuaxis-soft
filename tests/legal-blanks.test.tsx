@@ -13,7 +13,7 @@ import { LegalText } from "../src/features/legal/components/legal-text";
 import { fillLegalBlanks, legalBlanks, parseLegalBlankValues } from "../src/features/legal/legal-blanks";
 import { LEGAL_BLANK, LEGAL_DOCUMENT_KEYS } from "../src/features/legal/legal-documents";
 
-const raw = (key: string) => readFileSync(`docs/legal/${key}.md`, "utf8");
+const raw = (key: string) => readFileSync(`docs/legal/v1/${key}.md`, "utf8");
 const PROVIDER = parseLegalBlankValues(JSON.stringify({
   domicilio: "Calle Inventada número 1, Colonia Centro, código postal 00000, Ciudad de Prueba, Jalisco",
   sitio: "ejemplo.com",
@@ -32,6 +32,12 @@ test("every blank of the seven documents is told apart by the words before it", 
     "anexo-ia": [],
     "informacion-disociada": ["domicilio", "correoAtencion", "telefono", "sitio"],
   });
+});
+
+test("version 2 (We Law, 9 Dec 2026) came with every blank filled: nothing left for legal:fill", () => {
+  for (const key of LEGAL_DOCUMENT_KEYS) {
+    assert.deepEqual(legalBlanks(readFileSync(`docs/legal/${key}.md`, "utf8")), [], key);
+  }
 });
 
 test("the address and the website fill their blanks and nothing else of the lawyer's text changes", () => {
