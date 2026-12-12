@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       appraisalClass: input.appraisalClass,
       essence: input.essence,
       templateId: input.templateId ?? null,
+      baseTemplate: input.baseTemplate ?? null,
       responsibleUserId: input.responsibleUserId ?? auth.user.id,
       status: "NUEVO",
     });

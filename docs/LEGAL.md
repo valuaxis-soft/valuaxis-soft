@@ -94,6 +94,15 @@ Las rutas de API no revisan la aceptación (solo las páginas): una cuenta deten
 - Cookies: `valuaxis_session` (8 h desde la última actividad, hasta 7 días), `valuaxis_oauth` (10 min, solo al entrar con Google) y `valuaxis_registro` (1 h, solo al crear la cuenta). No hay analítica ni publicidad; si se agregan píxeles, antes se actualiza el aviso y se pone un banner para rechazarlos (matriz 1.10).
 - Lo que se guarda en el navegador además de las cookies: `BROWSER_STORAGE_INVENTORY` (`privacy-facts.ts`). El borrador del editor (30 nov 2026) va en `sessionStorage`, dura lo que la pestaña; igual `valuaxis:candado` (1 dic 2026), un identificador de la pestaña sin datos del avalúo. El aviso integral, 9.1, solo nombra cookies técnicas de sesión: pendiente que el abogado decida si menciona este almacenamiento (el de preferencias de pantalla ya existía).
 
+## Plantillas base y plantillas del usuario (matriz 1.5 bis)
+
+Términos 1.3 y 1.6; Licencia 17.3 y 17.6. Detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#plantillas-base-del-proveedor).
+
+- Dos plantillas base: «Terreno urbano con construcción» y «Equipo y maquinaria» (`base-templates.ts`). Son solo estructura: secciones, bloques, subbloques, conceptos y columnas y su orden, sin información, imágenes, valores ni datos (`base-template-document.ts`, que vacía todo lo que traiga). Las elabora Álvaro; mientras tanto son la estructura del sistema vacía.
+- Al crear un avalúo, «¿Con qué plantilla empiezas?» ofrece las dos y, si las hay, las del usuario, con el texto literal «Esta plantilla es solo una estructura para empezar. Adáptela y capture en ella su propia información.» Lo que se crea es un avalúo como cualquiera: todo se cambia, se quita o se agrega.
+- Plantillas del usuario: con o sin datos, a su elección («Guardar como plantilla»); sin datos no conservan ninguno del avalúo de origen; son de su organización y no se ven ni se usan desde otra cuenta (404 / `TEMPLATE_MISSING`).
+- Prueba: `tests/base-templates.test.ts` y la última prueba de `tests/integration/valuation-templates.integration.ts`.
+
 ## Publicar (lo hace una persona)
 
 Ver [OPERACION.md](OPERACION.md) §19. En resumen:
