@@ -247,8 +247,8 @@ function roundOf(row: { UIdentificadorPublico: string; DFechaEjecucion: Date; JF
 }
 
 /** Every search of the valuation, oldest first; with `type`, those of that market (and target). */
-export async function webSearchHistory(valuationId: number, filter: { type?: ComparableType; target?: WebSearchTarget } = {}): Promise<WebSearchRound[]> {
-  const rows = await prisma.busquedaComparable.findMany({
+export async function webSearchHistory(valuationId: number, filter: { type?: ComparableType; target?: WebSearchTarget } = {}, db: Tx | typeof prisma = prisma): Promise<WebSearchRound[]> {
+  const rows = await db.busquedaComparable.findMany({
     where: whereSearches(valuationId),
     orderBy: [{ DFechaEjecucion: "asc" }, { IdBusquedaComparable: "asc" }],
     select: { UIdentificadorPublico: true, DFechaEjecucion: true, JFiltros: true, ITotalResultados: true },
@@ -258,7 +258,11 @@ export async function webSearchHistory(valuationId: number, filter: { type?: Com
     .filter((round) => (!filter.type || round.type === filter.type) && (!filter.target || round.target === filter.target));
 }
 
-/** The addresses of every listing found with AI in the valuation: a new search does not propose them again. */
-export async function webSearchKnownUrls(valuationId: number): Promise<string[]> {
-  return (await webSearchHistory(valuationId)).flatMap((round) => round.candidates.map((candidate) => candidate.url));
+/**
+ * The addresses of every listing found with AI in the valuation: a new search
+ * does not propose them again. Inside a transaction pass its client: a query
+ * on the pool while holding the quota lock can wait forever for a connection.
+ */
+export async function webSearchKnownUrls(valuationId: number, db: Tx | typeof prisma = prisma): Promise<string[]> {
+  return (await webSearchHistory(valuationId, {}, db)).flatMap((round) => round.candidates.map((candidate) => candidate.url));
 }

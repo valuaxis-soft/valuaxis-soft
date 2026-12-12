@@ -195,7 +195,7 @@ export async function aiComparableQuota(tx: Tx, valuation: Valuation): Promise<A
       ? tx.comparableAvaluo.findMany({ where: { ...where, JPublicacionSnapshot: { path: ["details", "dataOrigin"], equals: WEB_SEARCH_SOURCE_LABEL } }, select: { JPublicacionSnapshot: true } })
       : Promise.resolve([]),
     webListingsFound(tx, valuation.IdAvaluo),
-    webSearchKnownUrls(valuation.IdAvaluo),
+    webSearchKnownUrls(valuation.IdAvaluo, tx),
   ]);
   const searched = new Set(history.flatMap((url) => urlKey(url) ?? []));
   const untracked = cards.filter((row) => {
