@@ -73,7 +73,7 @@ test("8.16 27:38: the saves of the calculations count as such, not the searches;
   assert.equal(isValuationSave("/avaluos/x/costos"), true);
   assert.equal(isValuationSave("/avaluos/x/mercado/comparables/duplicados"), false);
   assert.equal(isValuationSave("/avaluos/x/mercado/comparables/buscar-ia?tipo=TERRENO_VENTA"), false);
-  assert.equal(isValuationSave("/avaluos/x/ia/redaccion"), false);
+  assert.equal(isValuationSave("/avaluos/x/ia/anuncio"), false);
   assert.equal(isValuationSave("/notificaciones/leidas"), false);
   const before = lastMutationSavedAt();
   await trackMutation("PUT", () => Promise.resolve({ ok: false }), "/avaluos/x/costos");

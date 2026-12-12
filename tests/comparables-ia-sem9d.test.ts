@@ -27,7 +27,7 @@ test("A7: every datum of the home page's listing reaches the card, in its field 
     ...EMPTY_EXTRACTION,
     operation: "venta", operationEvidence: "Se vende",
     price: "$3.98 mdp", builtArea: "168 m2 de construcción", neighborhood: "Real del Valle", propertyType: "casa",
-    bedrooms: "Tres recámaras", levels: "dos plantas", landUse: "uso habitacional", contactName: "Laura", financing: "acepto crédito",
+    bedrooms: "Tres recámaras", levels: "dos plantas", landUse: "uso habitacional", financing: "acepto crédito",
     amenities: ["jardín"], otherFacts: ["a dos cuadras de la avenida"],
     columns: [
       { column: "JARDÍN", value: "jardín" },
@@ -43,7 +43,7 @@ test("A7: every datum of the home page's listing reaches the card, in its field 
   assert.equal(reading.values.bedrooms, "3");
   assert.equal(reading.values.levels, "2", "«dos plantas» are its levels");
   assert.equal(reading.values.landUse, "uso habitacional");
-  assert.equal(reading.values.contactName, "Laura");
+  assert.equal((reading.values as Record<string, string | undefined>).contactName, undefined, "«Informes con Laura» is the advertiser: never proposed (AI annex 3.3)");
   // What the card has no field for goes to «Observaciones», each fact a sentence of its own.
   assert.equal(reading.values.notes, "Amenidades: jardín. Forma de pago: acepto crédito. A dos cuadras de la avenida.");
   assert.deepEqual(reading.columns, { "custom:jardin": "jardín", "custom:credito": "acepto crédito" });
@@ -72,8 +72,7 @@ test("R6: a vehicle's listing fills the vehicle's fields of the card, and the me
     ...EMPTY_EXTRACTION,
     operation: "venta", operationEvidence: "Vendo", price: "$455,000", municipality: "Tlaquepaque", state: "Jalisco",
     brand: "Suzuki", model: "Jimny GLX", year: "2021", meter: "38,500 km", color: "color verde", engine: "motor 1.5 L 4 cilindros",
-    transmission: "transmisión automática", doors: "3 puertas", contactName: "Ernesto Inventado", contactPhone: "33 0000 1111",
-    contactEmail: "ernesto.inventado@correo.example", otherFacts: ["4x4", "único dueño"],
+    transmission: "transmisión automática", doors: "3 puertas", otherFacts: ["4x4", "único dueño"],
     // Not a year, not a reading: discarded.
     serial: "",
   });
@@ -86,8 +85,8 @@ test("R6: a vehicle's listing fills the vehicle's fields of the card, and the me
   assert.equal(reading.values.engine, "1.5 L 4 cilindros");
   assert.equal(reading.values.doors, "3");
   assert.equal(reading.values.price, "455000");
-  assert.equal(reading.values.contactPhone, "33 0000 1111");
-  assert.equal(reading.values.notes, "Transmisión automática. 4x4. Único dueño. Correo del anunciante: ernesto.inventado@correo.example.");
+  assert.equal((reading.values as Record<string, string | undefined>).contactPhone, undefined);
+  assert.equal(reading.values.notes, "Transmisión automática. 4x4. Único dueño.");
   // A vehicle has no surface, rooms or land: those fields are not offered.
   for (const field of ["area", "bedrooms", "frontage", "landUse"]) assert.equal(reading.rows.some((row) => row.field === field), false, field);
 });
@@ -101,7 +100,7 @@ test("R6: a machine read in hours, and figures that are not what they say are di
   assert.equal(parseMeterReading("3,200"), null, "without its unit it is not a reading");
   const text = "Retroexcavadora Caterpillar 420F modelo 2018, 3,200 horas, cucharón frontal. Correo: ventas sin correo.";
   const proposal = verifyListingExtraction(text, null, {
-    ...EMPTY_EXTRACTION, brand: "Caterpillar", model: "420F modelo 2018", year: "modelo 2018", meter: "3,200 horas", contactEmail: "Correo: ventas sin correo",
+    ...EMPTY_EXTRACTION, brand: "Caterpillar", model: "420F modelo 2018", year: "modelo 2018", meter: "3,200 horas",
     amenities: ["cucharón frontal"],
   });
   const reading = listingPrefill(proposal, "INMUEBLE_VENTA", "Precio", "2026-12-06", { machinery: true });
@@ -112,7 +111,6 @@ test("R6: a machine read in hours, and figures that are not what they say are di
   assert.equal(reading.values.meterReading, "3200");
   assert.equal(reading.values.year, "2018");
   assert.equal(reading.values.notes, "Equipamiento: cucharón frontal.");
-  assert.ok(proposal.discarded.includes("contactEmail"), "a text without an address is not an email");
 });
 
 test("R6: when the portal does not let the page be opened, the appraiser reads what to do", () => {

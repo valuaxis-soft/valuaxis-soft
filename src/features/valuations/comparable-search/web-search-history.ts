@@ -27,6 +27,13 @@ export const WEB_SEARCH_ORIGIN = "IA_WEB";
  * the valuation as a listing found does. It keeps the link only, never the page.
  */
 export const LINK_READING_ORIGIN = "IA_LIGA";
+/**
+ * What marks a row as a listing pasted as text in «Pegar anuncio» and read
+ * with AI: it counts against the 25 of the valuation too (AI annex 1.1, 9 Dec
+ * 2026: «sumando "Pegar anuncio" y búsqueda»). It keeps the link, if any;
+ * never the text.
+ */
+export const PASTED_LISTING_ORIGIN = "IA_ANUNCIO";
 /** The kind of geographic search the table requires: the request names the town, not a radius or a polygon. */
 const GEOGRAPHIC_KIND = "MUNICIPIO";
 
@@ -107,30 +114,33 @@ const whereSearches = (valuationId: number) => ({
 
 /**
  * The listings found with AI in the valuation, across its markets and the
- * searches of every version, plus the listings read from their link.
+ * searches of every version, plus the listings read with «Pegar anuncio»
+ * (from their text or their link).
  */
 export async function webListingsFound(client: Tx | typeof prisma, valuationId: number): Promise<number> {
   const total = await client.busquedaComparable.aggregate({
-    where: { IdAvaluo: valuationId, OR: [{ JFiltros: { path: ["origen"], equals: WEB_SEARCH_ORIGIN } }, { JFiltros: { path: ["origen"], equals: LINK_READING_ORIGIN } }] },
+    where: { IdAvaluo: valuationId, OR: [WEB_SEARCH_ORIGIN, LINK_READING_ORIGIN, PASTED_LISTING_ORIGIN].map((origen) => ({ JFiltros: { path: ["origen"], equals: origen } })) },
     _sum: { ITotalResultados: true },
   });
   return total._sum.ITotalResultados ?? 0;
 }
 
-/** Keeps that a listing was read from its link with AI: it counts as one listing found. */
-export async function recordLinkReading(input: {
+/** Keeps that a listing was read with AI in «Pegar anuncio», from its link or its text: it counts as one listing found. */
+export async function recordListingReading(input: {
   valuation: Valuation;
   organizationId: number;
   userId: number;
-  type: ComparableType;
+  /** «link»: the provider opened the link; «text»: the appraiser pasted the text. */
+  from: "link" | "text";
+  type: ComparableType | null;
   target: WebSearchTarget;
-  url: string;
+  url: string | null;
 }): Promise<void> {
   const versionId = input.valuation.IdVersionTrabajo ?? input.valuation.IdVersionFinal;
   if (!versionId) return;
   const [kind, type] = await Promise.all([
     prisma.tipoBusquedaGeografica.findFirst({ where: { SClave: GEOGRAPHIC_KIND }, select: { IdTipoBusquedaGeografica: true } }),
-    prisma.tipoComparable.findUnique({ where: { SClave: input.type }, select: { IdTipoComparable: true } }),
+    input.type ? prisma.tipoComparable.findUnique({ where: { SClave: input.type }, select: { IdTipoComparable: true } }) : null,
   ]);
   const geographic = kind ?? await prisma.tipoBusquedaGeografica.findFirst({ orderBy: { IOrden: "asc" }, select: { IdTipoBusquedaGeografica: true } });
   if (!geographic) return;
@@ -144,19 +154,34 @@ export async function recordLinkReading(input: {
       IdTipoComparable: type?.IdTipoComparable ?? null,
       ILimiteResultados: 1,
       ITotalResultados: 1,
-      JFiltros: { origen: LINK_READING_ORIGIN, type: input.type, target: input.target, url: input.url.slice(0, 1000) },
+      JFiltros: {
+        origen: input.from === "link" ? LINK_READING_ORIGIN : PASTED_LISTING_ORIGIN,
+        type: input.type, target: input.target, url: input.url?.slice(0, 1000) ?? null,
+      },
     },
   });
 }
 
 const isType = (value: unknown): value is ComparableType => typeof value === "string" && (COMPARABLE_TYPES as readonly string[]).includes(value);
 
+/**
+ * A listing kept before 12 Dec 2026 may carry the advertiser's name, agency
+ * and phone the search took then: they are never shown nor used again (AI
+ * annex 3.1 and 3.3).
+ */
+function withoutAdvertiser(candidate: WebListingCandidate): WebListingCandidate {
+  const { contactName: _name, agency: _agency, contactPhone: _phone, ...rest } = candidate as WebListingCandidate & Record<"contactName" | "agency" | "contactPhone", unknown>;
+  return rest;
+}
+
 /** A stored search as the dialog reads it; one that cannot be read is left out. */
 function roundOf(row: { UIdentificadorPublico: string; DFechaEjecucion: Date; JFiltros: Prisma.JsonValue | null; ITotalResultados: number }): WebSearchRound | null {
   const stored = asRecord(row.JFiltros);
   if (stored.origen !== WEB_SEARCH_ORIGIN || !isType(stored.type) || typeof stored.request !== "string") return null;
   const kind = comparableKindSchema.nullable().safeParse(stored.kind ?? null);
-  const candidates = Array.isArray(stored.candidates) ? (stored.candidates as WebListingCandidate[]).filter((item) => item && typeof item.url === "string" && typeof item.key === "string") : [];
+  const candidates = Array.isArray(stored.candidates)
+    ? (stored.candidates as WebListingCandidate[]).filter((item) => item && typeof item.url === "string" && typeof item.key === "string").map(withoutAdvertiser)
+    : [];
   return {
     id: row.UIdentificadorPublico,
     type: stored.type,

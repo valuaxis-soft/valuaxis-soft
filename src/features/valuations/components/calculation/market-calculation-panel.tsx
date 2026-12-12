@@ -137,6 +137,7 @@ import { StatisticFormulas, statisticBoxRows } from "./statistic-box-rows";
 const CAPTURE_TEXT_CELL = "border-input bg-background text-xs";
 import { MarketOfferLevel, OFFER_UNMARKED_REASON } from "./market-offer-level";
 import { AddComparableMenu } from "./add-comparable-menu";
+import { AiQuotaCounter } from "./ai-quota";
 import { SearchComparablesDialog } from "./search-comparables-dialog";
 import type { GoogleMapsPageConfig } from "@/features/maps/components/location-panel";
 import { CALCULATION_REDO_LABEL, CALCULATION_UNDO_LABEL, useDraftHistory } from "./use-draft-history";
@@ -1309,6 +1310,8 @@ function MarketTypePanel(props: {
                 <ImportComparablesDialog scope={{ kind: "valuation", valuationId, type, onImported: applyServerState }} />
               </>
             ) : null}
+            {/* AI annex 1.1, point 3: the comparables with AI of the valuation, «n de 25», in sight where they are added. */}
+            {ai.enabled ? <AiQuotaCounter valuationId={valuationId} /> : null}
             {/* Searching only reads: a concluded valuation can still look, but not add. */}
             <Button type="button" size="sm" variant="outline" onClick={() => setSearchOpen(true)} data-search-open="">
               <Search data-icon="inline-start" /> Buscar comparables

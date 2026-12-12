@@ -3,8 +3,6 @@ import test from "node:test";
 
 import { verifyListingExtraction } from "../src/features/ai/listing-extraction";
 import { listingRows } from "../src/features/ai/listing-prefill";
-import { assumptionsDraftData, draftFactsFor, draftFactsOf, draftTablesFor, ownFieldFacts } from "../src/features/valuations/services/draft-facts";
-import type { AppSection, Concept, TableContent } from "../src/features/valuations/model";
 import { EMPTY_EXTRACTION } from "./support/fake-ai-gateway";
 
 const RANCH = `Venta de predio rústico en Los Altos, municipio de Arandas, Jalisco.
@@ -41,7 +39,8 @@ test("a listing in hectares fills the form in m² and says so; dollars are never
   assert.deepEqual(row(rows, "sourceName"), { field: "sourceName", label: "Fuente", value: "lamudi.com.mx", evidence: "https://www.lamudi.com.mx/predio-123" });
   // What the listing does not say stays empty, with no evidence.
   assert.deepEqual(row(rows, "frontage"), { field: "frontage", label: "Frente (m)", value: "", evidence: null });
-  assert.deepEqual(row(rows, "contactName"), { field: "contactName", label: "Contacto", value: "", evidence: null });
+  // The advertiser is not a row the reading fills (AI annex 3.3).
+  assert.equal(row(rows, "contactName" as never), undefined);
   assert.deepEqual(notices, [
     "Tipo de inmueble según el anuncio: «predio rústico».",
     "El anuncio también indica superficie construida («90 m2»): un terreno no tiene campo para ella y va en Observaciones.",
@@ -118,22 +117,24 @@ const LOT_ANSWER = {
   operation: "venta" as const, operationEvidence: "Terreno en venta", price: "$1,850,000 MXN", landArea: "320 m2", frontage: "frente de 10 m",
   street: "Calle Hidalgo", streetNumber: "245", neighborhood: "Col. Centro", municipality: "Arandas", state: "Jalisco", postalCode: "C.P. 47180",
   propertyType: "Terreno", landUse: "habitacional mixto", services: "agua, luz y drenaje", conservation: "excelente",
-  contactName: "Inmobiliaria Ejemplo", contactPhone: "tel. 33 1234 5678", publicationId: "Publicación No. 998877",
+  publicationId: "Publicación No. 998877",
   otherFacts: ["cerca de la plaza y escuelas"],
 };
 
-test("a pasted lot: its colonia without «Col.», its publication number, its phone, and the leftovers labeled in the observations", () => {
+test("a pasted lot: its colonia without «Col.», its publication number, never the advertiser, and the leftovers labeled in the observations", () => {
   const read = verifyListingExtraction(LOT, null, LOT_ANSWER);
-  // Nothing the listing says is lost: «Publicación No.» and «tel.» are labels, not reasons to discard the datum.
+  // «Publicación No.» is a label, not a reason to discard the datum.
   assert.deepEqual(read.discarded, []);
   assert.deepEqual(read.publicationId, { value: "998877", evidence: "Publicación No. 998877" });
-  assert.equal(read.contactPhone?.value, "33 1234 5678");
 
   const { rows } = listingRows(read, "TERRENO_VENTA", "Precio de oferta ($)");
   assert.equal(row(rows, "neighborhood")?.value, "Centro", "the dictamen prints its own «col.»");
   assert.equal(row(rows, "neighborhood")?.evidence, "Col. Centro");
   assert.equal(row(rows, "publicationId")?.value, "998877");
-  assert.equal(row(rows, "contactPhone")?.value, "33 1234 5678");
+  // AI annex 3.3: the card's contact and phone are left for the appraiser to capture by hand, if he needs them.
+  assert.equal(row(rows, "contactName" as never), undefined);
+  assert.equal(row(rows, "contactPhone" as never), undefined);
+  assert.ok(!JSON.stringify(rows).includes("1234 5678") && !JSON.stringify(rows).includes("Inmobiliaria Ejemplo"));
   // A land has no field for its condition: it goes to the observations with the label the listing gives it, as does any other fact.
   assert.equal(row(rows, "notes")?.value, "Estado: excelente. Amenidades: cerca de la plaza y escuelas.");
 
@@ -151,11 +152,10 @@ test("a pasted lot: its colonia without «Col.», its publication number, its ph
   assert.equal(row(listingRows(bare, "TERRENO_VENTA", "Precio de oferta ($)").rows, "notes")?.value, "Conservación: excelente.");
 });
 
-test("an id or a phone the listing does not write is never filled", () => {
-  const read = verifyListingExtraction(LOT, null, { ...LOT_ANSWER, publicationId: "Publicación No. 112233", contactPhone: "tel. 33 9999 0000" });
+test("an id the listing does not write is never filled", () => {
+  const read = verifyListingExtraction(LOT, null, { ...LOT_ANSWER, publicationId: "Publicación No. 112233" });
   assert.equal(read.publicationId, null);
-  assert.equal(read.contactPhone, null);
-  assert.ok(read.discarded.includes("publicationId") && read.discarded.includes("contactPhone"));
+  assert.ok(read.discarded.includes("publicationId"));
 });
 
 test("counts are read in code: a year of construction is not an age, and a bare half bathroom is half", () => {
@@ -173,81 +173,4 @@ test("counts are read in code: a year of construction is not an age, and a bare 
   // On a land, the rooms the listing names go to «Observaciones», as written, each a sentence (6 dic 2026).
   const land = listingRows(read, "TERRENO_VENTA", "Precio de oferta ($)").rows;
   assert.equal(row(land, "notes")?.value, "Dos recámaras. Medio baño.");
-});
-
-test("a draft is written only from the other concepts of the same container that have something captured", () => {
-  const concept = (id: string, label: string, value: string, extra: Partial<Concept> = {}): Concept => ({ id, label, value, enabled: true, ...extra });
-  const container = [
-    concept("a", "Uso actual:", "Casa habitación"),
-    concept("b", "Superficie construida", "185", { type: "measurement", valueFormat: "m2" }),
-    concept("c", "Edad", ""),
-    concept("d", "Oculto", "no se imprime", { enabled: false }),
-    concept("target", "Descripción general", "Texto previo", { type: "longText" }),
-  ];
-  const elsewhere = concept("z", "Valor comercial", "2350000", { type: "currency", valueFormat: "mxn" });
-  assert.deepEqual(draftFactsFor(container[4], container, [...container, elsewhere]), [
-    { label: "Uso actual", value: "Casa habitación" },
-    { label: "Superficie construida", value: "185 m²" },
-  ]);
-});
-
-test("the tables of the apartado travel whole and as printed, within the cap of cells", () => {
-  const table = (id: string, title: string, columns: string[], rows: string[][], extra: Partial<TableContent> = {}): TableContent => ({ id, title, columns, rows, enabled: true, ...extra });
-  const boundaries = table("t1", "Colindancias", ["Orientación", "Distancia"], [["Norte", "12.50 m"], ["", ""], ["Sur", " 12.50  m "]]);
-  assert.deepEqual(draftTablesFor([boundaries, table("t2", "Oculta", ["A"], [["1"]], { enabled: false }), table("t3", "Vacía", ["A", "B"], [["", ""]])]), [
-    { title: "Colindancias", columns: ["Orientación", "Distancia"], rows: [["Norte", "12.50 m"], ["Sur", "12.50 m"]] },
-  ]);
-
-  // 400 cells for all the tables together, headers included: a table that does not fit is left out whole, a later smaller one still goes.
-  const big = (id: string, rows: number) => table(id, id, ["A", "B", "C", "D"], Array.from({ length: rows }, (_, index) => [String(index), "x", "y", "z"]));
-  assert.deepEqual(draftTablesFor([big("uno", 60), big("dos", 60), boundaries]).map((item) => [item.title, item.rows.length]), [["uno", 60], ["Colindancias", 2]]);
-  // A cell too long to draft from leaves its table out; no more than six tables.
-  assert.deepEqual(draftTablesFor([table("largo", "Largo", ["A"], [["x".repeat(201)]]), boundaries]).map((item) => item.title), ["Colindancias"]);
-  assert.equal(draftTablesFor(Array.from({ length: 8 }, (_, index) => table(`t${index}`, `T${index}`, ["A"], [["1"]]))).length, 6);
-});
-
-test("the carátula's assumptions are drafted only from the assumptions and limiting conditions of the considerations", () => {
-  const concept = (id: string, label: string, value: string, enabled = true): Concept => ({ id, label, value, enabled });
-  const container = (id: string, title: string, concepts: Concept[], enabled = true) => ({ id, title, enabled, concepts, tables: [], images: [] });
-  const section = (id: string, apartados: ReturnType<typeof container>[], blockConcepts: Concept[] = []): AppSection => ({
-    id, label: "", title: id, sourceFile: "", enabled: true, required: false,
-    blocks: [{ ...container(`${id}-b`, "BLOQUE", blockConcepts), sectionLabel: "", required: false, apartados }],
-  });
-  const sections = [
-    section("consideraciones", [
-      container("general", "CONSIDERACIONES GENERALES", [concept("g1", "Criterio técnico", "Normas del INDAABIN")]),
-      container("definiciones", "DEFINICIONES", [concept("d1", "Valor comercial", "Precio más probable…")]),
-      container("supuestos", "COMENTARIOS GENERALES, SUPUESTOS Y CONDICIONES LIMITANTES DEL AVALÚO", [
-        concept("comentario_01", "1", "No se verificaron gravámenes."),
-        concept("comentario_02", "2", ""),
-        concept("comentario_03", "3", "La superficie se tomó de la escritura.", false),
-        concept("comentario_04", "4", "No existen condiciones hipotéticas."),
-        concept("propio", "Supuestos especiales", "No hay supuestos especiales."),
-      ]),
-    ]),
-    section("conclusiones", [], [concept("c1", "Valor concluido", "$980,000.00"), concept("c2", "Limitaciones", "Ninguna")]),
-    section("costos", [container("otro", "SUPUESTOS DE COSTO", [concept("x1", "Otro", "No va")])]),
-  ];
-  assert.deepEqual(assumptionsDraftData(sections), {
-    facts: [
-      { label: "Comentario", value: "No se verificaron gravámenes." },
-      { label: "Comentario", value: "No existen condiciones hipotéticas." },
-      { label: "Supuestos especiales", value: "No hay supuestos especiales." },
-    ],
-    tables: [],
-  });
-  // Nothing of the conclusion, of the values or of other sections; a hidden considerations section gives nothing.
-  assert.deepEqual(assumptionsDraftData(sections.map((item) => ({ ...item, enabled: item.id !== "consideraciones" }))), { facts: [], tables: [] });
-});
-
-test("a field's own draft reads only its text; the apartado summary reads every concept", () => {
-  const field = { id: "d", label: "Descripción", value: "Casa de <b>dos</b> niveles", enabled: true };
-  const other = { id: "u", label: "Uso", value: "Habitacional", enabled: true };
-  assert.deepEqual(ownFieldFacts(field, [field, other]), [{ label: "Descripción", value: "Casa de dos niveles" }]);
-  assert.deepEqual(ownFieldFacts({ ...field, label: "", type: "paragraph" }, [field, other]), [{ label: "Texto", value: "Casa de dos niveles" }], "a paragraph has no label");
-  assert.deepEqual(ownFieldFacts({ ...field, value: "  " }, [field, other]), [], "nothing written, nothing to draft from");
-  assert.deepEqual(draftFactsOf([field, other], [field, other]), [
-    { label: "Descripción", value: "Casa de dos niveles" },
-    { label: "Uso", value: "Habitacional" },
-  ]);
 });

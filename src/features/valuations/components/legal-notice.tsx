@@ -1,18 +1,18 @@
 "use client";
 
-import { Info, ShieldCheck } from "lucide-react";
+import { ClipboardPaste, ImageIcon, Info, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
-import { AI_RESULT_REVIEW_NOTICE, THIRD_PARTY_DATA_NOTICE } from "@/features/valuations/legal-notices";
+import { AI_RESULT_REVIEW_NOTICE, IMAGE_RIGHTS_NOTICE, PASTE_LISTING_NOTICE, THIRD_PARTY_DATA_NOTICE } from "@/features/valuations/legal-notices";
 
 /**
  * One quiet line of the lawyer's notices (legal-notices.ts), beside what it
  * speaks of: it informs and never blocks, asks or hides anything.
  */
-function NoticeLine({ icon, kind, children, className }: { icon: ReactNode; kind: string; children: ReactNode; className?: string }) {
+function NoticeLine({ icon, kind, children, className, id }: { icon: ReactNode; kind: string; children: ReactNode; className?: string; id?: string }) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-xs leading-snug text-muted-foreground", className)} data-legal-notice={kind}>
+    <p id={id} className={cn("flex items-start gap-1.5 text-xs leading-snug text-muted-foreground", className)} data-legal-notice={kind}>
       <span className="mt-0.5 shrink-0 [&>svg]:size-3.5" aria-hidden>{icon}</span>
       <span>{children}</span>
     </p>
@@ -31,4 +31,14 @@ export function AiResultReviewNotice({ className }: { className?: string }) {
       {AI_RESULT_REVIEW_NOTICE}
     </NoticeLine>
   );
+}
+
+/** Matrix 1.5: fixed, beside the box of «Pegar anuncio»; no dialog asks to confirm it. */
+export function PasteListingNotice({ className, id }: { className?: string; id?: string }) {
+  return <NoticeLine id={id} icon={<ClipboardPaste />} kind="paste-listing" className={className}>{PASTE_LISTING_NOTICE}</NoticeLine>;
+}
+
+/** Matrix 1.5: fixed, beside the button that uploads images; no dialog per image. */
+export function ImageRightsNotice({ className }: { className?: string }) {
+  return <NoticeLine icon={<ImageIcon />} kind="image-rights" className={className}>{IMAGE_RIGHTS_NOTICE}</NoticeLine>;
 }

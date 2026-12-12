@@ -13,8 +13,9 @@
  * A finished search is kept with the valuation, what was asked and the
  * listings it found (web-search-history.ts, V8.8): they stay on screen, can be
  * turned into cards later without searching again, and count against the 25
- * listings found with AI a valuation may have, across all its markets, used or
- * not («se contabilizan aunque no uses ninguno»). A search proposes at most
+ * comparables obtained with AI a valuation may have, across all its markets,
+ * used or not («se contabilizan aunque no uses ninguno»), summed with the
+ * listings read with «Pegar anuncio» (AI annex 1.1, point 3). A search proposes at most
  * five listings (V8.1 and V8.2, 24 nov 2026).
  *
  * The search also runs from the market approach of a machinery valuation
@@ -93,8 +94,12 @@ export const WEB_SEARCH_DISABLED: Record<"no_key" | "off", string> = {
   off: "La búsqueda con IA está apagada en esta instalación. El administrador la enciende con AI_COMPARABLE_SEARCH_ENABLED.",
 };
 
-/** What the appraiser reads when the valuation already has its listings found with AI. */
-export const AI_CAP_REACHED = `Este avalúo ya tiene los ${AI_COMPARABLES_PER_VALUATION} anuncios encontrados con IA que puede tener. Usa los que ya encontraste (siguen en el historial), captura los demás a mano o búscalos en la base del despacho.`;
+/**
+ * What the appraiser reads when the valuation already has its comparables
+ * obtained with AI, «Pegar anuncio» and «Buscar con IA» summed: the attempt is
+ * not made, and capturing by hand is offered (AI annex 1.1, point 3).
+ */
+export const AI_CAP_REACHED = `Este avalúo ya tiene ${AI_COMPARABLES_PER_VALUATION} de ${AI_COMPARABLES_PER_VALUATION} comparables obtenidos con IA («Pegar anuncio» y «Buscar con IA»). Usa los que ya encontraste (siguen en el historial) y agrega los demás con «Capturar a mano», sin costo, o desde la base del despacho.`;
 
 /** What «Crear fichas» did with one listing, and the comparable of the valuation it is now. */
 export type WebListingOutcome = { url: string; outcome: "CREATED" | "REUSED" | "SKIPPED"; comparableId: string | null };
@@ -190,6 +195,11 @@ export async function aiComparableQuota(tx: Tx, valuation: Valuation): Promise<A
     return !key || !searched.has(key);
   }).length;
   return { used: found + untracked, cap: AI_COMPARABLES_PER_VALUATION, cards: cards.length };
+}
+
+/** The count of the valuation's comparables with AI, for the screen of the comparables. */
+export async function valuationAiQuota(publicId: string, user: Pick<AuthUser, "organizationId">): Promise<AiComparableQuota> {
+  return aiComparableQuota(prisma, await findValuation(prisma, publicId, user.organizationId));
 }
 
 /** The addresses on the web of the valuation's comparables, so a search does not propose them again. */

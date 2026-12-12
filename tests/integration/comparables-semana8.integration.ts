@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, afterEach, test } from "node:test";
 
-import { proposeComparableFromListing, LISTING_UNREADABLE, AiAssistError } from "../../src/features/ai/ai-assist.service";
+import { LISTING_UNREADABLE, AiAssistError } from "../../src/features/ai/ai-assist.service";
+import { readPastedListing } from "../../src/features/valuations/comparable-search/listing-link.service";
 import { AiGatewayError, type AiGateway } from "../../src/features/ai/ai-gateway";
 import { overrideAiGateway, overrideAiWebSearch } from "../../src/features/ai/ai-gateway-provider";
 import { getComparableReviewSettings, saveReviewStatuses } from "../../src/features/firm/comparable-review-settings.service";
@@ -48,7 +49,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   url: `${site}/anuncio/${path}`, urlKind: "anuncio", pageStatus: "sin_abrir", listingDate: "", notes: "",
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 
@@ -240,14 +241,14 @@ test("V8.12 (07:24): «Pegar anuncio» asks again when the answer comes cut, and
     },
   });
   overrideAiGateway(flaky(1));
-  const proposal = await proposeComparableFromListing(fixture.publicId, fixture.user, { text, url: null }, origin);
+  const { proposal } = await readPastedListing(fixture.publicId, fixture.user, { text, url: null }, origin);
   assert.equal(proposal.price?.amount, 2_350_000);
   assert.equal(calls, 2);
 
   calls = 0;
   overrideAiGateway(flaky(2));
   await assert.rejects(
-    proposeComparableFromListing(fixture.publicId, fixture.user, { text, url: null }, origin),
+    readPastedListing(fixture.publicId, fixture.user, { text, url: null }, origin),
     (error: unknown) => error instanceof AiAssistError && error.status === 422 && error.message === LISTING_UNREADABLE,
   );
 });

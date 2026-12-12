@@ -109,11 +109,9 @@ export interface AiGateway {
   fetchPage(url: string, options: { timeoutMs: number }): Promise<AiPageFetch>;
   /** A small, fast extraction whose answer must match the schema. */
   extract<T>(prompt: AiPrompt, schema: z.ZodType<T>): Promise<{ data: T; usage: AiUsage }>;
-  /** A short text. */
-  write(prompt: AiPrompt): Promise<{ text: string; usage: AiUsage }>;
   /**
    * A long piece written by the drafting model, answered in the shape of the
-   * schema: the blog's drafts (docs/BLOG.md). Slower and longer than `write`.
+   * schema: the blog's drafts (docs/BLOG.md). Slower and longer than `extract`.
    */
   compose<T>(prompt: AiPrompt, schema: z.ZodType<T>): Promise<{ data: T; usage: AiUsage }>;
   /**

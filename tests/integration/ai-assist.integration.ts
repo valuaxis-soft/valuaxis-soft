@@ -7,8 +7,11 @@
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import { POST as postListing } from "../../src/app/api/avaluos/[id]/ia/anuncio/route";
-import { POST as postDraft } from "../../src/app/api/avaluos/[id]/ia/redaccion/route";
-import { overrideAiGateway } from "../../src/features/ai/ai-gateway-provider";
+import { GET as getQuota } from "../../src/app/api/avaluos/[id]/ia/cupo/route";
+import { overrideAiGateway, overrideAiWebSearch } from "../../src/features/ai/ai-gateway-provider";
+import { readListingFromLink } from "../../src/features/valuations/comparable-search/listing-link.service";
+import { recordWebSearch } from "../../src/features/valuations/comparable-search/web-search-history";
+import { AI_CAP_REACHED, startWebSearch } from "../../src/features/valuations/comparable-search/web-search.service";
 import { LISTING_TEXT_MAX } from "../../src/features/ai/listing-extraction";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import { getMarketCalculation } from "../../src/features/valuations/calculation/market.service";
@@ -23,7 +26,10 @@ type Body = { error?: string; data?: Record<string, unknown> };
 
 // Off unless a test puts a fake: the key of the .env is never used.
 overrideAiGateway(null);
-afterEach(() => overrideAiGateway(null));
+afterEach(() => {
+  overrideAiGateway(null);
+  overrideAiWebSearch(undefined);
+});
 after(async () => {
   overrideAiGateway(undefined);
   await prisma.$disconnect();
@@ -50,7 +56,7 @@ async function signIn(fixture: Fixture, roleKey: string) {
   return jar;
 }
 
-const ROUTES = { anuncio: postListing, redaccion: postDraft };
+const ROUTES = { anuncio: postListing };
 
 async function post(jar: TestCookieJar, publicId: string, route: keyof typeof ROUTES, body: unknown) {
   const request = new Request(`http://localhost/api/avaluos/${publicId}/ia/${route}`, {
@@ -67,13 +73,8 @@ const LISTING = `Terreno en venta en Arandas, Jalisco. Superficie de 300 m2 con 
 Precio: $1,260,000. Informes con Marta Ruiz al 348 765 4321, marta@inmobiliaria.example.`;
 const LISTING_ANSWER = {
   operation: "venta" as const, operationEvidence: "Terreno en venta", price: "$1,260,000", landArea: "300 m2", frontage: "10 m de frente",
-  municipality: "Arandas", state: "Jalisco", contactName: "Marta Ruiz", contactPhone: "348 765 4321",
+  municipality: "Arandas", state: "Jalisco",
 };
-const DRAFT = {
-  field: "Descripción del terreno",
-  facts: [{ label: "Topografía", value: "Plana" }, { label: "Superficie", value: "300.00 m²" }, { label: "Forma", value: "Regular" }],
-};
-const GOOD_DRAFT = "El terreno presenta topografía plana y forma regular, con una superficie de 300.00 m².";
 
 async function conclude(fixture: Fixture) {
   // Concluding needs the document structure, created on the first save.
@@ -87,28 +88,24 @@ async function conclude(fixture: Fixture) {
 const usageOf = (fixture: Fixture, action: string) =>
   prisma.auditoria.findMany({ where: { SIdentificadorEntidad: fixture.publicId, SAccion: action }, orderBy: { IdAuditoria: "asc" } });
 
-test("without the AI key both routes say the assistance is not enabled, and nothing else changes", async () => {
+test("without the AI key «Pegar anuncio» says the assistance is not enabled, and nothing else changes", async () => {
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture, "VALUADOR");
-  for (const [route, body] of [["anuncio", { text: LISTING }], ["redaccion", DRAFT]] as const) {
-    const response = await post(jar, fixture.publicId, route, body);
-    assert.equal(response.status, 503, route);
-    assert.equal(response.body.error, "La asistencia con IA no está habilitada en esta instalación.");
-  }
+  const response = await post(jar, fixture.publicId, "anuncio", { text: LISTING });
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error, "La asistencia con IA no está habilitada en esta instalación.");
   assert.deepEqual(await usageOf(fixture, "AI_LISTING_EXTRACT"), []);
 });
 
 test("only who can edit the valuation may use the assistance", async () => {
-  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER, drafts: [GOOD_DRAFT] });
+  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER });
   for (const roleKey of ["CONSULTA", "REVISOR"]) {
     overrideAiGateway(fake.gateway);
     const fixture = await createValuationFixture();
     const jar = await signIn(fixture, roleKey);
-    for (const [route, body] of [["anuncio", { text: LISTING }], ["redaccion", DRAFT]] as const) {
-      const response = await post(jar, fixture.publicId, route, body);
-      assert.equal(response.status, 403, `${roleKey} ${route}`);
-      assert.equal(response.body.error, "Permiso insuficiente");
-    }
+    const response = await post(jar, fixture.publicId, "anuncio", { text: LISTING });
+    assert.equal(response.status, 403, roleKey);
+    assert.equal(response.body.error, "Permiso insuficiente");
   }
   const anonymous = await post(new TestCookieJar(), (await createValuationFixture()).publicId, "anuncio", { text: LISTING });
   assert.equal(anonymous.status, 401);
@@ -116,29 +113,25 @@ test("only who can edit the valuation may use the assistance", async () => {
 });
 
 test("another organization's valuation is not found, and a concluded one is not assisted", async () => {
-  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER, drafts: [GOOD_DRAFT] });
+  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER });
   overrideAiGateway(fake.gateway);
   const victim = await createValuationFixture();
   const intruder = await createValuationFixture();
   const intruderJar = await signIn(intruder, "ADMINISTRADOR");
-  for (const [route, body] of [["anuncio", { text: LISTING }], ["redaccion", DRAFT]] as const) {
-    const response = await post(intruderJar, victim.publicId, route, body);
-    assert.equal(response.status, 404, route);
-    assert.equal(response.body.error, "Avalúo no encontrado");
-  }
+  const foreign = await post(intruderJar, victim.publicId, "anuncio", { text: LISTING });
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.body.error, "Avalúo no encontrado");
 
   const owner = await signIn(victim, "ADMINISTRADOR");
   await conclude(victim);
-  for (const [route, body] of [["anuncio", { text: LISTING }], ["redaccion", DRAFT]] as const) {
-    const response = await post(owner, victim.publicId, route, body);
-    assert.equal(response.status, 409, route);
-    assert.equal(response.body.error, "El avalúo está concluido; reábrelo para editarlo.");
-  }
+  const concluded = await post(owner, victim.publicId, "anuncio", { text: LISTING });
+  assert.equal(concluded.status, 409);
+  assert.equal(concluded.body.error, "El avalúo está concluido; reábrelo para editarlo.");
   assert.equal(fake.prompts.length, 0, "the provider was never called");
 });
 
 test("the size caps answer before the provider is called", async () => {
-  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER, drafts: [GOOD_DRAFT] });
+  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER });
   overrideAiGateway(fake.gateway);
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture, "VALUADOR");
@@ -154,35 +147,29 @@ test("the size caps answer before the provider is called", async () => {
   const badLink = await post(jar, fixture.publicId, "anuncio", { text: LISTING, url: "ftp://portal.example/1" });
   assert.equal(badLink.status, 400);
 
-  const manyFacts = await post(jar, fixture.publicId, "redaccion", { ...DRAFT, facts: Array.from({ length: 61 }, (_, index) => ({ label: `Dato ${index}`, value: "x" })) });
-  assert.equal(manyFacts.status, 400);
-  const longFact = await post(jar, fixture.publicId, "redaccion", { ...DRAFT, facts: [{ label: "Nota", value: "x".repeat(2001) }] });
-  assert.equal(longFact.status, 400);
-  // Too little captured data is said in words, without calling the model.
-  const few = await post(jar, fixture.publicId, "redaccion", { ...DRAFT, facts: [{ label: "Forma", value: " " }] });
-  assert.equal(few.status, 422);
-  assert.match(few.body.error ?? "", /Hay muy pocos datos capturados en este apartado/);
-
   assert.equal(fake.prompts.length, 0, "the provider was never called");
 });
 
-test("a pasted listing comes back as a proposal with its evidence; nothing is saved and only the usage is recorded", async () => {
-  const fake = createFakeAiGateway({ extraction: { ...LISTING_ANSWER, topography: "plana", contactName: "Marta Ruiz" } });
+test("a pasted listing comes back as a proposal with its evidence, never its advertiser; nothing is saved but the usage and the count", async () => {
+  // A model that answers the advertiser anyway (AI annex 2.2): the proposal has no place for him.
+  const fake = createFakeAiGateway({ extraction: { ...LISTING_ANSWER, topography: "plana", ...({ contactName: "Marta Ruiz", contactPhone: "348 765 4321" } as object) } });
   overrideAiGateway(fake.gateway);
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture, "VALUADOR");
 
-  const response = await post(jar, fixture.publicId, "anuncio", { text: LISTING, url: "https://portal.example/terreno/77" });
+  const response = await post(jar, fixture.publicId, "anuncio", { text: LISTING, url: "https://portal.example/terreno/77", type: "TERRENO_VENTA", target: "market" });
   assert.equal(response.status, 200, response.body.error);
-  const proposal = response.body.data ?? {};
+  const proposal = (response.body.data?.proposal ?? {}) as Record<string, unknown>;
   assert.deepEqual(proposal.price, { amount: 1_260_000, currency: null, per: null, evidence: "$1,260,000" });
   assert.deepEqual(proposal.landArea, { value: 300, unit: "m2", squareMeters: 300, evidence: "300 m2" });
   assert.deepEqual(proposal.frontage, { value: 10, evidence: "10 m de frente" });
   assert.deepEqual(proposal.url, { value: "https://portal.example/terreno/77", evidence: "https://portal.example/terreno/77" });
   assert.equal(proposal.topography, null, "not written in the listing");
   assert.deepEqual(proposal.discarded, ["topography"]);
-  // Only what the comparable form already stores of the advertiser: name and phone, never the email.
-  assert.ok(!JSON.stringify(proposal).includes("marta@"));
+  // Nothing of the advertiser: no name, phone or email (AI annex 2.2 and 3.3).
+  for (const secret of ["Marta", "348 765", "marta@"]) assert.ok(!JSON.stringify(response.body).includes(secret), secret);
+  // It counts as one of the 25 comparables with AI of the valuation (AI annex 1.1, point 3).
+  assert.deepEqual(response.body.data?.quota, { used: 1, cap: 25, cards: 0 });
 
   // The valuation has no new comparable: the proposal is a draft.
   const market = await getMarketCalculation(fixture.publicId, fixture.organizationId, "TERRENO_VENTA");
@@ -195,91 +182,11 @@ test("a pasted listing comes back as a proposal with its evidence; nothing is sa
   assert.equal(usage.SDireccionIP, "203.0.113.20");
   assert.deepEqual(usage.JMetadatos, {
     model: "fake-extraction", calls: 1, inputTokens: 900, outputTokens: 150, cacheReadTokens: 0, cacheWriteTokens: 0,
-    characters: LISTING.length, proposed: 8, discarded: 1,
+    characters: LISTING.length, proposed: 6, discarded: 1, listing: 1,
   });
   // Neither the pasted text nor the answer is stored anywhere in the record.
   const stored = JSON.stringify([usage.JMetadatos, usage.SAccion, usage.SEntidad, usage.SResultado, usage.SAgenteUsuario]);
   for (const secret of ["Arandas", "1,260,000", "Marta", "348 765"]) assert.ok(!stored.includes(secret), secret);
-});
-
-test("a draft is written from the data sent, checked, retried once and never saved", async () => {
-  const fixture = await createValuationFixture();
-  const jar = await signIn(fixture, "VALUADOR");
-
-  const fake = createFakeAiGateway({ drafts: ["Terreno plano de 300.00 m² con 12 m de frente.", GOOD_DRAFT] });
-  overrideAiGateway(fake.gateway);
-  const response = await post(jar, fixture.publicId, "redaccion", DRAFT);
-  assert.equal(response.status, 200, response.body.error);
-  assert.deepEqual(response.body.data, { text: GOOD_DRAFT });
-  assert.equal(fake.prompts.length, 2);
-  // Only the field and its data travel.
-  assert.equal(fake.prompts[0].prompt.user, "Campo a redactar: Descripción del terreno\n<datos>\n- Topografía: Plana\n- Superficie: 300.00 m²\n- Forma: Regular\n</datos>");
-
-  // Two drafts that invent figures: an error, no draft.
-  const stubborn = createFakeAiGateway({ drafts: ["Terreno de 500 m².", "Terreno de 600 m²."] });
-  overrideAiGateway(stubborn.gateway);
-  const rejected = await post(jar, fixture.publicId, "redaccion", DRAFT);
-  assert.equal(rejected.status, 422);
-  assert.match(rejected.body.error ?? "", /No se pudo redactar un borrador que use solo los datos capturados/);
-
-  const usage = await usageOf(fixture, "AI_DRAFT_WRITE");
-  assert.deepEqual(usage.map((row) => row.SResultado), ["EXITOSO", "RECHAZADO"]);
-  assert.deepEqual(usage[0].JMetadatos, {
-    model: "fake-drafting", calls: 2, inputTokens: 1800, outputTokens: 300, cacheReadTokens: 0, cacheWriteTokens: 0,
-    facts: 3, tables: 0, tableCells: 0, attempts: 2, characters: GOOD_DRAFT.length,
-  });
-  assert.ok(!JSON.stringify(usage.map((row) => row.JMetadatos)).includes("Plana"), "the data is not stored");
-});
-
-test("a draft carries the apartado's title and its tables, and its numbers are checked against the cells too", async () => {
-  const fixture = await createValuationFixture();
-  const jar = await signIn(fixture, "VALUADOR");
-  const body = {
-    field: "Descripción de las colindancias",
-    context: "MEDIDAS Y COLINDANCIAS",
-    facts: [{ label: "Forma", value: "Regular" }],
-    tables: [{ title: "Colindancias", columns: ["Orientación", "Distancia", "Colindante"], rows: [["Norte", "12.50 m", "Calle Juárez"], ["Sur", "12.50 m", "Lote 7"], ["", "", ""]] }],
-  };
-  const good = "El predio es de forma regular; colinda al norte en 12.50 m con la calle Juárez y al sur en 12.50 m con el lote 7.";
-
-  // A sum of the column is a figure nobody captured: discarded, asked again.
-  const fake = createFakeAiGateway({ drafts: ["Predio regular con 25.00 m de colindancias en total.", good] });
-  overrideAiGateway(fake.gateway);
-  const response = await post(jar, fixture.publicId, "redaccion", body);
-  assert.equal(response.status, 200, response.body.error);
-  assert.deepEqual(response.body.data, { text: good });
-  assert.equal(fake.prompts[0].prompt.user, [
-    "Campo a redactar: Descripción de las colindancias",
-    "Apartado: MEDIDAS Y COLINDANCIAS",
-    "<datos>",
-    "- Forma: Regular",
-    "Tabla: Colindancias",
-    "Columnas: Orientación | Distancia | Colindante",
-    "- Norte | 12.50 m | Calle Juárez",
-    "- Sur | 12.50 m | Lote 7",
-    "</datos>",
-  ].join("\n"));
-  assert.match(fake.prompts[1].prompt.user, /incluía cifras que no están en los datos \(25\)/);
-
-  // The record counts the tables and their cells, and stores none of them.
-  const [usage] = await usageOf(fixture, "AI_DRAFT_WRITE");
-  assert.deepEqual(usage.JMetadatos, {
-    model: "fake-drafting", calls: 2, inputTokens: 1800, outputTokens: 300, cacheReadTokens: 0, cacheWriteTokens: 0,
-    facts: 1, tables: 1, tableCells: 9, attempts: 2, characters: good.length,
-  });
-  for (const secret of ["Juárez", "12.50", "COLINDANCIAS", "Colindancias"]) assert.ok(!JSON.stringify([usage.JMetadatos, usage.SAccion, usage.SEntidad, usage.SResultado]).includes(secret), secret);
-
-  // A table alone is data enough; more cells than the cap, or more tables, are not accepted, and the model is not called.
-  const alone = createFakeAiGateway({ drafts: [good] });
-  overrideAiGateway(alone.gateway);
-  assert.equal((await post(jar, fixture.publicId, "redaccion", { ...body, facts: [] })).status, 200);
-  const wide = { title: "Grande", columns: Array.from({ length: 10 }, (_, index) => `C${index}`), rows: Array.from({ length: 40 }, () => Array.from({ length: 10 }, () => "x")) };
-  const tooManyCells = await post(jar, fixture.publicId, "redaccion", { ...body, tables: [wide] });
-  assert.equal(tooManyCells.status, 400);
-  assert.match(JSON.stringify(tooManyCells.body), /Se redacta con hasta 400 celdas de tablas/);
-  assert.equal((await post(jar, fixture.publicId, "redaccion", { ...body, tables: Array.from({ length: 7 }, () => body.tables[0]) })).status, 400);
-  assert.equal((await post(jar, fixture.publicId, "redaccion", { ...body, tables: [{ ...body.tables[0], rows: [["x".repeat(201), "", ""]] }] })).status, 400);
-  assert.equal(alone.prompts.length, 1);
 });
 
 test("provider failures are told in words, and the limit per user answers 429 with Retry-After", async (t) => {
@@ -305,4 +212,59 @@ test("provider failures are told in words, and the limit per user answers 429 wi
   assert.match(limited.body.error ?? "", /límite de solicitudes de IA/);
   assert.ok(Number(limited.headers.get("retry-after")) > 0);
   assert.equal(fake.prompts.length, 20, "the call over the limit never reached the provider");
+});
+
+test("AI annex 1.1: «Pegar anuncio» and the search count together; at 25 both are off and the 26th never reaches the provider", async () => {
+  const fake = createFakeAiGateway({ extraction: LISTING_ANSWER, pageFetch: { text: LISTING } });
+  overrideAiGateway(fake.gateway);
+  overrideAiWebSearch(true);
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture, "VALUADOR");
+  const quota = async () => {
+    const response = await withCookies(jar, () => getQuota(new Request(`http://localhost/api/avaluos/${fixture.publicId}/ia/cupo`), { params: Promise.resolve({ id: fixture.publicId }) }));
+    return { status: response.status, body: (await response.json()) as { data?: { used: number; cap: number }; error?: string } };
+  };
+  assert.deepEqual((await quota()).body.data, { used: 0, cap: 25, cards: 0 });
+
+  // A text that is not a listing is read, but does not count.
+  overrideAiGateway(createFakeAiGateway({ extraction: { otherFacts: ["Arandas, Jalisco"] } }).gateway);
+  assert.equal((await post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" })).status, 200);
+  assert.equal((await quota()).body.data?.used, 0);
+  overrideAiGateway(fake.gateway);
+
+  // 24 listings found by searches, plus one pasted: 25 of 25.
+  const valuation = await prisma.avaluo.findFirstOrThrow({ where: { UIdentificadorPublico: fixture.publicId }, select: { IdAvaluo: true, IdVersionTrabajo: true, IdVersionFinal: true } });
+  await recordWebSearch({
+    valuation, organizationId: fixture.organizationId, userId: fixture.user.id,
+    search: {
+      type: "TERRENO_VENTA", target: "market", request: "terrenos inventados", previous: [], kind: null, count: 5, marketNote: null,
+      discards: { listingPage: 0, unpublished: 0, extra: 0, other: 0 }, searches: 1, elapsedSeconds: 1,
+      candidates: Array.from({ length: 24 }, (_, index) => ({ key: `portal.example/${index}`, url: `https://portal.example/${index}` }) as never),
+    },
+  });
+  assert.equal((await quota()).body.data?.used, 24);
+  const last = await post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" });
+  assert.equal(last.status, 200, last.body.error);
+  assert.equal((await quota()).body.data?.used, 25);
+  const calls = fake.prompts.length;
+
+  // The 26th: not by pasting, not by its link, not by searching. The provider is not called.
+  const refused = await post(jar, fixture.publicId, "anuncio", { text: LISTING, type: "TERRENO_VENTA" });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, AI_CAP_REACHED);
+  assert.match(refused.body.error ?? "", /25 de 25 comparables obtenidos con IA/);
+  assert.match(refused.body.error ?? "", /«Capturar a mano», sin costo/);
+  const origin = { ip: null, userAgent: null };
+  await assert.rejects(readListingFromLink(fixture.publicId, fixture.user, { url: "https://portal.example/otro", type: "TERRENO_VENTA", target: "market" }, origin),
+    (error: unknown) => error instanceof Error && error.message === AI_CAP_REACHED);
+  await assert.rejects(startWebSearch(fixture.publicId, fixture.user, { type: "TERRENO_VENTA", text: "terrenos", previous: [], knownUrls: [], count: 1 }, origin),
+    (error: unknown) => error instanceof Error && error.message === AI_CAP_REACHED);
+  assert.equal(fake.prompts.length, calls);
+  assert.deepEqual(fake.fetched, []);
+
+  // Another organization's count is not found.
+  const intruder = await createValuationFixture();
+  const intruderJar = await signIn(intruder, "ADMINISTRADOR");
+  const foreign = await withCookies(intruderJar, () => getQuota(new Request(`http://localhost/api/avaluos/${fixture.publicId}/ia/cupo`), { params: Promise.resolve({ id: fixture.publicId }) }));
+  assert.equal(foreign.status, 404);
 });

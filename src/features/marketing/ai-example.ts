@@ -29,7 +29,6 @@ const MODEL_ANSWER: Partial<ListingExtraction> = {
   // How it is paid has its own field; the distance, with no field, is another fact.
   financing: "acepto crédito",
   otherFacts: ["a dos cuadras de la avenida"],
-  contactName: "Laura",
 };
 
 /** Every field of the model's answer empty, whatever fields the reading has. */

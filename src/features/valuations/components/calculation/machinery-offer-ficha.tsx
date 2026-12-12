@@ -22,6 +22,7 @@ import { MARKET_LABELS, defaultCharacteristicFields, type ComparableType } from 
 import type { PendingImages } from "@/features/valuations/comparable-search/listing-images";
 import { api, SessionExpiredError, type ComparableFormValues } from "@/lib/api-client";
 import { ComparableDialog } from "./comparable-dialog";
+import { AI_QUOTA_REACHED_HINT, aiQuotaReached, useAiQuota } from "./ai-quota";
 import { PasteListingDialog } from "./paste-listing-dialog";
 
 /** A machinery market is of things for sale: its cards are kept in the base as sale offers of the machinery class (as the AI search keeps them). */
@@ -81,6 +82,7 @@ export function AddOfferMenu(props: {
 }) {
   const ai = useAiAssist();
   const [pasting, setPasting] = useState(false);
+  const capReached = aiQuotaReached(useAiQuota(props.valuationId, ai.enabled));
   return (
     <>
       <DropdownMenu>
@@ -100,11 +102,13 @@ export function AddOfferMenu(props: {
             </span>
           </DropdownMenuItem>
           {ai.enabled ? (
-            <DropdownMenuItem className="min-h-11 items-start" onClick={() => setPasting(true)}>
+            <DropdownMenuItem className="min-h-11 items-start" disabled={capReached} onClick={() => setPasting(true)} data-paste-listing-option={capReached ? "off" : ""}>
               <ClipboardPaste className="mt-0.5" />
               <span className="grid">
                 <span className="font-medium">{ADD_OFFER_OPTIONS.paste}</span>
-                <span className="text-xs text-muted-foreground">Pega el texto del anuncio o solo su liga; la ficha se abre con sus datos.</span>
+                <span className="text-xs text-muted-foreground">
+                  {capReached ? AI_QUOTA_REACHED_HINT : "Pega el texto del anuncio o solo su liga; la ficha se abre con sus datos."}
+                </span>
               </span>
             </DropdownMenuItem>
           ) : null}
@@ -134,6 +138,7 @@ export function AddOfferMenu(props: {
         priceLabel={MARKET_LABELS[MACHINERY_CARD_TYPE].price}
         machinery
         onUse={(reading, listingText, images) => props.onListing({ reading, listingText, images })}
+        onByHand={props.onCard}
       />
     </>
   );

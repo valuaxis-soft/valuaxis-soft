@@ -109,7 +109,7 @@ const listing = (path: string, overrides: Record<string, unknown> = {}) => ({
   // What else a listing may publish; here, nothing.
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
   ...overrides,
 });
 const ANSWER = {
@@ -631,7 +631,7 @@ test("V8.2: the page the provider opened is read again, verified as written, and
     },
     extraction: {
       operation: "venta", operationEvidence: "Terreno en venta", street: "Paseo de los Leones", subdivision: "Ciudad Bugambilias",
-      frontage: "Terreno de 10 x 39.1 m", depth: "Terreno de 10 x 39.1 m", shape: "forma irregular", contactName: "Manuel Flores",
+      frontage: "Terreno de 10 x 39.1 m", depth: "Terreno de 10 x 39.1 m", shape: "forma irregular",
       price: "$3,910,000", landArea: "391 m²", publicationId: "ID inventado que no está en la página",
     },
   });
@@ -653,7 +653,7 @@ test("V8.2: the page the provider opened is read again, verified as written, and
   assert.equal(read.frontage, 10);
   assert.equal(read.depth, 39.1);
   assert.equal(read.shape, "forma irregular");
-  assert.equal(read.contactName, "Manuel Flores");
+  assert.ok(!("contactName" in read), "nothing of the advertiser (AI annex 3.3)");
   assert.equal(read.publicationId, null, "a fragment that is not in the page is never filled");
   assert.ok(read.verifiedFields.includes("price"));
   // Both pages the provider opened were read as they arrived; the reading is recorded apart.

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CLIPBOARD_IMAGE_TYPES, pastedImages } from "@/features/files/clipboard-image";
 import { PasteImageButton } from "@/features/files/components/paste-image-button";
+import { ImageRightsNotice } from "../legal-notice";
 import { previewUrl } from "./listing-images-picker";
 
 const BASE_NAME = "pantalla-de-referencia";
@@ -89,6 +90,8 @@ export function ScreenshotSlot(props: {
           ) : null}
         </div>
       ) : null}
+      {/* Matrix 1.5, «Fotografías y capturas»: fixed beside the upload button, no dialog per image. */}
+      {!props.readOnly ? <ImageRightsNotice /> : null}
     </section>
   );
 }

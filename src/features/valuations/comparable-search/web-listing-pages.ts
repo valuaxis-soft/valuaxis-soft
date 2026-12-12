@@ -12,7 +12,7 @@
 import { withoutNeighborhoodPrefix } from "../calculation/comparable-card";
 import type { ComparableType } from "../calculation/market-types";
 import type { ListingProposal } from "@/features/ai/listing-extraction";
-import { bathroomsOf, cleanText, phoneOf, positiveAmount, postalCodeOf, unitValueOf, type WebListingCandidate, type WebListingVerifiable } from "./web-listings";
+import { bathroomsOf, cleanText, positiveAmount, postalCodeOf, unitValueOf, type WebListingCandidate, type WebListingVerifiable } from "./web-listings";
 
 /** What is read of a page: a listing's data is at its top, and the extraction model reads no more than this. */
 export const PAGE_TEXT_MAX = 24_000;
@@ -54,8 +54,6 @@ export function pageValues(proposal: ListingProposal): Partial<Record<keyof WebL
     shape: textOf(proposal.shape, 80),
     conservation: textOf(proposal.conservation, 80),
     amenities: proposal.amenities.length ? cleanText(proposal.amenities.map((item) => item.value).join(", "), 300) : null,
-    contactName: textOf(proposal.contactName, 180),
-    contactPhone: proposal.contactPhone ? phoneOf(proposal.contactPhone.value) : null,
     publicationId: textOf(proposal.publicationId, 120),
   };
 }

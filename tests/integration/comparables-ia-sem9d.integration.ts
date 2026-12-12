@@ -46,7 +46,7 @@ test("R6: «Pegar anuncio» with only the link reads the page the provider opene
   const url = `https://portal-${randomUUID().slice(0, 8)}.example/anuncio/casa-1`;
   const fake = createFakeAiGateway({
     pageFetch: { text: PAGE },
-    extraction: { price: "$2,350,000", bedrooms: "3 recámaras", levels: "2 plantas", financing: "Acepta crédito Infonavit", contactName: "Rosa Ficticia", columns: [{ column: "Jardín", value: "jardín" }] },
+    extraction: { price: "$2,350,000", bedrooms: "3 recámaras", levels: "2 plantas", financing: "Acepta crédito Infonavit", columns: [{ column: "Jardín", value: "jardín" }] },
   });
   overrideAiGateway(fake.gateway);
   const reading = await readListingFromLink(fixture.publicId, fixture.user, { url, type: "INMUEBLE_VENTA", target: "market", columns: [{ key: "custom:jardin", label: "Jardín" }] }, origin);

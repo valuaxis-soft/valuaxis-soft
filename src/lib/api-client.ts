@@ -70,7 +70,6 @@ import type { NotificationListDto, NotificationPreferences } from "@/features/no
 import type { FactorCatalog } from "@/features/valuations/calculation/factor-catalog";
 import type { CustomFactor } from "@/features/firm/custom-factors";
 import type { CriterionScope, SavedConservationCriterion } from "@/features/firm/conservation-criteria";
-import type { DraftInput } from "@/features/ai/draft-writing";
 import type { ListingColumn, ListingProposal } from "@/features/ai/listing-extraction";
 import type { ComparableBasePage } from "@/features/valuations/comparable-base/comparable-base.service";
 import type { ValuationDetail, ValuationListItem } from "@/features/valuations/repositories/valuation.repository";
@@ -567,7 +566,6 @@ export const api = {
         { method: "PATCH", body: JSON.stringify({ photoId, main: true }) },
       ),
   },
-  /** AI assistance: both answer a draft to review; neither saves anything. */
   /** The firm's base of comparables (/comparables): import without a valuation, or to the valuations of each row's folio. */
   comparableBase: {
     /** «Borrar comparables viejos» (V8.8): how many older than 6, 12 or 24 months would go to the trash. */
@@ -607,14 +605,16 @@ export const api = {
     uploadScreenshot: (comparableId: string, file: File) => uploadForm<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { file }),
     deleteScreenshot: (comparableId: string) => request<ComparableCardDto>(`/comparables/${comparableId}/pantalla`, { method: "DELETE" }),
   },
+  /** «Pegar anuncio»: each answers a proposal to review and saves nothing but the count of the 25 with AI. */
   ai: {
-    extractListing: (id: ApiId, input: { text: string; url: string | null; columns?: ListingColumn[] }) =>
-      request<ListingProposal>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** The text of a pasted listing; it counts against the 25 with AI when it reads as one. */
+    extractListing: (id: ApiId, input: { text: string; url: string | null; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
+      request<{ proposal: ListingProposal; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio`, { method: "POST", body: JSON.stringify(input) }),
+    /** The comparables obtained with AI in the valuation, of its 25 («n de 25»). */
+    quota: (id: ApiId) => request<AiComparableQuota>(`/avaluos/${id}/ia/cupo`, { cache: "no-store" }),
     /** «Leer la liga» (R6): the provider opens the listing's page and it is read as a pasted one; it counts against the 25 with AI. */
     readListingLink: (id: ApiId, input: { url: string; type: ComparableType; target: WebSearchTarget; columns?: ListingColumn[] }) =>
       request<{ proposal: ListingProposal; listingText: string; quota: AiComparableQuota }>(`/avaluos/${id}/ia/anuncio/liga`, { method: "POST", body: JSON.stringify(input) }),
-    writeDraft: (id: ApiId, input: DraftInput) =>
-      request<{ text: string }>(`/avaluos/${id}/ia/redaccion`, { method: "POST", body: JSON.stringify(input) }),
     /** «Buscar con IA»: whether it can run, the request its box starts with and the searches already made (V8.8). */
     webSearchSetup: (id: ApiId, type: ComparableType, target: WebSearchTarget = "market") =>
       request<{

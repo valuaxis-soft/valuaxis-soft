@@ -76,6 +76,8 @@ import { subjectWithLife } from "@/features/valuations/calculation/machinery-sub
 import { offerFromListing } from "@/features/valuations/comparable-search/machinery-offers";
 import { offerRowsKey, sameOfferRows } from "./offer-rows";
 import { AddOfferMenu, MachineryOfferFicha, type OfferCardPatch, type PastedListing } from "./machinery-offer-ficha";
+import { AiQuotaCounter } from "./ai-quota";
+import { useAiAssist } from "@/features/ai/ai-assist-context";
 import { money, useMachineryCalculation, useMachinerySave, PanelFrame, PanelStatus, RatingSelect, withRef, type PanelProps, type FormProps } from "./machinery-panel-parts";
 
 
@@ -240,6 +242,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   const confirmDelete = useConfirmDelete();
   // «Buscar comparables» open, and where it searches.
   const [searching, setSearching] = useState<MachinerySearchMode | null>(null);
+  const aiEnabled = useAiAssist().enabled;
 
   const market = marketOf(draft);
   const input = toMachineryMarketEngineInput(market);
@@ -644,7 +647,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       {/* Under the summary, where the offers are (video 9.9, 11:50): adding one opens its card, as a comparable of real estate. */}
       {!readOnly ? (
         <CaptureSlot at={{ table: resumenTable, part: "footer" }} fallback>
-          <span data-machinery-add-offer="">
+          <span className="inline-flex flex-wrap items-center gap-2" data-machinery-add-offer="">
             <AddOfferMenu
               valuationId={valuationId}
               onCard={() => setCard({ index: null })}
@@ -652,6 +655,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               onRow={() => addOffer()}
               onSearch={() => setSearching("base")}
             />
+            {/* AI annex 1.1, point 3: the comparables with AI of the valuation, «n de 25». */}
+            {aiEnabled ? <AiQuotaCounter valuationId={valuationId} /> : null}
           </span>
         </CaptureSlot>
       ) : null}

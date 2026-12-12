@@ -32,7 +32,7 @@ type ModelCandidate = WebListingSearchAnswer["candidates"][number];
 const NOT_PUBLISHED = {
   street: "", streetNumber: "", subdivision: "", postalCode: "", bedrooms: null, bathrooms: null, halfBaths: null, parking: null, levels: null, floor: "",
   age: null, frontage: null, depth: null, frontCount: null, landUse: "", topography: "", services: "", shape: "", conservation: "", amenities: "",
-  contactName: "", agency: "", contactPhone: "", publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
+  publicationId: "", brand: "", model: "", year: null, mileage: null, hours: null,
 } satisfies Partial<ModelCandidate>;
 let serial = 0;
 const listing = (overrides: Partial<ModelCandidate> = {}): ModelCandidate => ({
@@ -173,15 +173,14 @@ test("9.10.4 and 9.5.2: the rules ask to report the listings a list shows, to sp
 
 /* 4. A vehicle's search speaks of vehicles (9.10.8) */
 
-test("9.10.8: the seller of a car is «Anunciante», never «Inmobiliaria», and the refinement and the few-results notice speak of vehicles", () => {
-  const car = normalizeWebListings("INMUEBLE_VENTA", answer([listing({ contactName: "Persona Inventada", agency: "Autos Inventados del Centro" })]), {
+test("9.10.8: nothing of a car's seller is kept (AI annex 3.3), and the refinement and the few-results notice speak of vehicles", () => {
+  const car = normalizeWebListings("INMUEBLE_VENTA", answer([listing({ ...({ contactName: "Persona Inventada", agency: "Autos Inventados del Centro" } as object) })]), {
     resultUrls: [], knownUrls: [], count: 5, machinery: true,
   }).candidates[0];
   const card = comparableFromWebListing("INMUEBLE_VENTA", candidateInputOf(car), TODAY, { key: "AUTOMOVIL", label: "Automóvil", class: "MAQUINARIA" });
-  assert.match(card.notes ?? "", /Anunciante: Autos Inventados del Centro/);
-  assert.doesNotMatch(card.notes ?? "", /Inmobiliaria/);
+  assert.doesNotMatch(card.notes ?? "", /Autos Inventados|Anunciante|Inmobiliaria/);
+  assert.equal(card.contactName, null);
   const panel = source("src/features/valuations/components/calculation/ai-comparable-search.tsx");
-  assert.match(panel, /machinery && key === "agency" \? "Anunciante"/);
   assert.match(panel, /"Opcional: también de 2018, o en Michoacán y Guanajuato\. Vacío, busca más de lo mismo\."/);
   assert.match(panel, /amplía los años, los modelos parecidos o la zona/);
   const service = source("src/features/valuations/comparable-search/web-search.service.ts");
