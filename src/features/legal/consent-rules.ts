@@ -8,16 +8,16 @@ import { ACCEPTANCE_DOCUMENTS, type LegalDocumentKey } from "./legal-documents";
  */
 
 /** Version of the screen texts that are not quoted from a document (casilla T, the age declaration; matrix rule 3). */
-export const SCREEN_TEXTS_VERSION = 1;
+export const SCREEN_TEXTS_VERSION = 2;
 
 /**
- * Casilla T. The matrix leaves its wording to We Law (1.1, «We Law redacta»):
- * until they send it, this one names the four documents, each with its link.
+ * Casilla T, literal as the matrix v2 writes it (1.1, 9 Dec 2026), with a link
+ * on each document's name. Version 1 lacked «de Valuaxis Soft».
  */
 export const TERMS_BOX_SEGMENTS: ReadonlyArray<string | { document: LegalDocumentKey; label: string }> = [
   "He leído y acepto los ",
   { document: "terminos", label: "Términos y condiciones de uso" },
-  ", que incluyen la ",
+  " de Valuaxis Soft, que incluyen la ",
   { document: "licencia", label: "Licencia de uso del software" },
   ", las ",
   { document: "politicas-comerciales", label: "Políticas comerciales" },

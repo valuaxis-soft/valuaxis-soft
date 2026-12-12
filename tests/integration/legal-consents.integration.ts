@@ -83,6 +83,9 @@ test("sign-up writes the account, its profile and the ALTA entry with every fiel
     phone: "3311112222",
     cedula: "7654321",
     specialty: "Inmuebles",
+    rfc: "PUAA800101AB1",
+    municipality: "Zapopan",
+    state: "Jalisco",
     adultDeclaration: "on",
     consentPrivacy: "on",
     consentTerms: "on",
@@ -97,7 +100,7 @@ test("sign-up writes the account, its profile and the ALTA entry with every fiel
 
   const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: result.userId } });
   assert.equal(user.STelefono, "+523311112222");
-  assert.deepEqual(user.JPerfilProfesional, { cedula: "7654321", especialidad: "Inmuebles" });
+  assert.deepEqual(user.JPerfilProfesional, { cedula: "7654321", especialidad: "Inmuebles", rfc: "PUAA800101AB1", municipio: "Zapopan", estado: "Jalisco" });
 
   const [entry, ...rest] = await logOf(result.userId);
   assert.equal(rest.length, 0);
@@ -128,6 +131,9 @@ test("sign-up writes the account, its profile and the ALTA entry with every fiel
     cedula: "7654321",
     especialidad: "Inmuebles",
     organizacion: null,
+    rfc: "PUAA800101AB1",
+    municipio: "Zapopan",
+    estado: "Jalisco",
   });
   assert.doesNotMatch(JSON.stringify(entry, (_key, value) => (typeof value === "bigint" ? String(value) : value)), /Clave-Segura/);
 });

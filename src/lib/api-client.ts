@@ -229,6 +229,8 @@ export class ApiError extends Error {
     message: string,
     readonly link: string | null = null,
     readonly status: number | null = null,
+    /** The whole answer, for a refusal that carries more than its message (e.g. the price to confirm). */
+    readonly body: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -329,7 +331,7 @@ async function request<T>(url: string, options?: RequestInit, marked?: MarkedPar
         setSaveMark(marked.id, marked.part, conflict.mark);
         return send();
       }
-      throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status);
+      throw new ApiError(typeof error.error === "string" && error.error ? error.error : failedRequestMessage(res.status), typeof error.link === "string" ? error.link : null, res.status, error && typeof error === "object" ? error : null);
     }
     const mark = marked ? res.headers.get(SAVE_MARK_HEADER) : null;
     if (marked && mark !== null) setSaveMark(marked.id, marked.part, Number.parseInt(mark, 10), { onlyFirst: !saves && marked.read !== "panel" });
@@ -368,7 +370,9 @@ export const api = {
         method: "PUT",
         body: JSON.stringify(data),
       }),
-    conclude: (id: ApiId) => request<JsonRecord>(`/avaluos/${id}/conclude`, { method: "POST" }),
+    /** `confirmCharge`: the user saw the price of concluding a trial valuation whose trial expired (409 EXPIRED_TRIAL_CHARGE). */
+    conclude: (id: ApiId, options: { confirmCharge?: boolean } = {}) =>
+      request<JsonRecord>(`/avaluos/${id}/conclude`, { method: "POST", ...(options.confirmCharge ? { body: JSON.stringify({ confirmCharge: true }) } : {}) }),
     /** A new valuation of the firm that starts as a copy of this one. */
     duplicate: (id: ApiId) => request<{ id: string; folio: string }>(`/avaluos/${id}/duplicar`, { method: "POST" }),
     /** Out of the main list (or back, with false). */
@@ -852,8 +856,9 @@ export const api = {
     portal: () => request<{ url: string }>(`/organizacion/facturacion/portal`, { method: "POST" }),
     /** Buys a credit package: answers the Stripe page to send the browser to. */
     /** Pays `quantity` Avalúos Disponibles by card at the unit price. */
-    buyCredits: (quantity: number) =>
-      request<{ url: string }>(`/organizacion/facturacion/creditos/checkout`, { method: "POST", body: JSON.stringify({ quantity }) }),
+    /** `returnTo`: the page that pays now («Generar nuevo avalúo», or concluding an expired trial valuation); Stripe's answer comes back to it. */
+    buyCredits: (quantity: number, returnTo?: string) =>
+      request<{ url: string }>(`/organizacion/facturacion/creditos/checkout`, { method: "POST", body: JSON.stringify({ quantity, ...(returnTo ? { returnTo } : {}) }) }),
     /** The organization's fiscal data for its CFDI. */
     saveFiscalData: (data: FiscalData) => request<FiscalDataDto>(`/organizacion/facturacion/datos-fiscales`, { method: "PUT", body: JSON.stringify(data) }),
     /** «Reintentar factura» of a purchase. */

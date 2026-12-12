@@ -70,7 +70,7 @@ test("a new valuation numbers its menu as its dictamen, and a first visit to the
   await page.waitForTimeout(1000);
   await page.getByPlaceholder("Ej. Casa en Providencia").fill("Casa inventada E2E");
   await page.getByPlaceholder("Persona o empresa que lo solicita").fill("Cliente Inventado");
-  await page.getByRole("button", { name: "Crear y abrir el editor" }).click();
+  await page.getByRole("button", { name: "Generar nuevo avalúo" }).click();
   await page.waitForURL(/\/workspace\?id=/, { timeout: 90_000 });
   const id = /id=([\w-]+)/.exec(page.url())![1];
   await page.locator("[data-section-strip] button", { hasText: "ENF. INGRESOS" }).first().waitFor({ timeout: 60_000 });

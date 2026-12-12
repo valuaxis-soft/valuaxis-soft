@@ -17,7 +17,9 @@ import type { BillingOverviewDto, BillingPlanDto, CreditsOverviewDto } from "../
 import type { CreditMovementDto } from "../credits.service";
 import type { MovementInvoiceDto } from "../invoicing.service";
 import type { UnitPriceDto } from "../unit-price.service";
+import { dateTimeInMexico } from "../credit-rules";
 import { PriceChangeAlert } from "./price-change-alert";
+import { TrialOfferNotice } from "./trial-notices";
 import { FiscalDataCard } from "./fiscal-data-card";
 
 /** The words next to the balance; a negative balance counts valuations created without paying. */
@@ -232,7 +234,7 @@ function CreditsCard({
           {credits.enforced ? <Badge variant="secondary">Cobro por avalúo activo</Badge> : null}
           {negative ? <Badge variant="destructive">Pendiente de pago</Badge> : null}
         </CardTitle>
-        <CardDescription>Se usa uno al crear cada avalúo. Concluirlo o cancelarlo no usa otro.</CardDescription>
+        <CardDescription>Se usa uno al oprimir «Generar nuevo avalúo»; primero los de prueba vigentes. Concluirlo o cancelarlo no usa otro.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <p data-credit-balance={credits.balance}>
@@ -243,11 +245,17 @@ function CreditsCard({
           <dl className="grid gap-2 text-sm sm:grid-cols-2" data-credit-trial>
             <Detail label="Pagados (no vencen)" value={String(Math.max(credits.paid, 0))} />
             <Detail
-              label={trial.expired ? "Prueba gratuita" : `De prueba gratuita (vencen el ${formatDate(trial.expiresAt)})`}
-              value={trial.expired ? `Venció el ${formatDate(trial.expiresAt)}` : `${trial.available} de ${trial.granted}`}
+              label={trial.expired ? "Prueba gratuita" : `De prueba gratuita (vencen el ${dateTimeInMexico(trial.expiresAt)})`}
+              value={trial.expired ? `Venció el ${dateTimeInMexico(trial.expiresAt)}` : `${trial.available} de ${trial.granted}`}
             />
           </dl>
+        ) : credits.trialOffer ? (
+          <dl className="grid gap-2 text-sm sm:grid-cols-2" data-credit-trial>
+            <Detail label="Pagados (no vencen)" value={String(Math.max(credits.paid, 0))} />
+            <Detail label="De prueba gratuita" value={credits.trialOffer.state === "pending" ? "Por liberar" : "0"} />
+          </dl>
         ) : null}
+        <TrialOfferNotice offer={credits.trialOffer} smsEnabled={credits.smsEnabled} />
         {negative ? (
           <Alert variant="destructive">
             <AlertTriangle />
@@ -389,7 +397,7 @@ function BuyCard({
             <li>Tarjeta de crédito o débito, en la página segura de Stripe. Valuaxis no ve ni guarda tu tarjeta.</li>
             <li>Pago único: no es suscripción y no hay cobros automáticos recurrentes.</li>
             <li>Los avalúos se abonan a tu saldo en cuanto Stripe confirma el pago; recibes la confirmación en pantalla y por correo.</li>
-            <li>Los avalúos pagados no vencen. Los de la prueba gratuita vencen al mes del registro.</li>
+            <li>Los avalúos pagados no vencen. Los de la prueba gratuita vencen a los treinta días naturales del registro.</li>
             <li>Puedes revocar la compra de los avalúos que no hayas usado dentro de los cinco días hábiles siguientes (Políticas comerciales, sección 6.1).</li>
             <li>También puedes pagar por transferencia o depósito en efectivo con los datos de abajo.</li>
           </ul>

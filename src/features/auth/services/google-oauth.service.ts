@@ -354,7 +354,13 @@ async function linkOrCreateGoogleUser(input: {
         where: { IdUsuario: created.user.IdUsuario },
         data: {
           STelefono: registration.profile.phone,
-          JPerfilProfesional: { cedula: registration.profile.cedula ?? null, especialidad: registration.profile.specialty },
+          JPerfilProfesional: {
+            cedula: registration.profile.cedula ?? null,
+            especialidad: registration.profile.specialty,
+            rfc: registration.profile.rfc ?? null,
+            municipio: registration.profile.municipality ?? null,
+            estado: registration.profile.state ?? null,
+          },
         },
       });
       await appendConsentLog(tx, {

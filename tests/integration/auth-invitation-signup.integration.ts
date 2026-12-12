@@ -53,7 +53,7 @@ const tokenOf = (inviteUrl: string) => decodeURIComponent(inviteUrl.split("/orga
 /** Signs up as the action does, from an invitation's link when `inviteUrl` is given. */
 async function signUp(email: string, inviteUrl?: string) {
   const data = buildRegisterFormData(
-    { ...EMPTY_REGISTER_VALUES, name: "Invitada", paternalLastName: "Prueba", email, phone: "3312345678", specialty: "Inmuebles", password: PASSWORD, confirmPassword: PASSWORD },
+    { ...EMPTY_REGISTER_VALUES, name: "Invitada", paternalLastName: "Prueba", email, phone: "3312345678", specialty: "Inmuebles", rfc: "PUIN800101AB1", municipality: "Zapopan", state: "Jalisco", password: PASSWORD, confirmPassword: PASSWORD },
     { adult: true, privacy: true, terms: true, commercial: false, newsletter: false, statistics: false },
     { versionIds: [] },
   );

@@ -7,6 +7,9 @@ import {
   TRIAL_CREDITS,
   addOneMonth,
   concludeCreditDecision,
+  dateTimeInMexico,
+  expiredTrialChargeDecision,
+  trialExpiryFor,
   consumptionSource,
   createCreditDecision,
   creditMovementLabel,
@@ -98,7 +101,7 @@ test("movement labels are Spanish for the three types, and say what the tags in 
   assert.equal(creditMovementLabel("OTRO"), "OTRO");
 });
 
-test("the trial lasts until the same day of the next month; a missing day is the month's last", () => {
+test("a month ahead (the price notice) is the same day of the next month; a missing day is the month's last", () => {
   assert.equal(TRIAL_CREDITS, 3);
   assert.equal(addOneMonth(new Date("2026-11-25T18:30:00Z")).toISOString(), "2026-12-25T18:30:00.000Z");
   assert.equal(addOneMonth(new Date("2026-12-15T06:00:00Z")).toISOString(), "2027-01-15T06:00:00.000Z");
@@ -216,4 +219,23 @@ test("A3: the operator's discount takes the percent off the $170.00 with IVA, an
   for (const invalid of [0, -5, 100, 120, 30.3, Number.NaN]) assert.equal(isValidDiscountPercent(invalid), false, String(invalid));
   assert.equal(MAX_GIFT_CREDITS, 100);
   assert.equal(creditMovementLabel("AJUSTE", { kind: "OPERATOR_GIFT" }), "Regalo");
+});
+
+test("policies v2, 2.2: the trial lasts thirty calendar days from registration, to the minute, shown with its time", () => {
+  assert.equal(trialExpiryFor(new Date("2026-12-12T16:15:00Z")).toISOString(), "2027-01-11T16:15:00.000Z");
+  assert.equal(trialExpiryFor(new Date("2027-02-01T06:00:00Z")).toISOString(), "2027-03-03T06:00:00.000Z", "a short February counts its days, not a month");
+  assert.equal(dateTimeInMexico("2027-01-11T16:15:00.000Z"), "11 de enero de 2027, 10:15 h");
+  assert.equal(dateTimeInMexico("2027-01-12T05:30:00.000Z"), "11 de enero de 2027, 23:30 h", "the date is Mexico City's");
+});
+
+test("policies v2, 2.3: a trial valuation concluded after expiry asks to confirm, then charges a paid one or asks to pay, once", () => {
+  const base = { consumedFromTrial: true, trialExpired: true, alreadyCharged: false, confirmed: false, paidBalance: 1, enforced: true };
+  assert.deepEqual(expiredTrialChargeDecision(base), { action: "confirm" });
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, confirmed: true }), { action: "charge" });
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, confirmed: true, paidBalance: 0 }), { action: "pay" });
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, confirmed: true, paidBalance: 0, enforced: false }), { action: "charge" }, "charge off: recorded, pending payment");
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, alreadyCharged: true, confirmed: true }), { action: "none" }, "never twice");
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, trialExpired: false }), { action: "none" }, "within the thirty days it is free");
+  assert.deepEqual(expiredTrialChargeDecision({ ...base, consumedFromTrial: false }), { action: "none" }, "a paid valuation was paid at creation");
+  assert.equal(creditMovementLabel("AJUSTE", { kind: "TRIAL_OVERRUN" }), "Avalúo de prueba concluido tras vencer");
 });

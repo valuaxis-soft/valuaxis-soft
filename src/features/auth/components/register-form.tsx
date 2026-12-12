@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import {
   ConsentCheckboxes,
@@ -29,6 +30,7 @@ import {
   type RegisterTextValues,
 } from "../rules/register-form.rules";
 import { invitationPath } from "../rules/registration.rules";
+import { MEXICAN_STATES } from "../constants/mexican-states";
 import { AuthDivider } from "./auth-divider";
 import { AuthFeedback } from "./auth-feedback";
 import { GoogleLogo } from "./google-auth-button";
@@ -51,7 +53,7 @@ export type RegisterLegalProps = {
 export type RegisterInvitation = { token: string; email: string; organizationName: string; roleLabel: string; invitedBy: string };
 
 /** The text kept in this tab while filling the form; the phone, the license and the password are not. */
-const DRAFT_FIELDS = ["name", "paternalLastName", "maternalLastName", "email", "organizationName", "specialty"] as const;
+const DRAFT_FIELDS = ["name", "paternalLastName", "maternalLastName", "email", "organizationName", "specialty", "municipality", "state"] as const;
 
 function readDraft(): Partial<RegisterTextValues> {
   try {
@@ -240,6 +242,42 @@ export function RegisterForm({ legal, invitation }: { legal: RegisterLegalProps;
             <Input {...text("phone")} type="tel" inputMode="tel" autoComplete="tel" placeholder="10 dígitos" className="pl-10" />
           </div>
           <FieldError id="phone-error">{error("phone")}</FieldError>
+        </Field>
+
+        <Field data-invalid={Boolean(error("rfc"))}>
+          <FieldLabel htmlFor="rfc">RFC</FieldLabel>
+          <Input {...text("rfc")} autoComplete="off" autoCapitalize="characters" maxLength={16} className="uppercase" />
+          <FieldDescription className="text-xs">13 caracteres si eres persona física; 12 si es persona moral.</FieldDescription>
+          <FieldError id="rfc-error">{error("rfc")}</FieldError>
+        </Field>
+
+        <Field data-invalid={Boolean(error("state"))}>
+          <FieldLabel htmlFor="state">Estado</FieldLabel>
+          <NativeSelect
+            id="state"
+            name="state"
+            disabled={busy}
+            value={values.state}
+            onChange={(event) => change("state", event.target.value)}
+            aria-invalid={Boolean(error("state")) || undefined}
+            aria-describedby={error("state") ? "state-error" : undefined}
+            autoComplete="address-level1"
+            className="w-full [&>select]:h-11 [&>select]:pl-3"
+          >
+            <NativeSelectOption value="">Elige tu estado</NativeSelectOption>
+            {MEXICAN_STATES.map((state) => (
+              <NativeSelectOption key={state} value={state}>
+                {state}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <FieldError id="state-error">{error("state")}</FieldError>
+        </Field>
+
+        <Field data-invalid={Boolean(error("municipality"))}>
+          <FieldLabel htmlFor="municipality">Municipio</FieldLabel>
+          <Input {...text("municipality")} autoComplete="address-level2" placeholder="Por ejemplo: Zapopan" />
+          <FieldError id="municipality-error">{error("municipality")}</FieldError>
         </Field>
 
         <Field data-invalid={Boolean(error("specialty"))}>

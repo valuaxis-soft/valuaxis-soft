@@ -50,7 +50,10 @@ function causeForLog(error: unknown) {
  */
 export function valuationErrorResponse(context: string, error: unknown, fallbackMessage: string, details: { valuationId?: string } = {}) {
   if (error instanceof ValuationWorkflowError && error.status !== 500) {
-    return NextResponse.json({ error: error.message, ...(error.link ? { link: error.link } : {}) }, { status: error.status });
+    return NextResponse.json(
+      { error: error.message, ...(error.link ? { link: error.link } : {}), ...(error.code ? { code: error.code } : {}), ...error.details },
+      { status: error.status },
+    );
   }
   const reference = errorReference();
   const cause = failureCause(error);

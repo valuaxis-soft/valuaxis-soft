@@ -14,14 +14,17 @@ import { workAsyncStorage, type WorkStore } from "next/dist/server/app-render/wo
 import { workUnitAsyncStorage, type WorkUnitStore } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { POST as postValuation } from "../../src/app/api/avaluos/route";
 import { POST as postDuplicate } from "../../src/app/api/avaluos/[id]/duplicar/route";
-import { overridePhoneVerificationRequired } from "../../src/features/account/phone/phone-verification-provider";
+import { overridePhoneVerificationGateway, overridePhoneVerificationRequired } from "../../src/features/account/phone/phone-verification-provider";
+import { confirmPhoneCode } from "../../src/features/account/phone/phone-verification.service";
+import { createGoogleUserWithOnboarding } from "../../src/features/auth/services/oauth-onboarding.service";
 import { AUTH_SESSION_COOKIE } from "../../src/features/auth/constants/auth.constants";
 import type { AuthUser } from "../../src/features/auth/model";
 import { registerLocalUser } from "../../src/features/auth/services/registration.service";
 import { getLegalAcceptanceContext } from "../../src/features/legal/consent.service";
 import { parseRegisterInput } from "../../src/features/auth/validations/register.schema";
 import { getBillingOverview } from "../../src/features/billing/billing.service";
-import { addOneMonth } from "../../src/features/billing/credit-rules";
+import { addOneMonth, trialExpiryFor } from "../../src/features/billing/credit-rules";
+import { getTrialOffer, releaseTrialForVerifiedPhone } from "../../src/features/billing/trial.service";
 import { reconcilePackageCheckout, recordOfflinePayment, startPackageCheckout } from "../../src/features/billing/credit-packages.service";
 import {
   NoCreditsError,
@@ -42,6 +45,7 @@ import {
 } from "../../src/features/billing/unit-price.service";
 import { getValuationCreationCatalogs } from "../../src/features/valuations/services/valuation-catalogs.service";
 import {
+  ValuationWorkflowError,
   concludeValuation,
   reopenValuation,
   saveValuationSections,
@@ -53,6 +57,9 @@ import { createFakeBillingGateway } from "../support/fake-billing-gateway";
 import { TestCookieJar, assertLocalDatabase, createAuthUserFixture, createValuationFixture, prisma, withCookies } from "./support";
 
 const createdPackages: number[] = [];
+
+/** An invented Mexican mobile number, different on every run. */
+const randomPhoneDigits = () => `33${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 before(async () => {
   assertLocalDatabase();
@@ -165,7 +172,7 @@ describe("consumption at creation", () => {
     const before = await prisma.avaluo.count({ where: { IdOrganizacion: user.organizationId } });
     await assert.rejects(createValuation(user, { charged: true }), (error: unknown) => {
       assert.ok(error instanceof NoCreditsError);
-      assert.match(error.message, /no tiene avalúos disponibles/);
+      assert.match(error.message, /No tienes avalúos disponibles/);
       assert.equal(error.link, "/organizacion/facturacion");
       return true;
     });
@@ -235,7 +242,11 @@ describe("«Crear avalúo» and «Duplicar» through their routes", () => {
     assert.equal(refused.status, 409);
     assert.equal(refused.body.code, "NO_CREDITS");
     assert.equal(refused.body.link, "/organizacion/facturacion");
-    assert.match(refused.body.error!, /Compra avalúos en Plan y facturación/);
+    assert.match(refused.body.error!, /paga uno en este momento/);
+    // «Generar nuevo avalúo» offers to pay now (policies v2, section 4): the price with IVA, and whether this user can pay here.
+    const terms = refused.body as Body & { price?: number | null; canPay?: boolean };
+    assert.equal(typeof terms.price, "number");
+    assert.equal(typeof terms.canPay, "boolean");
     const refusedCopy = await call(jar, postDuplicate as Handler, `/api/avaluos/${fixture.publicId}/duplicar`, {}, fixture.publicId);
     assert.equal(refusedCopy.status, 409);
     assert.equal(refusedCopy.body.link, "/organizacion/facturacion");
@@ -276,7 +287,7 @@ describe("transition of valuations created before the change", () => {
 });
 
 describe("free trial", () => {
-  test("a new registration gets three Avalúos Disponibles until the same day of the next month", async (t) => {
+  test("a new registration opens its trial with its expiry, thirty days later, and gets the three only once the phone is verified", async (t) => {
     t.mock.method(getEmailService(), "sendVerificationEmail", async () => undefined);
     const form = new FormData();
     const fields = {
@@ -286,6 +297,9 @@ describe("free trial", () => {
       password: "Clave-Segura-2026!",
       confirmPassword: "Clave-Segura-2026!",
       phone: "3312345678",
+      rfc: "GAPA800101AB1",
+      municipality: "Zapopan",
+      state: "Jalisco",
       specialty: "Inmuebles",
       adultDeclaration: "on",
       consentPrivacy: "on",
@@ -300,12 +314,30 @@ describe("free trial", () => {
     const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: { ip: "203.0.113.72", userAgent: "pruebas", cookieHash: "hash-de-prueba" } });
     assert.ok(result.ok);
     const membership = await prisma.miembroOrganizacion.findFirstOrThrow({ where: { IdUsuario: result.userId } });
+    const before = await getCreditSummary(membership.IdOrganizacion);
+    assert.deepEqual([before.balance, before.trial], [0, null], "nothing is credited before the SMS");
+    const offer = await getTrialOffer(membership.IdOrganizacion);
+    assert.equal(offer?.state, "pending");
+    const expected = trialExpiryFor(startedAt).getTime();
+    assert.ok(Math.abs(new Date(offer!.expiresAt).getTime() - expected) < 60_000, "thirty days after registering, shown from the sign-up on");
+
+    assert.equal(await releaseTrialForVerifiedPhone({ userId: result.userId, phone: `+52${randomPhoneDigits()}` }), "granted");
     const summary = await getCreditSummary(membership.IdOrganizacion);
     assert.deepEqual([summary.balance, summary.paid, summary.trial?.granted, summary.trial?.available], [3, 0, 3, 3]);
-    const expected = addOneMonth(startedAt).getTime();
-    assert.ok(Math.abs(summary.trial!.expiresAt.getTime() - expected) < 60_000, "a month after registering");
+    assert.ok(Math.abs(summary.trial!.expiresAt.getTime() - expected) < 60_000, "the credited trial keeps the same expiry");
     const [grant] = await listCreditMovements(membership.IdOrganizacion, 1);
     assert.equal(grant.typeLabel, "Prueba gratuita");
+    // The profile keeps the RFC, municipality and state, and so does the log of the sign-up (JFormulario).
+    const user = await prisma.usuario.findUniqueOrThrow({ where: { IdUsuario: result.userId }, select: { JPerfilProfesional: true } });
+    assert.deepEqual(
+      [(user.JPerfilProfesional as Record<string, unknown>).rfc, (user.JPerfilProfesional as Record<string, unknown>).municipio, (user.JPerfilProfesional as Record<string, unknown>).estado],
+      ["GAPA800101AB1", "Zapopan", "Jalisco"],
+    );
+    const log = await prisma.bitacoraConsentimiento.findFirstOrThrow({ where: { IdUsuario: result.userId }, select: { JFormulario: true } });
+    assert.deepEqual(
+      [(log.JFormulario as Record<string, unknown>).rfc, (log.JFormulario as Record<string, unknown>).municipio, (log.JFormulario as Record<string, unknown>).estado],
+      ["GAPA800101AB1", "Zapopan", "Jalisco"],
+    );
   });
 
   test("A2: every user gets their own three: the firm's lead keeps theirs as a team, and each appraiser who joins gets three apart", async (t) => {
@@ -319,7 +351,10 @@ describe("free trial", () => {
         email: `${label.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`,
         password: "Clave-Segura-2026!",
         confirmPassword: "Clave-Segura-2026!",
-        phone: `33${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
+        phone: randomPhoneDigits(),
+        rfc: "GAPA800101AB1",
+        municipality: "Guadalajara",
+        state: "Jalisco",
         specialty: "Inmuebles",
         adultDeclaration: "on",
         consentPrivacy: "on",
@@ -331,6 +366,8 @@ describe("free trial", () => {
       const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: { ip: "203.0.113.73", userAgent: "pruebas", cookieHash: "hash-de-prueba" } }, invitation);
       assert.ok(result.ok);
       const own = await prisma.organizacion.findFirstOrThrow({ where: { IdUsuarioPropietario: result.userId } });
+      // The three are released by the SMS (policies v2, 2.1): each with a number of its own.
+      assert.equal(await releaseTrialForVerifiedPhone({ userId: result.userId, phone: `+52${randomPhoneDigits()}` }), "granted");
       return { userId: result.userId, organization: own };
     };
     const trialOf = async (organizationId: number) => {
@@ -353,15 +390,15 @@ describe("free trial", () => {
     const second = await register("Valuador", invitation);
     for (const appraiser of [first, second]) {
       assert.notEqual(appraiser.organization.IdOrganizacion, lead.organization.IdOrganizacion);
-      assert.deepEqual(await trialOf(appraiser.organization.IdOrganizacion), [3, 3, 3], "three per account, from the moment it is created");
+      assert.deepEqual(await trialOf(appraiser.organization.IdOrganizacion), [3, 3, 3], "three per account, once its phone is verified");
     }
     assert.deepEqual(await trialOf(lead.organization.IdOrganizacion), [3, 3, 3]);
   });
 
-  test("trial ones are consumed before paid ones; unused ones expire at the month, paid ones never", async () => {
+  test("trial ones are consumed before paid ones; unused ones expire thirty days after registering, paid ones never", async () => {
     const { user } = await createAdmin("prueba-orden");
     const registeredAt = new Date("2026-11-01T18:00:00Z");
-    const expiry = addOneMonth(registeredAt);
+    const expiry = trialExpiryFor(registeredAt);
     const during = new Date(expiry.getTime() - 60_000);
     const later = new Date(expiry.getTime() + 24 * 3_600_000);
     await prisma.$transaction((tx) => grantTrialCredits(tx, user.organizationId, registeredAt));
@@ -378,7 +415,7 @@ describe("free trial", () => {
     assert.deepEqual([summary.balance, summary.paid, summary.trial?.available], [4, 2, 2], "the trial went first; the paid ones are intact");
     assert.equal(await consumptionsOf(first.IdAvaluo), 1);
 
-    // A month later: the two unused trial ones no longer count, the paid ones do.
+    // After the thirty days: the two unused trial ones no longer count, the paid ones do.
     summary = await getCreditSummary(user.organizationId, prisma, later);
     assert.deepEqual([summary.balance, summary.paid, summary.trial?.available, summary.trial?.pendingExpiry], [2, 2, 0, 2]);
 
@@ -390,6 +427,162 @@ describe("free trial", () => {
     assert.deepEqual([summary.balance, summary.paid, summary.trial?.pendingExpiry], [1, 1, 0], "a year later the paid one is still there");
     const raw = await prisma.movimientoCreditos.aggregate({ where: { IdOrganizacion: user.organizationId }, _sum: { ICreditos: true } });
     assert.equal(raw._sum.ICreditos, 1, "the ledger's sum and the balance agree once the expiry is written");
+  });
+});
+
+describe("free trial released by SMS (policies v2, 2.1)", () => {
+  const legalContext = { ip: "203.0.113.74", userAgent: "pruebas", cookieHash: "hash-de-prueba" };
+  async function registerByEmail(label: string) {
+    const form = new FormData();
+    const fields = {
+      name: label,
+      paternalLastName: "Inventado",
+      email: `${label.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`,
+      password: "Clave-Segura-2026!",
+      confirmPassword: "Clave-Segura-2026!",
+      phone: randomPhoneDigits(),
+      rfc: "GAPA800101AB1",
+      municipality: "Tlaquepaque",
+      state: "Jalisco",
+      specialty: "Inmuebles",
+      adultDeclaration: "on",
+      consentPrivacy: "on",
+      consentTerms: "on",
+    };
+    for (const [key, value] of Object.entries(fields)) form.set(key, value);
+    const parsed = parseRegisterInput(form);
+    assert.ok(parsed.ok, JSON.stringify(parsed.fieldErrors));
+    const legal = await getLegalAcceptanceContext();
+    const result = await registerLocalUser(parsed.data, { versions: legal.versions, context: legalContext });
+    assert.ok(result.ok);
+    const organization = await prisma.organizacion.findFirstOrThrow({ where: { IdUsuarioPropietario: result.userId } });
+    return { userId: result.userId, organizationId: organization.IdOrganizacion };
+  }
+  async function registerByGoogle(label: string) {
+    const provider = await prisma.proveedorIdentidad.findUniqueOrThrow({ where: { SClave: "GOOGLE" } });
+    const email = `${label.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`;
+    const created = await prisma.$transaction((tx) =>
+      createGoogleUserWithOnboarding(tx, { provider: "google", providerUserId: randomUUID(), email, emailVerified: true, name: label, givenName: label, familyName: "Inventado" }, provider.IdProveedorIdentidad),
+    );
+    const organization = await prisma.organizacion.findFirstOrThrow({ where: { IdUsuarioPropietario: created.user.IdUsuario } });
+    return { userId: created.user.IdUsuario, organizationId: organization.IdOrganizacion };
+  }
+  /** Twilio stands in with a gateway that accepts any code: what is tested is what the platform does after it. */
+  const acceptingGateway = { sendCode: async () => undefined, checkCode: async () => true };
+  const verify = (account: { userId: number; organizationId: number }, phone: string) =>
+    confirmPhoneCode({ user: { id: account.userId, organizationId: account.organizationId }, phone, code: "123456" });
+
+  test("the same number in two sign-ups (email and Google) gives one trial, even after the first account changes its number", async (t) => {
+    t.mock.method(getEmailService(), "sendVerificationEmail", async () => undefined);
+    overridePhoneVerificationGateway(acceptingGateway);
+    t.after(() => overridePhoneVerificationGateway(undefined));
+    const phone = `+52${randomPhoneDigits()}`;
+
+    const first = await registerByEmail("Primera");
+    const granted = await verify(first, phone);
+    assert.equal(granted.trial, "granted");
+    assert.equal((await getCreditSummary(first.organizationId)).trial?.available, 3);
+
+    // The first account moves to another number: the first one is free to verify elsewhere, but its trial was given.
+    await verify(first, `+52${randomPhoneDigits()}`);
+    const second = await registerByGoogle("Segunda");
+    assert.equal((await getTrialOffer(second.organizationId))?.state, "pending");
+    const denied = await verify(second, phone);
+    assert.equal(denied.verified, true, "the phone is verified all the same");
+    assert.equal(denied.trial, "denied");
+    assert.deepEqual([(await getCreditSummary(second.organizationId)).balance, (await getTrialOffer(second.organizationId))?.state], [0, "denied"]);
+
+    // The record keeps the number, the date and the result of each account.
+    const rows = await prisma.pruebaGratuita.findMany({ where: { IdUsuario: { in: [first.userId, second.userId] } }, orderBy: { IdPruebaGratuita: "asc" } });
+    assert.deepEqual(rows.map((row) => [row.SEstado, row.STelefono, row.DFechaVerificacion !== null]), [["OTORGADA", phone, true], ["NEGADA", phone, true]]);
+    const audit = await prisma.auditoria.findFirstOrThrow({ where: { IdUsuario: second.userId, SAccion: "TELEFONO_VERIFICADO" }, orderBy: { IdAuditoria: "desc" } });
+    assert.equal((audit.JMetadatos as { prueba?: string } | null)?.prueba, "denied");
+
+    // A fresh number of its own, within the thirty days, releases it after all.
+    assert.equal((await verify(second, `+52${randomPhoneDigits()}`)).trial, "granted");
+    assert.equal((await getCreditSummary(second.organizationId)).trial?.available, 3);
+  });
+
+  test("verified after the thirty days nothing is released; an account from before the policies v2 is left as it was", async (t) => {
+    t.mock.method(getEmailService(), "sendVerificationEmail", async () => undefined);
+    const late = await registerByEmail("Tardia");
+    const afterExpiry = new Date(trialExpiryFor(new Date()).getTime() + 60_000);
+    assert.equal(await releaseTrialForVerifiedPhone({ userId: late.userId, phone: `+52${randomPhoneDigits()}`, now: afterExpiry }), "lapsed");
+    assert.equal((await getCreditSummary(late.organizationId)).trial, null);
+    assert.equal((await getTrialOffer(late.organizationId, afterExpiry))?.state, "lapsed");
+
+    const { user } = await createAdmin("cuenta-previa");
+    assert.equal(await releaseTrialForVerifiedPhone({ userId: user.id, phone: `+52${randomPhoneDigits()}` }), "unchanged");
+    assert.equal(await getTrialOffer(user.organizationId), null);
+  });
+});
+
+describe("a trial valuation concluded after the trial expired (policies v2, 2.3 and 4)", () => {
+  async function trialValuation(label: string) {
+    const { user } = await createAdmin(label);
+    const registeredAt = new Date(Date.now() - 31 * 24 * 3_600_000);
+    const during = new Date(registeredAt.getTime() + 24 * 3_600_000);
+    await prisma.$transaction((tx) => grantTrialCredits(tx, user.organizationId, registeredAt));
+    const valuation = await createValuation(user, { charged: true, now: during });
+    return { user, valuation };
+  }
+  const overruns = (valuationId: number) => prisma.movimientoCreditos.count({ where: { IdAvaluo: valuationId, STipo: "AJUSTE", JMetadatos: { path: ["kind"], equals: "TRIAL_OVERRUN" } } });
+  const concludeWith = (user: AuthUser, publicId: string, confirmExpiredTrialCharge = false) =>
+    concludeValuation({ publicId, organizationId: user.organizationId, user, confirmExpiredTrialCharge });
+
+  test("the price is confirmed first, a paid one is applied once and the same file is never charged again", async () => {
+    const { user, valuation } = await trialValuation("prueba-vencida");
+    await give(user.organizationId, 2);
+    const paidBefore = (await getCreditSummary(user.organizationId)).paid;
+
+    await assert.rejects(concludeWith(user, valuation.UIdentificadorPublico), (error: unknown) => {
+      assert.ok(error instanceof ValuationWorkflowError);
+      assert.equal(error.code, "EXPIRED_TRIAL_CHARGE");
+      assert.equal(error.details?.requiresPayment, false);
+      assert.match(error.message, /venció el .+ h\. Para concluir este avalúo se aplica un avalúo pagado/);
+      return true;
+    });
+    assert.equal(await overruns(valuation.IdAvaluo), 0, "nothing is charged before the confirmation");
+
+    await concludeWith(user, valuation.UIdentificadorPublico, true);
+    assert.equal(await overruns(valuation.IdAvaluo), 1);
+    assert.equal((await getCreditSummary(user.organizationId)).paid, paidBefore - 1);
+    const [movement] = await listCreditMovements(user.organizationId, 1);
+    assert.equal(movement.typeLabel, "Avalúo de prueba concluido tras vencer");
+
+    // Concluding again, or a second charge written by hand: never twice for the same file.
+    assert.deepEqual(await concludeWith(user, valuation.UIdentificadorPublico, true), { id: valuation.UIdentificadorPublico, alreadyConcluded: true });
+    await assert.rejects(
+      prisma.movimientoCreditos.create({
+        data: { IdOrganizacion: user.organizationId, STipo: "AJUSTE", ICreditos: -1, IdAvaluo: valuation.IdAvaluo, SDescripcion: "Segundo cobro", JMetadatos: { kind: "TRIAL_OVERRUN" } },
+      }),
+      /Unique constraint/,
+    );
+    assert.equal(await overruns(valuation.IdAvaluo), 1);
+    assert.equal(await consumptionsOf(valuation.IdAvaluo), 1, "the creation's consumption stays the only one");
+  });
+
+  test("with the charge on and nothing paid, the user pays first; concluded within the trial nothing is charged", async () => {
+    const { user, valuation } = await trialValuation("prueba-vencida-sin-saldo");
+    await setCreditEnforcement(user.organizationId, true);
+    await assert.rejects(concludeWith(user, valuation.UIdentificadorPublico, true), (error: unknown) => {
+      assert.ok(error instanceof ValuationWorkflowError);
+      assert.equal(error.code, "EXPIRED_TRIAL_CHARGE");
+      assert.equal(error.details?.requiresPayment, true);
+      return true;
+    });
+    assert.equal(await overruns(valuation.IdAvaluo), 0);
+    await give(user.organizationId, 1);
+    await concludeWith(user, valuation.UIdentificadorPublico, true);
+    assert.equal(await overruns(valuation.IdAvaluo), 1);
+    assert.equal(await balanceOf(user.organizationId), 0);
+
+    const { user: onTime } = await createAdmin("prueba-a-tiempo");
+    await prisma.$transaction((tx) => grantTrialCredits(tx, onTime.organizationId, new Date()));
+    const inTime = await createValuation(onTime, { charged: true });
+    await conclude(onTime, inTime.UIdentificadorPublico);
+    assert.equal(await overruns(inTime.IdAvaluo), 0);
+    assert.equal((await getCreditSummary(onTime.organizationId)).trial?.available, 2);
   });
 });
 

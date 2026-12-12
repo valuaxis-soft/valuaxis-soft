@@ -50,6 +50,9 @@ test("register validation reports required fields, password policy and mismatche
   assert.deepEqual(parsed.fieldErrors.confirmPassword, ["Las contraseñas no coinciden."]);
   assert.deepEqual(parsed.fieldErrors.phone, ["Escribe tu teléfono."]);
   assert.deepEqual(parsed.fieldErrors.specialty, ["Escribe tu especialidad."]);
+  assert.deepEqual(parsed.fieldErrors.rfc, ["Escribe tu RFC."]);
+  assert.deepEqual(parsed.fieldErrors.municipality, ["Escribe tu municipio."]);
+  assert.deepEqual(parsed.fieldErrors.state, ["Elige tu estado."]);
   assert.deepEqual(parsed.fieldErrors.adultDeclaration, ["Solo pueden registrarse personas mayores de edad."]);
   assert.deepEqual(parsed.fieldErrors.consentPrivacy, ["Marca la casilla del aviso de privacidad para continuar."]);
   assert.deepEqual(parsed.fieldErrors.consentTerms, ["Marca la casilla de los términos y condiciones para continuar."]);

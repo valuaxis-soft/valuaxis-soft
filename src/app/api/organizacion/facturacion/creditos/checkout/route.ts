@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!body.ok) return body.response;
     const limit = billingSessionLimiter.consume(`billing:${auth.user.organizationId}`);
     if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
-    return NextResponse.json({ data: await startUnitPurchase(auth.user, body.data.quantity, await getBillingGateway()) }, { status: 201 });
+    return NextResponse.json({ data: await startUnitPurchase(auth.user, body.data.quantity, await getBillingGateway(), body.data.returnTo ?? null) }, { status: 201 });
   } catch (error) {
     return billingErrorResponse("BILLING_PACKAGE_CHECKOUT", error, "No se pudo iniciar el pago. Intenta de nuevo.");
   }

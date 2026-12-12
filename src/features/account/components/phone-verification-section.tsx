@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { formatPhone } from "../phone/phone-number";
 import { PHONE_CHANNEL_LABELS, type PhoneChannel } from "../phone/phone-verification-gateway";
 import type { PhoneVerificationView } from "../phone/phone-verification.service";
+import { TrialReleaseNotice } from "@/features/billing/components/trial-notices";
 
 const dateFormat = new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeZone: "America/Mexico_City" });
 
@@ -37,6 +38,8 @@ export function PhoneVerificationSection({ initial }: { initial: PhoneVerificati
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the last verification did to the free trial. */
+  const [trial, setTrial] = useState<PhoneVerificationView["trial"]>(undefined);
 
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -62,6 +65,7 @@ export function PhoneVerificationSection({ initial }: { initial: PhoneVerificati
     try {
       const next = await api.phone.verify({ phone: sentTo, code });
       setView(next);
+      setTrial(next.trial);
       setEditing(false);
       setSentTo(null);
       setCode("");
@@ -97,6 +101,7 @@ export function PhoneVerificationSection({ initial }: { initial: PhoneVerificati
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        {trial ? <TrialReleaseNotice release={trial} /> : null}
         {!view.enabled ? (
           <p data-phone-disabled>La verificación de teléfono todavía no está habilitada. Cuando lo esté, aquí podrás verificar tu celular.</p>
         ) : (
