@@ -21,7 +21,7 @@ import { formatNumericValue } from "@/features/valuations/services/concept-value
 import { coverImageLayout, normalizeCoverImageSize } from "@/features/valuations/services/cover-image-focus";
 import { appraisedGoodWording } from "@/features/valuations/services/appraised-good-wording";
 import { titlePrints, type BlockTitleStyle } from "@/features/valuations/services/block-title";
-import { AI_TOOLS_LEGEND } from "@/features/valuations/legal-notices";
+import { ISSUED_AI_TOOLS_LEGEND } from "@/features/valuations/services/ai-tools-legend";
 import { printsWith } from "@/features/valuations/services/print-version";
 import { useDocumentTheme } from "./document-theme";
 import { usePagePresentation } from "./page-presentation-context";
@@ -238,7 +238,7 @@ export function CaratulaConclusionModule({
 export function AiToolsLegend() {
   return (
     <p className="mt-2 text-center text-[10px] italic leading-snug text-slate-600" data-ai-tools-legend="">
-      {AI_TOOLS_LEGEND}
+      {ISSUED_AI_TOOLS_LEGEND}
     </p>
   );
 }

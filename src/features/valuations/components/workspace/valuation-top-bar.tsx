@@ -16,7 +16,6 @@ import {
   MonitorUp,
   PencilLine,
   Redo2,
-  RotateCcw,
   Rows2,
   Save,
   TextInitial,
@@ -100,9 +99,8 @@ const compactPanes: Array<SegmentedControlOption<CompactPane>> = [
   },
 ];
 
-/** Conclude an open valuation, or reopen a concluded one. */
+/** Conclude an open valuation. A concluded one is closed for good: nothing reopens it (Terms 10.1). */
 export type ValuationLifecycleAction = {
-  kind: "conclude" | "reopen";
   onClick: () => void;
   disabled?: boolean;
 };
@@ -420,17 +418,8 @@ export function ValuationTopBar({
                   disabled={lifecycleAction.disabled}
                   onClick={lifecycleAction.onClick}
                 >
-                  {lifecycleAction.kind === "conclude" ? (
-                    <>
-                      <CircleCheck />
-                      Concluir
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw />
-                      Reabrir
-                    </>
-                  )}
+                  <CircleCheck />
+                  Concluir
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>
@@ -532,17 +521,8 @@ export function ValuationTopBar({
               onClick={lifecycleAction.onClick}
               className="flex-none whitespace-nowrap"
             >
-              {lifecycleAction.kind === "conclude" ? (
-                <>
-                  <CircleCheck data-icon="inline-start" />
-                  Concluir
-                </>
-              ) : (
-                <>
-                  <RotateCcw data-icon="inline-start" />
-                  Reabrir
-                </>
-              )}
+              <CircleCheck data-icon="inline-start" />
+              Concluir
             </Button>
           </div>
         ) : null}

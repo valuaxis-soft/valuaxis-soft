@@ -22,7 +22,6 @@ test("each valuation action is recorded with its event type, who, which organiza
   const expected = {
     CREATE: "CREACION",
     CONCLUDE: "FINALIZACION",
-    REOPEN: "REAPERTURA",
     DELETE: "ELIMINACION_LOGICA",
     EXPORT: "EXPORTACION",
   } as const;

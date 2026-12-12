@@ -151,7 +151,3 @@ export const saveFullValuationSchema = z.object({
     .optional(),
 });
 
-export const reopenValuationSchema = z.object({
-  reason: z.string().trim().min(1, "El motivo es obligatorio").max(1_000),
-  acceptedText: z.string().trim().min(1, "La aceptación de términos es obligatoria").max(2_000),
-});

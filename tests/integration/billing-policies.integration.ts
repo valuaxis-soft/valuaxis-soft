@@ -43,7 +43,6 @@ import {
 import { getValuationCreationCatalogs } from "../../src/features/valuations/services/valuation-catalogs.service";
 import {
   concludeValuation,
-  reopenValuation,
   saveValuationSections,
   type SectionPayload,
 } from "../../src/features/valuations/services/valuation-workflow.service";
@@ -51,6 +50,7 @@ import { getEmailService, type BillingNoticeInput } from "../../src/infrastructu
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
 import { createFakeBillingGateway } from "../support/fake-billing-gateway";
 import { TestCookieJar, assertLocalDatabase, createAuthUserFixture, createValuationFixture, prisma, withCookies } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 const createdPackages: number[] = [];
 
@@ -136,7 +136,7 @@ async function createValuation(user: AuthUser, options: { charged: boolean; now?
 
 const conclude = (user: AuthUser, publicId: string) => concludeValuation({ publicId, organizationId: user.organizationId, user });
 const reopen = (user: AuthUser, publicId: string) =>
-  reopenValuation({ publicId, organizationId: user.organizationId, user, reason: "Corrección", acceptedText: "Acepto reabrir el avalúo" });
+  legacyReopen({ publicId, organizationId: user.organizationId, user, reason: "Corrección", acceptedText: "Acepto reabrir el avalúo" });
 const consumptionsOf = (valuationId: number) => prisma.movimientoCreditos.count({ where: { IdAvaluo: valuationId, STipo: "CONSUMO" } });
 const balanceOf = async (organizationId: number, now?: Date) => (await getCreditSummary(organizationId, prisma, now)).balance;
 const give = (organizationId: number, credits: number) =>

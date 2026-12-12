@@ -8,6 +8,7 @@ import {
   requiresUnaccreditedNotice,
   UNACCREDITED_NOTICE_BODY,
   UNACCREDITED_NOTICE_TITLE,
+  unaccreditedNoticeText,
   valuationIssuerUserId,
 } from "../src/features/accreditation/accreditation-notice";
 import {
@@ -22,6 +23,7 @@ import {
   parseSepVerificationUrl,
   type SepCheck,
 } from "../src/features/accreditation/accreditation-rules";
+import { CURRENT_PRINT_VERSION } from "../src/features/valuations/services/print-version";
 import { hashCurp } from "../src/features/accreditation/curp-hash";
 import { detectUploadKind, readQrTexts } from "../src/features/accreditation/qr-reader";
 
@@ -201,12 +203,16 @@ test("the issuer is the responsible user, or the creator when there is none", ()
   assert.equal(valuationIssuerUserId({ IdUsuarioResponsable: null, IdUsuarioCreador: 3 }), 3);
 });
 
-test("the notice text is the one agreed, word for word", () => {
-  assert.equal(UNACCREDITED_NOTICE_TITLE, "AVISO: DOCUMENTO SIN VALIDEZ OFICIAL");
+test("the notice text is the Terms' 4.2 (9 Dec 2026), word for word", () => {
   assert.equal(
-    UNACCREDITED_NOTICE_BODY,
-    "El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado una cédula profesional o registro oficial vigente que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.",
+    `«${UNACCREDITED_NOTICE_TITLE} ${UNACCREDITED_NOTICE_BODY}»`,
+    "«Aviso: Documento sin validez oficial. El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado ante la plataforma una cédula profesional de especialidad, maestría o doctorado en valuación que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.»",
   );
+  // A document concluded before print rule 8 keeps the words it was concluded with.
+  assert.deepEqual(unaccreditedNoticeText(CURRENT_PRINT_VERSION), { title: UNACCREDITED_NOTICE_TITLE, body: UNACCREDITED_NOTICE_BODY });
+  const issued = unaccreditedNoticeText(7);
+  assert.equal(issued.title, "AVISO: DOCUMENTO SIN VALIDEZ OFICIAL");
+  assert.match(issued.body, /^El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado una cédula profesional o registro oficial vigente que respalde/);
 });
 
 /* ------------------------------------------------------------------ */

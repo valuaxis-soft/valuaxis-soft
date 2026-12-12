@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DownloadDictamenPdfButton } from "../dictamen/download-dictamen-pdf-button";
-import { ExportPrintButton } from "../dictamen/export-notice";
+import { EXPORT_NOTICE_TEXT, ExportPrintButton } from "../dictamen/export-notice";
 import { DELIVERABLES_NEED_CONCLUSION } from "@/features/valuations/lifecycle-rules";
 
 /** Above the memory on screen; it does not print. */
@@ -34,6 +34,10 @@ export function CalculationMemoryToolbar({ concluded, folio, valuationId }: {
           </>
         ) : null}
       </div>
+      {/* The export screen says whose the report is (Terms 10.1 and 10.3); each export asks again. */}
+      {concluded ? (
+        <p className="border-t px-4 py-2 text-center text-sm text-muted-foreground" data-export-notice-inline="">{EXPORT_NOTICE_TEXT}</p>
+      ) : null}
       {!concluded ? (
         <p role="status" className="border-t bg-highlight/15 px-4 py-2 text-center text-sm" data-preview-only="">
           <strong>Vista previa.</strong> {DELIVERABLES_NEED_CONCLUSION}

@@ -5,7 +5,7 @@
  * the calculation memory, the .zip, printing, sending by email and the .zip
  * that downloads by itself after concluding): the report belongs to the
  * appraiser. It shows every time, with no «no volver a mostrar» (Álvaro,
- * 25 Nov 2026).
+ * 25 Nov 2026; the text of the Terms 10.1 and 10.3 and the matrix 1.7 of 9 Dec 2026).
  */
 import { Printer } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
@@ -23,7 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 export const EXPORT_NOTICE_TEXT =
-  "El reporte es suyo. Usted responde de sus datos, criterios, conclusiones y firma, y de conservarlo por el plazo que le exijan sus obligaciones profesionales.";
+  "El Reporte es suyo. Usted responde de sus datos, criterios, conclusiones y firma, y de conservarlo por el plazo que le exijan sus obligaciones profesionales.";
 export const EXPORT_NOTICE_CONFIRM = "Exportar";
 export const EXPORT_NOTICE_CANCEL = "Cancelar";
 

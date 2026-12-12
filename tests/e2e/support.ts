@@ -298,7 +298,6 @@ export const firmPayload = { validityMonths: 6, folioPrefix: "E2E" };
 
 export const emailPayload = { to: ["cliente@example.test"], subject: "Dictamen", message: "Adjunto el dictamen." };
 
-export const reopenPayload = { reason: "Corrección E2E", acceptedText: "Acepto reabrir el avalúo." };
 
 /** A CSV of comparables for the import endpoint, with the template's column names. */
 export function comparablesCsv() {

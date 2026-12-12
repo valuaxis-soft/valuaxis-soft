@@ -5,13 +5,12 @@
  */
 
 /**
- * A concluded valuation stays as it was concluded: it is not reopened, and
- * nothing recalculates it when the software changes. Reopening may come back
- * for the valuations made under an agreement with a government; the service
- * that does it (`reopenValuation`) is kept and tested for that day.
+ * A concluded valuation is closed for good (Terms 10.1, 9 Dec 2026): it is
+ * not reopened, edited nor used for another property, its folio is not
+ * reused, and nothing recalculates it when the software changes. There is no
+ * «Reabrir» nor a version 2: the route and the service that did it are gone.
+ * Valuations reopened before keep their versions and their history.
  */
-export const CONCLUDED_VALUATIONS_CAN_BE_REOPENED = false;
-export const REOPEN_NOT_AVAILABLE = "Un avalúo concluido no se puede reabrir: queda tal como se concluyó.";
 
 /**
  * The printable documents (the dictamen's PDF, the calculation memory and the

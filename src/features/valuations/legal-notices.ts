@@ -27,6 +27,6 @@ export const PASTE_LISTING_NOTICE =
 export const IMAGE_RIGHTS_NOTICE =
   "Al subir imágenes, usted declaró al aceptar los Términos que tiene derecho a usarlas en sus avalúos.";
 
-/** Matrix 1.7, «Leyenda de herramientas e IA»: off by default, the appraiser adds it (AI annex 6). Literal. */
+/** Matrix 1.7, «Leyenda de herramientas e IA»: off by default, the appraiser adds it (AI annex 6, 9 Dec 2026). Literal. */
 export const AI_TOOLS_LEGEND =
-  "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial, bajo la revisión y responsabilidad del valuador que lo firma.";
+  "En la elaboración de este avalúo se usaron herramientas de software, incluida inteligencia artificial para localizar comparables, bajo la revisión y responsabilidad del valuador que lo firma.";

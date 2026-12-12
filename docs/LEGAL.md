@@ -94,6 +94,16 @@ Las rutas de API no revisan la aceptación (solo las páginas): una cuenta deten
 - Cookies: `valuaxis_session` (8 h desde la última actividad, hasta 7 días), `valuaxis_oauth` (10 min, solo al entrar con Google) y `valuaxis_registro` (1 h, solo al crear la cuenta). No hay analítica ni publicidad; si se agregan píxeles, antes se actualiza el aviso y se pone un banner para rechazarlos (matriz 1.10).
 - Lo que se guarda en el navegador además de las cookies: `BROWSER_STORAGE_INVENTORY` (`privacy-facts.ts`). El borrador del editor (30 nov 2026) va en `sessionStorage`, dura lo que la pestaña; igual `valuaxis:candado` (1 dic 2026), un identificador de la pestaña sin datos del avalúo. El aviso integral, 9.1, solo nombra cookies técnicas de sesión: pendiente que el abogado decida si menciona este almacenamiento (el de preferencias de pantalla ya existía).
 
+## Conclusión, reporte y exportación (matriz 1.6 y 1.7, versión del 9 dic 2026)
+
+- **Cierre definitivo (Términos 10.1):** un avalúo concluido no se reabre, no se edita, no se usa para otro bien y su folio no se reutiliza. Se quitaron el botón «Reabrir», la ruta `POST /api/avaluos/[id]/reopen`, el servicio y el permiso `reopenValuations` (la fila `AVALUO_REABRIR` del catálogo queda en la base, sin uso). Los avalúos reabiertos antes conservan sus versiones y su historial.
+- **±30 % (Anexo de IA 4.4, Términos 12.1):** el intento de concluir con un valor adoptado fuera del rango se rechaza y queda en la auditoría como `VALUATION_CONCLUDE` con resultado `RECHAZADO` ([MOTOR-CALCULO.md](MOTOR-CALCULO.md)).
+- **Aviso al exportar (Términos 10.1 y 10.3):** texto literal en `dictamen/export-notice.tsx`, fijo en las pantallas de exportación y en un diálogo antes de cada exportación ([VALUATION_SECTIONS.md](VALUATION_SECTIONS.md)).
+- **Leyenda de No Acreditado (Términos 4.2):** texto íntegro en `accreditation-notice.ts`, en la vista previa, en cada documento y en pantalla, sin forma de quitarla ([ACREDITACION.md](ACREDITACION.md)).
+- **Leyenda de herramientas e IA (Anexo de IA 6):** opcional, con «para localizar comparables».
+- **Regla de impresión 8:** un dictamen concluido antes del 12 dic 2026 se sigue imprimiendo con los textos con que se concluyó (`print-version.ts`).
+- **Firmante, firma y logotipo:** se imprimen nombre, cédula y especialidad sobre una línea en blanco para firmar a mano; no se guarda ni se imprime imagen de firma; sin logotipo cargado el reporte sale sin logotipo (nunca el de Valuaxis). Hay prueba (`tests/report-closure-legal-v2.test.tsx`).
+
 ## Publicar (lo hace una persona)
 
 Ver [OPERACION.md](OPERACION.md) §19. En resumen:

@@ -187,8 +187,17 @@
  *      another table too, with «Linderos y colindancias según» under it;
  *      before, it printed first and the rest of the subbloque after it
  *      (video 10.2, 15:21; terreno-preview-modules.tsx).
+ * 8. The legal documents of 9 Dec 2026 (Terms 4.2 and 10, AI annex 6):
+ *    - The notice of an unaccredited issuer reads «Aviso: Documento sin
+ *      validez oficial.» and the new text («…no se ha acreditado ante la
+ *      plataforma una cédula profesional de especialidad, maestría o doctorado
+ *      en valuación…»); before, «AVISO: DOCUMENTO SIN VALIDEZ OFICIAL» and «…una
+ *      cédula profesional o registro oficial vigente…» (accreditation-notice.ts).
+ *    - The optional legend of software and AI tools says what the AI was used
+ *      for: «…incluida inteligencia artificial para localizar comparables…»
+ *      (ai-tools-legend.ts).
  */
-export const CURRENT_PRINT_VERSION = 7;
+export const CURRENT_PRINT_VERSION = 8;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

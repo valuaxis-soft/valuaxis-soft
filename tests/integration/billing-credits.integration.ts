@@ -17,13 +17,13 @@ import { adjustCredits, getCreditBalance, listCreditMovements, setCreditEnforcem
 import { handleStripeWebhook } from "../../src/features/billing/billing-webhook.service";
 import {
   concludeValuation,
-  reopenValuation,
   saveValuationSections,
   ValuationWorkflowError,
   type SectionPayload,
 } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createFakeBillingGateway } from "../support/fake-billing-gateway";
 import { assertLocalDatabase, createAuthUserFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 const SECRET = "whsec_credits_integration_only";
 const createdPackages: number[] = [];
@@ -105,7 +105,7 @@ async function createConcludableValuation(user: AuthUser) {
 
 const conclude = (user: AuthUser, publicId: string) => concludeValuation({ publicId, organizationId: user.organizationId, user });
 const reopen = (user: AuthUser, publicId: string) =>
-  reopenValuation({ publicId, organizationId: user.organizationId, user, reason: "Corrección", acceptedText: "Acepto reabrir el avalúo" });
+  legacyReopen({ publicId, organizationId: user.organizationId, user, reason: "Corrección", acceptedText: "Acepto reabrir el avalúo" });
 
 const purchaseRows = (organizationId: number) => prisma.movimientoCreditos.findMany({ where: { IdOrganizacion: organizationId, STipo: "COMPRA" } });
 

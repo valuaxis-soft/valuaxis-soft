@@ -29,9 +29,9 @@ import {
 import { auditValuation, auditValuationSave } from "../../src/features/valuations/services/valuation-audit";
 import { getValuationHistory } from "../../src/features/valuations/services/valuation-history.service";
 import { advanceStaleNewValuations, findStaleNewValuations } from "../../src/features/valuations/services/valuation-status-repair";
-import { reopenValuation } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createSecureToken, hashToken } from "../../src/security/tokens/token-hashing";
 import { createValuationFixture, prisma, TestCookieJar, withCookies } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -214,7 +214,7 @@ test("the history lists the real events and the versions with their reopening re
     where: { IdAvaluo: valuation.IdAvaluo },
     data: { IdEstadoAvaluo: finished.IdEstadoAvaluo, IdVersionFinal: valuation.IdVersionTrabajo, IdVersionTrabajo: null, BBloqueado: true, DFechaBloqueo: new Date(), DFechaRevisionAprobada: new Date() },
   });
-  await reopenValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user, reason: "El cliente corrigió la superficie", acceptedText: "Acepto" });
+  await legacyReopen({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user, reason: "El cliente corrigió la superficie", acceptedText: "Acepto" });
 
   const history = await getValuationHistory(fixture.publicId, fixture.organizationId);
   assert.ok(history);

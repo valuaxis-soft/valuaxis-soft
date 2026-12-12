@@ -4,14 +4,13 @@ import { prisma } from "@/infrastructure/database/prisma-client";
 import { clientIp } from "@/security/rate-limit/rate-limiter";
 
 type ValuationAuditAction =
-  | "CREATE" | "CONCLUDE" | "REOPEN" | "DELETE" | "EXPORT" | "ARCHIVE" | "DUPLICATE"
+  | "CREATE" | "CONCLUDE" | "DELETE" | "EXPORT" | "ARCHIVE" | "DUPLICATE"
   | "RESTORE" | "PURGE" | "SAVE" | "UPDATE_DATA" | "REVIEW_SUBMIT" | "REVIEW_APPROVE" | "REVIEW_RETURN"
   | "LOCK_RELEASE" | "SET_STATUS" | "SET_NAME";
 
 const TYPE_BY_ACTION: Record<ValuationAuditAction, string> = {
   CREATE: "CREACION",
   CONCLUDE: "FINALIZACION",
-  REOPEN: "REAPERTURA",
   DELETE: "ELIMINACION_LOGICA",
   EXPORT: "EXPORTACION",
   ARCHIVE: "CAMBIO_ESTADO",
@@ -49,7 +48,10 @@ export async function auditValuation(input: {
   action: ValuationAuditAction;
   user: AuthUser;
   valuationPublicId: string;
-  request: Request;
+  /** Absent when a service records it on its own; the IP and browser are then unknown. */
+  request?: Request;
+  /** «RECHAZADO» for an attempt the platform refused (a conclusion out of the ±30 %). */
+  result?: "EXITOSO" | "RECHAZADO";
   metadata?: Record<string, string | number | boolean | null>;
 }) {
   const versionAvaluo = await currentVersionNumber(input.valuationPublicId, input.user.organizationId);
@@ -60,9 +62,9 @@ export async function auditValuation(input: {
     entity: "Avaluo",
     entityId: input.valuationPublicId,
     action: `VALUATION_${input.action}`,
-    result: "EXITOSO",
-    ip: clientIp(input.request.headers),
-    userAgent: input.request.headers.get("user-agent"),
+    result: input.result ?? "EXITOSO",
+    ip: input.request ? clientIp(input.request.headers) : null,
+    userAgent: input.request?.headers.get("user-agent") ?? null,
     metadata: versionAvaluo === null ? input.metadata : { ...input.metadata, versionAvaluo },
   });
 }

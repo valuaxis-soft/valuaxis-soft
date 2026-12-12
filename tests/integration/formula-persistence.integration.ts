@@ -9,8 +9,9 @@ import { buildFormulaIndex, compileFormula, formulaToText } from "../../src/feat
 import { ensureTableV2, setCellFormula, setCellResultFormat, type TableV2 } from "../../src/features/valuations/services/table";
 import { evaluateTableFormulas, getCellDisplayValue } from "../../src/features/valuations/services/table-formula-engine";
 import { applyValuationFormulas } from "../../src/features/valuations/services/valuation-formulas";
-import { concludeValuation, reopenValuation, saveValuationSections, type SectionPayload } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections, type SectionPayload } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -307,7 +308,7 @@ test("conclude and reopen: the new version computes from its own copies, and edi
   assertFormulas(whileConcluded, "concluded");
   assertComputed(whileConcluded, "concluded");
 
-  await reopenValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
+  await legacyReopen({ publicId: fixture.publicId, organizationId: fixture.organizationId, user, reason: "Revisión", acceptedText: "Acepto" });
   const reopened = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
   assert.notEqual(reopened.IdVersionTrabajo, concluded.IdVersionFinal);
   assert.deepEqual(await storedContent(reopened.IdVersionTrabajo!), finalBefore, "the reopened version starts as the concluded one");

@@ -9,8 +9,9 @@ import {
   updateComparable,
 } from "../../src/features/valuations/calculation/market.service";
 import { DEFAULT_FACTOR_SLOTS, type ComparableType } from "../../src/features/valuations/calculation/market-types";
-import { concludeValuation, reopenValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
+import { concludeValuation, saveValuationSections } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -119,7 +120,7 @@ test("the captures survive concluding and reopening, and editing the reopened ve
   assert.deepEqual(await snapshot(), expected, "the concluded version shows them");
   const concluded = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
 
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: { ...user, permissions: [...user.permissions, "AVALUO_REABRIR"] },

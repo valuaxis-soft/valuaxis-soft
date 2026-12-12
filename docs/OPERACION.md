@@ -503,7 +503,7 @@ where a."SEntidad" = 'ReporteFalla' order by a."DFechaEvento" desc limit 50;
 
 ## 18. Registro de actividad (matriz de We Law 3.3)
 
-- **Avalúos:** cada acción (crear, guardar —una vez cada 10 minutos por persona—, cambiar datos, concluir, reabrir, exportar, enviar por correo, archivar, papelera) queda en `devpware_auditorias` con fecha y hora, usuario, IP, navegador y, desde el 25 nov 2026, la versión del avalúo en `JMetadatos.versionAvaluo`. Los cambios de estado guardan además su versión en el historial de estados.
+- **Avalúos:** cada acción (crear, guardar —una vez cada 10 minutos por persona—, cambiar datos, concluir (y el intento rechazado por el ±30 %, con `SResultado = RECHAZADO`), exportar, enviar por correo, archivar, papelera) queda en `devpware_auditorias` con fecha y hora, usuario, IP, navegador y, desde el 25 nov 2026, la versión del avalúo en `JMetadatos.versionAvaluo`. Los cambios de estado guardan además su versión en el historial de estados.
 - **IA:** cada uso de «Pegar anuncio» (texto o liga) y «Buscar con IA» queda con quién, cuándo, IP, avalúo, modelo y tokens (acciones `AI_LISTING_EXTRACT`, `AI_LISTING_LINK`, `AI_COMPARABLE_SEARCH`; «Redactar borrador» se retiró el 12 dic 2026 y sus registros `AI_DRAFT_WRITE` anteriores se conservan); el costo se obtiene de los tokens (ver [IA.md](IA.md#costo-por-uso)).
 - La auditoría es inmutable (un disparador impide cambiar o borrar renglones, migración 017).
 

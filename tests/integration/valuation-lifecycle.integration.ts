@@ -6,11 +6,11 @@ import type { TableV2 } from "../../src/features/valuations/services/table";
 import { serializeTableForSave } from "../../src/features/valuations/services/table-persistence";
 import {
   concludeValuation,
-  reopenValuation,
   saveValuationSections,
   type SectionPayload,
 } from "../../src/features/valuations/services/valuation-workflow.service";
 import { createValuationFixture, prisma } from "./support";
+import { legacyReopen } from "./legacy-reopen.helper";
 
 after(() => prisma.$disconnect());
 
@@ -107,7 +107,7 @@ test("reopening copies the whole document into the new working version", async (
   const fixture = await createValuationFixture();
   await save(fixture, "160.00");
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
-  const reopened = await reopenValuation({
+  const reopened = await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: fixture.user,
@@ -124,7 +124,7 @@ test("editing after reopening changes the working version and leaves the final o
   await save(fixture, "160.00");
   await concludeValuation({ publicId: fixture.publicId, organizationId: fixture.organizationId, user: fixture.user });
   const before = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: fixture.publicId } });
-  await reopenValuation({
+  await legacyReopen({
     publicId: fixture.publicId,
     organizationId: fixture.organizationId,
     user: fixture.user,

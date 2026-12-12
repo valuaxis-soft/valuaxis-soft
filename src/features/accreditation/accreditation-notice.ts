@@ -1,13 +1,27 @@
+import { printsWith } from "@/features/valuations/services/print-version";
 import { gradeProblem, type AcademicGrade, type AccreditationStatus } from "./accreditation-rules";
 
 /**
  * The notice every document of an unaccredited issuer prints, word for word
- * as the owner agreed it with his lawyer. Not stored with the valuation: it is
- * added when the document is drawn, so nobody can edit or hide it.
+ * as the Terms (4.2) and the lawyer's matrix (1.7) of 9 Dec 2026 write it:
+ * «Aviso: Documento sin validez oficial.» and the text after it. Not stored
+ * with the valuation: it is added when the document is drawn, so nobody can
+ * edit or hide it.
  */
-export const UNACCREDITED_NOTICE_TITLE = "AVISO: DOCUMENTO SIN VALIDEZ OFICIAL";
+export const UNACCREDITED_NOTICE_TITLE = "Aviso: Documento sin validez oficial.";
 export const UNACCREDITED_NOTICE_BODY =
-  "El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado una cédula profesional o registro oficial vigente que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.";
+  "El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado ante la plataforma una cédula profesional de especialidad, maestría o doctorado en valuación que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.";
+
+/** The notice as documents concluded before print rule 8 print it (Álvaro and his lawyer, Oct 2026). */
+const ISSUED_NOTICE = {
+  title: "AVISO: DOCUMENTO SIN VALIDEZ OFICIAL",
+  body: "El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado una cédula profesional o registro oficial vigente que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.",
+};
+
+/** The notice a document with the print rules of `version` prints: the current one, or the one it was concluded with. */
+export function unaccreditedNoticeText(version: number): { title: string; body: string } {
+  return printsWith(version, 8) ? { title: UNACCREDITED_NOTICE_TITLE, body: UNACCREDITED_NOTICE_BODY } : ISSUED_NOTICE;
+}
 
 /**
  * Who issues a valuation: its responsible user (the appraiser in charge) or,
