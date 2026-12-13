@@ -7,7 +7,7 @@
  * Price per valuation in MXN, IVA included. The real price lives in the
  * `AVALUO_1` credit package (docs/COBRO.md); change both together.
  */
-export const PRICE_PER_VALUATION_MXN = 170;
+export const PRICE_PER_VALUATION_MXN = 199;
 
 export const NAV_LINKS = [
   { href: "#como-funciona", label: "Cómo funciona" },

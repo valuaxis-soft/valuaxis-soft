@@ -54,9 +54,9 @@ Así no hay doble cobro (el índice único y la regla de arriba) ni pase gratis 
 
 Antes de desplegar, y después para confirmar, `pnpm billing:policies-report` (simulación, no escribe) lista por organización el cobro activo o no, el saldo, la prueba, cuántos avalúos abiertos sin cobrar se cobrarán al concluirse y cuántos concluidos antes del libro ya no se cobrarán. Con `--apply` solo escribe los vencimientos de pruebas ya vencidas.
 
-### Precio vigente: $170 MXN con IVA por avalúo (pasa a $199, ver abajo)
+### Precio vigente: $199 MXN con IVA por avalúo
 
-El precio que cobra hoy la plataforma es **$170.00 MXN finales, IVA incluido** (Políticas comerciales del 15 nov 2026, 1.2; video 5.2 del 2 nov 2026). Las Políticas v2 (9 dic 2026) fijan **$199.00** y no hay paquetes: el paso a $199 sigue el procedimiento de «Paso a $199» y nunca se hace cambiando el código o la base a mano. Se guarda como $146.55 antes de IVA (16 %), que con el redondeo a centavos da $170.00. Lo publica el paquete `AVALUO_1` ("1 avalúo", 1 crédito, activo y público), que crea o corrige un script idempotente; no toca Stripe ni los demás paquetes:
+El precio por avalúo es **$199.00 MXN finales, IVA incluido** (Políticas comerciales v2, 1.2, en vigor desde el 12 dic 2026; antes, $170.00). Se guarda como $171.55 antes de IVA (16 %), que con el redondeo a centavos da $199.00. No hay paquetes. Un cambio de precio posterior sigue «Cambio de precio» y nunca se hace cambiando el código o la base a mano. Lo publica el paquete `AVALUO_1` ("1 avalúo", 1 crédito, activo y público), que crea o corrige un script idempotente; no toca Stripe ni los demás paquetes:
 
 ```bash
 pnpm billing:set-unit-price            # simulación: muestra qué crearía o cambiaría
@@ -86,25 +86,16 @@ pnpm billing:price-notice cancel <id> --apply
 - Desde el anuncio hasta la fecha, el tablero y «Plan y facturación» muestran «Aviso de cambio de precio» con el precio nuevo, el de hoy y la fecha; el correo («Aviso de cambio de precio de Valuaxis Soft») llega a cada usuario activo de una organización activa, una vez, y cada envío queda en la auditoría con su destinatario y fecha (`BILLING_PRICE_NOTICE_EMAILED`).
 - Al llegar la fecha, la siguiente visita a «Plan y facturación» o la siguiente compra pone el precio nuevo en `AVALUO_1` (antes de IVA, para que con IVA dé exactamente el anunciado) y sella `DFechaAplicacion`; la sincronización con Stripe crea el precio nuevo y archiva el anterior. Una sesión de pago abierta antes de la fecha se cobra al precio que mostró.
 
-### Paso a $199 (Políticas comerciales v2, 1.2 y 7.1)
+### Paso a $199 (12 dic 2026)
 
-Las Políticas v2 dicen $199.00 con IVA (1.2) y exigen avisar cualquier cambio de precio en la plataforma y por correo **con al menos un mes de anticipación**, sin afectar lo ya pagado (7.1). El precio de $199 rige el día en que se publican esas Políticas. Para que el aviso salga antes y la plataforma nunca cobre distinto de las Políticas vigentes:
+El precio pasó de $170 a $199 el 12 dic 2026, el mismo día en que se publicaron por primera vez los Términos, la Licencia, las Políticas comerciales v2, el Anexo de IA y la Política de información disociada. Lo decidieron Álvaro y We Law: la regla de avisar con un mes de anticipación (Políticas 7.1, Términos 15) nace con esos documentos y rige para los cambios **posteriores**; por eso este paso no llevó aviso previo. Se hizo así:
 
-1. **Álvaro fija el día D** en que se publican las Políticas v2 y rige $199. D debe estar al menos un mes después del día en que se avisa (el comando rechaza una fecha más próxima).
-2. **Aviso (hoy, un mes o más antes de D),** solo cuando Álvaro lo pida:
-   ```bash
-   pnpm billing:price-notice announce 199 AAAA-MM-DD            # simulación: texto del aviso y a cuántos usuarios llega
-   pnpm billing:price-notice announce 199 AAAA-MM-DD --apply    # registra el aviso, lo muestra en la plataforma y envía los correos
-   # dentro del contenedor de producción:
-   docker exec -it valuos-app node --import tsx scripts/billing-price-notice.ts announce 199 AAAA-MM-DD
-   docker exec -it valuos-app node --import tsx scripts/billing-price-notice.ts announce 199 AAAA-MM-DD --apply
-   ```
-   `AAAA-MM-DD` es D. Desde ese momento el tablero y «Plan y facturación» muestran «Aviso de cambio de precio» y cada usuario activo recibe el correo una vez. `billing:price-notice list` confirma el aviso y cuántos correos salieron; `send <id> --apply` reintenta los que fallaron.
-3. **Día D:** publicar las Políticas v2 con `pnpm legal:publish` ([LEGAL.md](LEGAL.md)). El precio cambia solo: la primera visita a «Plan y facturación» o la primera compra de ese día pone $171.55 + 16 % = $199.00 en `AVALUO_1`, y la sincronización con Stripe crea el precio nuevo y archiva el de $170. Lo ya pagado se respeta (el libro cuenta avalúos, no pesos).
-4. **Día D, mismo despliegue:** fusionar el cambio de código que acompaña al precio: `PRICE_PER_VALUATION_MXN = 199` (página pública y su JSON-LD) y la constante de `scripts/billing-set-unit-price.ts` a $171.55 / $199.00, para que un `--apply` posterior no regrese a $170. Es el contenido de la rama `feature/precio-199` (PR #204, commit 84546cde): se rebasa sobre `main` ese día, se cambia su texto «video 9.2» por «Políticas comerciales v2, 1.2» y se fusiona. **No se fusiona antes de D:** la página pública anunciaría un precio que la plataforma todavía no cobra.
-5. **Comprobar:** `pnpm billing:price-notice list` dice «aplicado»; «Plan y facturación» dice $199.00 en el total antes del botón; una compra de prueba cobra $199.00 y su confirmación por correo lo dice.
+1. Fusionar el cambio de código (`PRICE_PER_VALUATION_MXN = 199` y la constante de `scripts/billing-set-unit-price.ts` a $171.55 / $199.00) y desplegar.
+2. Publicar los cinco documentos con `pnpm legal:publish` ([LEGAL.md](LEGAL.md)).
+3. `billing-set-unit-price.ts --apply` en el contenedor: pone $171.55 + 16 % = $199.00 en `AVALUO_1`; la siguiente sincronización con Stripe (o la siguiente compra) crea el precio nuevo y archiva el de $170. Lo ya pagado se respeta (el libro cuenta avalúos, no pesos).
+4. `LEGAL_ACCEPTANCE_REQUIRED=true` y recrear la app, para que cada usuario acepte los documentos al entrar.
 
-Si Álvaro publicara las Políticas v2 antes de que se cumpla el mes, durante ese tiempo la plataforma seguiría cobrando $170 (menos de lo que dicen las Políticas): conviene confirmarlo con We Law antes.
+Desde aquí, cualquier otro cambio de precio se anuncia con `billing:price-notice` al menos un mes antes.
 
 ### Publicar o cambiar un paquete
 
