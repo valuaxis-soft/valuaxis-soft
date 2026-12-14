@@ -172,7 +172,7 @@ ls -lt /srv/backups/valuos/database/daily/ | head -3
 
 | Rol | Cuándo | Para qué |
 |---|---|---|
-| **Operador de infraestructura (DevpWare)** | Siempre; es quien atiende servidor, base, respaldos, correo y almacenamiento | Diagnóstico y recuperación |
+| **Operador de infraestructura (el equipo de Aron)** | Siempre; es quien atiende servidor, base, respaldos, correo y almacenamiento | Diagnóstico y recuperación |
 | **imSoft (aplicación)** | Si la causa está en el código, un despliegue o una migración | Corrección por PR y, si hace falta, nueva versión |
 | **El dueño de las cuentas** | S1 y S2 al confirmarlos; siempre en sospecha de acceso indebido | Decisiones, acceso a las cuentas (Hostinger, AWS, B2, Stripe), aviso a los despachos y, si aplica, a los titulares de datos |
 | Soporte del proveedor | Si la falla es suya | Hostinger (hPanel → Ayuda, 24/7), AWS, Backblaze y Resend desde sus consolas |

@@ -1,10 +1,10 @@
 # Cómo trabajamos
 
-Dos equipos trabajan sobre este repositorio: **imSoft** (Brandon) y **devpware** (Aron). Esta guía reparte las áreas y fija las reglas para no pisarnos.
+Dos equipos trabajan sobre este repositorio: **imSoft** (Brandon) y **el equipo de Aron** (infraestructura). Esta guía reparte las áreas y fija las reglas para no pisarnos.
 
 ## Quién hace qué
 
-| imSoft | devpware |
+| imSoft | Equipo de Aron |
 |---|---|
 | Funciones de la cotización COT-2026-001: dictamen en PDF, correos, equipos, IA, extracción de comparables, créditos y cobro | Almacenamiento en AWS (S3), centralización de archivos |
 | Motor de cálculo, editor y dictamen (`src/features/valuations/**`) | `src/infrastructure/storage/**` |

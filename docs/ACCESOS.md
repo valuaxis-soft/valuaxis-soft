@@ -2,7 +2,7 @@
 
 Quién tiene qué acceso a la infraestructura (servidor, AWS, Backblaze, Hostinger, correo) y cómo se guardan y rotan las llaves. No trata de las cuentas de los usuarios de la app: eso está en [CUENTAS.md](CUENTAS.md). Quién es dueño de cada cuenta está en [INFRAESTRUCTURA.md](INFRAESTRUCTURA.md), «Propiedad de las cuentas».
 
-Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y de la empresa), **el operador** (operador de infraestructura; durante el proyecto, DevpWare) e **imSoft** (desarrollo de la aplicación). Nunca se escriben aquí, en el repositorio ni en un chat contraseñas, llaves, códigos de respaldo ni correos de recuperación.
+Este documento nombra roles, no personas: **el dueño** (dueño de las cuentas y de la empresa), **el operador** (operador de infraestructura; durante el proyecto, el equipo de Aron) e **imSoft** (desarrollo de la aplicación). Nunca se escriben aquí, en el repositorio ni en un chat contraseñas, llaves, códigos de respaldo ni correos de recuperación.
 
 ## 1. Reglas
 
