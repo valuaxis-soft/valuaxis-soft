@@ -48,7 +48,7 @@ Callback local:
 
 Callback futuro de produccion:
 
-- `https://devpware.network/api/auth/google/callback`
+- `https://valuaxissoft.com/api/auth/google/callback`
 
 Scopes usados:
 

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_PUBLIC_PATHS } from "@/features/auth/constants/auth.constants";
 import { COOKIE_CONSENT_COOKIE, campaignSourcesAllowed, campaignTagIdsFrom, parseCookieChoice } from "@/features/legal/cookie-consent";
-import { moveLegacySessionCookie, sessionTokenOf } from "@/lib/auth/session-cookie";
+import { sessionTokenOf } from "@/lib/auth/session-cookie";
 import { buildPublicAppUrl, getPublicAppUrl } from "@/lib/public-url";
 import { NONCE_HEADER, contentSecurityPolicy, createNonce, googleMapsPage, printedDocumentPage } from "@/security/headers/security-headers";
 import { isSameOriginRequest } from "@/security/validation/origin";
@@ -73,10 +73,7 @@ export async function proxy(request: NextRequest) {
       campaignTagIdsFrom({ META_PIXEL_ID: process.env.META_PIXEL_ID, GOOGLE_TAG_ID: process.env.GOOGLE_TAG_ID }),
       parseCookieChoice(request.cookies.get(COOKIE_CONSENT_COOKIE)?.value),
     );
-  const response = withContentSecurityPolicy(request, googleMapsPage(pathname), campaignTags);
-  // Only a page being read, never an API call or a server action (a POST): those may sign in or out themselves.
-  if (request.method === "GET") moveLegacySessionCookie(request.cookies, response.cookies);
-  return response;
+  return withContentSecurityPolicy(request, googleMapsPage(pathname), campaignTags);
 }
 
 /**

@@ -10,7 +10,7 @@ import {
 const config = {
   clientId: "google-client-id",
   clientSecret: "google-client-secret",
-  redirectUri: "https://avaluos.devpware.network/api/auth/google/callback",
+  redirectUri: "https://app.valuaxissoft.com/api/auth/google/callback",
 };
 
 function testEnv(values: Record<string, string>): NodeJS.ProcessEnv {
@@ -46,7 +46,7 @@ test("google oauth config reports missing required variables", () => {
     () =>
       loadGoogleOAuthConfig(testEnv({
         GOOGLE_CLIENT_ID: "google-client-id",
-        APP_URL: "https://avaluos.devpware.network",
+        APP_URL: "https://app.valuaxissoft.com",
       })),
     (error) =>
       error instanceof GoogleOAuthProviderError &&
@@ -83,7 +83,7 @@ test("google oauth token exchange sends code only to server token endpoint", asy
   assert.match(receivedBody, /code_verifier=pkce-verifier/);
   assert.match(
     receivedBody,
-    /redirect_uri=https%3A%2F%2Favaluos\.devpware\.network%2Fapi%2Fauth%2Fgoogle%2Fcallback/,
+    /redirect_uri=https%3A%2F%2Fapp\.valuaxissoft\.com%2Fapi%2Fauth%2Fgoogle%2Fcallback/,
   );
 });
 
@@ -94,7 +94,7 @@ test("google oauth config requires redirect uri to match APP_URL callback", () =
         GOOGLE_CLIENT_ID: "google-client-id",
         GOOGLE_CLIENT_SECRET: "google-client-secret",
         GOOGLE_REDIRECT_URI: "https://other.example/api/auth/google/callback",
-        APP_URL: "https://avaluos.devpware.network",
+        APP_URL: "https://app.valuaxissoft.com",
         NODE_ENV: "production",
       })),
     (error) =>

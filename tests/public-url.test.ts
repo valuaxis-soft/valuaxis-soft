@@ -12,8 +12,8 @@ test("public app url allows localhost only in development and trims trailing sla
 
 test("public app url accepts production https origin", () => {
   assert.equal(
-    getPublicAppUrl({ APP_URL: "https://avaluos.devpware.network/", NODE_ENV: "production" }),
-    "https://avaluos.devpware.network",
+    getPublicAppUrl({ APP_URL: "https://app.valuaxissoft.com/", NODE_ENV: "production" }),
+    "https://app.valuaxissoft.com",
   );
 });
 
@@ -27,10 +27,10 @@ test("public app url rejects localhost in production", () => {
 test("public app url builds verification links from APP_URL", () => {
   assert.equal(
     buildPublicAppUrl("/verificar-correo?token=abc", {
-      APP_URL: "https://avaluos.devpware.network",
+      APP_URL: "https://app.valuaxissoft.com",
       NODE_ENV: "production",
     }).toString(),
-    "https://avaluos.devpware.network/verificar-correo?token=abc",
+    "https://app.valuaxissoft.com/verificar-correo?token=abc",
   );
 });
 
@@ -46,9 +46,9 @@ test("safe redirect path allows internal returnTo and blocks external variants",
 test("oauth success redirect can be built as an absolute APP_URL dashboard URL", () => {
   assert.equal(
     buildPublicAppUrl(safeRedirectPath(null), {
-      APP_URL: "https://avaluos.devpware.network",
+      APP_URL: "https://app.valuaxissoft.com",
       NODE_ENV: "production",
     }).toString(),
-    "https://avaluos.devpware.network/dashboard",
+    "https://app.valuaxissoft.com/dashboard",
   );
 });
