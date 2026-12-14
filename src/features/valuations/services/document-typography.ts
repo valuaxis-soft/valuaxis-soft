@@ -26,13 +26,13 @@ type Typeface = { key: TypefaceKey; name: string; hint: string; family: string }
  * (src/app/document-fonts.ts), so the PDF carries it embedded.
  */
 export const DOCUMENT_TYPEFACES: readonly Typeface[] = [
-  { key: "geist", name: "Geist", hint: "la del formato", family: "var(--font-geist-sans), Arial, sans-serif" },
-  { key: "arimo", name: "Arimo", hint: "ancho de Arial", family: "'Arimo', 'Arimo Fallback', Arial, sans-serif" },
-  { key: "open-sans", name: "Open Sans", hint: "abierta y clara", family: "'Open Sans', 'Open Sans Fallback', Arial, sans-serif" },
-  { key: "carlito", name: "Carlito", hint: "ancho de Calibri", family: "'Carlito', 'Carlito Fallback', Arial, sans-serif" },
-  { key: "jost", name: "Jost", hint: "geométrica", family: "'Jost', 'Jost Fallback', Arial, sans-serif" },
-  { key: "tinos", name: "Tinos", hint: "ancho de Times New Roman", family: "'Tinos', 'Tinos Fallback', 'Times New Roman', serif" },
-  { key: "gelasio", name: "Gelasio", hint: "ancho de Georgia", family: "'Gelasio', 'Gelasio Fallback', Georgia, serif" },
+  { key: "geist", name: "Geist", hint: "la del formato", family: "var(--font-geist-sans), Arial, 'Symbols STIX Two', sans-serif" },
+  { key: "arimo", name: "Arimo", hint: "ancho de Arial", family: "'Arimo', 'Arimo Fallback', Arial, 'Symbols STIX Two', sans-serif" },
+  { key: "open-sans", name: "Open Sans", hint: "abierta y clara", family: "'Open Sans', 'Open Sans Fallback', Arial, 'Symbols STIX Two', sans-serif" },
+  { key: "carlito", name: "Carlito", hint: "ancho de Calibri", family: "'Carlito', 'Carlito Fallback', Arial, 'Symbols STIX Two', sans-serif" },
+  { key: "jost", name: "Jost", hint: "geométrica", family: "'Jost', 'Jost Fallback', Arial, 'Symbols STIX Two', sans-serif" },
+  { key: "tinos", name: "Tinos", hint: "ancho de Times New Roman", family: "'Tinos', 'Tinos Fallback', 'Times New Roman', 'Symbols STIX Two', serif" },
+  { key: "gelasio", name: "Gelasio", hint: "ancho de Georgia", family: "'Gelasio', 'Gelasio Fallback', Georgia, 'Symbols STIX Two', serif" },
 ];
 
 export const DEFAULT_TYPEFACE: TypefaceKey = "geist";

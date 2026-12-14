@@ -10,10 +10,11 @@
  */
 import type { Concept, ContentLayout, ContentLayoutRowV2 } from "../model";
 import { pastedConceptValue } from "./concept-value-format";
+import { foldPastedSymbols } from "./pasted-symbols";
 
 /** The rows of a pasted text: one per line, its cells split by tabs. Null when it is one line (an ordinary paste). */
 export function pastedRows(text: string): string[][] | null {
-  const lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  const lines = foldPastedSymbols(text).replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
   if (lines.length < 2) return null;
   return lines.map((line) => line.split("\t").map((cell) => cell.trim()));
 }

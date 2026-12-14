@@ -20,5 +20,16 @@ const formulas = localFont({
   adjustFontFallback: false,
   declarations: [{ prop: "font-family", value: "'Formulas STIX Two'" }],
 });
+// The letters of a formula pasted from Word or Excel as text (𝜏, 𝜑, 𝜇: «Mathematical Alphanumeric Symbols», U+1D400–1D7FF),
+// which no letter of the document has and the server's fonts cover only in part: they printed as boxes (14 Dec 2026).
+// The same STIX Two Math, a subset of 72 KB with only that block; `unicode-range` keeps every other character where it was.
+// It goes in each family of the document, before the generic one (globals.css, services/document-typography.ts).
+const symbols = localFont({
+  src: "./fonts/stix-two-math-alphanumeric.woff2",
+  variable: "--font-symbols",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [{ prop: "font-family", value: "'Symbols STIX Two'" }, { prop: "unicode-range", value: "U+1D400-1D7FF" }],
+});
 
-export const DOCUMENT_FONT_VARIABLES = [arimo, carlito, gelasio, jost, openSans, tinos, formulas].map((font) => font.variable).join(" ");
+export const DOCUMENT_FONT_VARIABLES = [arimo, carlito, gelasio, jost, openSans, tinos, formulas, symbols].map((font) => font.variable).join(" ");
