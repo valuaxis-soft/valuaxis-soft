@@ -20,6 +20,8 @@ import { goodsMarketScope, isMovableGoods, movablePageWords, type ValuedGoods } 
 import {
   EMPTY,
   figure,
+  EDITOR_ADDRESS_PX,
+  EDITOR_LONG_TEXT_PX,
   figureColumn,
   resultantColumn,
   generatedApartado,
@@ -403,7 +405,7 @@ export function marketDocumentBlocks(
   const rowKeys = comparables.map((comparable) => comparableRowKey(comparable.id));
   const linked = (table: MarketLinkTable) => linkedColumnsOf(settings, table);
   const linkedColumns = (table: MarketLinkTable) => linked(table).map((field) => ({
-    ...(field.figure ? figureColumn(columnTitle(field.label)) : textColumn(columnTitle(field.label))),
+    ...(field.figure ? figureColumn(columnTitle(field.label)) : { ...textColumn(columnTitle(field.label)), editorMaxWidth: EDITOR_LONG_TEXT_PX }),
     id: linkedColumnId(field.key),
   }));
   const linkedCells = (table: MarketLinkTable, comparable: ComparableDto) => linked(table).map((field) => linkedCellText(field, comparable));
@@ -442,9 +444,10 @@ export function marketDocumentBlocks(
       generatedTable(`${prefix}-tabla-caracteristicas`, "Comparables",
         [
           // A machine or a vehicle has no land use (video 9.11, 16:53): its column goes, the others keep their ids.
-          { ...figureColumn("REF."), id: generatedColumnId(0) }, { ...textColumn("UBICACIÓN"), id: generatedColumnId(1) },
+          { ...figureColumn("REF."), id: generatedColumnId(0) }, { ...textColumn("UBICACIÓN"), id: generatedColumnId(1), editorMaxWidth: EDITOR_ADDRESS_PX },
           ...(movable ? [] : [{ ...textColumn("USO DE SUELO", "center"), id: generatedColumnId(2) }]),
-          { ...textColumn("CARACTERÍSTICAS"), id: generatedColumnId(3) }, ...linkedColumns("caracteristicas"),
+          // In the editor the line of characteristics is cut (video obs1, 14 Dec 2026); the dictamen prints it whole.
+          { ...textColumn("CARACTERÍSTICAS"), id: generatedColumnId(3), editorMaxWidth: EDITOR_LONG_TEXT_PX }, ...linkedColumns("caracteristicas"),
         ],
         comparables.map((comparable) => [
           reference(comparable),

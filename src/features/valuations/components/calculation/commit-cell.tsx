@@ -224,7 +224,8 @@ export function CommitCell(props: {
       // What is captured, not what is shown: an empty factor shows the 1.00 it counts as (video 7.4, 05:49).
       data-value={props.value}
       className={cn(
-        "h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 text-sm outline-none",
+        // A text longer than its column ends in «…» until the cell is entered.
+        "h-7 w-full min-w-0 text-ellipsis rounded-sm border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-ellipsis",
         "hover:border-input focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/30 disabled:cursor-default disabled:hover:border-transparent",
         props.numeric && "text-right tabular-nums",
         props.computed && editing === null && "text-muted-foreground italic",

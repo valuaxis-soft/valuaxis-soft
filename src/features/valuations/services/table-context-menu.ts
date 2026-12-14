@@ -25,7 +25,7 @@ export type TableMenuAction =
   | "edit-formula" | "fill-column" | "fill-row" | "fill-column-empty" | "fill-row-empty" | "remove-formula"
   | "format" | "format-decimals" | "clear" | "check-box" | "check-box-column"
   | "bold" | "italic" | "underline" | "align" | "clear-format" | "copy-format-column" | "copy-format-row"
-  | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
+  | "rename" | "move-left" | "move-right" | "group-leave" | "group-join" | "column-width" | "column-autofit" | "autofit-columns" | "sort-asc" | "sort-desc" | "hide-column" | "show-column" | "column-format" | "column-decimals"
   | "duplicate-row" | "move-row-up" | "move-row-down" | "hide-row" | "show-row"
   | "table-format" | "caption-show" | "caption-hide" | "table-page-break"
   | "block-rename" | "block-copy" | "block-duplicate" | "block-move" | "block-hide" | "block-show" | "block-page-break" | "block-print-title" | "block-delete";
@@ -257,6 +257,8 @@ function columnMenu(kind: TableMenuKind, target: ColumnMenuTarget): TableMenuGro
           : { action: "group-join" as const, label: `Meter en el encabezado «${target.headerGroup.title}»` }]
         : []),
       own({ action: "column-width", label: "Ancho de columna…" }, true, ""),
+      // The width given by hand dropped: the column follows what it holds again (video obs1, 14 Dec 2026).
+      own({ action: "column-autofit", label: "Autoajustar ancho de columna" }, true, ""),
       own({ action: "column-format", label: "Unidades de valor de la columna", submenu: "units" }, true, ""),
       own({ action: "column-decimals", label: "Decimales de la columna", submenu: "decimals" }, true, ""),
       // Every cell of the column a check box, marked with a click (video 9.16, 21:00).
@@ -443,6 +445,8 @@ export function tableFormatGroup(target: TableFormatMenuTarget): TableMenuGroup 
     { action: target.captionShown ? "caption-hide" : "caption-show", label: "Mostrar el título en el dictamen", checked: target.captionShown },
     // As «Iniciar en nueva página» of a block (video 10.6, 00:17), checked when chosen.
     { action: "table-page-break", label: "Iniciar en nueva página", checked: target.startsOnNewPage === true },
+    // In every menu of every table: no column keeps a width given by hand (video obs1: «para las tablas… que no haya espacios de más»).
+    { action: "autofit-columns", label: "Autoajustar todas las columnas" },
   ];
 }
 
