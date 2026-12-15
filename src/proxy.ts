@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_PUBLIC_PATHS } from "@/features/auth/constants/auth.constants";
 import { COOKIE_CONSENT_COOKIE, campaignSourcesAllowed, campaignTagIdsFrom, parseCookieChoice } from "@/features/legal/cookie-consent";
+import { tutorialsEmbedEnabled } from "@/features/tutorials/tutorial-catalog";
 import { sessionTokenOf } from "@/lib/auth/session-cookie";
 import { buildPublicAppUrl, getPublicAppUrl } from "@/lib/public-url";
-import { NONCE_HEADER, contentSecurityPolicy, createNonce, googleMapsPage, printedDocumentPage } from "@/security/headers/security-headers";
+import { NONCE_HEADER, contentSecurityPolicy, createNonce, googleMapsPage, printedDocumentPage, tutorialsPage } from "@/security/headers/security-headers";
 import { isSameOriginRequest } from "@/security/validation/origin";
 import { safeRedirectPath } from "@/security/validation/redirect-safety";
 
@@ -73,20 +74,23 @@ export async function proxy(request: NextRequest) {
       campaignTagIdsFrom({ META_PIXEL_ID: process.env.META_PIXEL_ID, GOOGLE_TAG_ID: process.env.GOOGLE_TAG_ID }),
       parseCookieChoice(request.cookies.get(COOKIE_CONSENT_COOKIE)?.value),
     );
-  return withContentSecurityPolicy(request, googleMapsPage(pathname), campaignTags);
+  // YouTube's frame, only on «Tutoriales» and only while its player is on.
+  const tutorialVideos = tutorialsPage(pathname) && tutorialsEmbedEnabled(process.env.TUTORIALS_EMBED_ENABLED);
+  return withContentSecurityPolicy(request, googleMapsPage(pathname), campaignTags, tutorialVideos);
 }
 
 /**
  * Pages get a per-request nonce. Next.js reads the CSP from the request headers
  * and applies the nonce to the scripts it renders.
  */
-function withContentSecurityPolicy(request: NextRequest, googleMaps: boolean, campaignTags: boolean) {
+function withContentSecurityPolicy(request: NextRequest, googleMaps: boolean, campaignTags: boolean, tutorialVideos: boolean) {
   const nonce = createNonce();
   const policy = contentSecurityPolicy({
     development: process.env.NODE_ENV !== "production",
     nonce,
     googleMaps,
     campaignTags,
+    tutorialVideos,
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("Content-Security-Policy", policy);

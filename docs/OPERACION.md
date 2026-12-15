@@ -749,3 +749,15 @@ rm -f /tmp/exportar-plantilla-base.ts /tmp/base-template-row-names.ts
 - **Dónde van los archivos:** en una rama, cada uno reemplaza al que hoy dice `null`: `src/features/valuations/services/base-template-data/terreno-urbano-construccion.json` y `equipo-maquinaria.json`. Se copian tal cual, sin editarlos a mano.
 - **Cómo verificar antes de fusionar:** `pnpm test` (`tests/base-templates.test.ts` falla si un archivo trae contenido) y `pnpm test:integration` (crea y guarda un avalúo con cada archivo). Luego `pnpm dev`, «Nuevo avalúo» con cada plantilla base: el avalúo abre con las secciones del cliente, sin datos ni imágenes, y guarda sin avisos. Después del despliegue se repite en producción con un avalúo de prueba.
 - En local: `pnpm templates:export-base --listar` y `pnpm templates:export-base --plantilla <id público | nombre> [--org <id>] [--salida <archivo>] [--textos-dudosos <archivo>]`.
+
+## 27. Tutoriales en video (`TUTORIALS_EMBED_ENABLED`)
+
+«Tutoriales» (`/tutoriales`) lista los videos del canal de YouTube del Proveedor con su enlace «Ver en YouTube»; no necesita ninguna variable. Para agregar o cambiar un video se edita el catálogo (`src/features/tutorials/tutorial-catalog.ts`) y se despliega.
+
+| Variable | Qué es | Valor |
+|---|---|---|
+| `TUTORIALS_EMBED_ENABLED` | Enciende «Ver aquí»: el video se reproduce dentro de la página, incrustado desde `youtube-nocookie.com` al pulsarlo, y la CSP de `/tutoriales` (solo esa ruta) permite ese marco. | `false` (o vacía), hasta que el aviso de privacidad publicado nombre a YouTube ([LEGAL.md](LEGAL.md), «Tutoriales y YouTube»). |
+
+- Es de **runtime**: va en `production.env`, `pnpm env:check` y reiniciar la app; no hace falta reconstruir.
+- **No se enciende antes** de publicar la versión del aviso que lo cubra y de agregar YouTube a «Avisos de terceros»; los pasos están en LEGAL.md.
+- Probar en local: `TUTORIALS_EMBED_ENABLED="true"` en `.env`, abrir `/tutoriales` y comprobar en las herramientas del navegador (Red) que no sale nada a `youtube` ni a `google` antes de «Ver aquí» y que después solo sale a `youtube-nocookie.com` y a lo que ese reproductor pida. Lo automatiza `tests/e2e/tutorials.e2e.ts`.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, Bell, Bug, ChevronDown, Keyboard, LifeBuoy, LogOut, Newspaper, RotateCw, Timer, UsersRound } from "lucide-react";
+import { BadgeCheck, Bell, Bug, ChevronDown, CirclePlay, Keyboard, LifeBuoy, LogOut, Newspaper, RotateCw, Timer, UsersRound } from "lucide-react";
 import { useRef } from "react";
 
 import {
@@ -18,6 +18,7 @@ import { openCommandPalette } from "@/features/dashboard/components/command-pale
 import { BLOG_ADMIN_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
+import { TUTORIALS_HREF } from "@/features/tutorials/tutorial-catalog";
 import { cn } from "@/lib/utils";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -43,7 +44,7 @@ export function Avatar({ initials, className }: { initials: string; className?: 
 }
 
 /**
- * The account menu: who is signed in, "Mi cuenta", the editor's autosave, the notifications to receive, "Ayuda y soporte", the shortcuts, "Recargar página", the theme and "Cerrar sesión".
+ * The account menu: who is signed in, "Mi cuenta", the editor's autosave, the notifications to receive, "Ayuda y soporte", "Tutoriales", the shortcuts, "Recargar página", the theme and "Cerrar sesión".
  * The platform operator (OPERATOR_EMAILS) also gets "Usuarios de la plataforma" and "Reportes de fallas"; who publishes the blog (BLOG_PUBLISHER_EMAILS), "Blog del sitio". The pages check it again on the server.
  */
 export function UserMenu({
@@ -122,6 +123,10 @@ export function UserMenu({
           <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={SUPPORT_HREF} />}>
             <LifeBuoy />
             Ayuda y soporte
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-9 gap-2 px-2" render={<Link href={TUTORIALS_HREF} />}>
+            <CirclePlay />
+            Tutoriales
           </DropdownMenuItem>
           <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => openCommandPalette("shortcuts")}>
             <Keyboard />

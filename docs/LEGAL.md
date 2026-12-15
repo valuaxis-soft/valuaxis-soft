@@ -116,6 +116,20 @@ Desde el 12 dic 2026 (versión 2 de los documentos). El aviso integral, 9.1, dis
 - **Qué se mide:** la visita a cada página (PageView / `page_view`, la dirección sin su consulta) y tres eventos estándar: registro completado (`CompleteRegistration` / `sign_up`: al crear la cuenta con correo o con Google), inicio de pago (`InitiateCheckout` / `begin_checkout`: al pulsar el pago con tarjeta o una suscripción en «Plan y facturación») y pago completado (`Purchase` / `purchase`: cuando Stripe confirma la compra o la suscripción al volver). Los eventos de pago van con moneda MXN y sin monto. Los eventos automáticos de Meta (clics, metadatos) van apagados (`autoConfig`), y una página cuya dirección lleva un secreto o una referencia (`token`, `invitacion`, `session_id`, `code`, `state`) no carga nada ni reporta su visita, porque el píxel envía la dirección completa.
 - Meta y Google están en la tabla de terceros del aviso integral (6.1, «Medición de campañas», fuera de México).
 
+## Tutoriales y YouTube (15 dic 2026)
+
+«Tutoriales» (`/tutoriales`) lista los videos oficiales del canal de YouTube del Proveedor (`src/features/tutorials/tutorial-catalog.ts`; para agregar, renombrar o cambiar un video se edita `TUTORIALS` ahí y nada más: id del video, número, título, duración, tema y una línea de descripción; los temas son `TUTORIAL_TOPICS`). Cada video tiene «Ver en YouTube», un enlace que abre YouTube en otra pestaña: la Plataforma no envía ni carga nada, igual que cualquier enlace a un sitio externo.
+
+**El reproductor dentro de la página está apagado** (`TUTORIALS_EMBED_ENABLED`, por omisión `false`) porque los documentos vigentes (versión 2, 9 dic 2026) no lo cubren:
+
+- Aviso integral **6.1** (tabla de terceros): nombra a Google solo por «Google Maps», «inicio de sesión» y «etiquetas de Google» (medición de campañas). YouTube no aparece.
+- Aviso integral **6.3**: «Valuaxis Soft no transfiere datos personales a terceros distintos de los proveedores de la sección 6.1».
+- Aviso integral **9.1**: «La Plataforma utiliza dos tipos de cookies y tecnologías similares» (técnicas y de medición de campañas). El reproductor de YouTube, aun en su dominio de privacidad mejorada, recibe la IP y los datos del navegador de quien lo reproduce y puede guardar datos en el almacenamiento del navegador bajo su propio dominio: un tercer caso que el aviso no describe.
+- Términos **1.5** («Servicios de terceros integrados»): solo Google Maps y OpenStreetMap.
+- Aviso simplificado, sección 4, último párrafo: la misma lista de terceros, sin YouTube.
+
+Para encenderlo hace falta, en este orden: (1) que We Law agregue YouTube a esos textos; (2) copiar la versión nueva a `docs/legal/` y publicarla (`pnpm legal:publish`); (3) agregar a `third-party-notices.ts` la entrada «YouTube» (uso: «Reproductor de los tutoriales en video, solo cuando el Usuario pulsa "Ver aquí"»; aviso: sujeto a los Términos del Servicio de YouTube y a la Política de Privacidad de Google; `https://www.youtube.com/t/terms`) y ajustar la prueba de `tests/tutorials.test.tsx` que hoy exige que no esté; (4) `TUTORIALS_EMBED_ENABLED=true` en `production.env` y reiniciar ([OPERACION.md](OPERACION.md) §27). El diseño ya es de «clic para cargar»: nada sale a YouTube antes de «Ver aquí», y el aviso previo está en pantalla ([SECURITY.md](SECURITY.md)).
+
 ## Plantillas base y plantillas del usuario (matriz 1.5 bis)
 
 Términos 1.3 y 1.6; Licencia 17.3 y 17.6. Detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md#plantillas-base-del-proveedor).

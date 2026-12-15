@@ -160,6 +160,12 @@ const envObject = z.object({
    */
   LEGAL_ACCEPTANCE_REQUIRED: z.string().optional(),
   /**
+   * "true" turns on the player inside «Tutoriales» (/tutoriales): «Ver aquí» frames the video from
+   * youtube-nocookie.com, and only that page's CSP lets the frame in. Off by default: the page only links
+   * to YouTube until the privacy notice names it (docs/LEGAL.md, «Tutoriales»).
+   */
+  TUTORIALS_EMBED_ENABLED: z.string().optional(),
+  /**
    * Who takes a change of the valuation's format on opening (src/features/valuations/services/layout-refresh.ts):
    * "all" (default, the tuning phase) every valuation not concluded; "new" only those created since the
    * change shipped, the others with «Actualizar formato». Concluded valuations never change.

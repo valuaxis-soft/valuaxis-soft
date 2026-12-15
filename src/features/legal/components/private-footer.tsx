@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { SUPPORT_HOURS, SUPPORT_HREF, type SupportContact } from "@/features/support/support-contact";
+import { TUTORIALS_HREF } from "@/features/tutorials/tutorial-catalog";
 import { cn } from "@/lib/utils";
 import { LEGAL_FOOTER_LINKS } from "../legal-links";
 import { CookiePreferencesButton } from "./cookie-consent";
@@ -8,7 +9,7 @@ import { CookiePreferencesButton } from "./cookie-consent";
 /**
  * The footer of every private screen (matrix, permanent links; Terms 9.2 and
  * 16.1): the legal documents one click away and the support channels with
- * the hours of personal attention, and «Preferencias de cookies» when campaign
+ * the hours of personal attention, «Tutoriales», and «Preferencias de cookies» when campaign
  * tags are configured (integral privacy notice 9.1). `page` closes a page that scrolls; `strip`
  * is one quiet line at the bottom of the editors, whose shell is exactly one
  * viewport tall.
@@ -27,6 +28,10 @@ export function PrivateFooter({ contact, variant = "page" }: { contact: SupportC
         <p className="flex flex-wrap items-center gap-x-2" data-support-footer="">
           <Link href={SUPPORT_HREF} className="font-medium hover:text-foreground">
             Soporte
+          </Link>
+          {/* From an editor, in another tab: the appraiser keeps the valuation open. */}
+          <Link href={TUTORIALS_HREF} className="font-medium hover:text-foreground" data-tutorials-link="" {...(strip ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            Tutoriales
           </Link>
           <a href={`mailto:${contact.email}`} className="hover:text-foreground">
             {contact.email}
