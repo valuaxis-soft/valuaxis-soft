@@ -135,7 +135,7 @@ import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-se
 import { ConfigHint } from "./editor-config-panel";
 import { ROW_ACTIONS_COLUMN, useCaptureColumnWidths } from "./use-capture-column-widths";
 import { ColumnWidthDialog, type ColumnWidthRequest } from "./column-width-dialog";
-import { editorColumnWidths } from "@/features/valuations/services/table-editor-widths";
+import { editorColumnWidths, hasBlankCell } from "@/features/valuations/services/table-editor-widths";
 import { useCellSelection, type CellSelectionApi } from "./use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint } from "../../services/cell-selection";
 import {
@@ -2147,11 +2147,11 @@ export function TableEditorItem({
   // A cell of the editor is one line that never wraps: its column is as wide as its whole text, so «Ajustar al contenido»
   // never cuts a long name (video 10.2, 00:12: «esta tabla sale mochada… el nombre es más largo y me sale cortado»).
   const presentation = useNumberPresentation();
-  const columnChars = useMemo(() => estimateColumnChars(displayColumns.map((column) => ({
-    header: column.name,
-    cells: tableV2.rows.map((row) => getCellDisplayValue(tableV2, row.id, column.id, formulaResults, presentation)),
-    noWrap: true,
-  }))), [displayColumns, formulaResults, presentation, tableV2]);
+  const columnCells = useMemo(() => displayColumns.map((column) => tableV2.rows.map((row) => getCellDisplayValue(tableV2, row.id, column.id, formulaResults, presentation))),
+    [displayColumns, formulaResults, presentation, tableV2]);
+  const columnChars = useMemo(() => estimateColumnChars(displayColumns.map((column, index) => ({ header: column.name, cells: columnCells[index], noWrap: true }))), [displayColumns, columnCells]);
+  // «Ajustar al contenido» left a column of blank cells as wide as its header: while it has cells to fill it keeps room to write.
+  const fitsContent = tableV2.schema?.widthMode === "content";
   // Each column also holds its handle, its letter and its menu beside the header; a width given by hand wins.
   // What a calculation captures in a column (a field with its list, a percentage with its sign) always has its room.
   const captureWidths = useCaptureColumnWidths(table.id, Boolean(calculated?.inPlace));
@@ -2183,8 +2183,9 @@ export function TableEditorItem({
       cap,
       least: captureWidths.least[index],
       extra: cellLists?.columns.has(column.id) ? CELL_LIST_PX : 0,
+      writing: fitsContent && hasBlankCell(columnCells[index]),
     };
-  }), { available: gridWidth === undefined ? undefined : gridWidth - rowChromePx, stretch: tableV2.schema?.widthMode !== "content" });
+  }), { available: gridWidth === undefined ? undefined : gridWidth - rowChromePx, stretch: !fitsContent });
   const totalPixels = columnPixels.reduce((total, pixels) => total + pixels, 0) || 1;
   const widthOf = new Map(displayColumns.map((column, index) => [column.id, columnPixels[index]]));
   const getColumnWidth = (columnId: string): CSSProperties => ({ width: `${((widthOf.get(columnId) ?? 0) / totalPixels) * 100}%` });

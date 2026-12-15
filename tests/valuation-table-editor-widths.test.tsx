@@ -20,7 +20,8 @@ import type { TableContent } from "../src/features/valuations/model";
 import { DEFAULT_PAGE_PRESENTATION } from "../src/features/valuations/services/page-presentation";
 import { clearColumnWidths, columnWidthOf, editorMaxWidthOf, ensureTableV2, setColumnWidth, type TableV2 } from "../src/features/valuations/services/table";
 import { tableContextMenu, tableFormatGroup, withTableFormatGroup } from "../src/features/valuations/services/table-context-menu";
-import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, EDITOR_SHRUNK_COLUMN_PX, editorColumnBase, editorColumnWidths, parseColumnWidth } from "../src/features/valuations/services/table-editor-widths";
+import { baseTemplateSections } from "../src/features/valuations/services/base-template-document";
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, EDITOR_SHRUNK_COLUMN_PX, EDITOR_WRITING_COLUMN_PX, editorColumnBase, editorColumnWidths, hasBlankCell, parseColumnWidth } from "../src/features/valuations/services/table-editor-widths";
 import { workbookMarket } from "./machinery-workbook.fixture";
 import "./support/ssr-portal-shim";
 
@@ -78,6 +79,57 @@ test("a width given by hand is exactly that width, whatever the room (it used to
   // Every column with its width: they all grow, as the page prints them.
   assert.deepEqual(editorColumnWidths([{ content: 10, fixed: 100 }, { content: 10, fixed: 300 }], { available: 800, stretch: true }), [200, 600]);
   assert.deepEqual(editorColumnWidths([{ content: 10, fixed: 100 }, { content: 10, fixed: 300 }], { available: 800 }), [100, 300]);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Room to write in «Ajustar al contenido»                            */
+/* ------------------------------------------------------------------ */
+
+// «Datos Generales» of the base template «Equipo y maquinaria» at 1512 px: «Concepto» 157 px, «Dato» 60 px, 531 px of room.
+const DATOS = [{ content: 157 }, { content: 60, writing: true }];
+
+test("a column with cells to fill keeps room to write in «Ajustar al contenido»; filled, it follows what it holds as before", () => {
+  assert.deepEqual(editorColumnWidths([{ content: 157 }, { content: 60 }], { available: 531 }), [157, 60], "what it measured: «Dato» as wide as its header");
+  assert.deepEqual(editorColumnWidths(DATOS, { available: 531 }), [157, EDITOR_WRITING_COLUMN_PX]);
+  assert.deepEqual(editorColumnWidths(DATOS), [157, EDITOR_WRITING_COLUMN_PX], "before the screen is measured too");
+  assert.ok(EDITOR_WRITING_COLUMN_PX >= 150, "a name fits: about twenty characters");
+  // Wider content is followed as always; a width given by hand and a cap win.
+  assert.equal(editorColumnBase({ content: 420, writing: true }), 420);
+  assert.equal(editorColumnBase({ content: 60, writing: true, fixed: 48 }), 48);
+  assert.equal(editorColumnBase({ content: 60, writing: true, cap: 120 }), 120);
+  assert.equal(editorColumnBase({ content: 60, writing: true, extra: 24 }), EDITOR_WRITING_COLUMN_PX + 24);
+});
+
+test("the room to write never makes a table scroll: it gives way before the columns leave the screen", () => {
+  const columns = Array.from({ length: 6 }, () => ({ content: 60, writing: true }));
+  assert.deepEqual(editorColumnWidths(columns, { available: 2000 }), columns.map(() => EDITOR_WRITING_COLUMN_PX));
+  const tight = editorColumnWidths(columns, { available: 531 });
+  assert.ok(sum(tight) <= 531 && tight.every((width) => width >= 60), `fits: ${tight.join(", ")}`);
+  assert.deepEqual(editorColumnWidths(columns, { available: 300 }), columns.map(() => 60), "and never under what it holds");
+  // A column that is full keeps its width while the ones to fill give way.
+  assert.deepEqual(editorColumnWidths([{ content: 300 }, { content: 60, writing: true }], { available: 400 }), [300, 100]);
+});
+
+test("the base template «Equipo y maquinaria»: «Dato» of «Datos Generales» has every cell to fill, «Concepto» none", () => {
+  const found: Array<{ title: string; schema?: { widthMode?: string }; columns: Array<{ id: string; name: string }>; rows: Array<{ cells: Record<string, { value?: unknown }> }> }> = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    if ((record.schema as { widthMode?: string } | undefined)?.widthMode === "content" && Array.isArray(record.columns) && Array.isArray(record.rows)) found.push(record as never);
+    Object.values(record).forEach(walk);
+  };
+  walk(baseTemplateSections("EQUIPO_MAQUINARIA"));
+  const table = found.find((candidate) => candidate.title === "Datos Generales");
+  assert.ok(table, "the table fitted to its content");
+  const cellsOf = (name: string) => {
+    const column = table.columns.find((candidate) => candidate.name === name)!;
+    return table.rows.map((row) => String(row.cells[column.id]?.value ?? ""));
+  };
+  assert.equal(hasBlankCell(cellsOf("Dato")), true);
+  assert.equal(hasBlankCell(cellsOf("Concepto")), false, "the names of its rows: as wide as they are");
+  assert.equal(hasBlankCell(["Persona Inventada", " "]), true, "one cell to fill is enough");
+  assert.equal(hasBlankCell([]), false, "a table without rows has nothing to write in");
 });
 
 /* ------------------------------------------------------------------ */
