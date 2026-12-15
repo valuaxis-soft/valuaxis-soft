@@ -718,37 +718,52 @@ Medición de campañas del aviso integral, 9.1 (detalle en [LEGAL.md](LEGAL.md),
 
 ## 26. Plantillas base del Proveedor (`scripts/ops/exportar-plantilla-base.ts`)
 
-Las dos plantillas base («Terreno urbano con construcción» y «Equipo y maquinaria») toman su estructura de las plantillas que el cliente preparó en su cuenta (detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md), «Plantillas base del Proveedor»). El script **solo lee**: no escribe en la base ni en el almacenamiento, y lo que imprime es la estructura ya vacía (sin valores, celdas de datos, imágenes ni direcciones de archivos; de las tablas quedan los nombres de los renglones, su primera columna). Se puede correr sin desplegar: se copia al contenedor en marcha.
+Las dos plantillas base («Terreno urbano con construcción» y «Equipo y maquinaria») toman su estructura de las plantillas que el cliente preparó en su cuenta (detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md), «Plantillas base del Proveedor»). El script **solo lee**: no escribe en la base ni en el almacenamiento, y lo que imprime es la estructura ya vacía (sin datos, cifras, imágenes ni direcciones de archivos). De lo escrito quedan los nombres de los renglones de las tablas, el relleno de puntos, las leyendas cortas, las claves de tipo y las unidades; y, por decisión del operador del 15 dic 2026 a petición del cliente, las marcas «X» y las notas de tabla (`--conservar-marcas --conservar-notas`).
+
+El script y sus módulos van dentro de la imagen (`deployment/Dockerfile.production` copia `scripts/` y `src/`): se corre con la imagen que ya trae este cambio desplegada, sin copiar nada al contenedor. Con una imagen anterior al 15 dic 2026 el script no conoce esas opciones: primero se despliega.
 
 ```bash
-# 1. Copiar el script y su módulo al contenedor (no reconstruye ni reinicia nada)
-cd /opt/apps/valuos/repository && git fetch origin
-git show origin/main:scripts/ops/exportar-plantilla-base.ts > /tmp/exportar-plantilla-base.ts
-git show origin/main:src/features/valuations/services/base-template-row-names.ts > /tmp/base-template-row-names.ts
-docker cp /tmp/exportar-plantilla-base.ts valuos-app:/app/scripts/ops/exportar-plantilla-base.ts
-docker cp /tmp/base-template-row-names.ts valuos-app:/app/src/features/valuations/services/base-template-row-names.ts
-
-# 2. Localizar las plantillas (org, despacho, id público, versión, secciones, bloques, datos, imágenes, nombre)
+# 1. Localizar las plantillas (org, despacho, id público, versión, secciones, bloques, datos, imágenes, nombre)
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts --listar
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts --listar --org <id>   # solo un despacho
 
-# 3. Exportar cada una, por nombre exacto o por id público; la salida queda en un archivo del servidor
+# 2. Exportar cada una, por nombre exacto o por id público; la salida queda en un archivo del servidor
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts \
-  --plantilla "PLANTILLA BASE TERRENO CON CONSTRUCCIONES" > /tmp/plantilla-base-terreno-urbano-construccion.json
+  --plantilla "PLANTILLA BASE TERRENO CON CONSTRUCCIONES" --conservar-marcas --conservar-notas \
+  > /tmp/terreno-urbano-construccion.json
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts \
-  --plantilla "PLANTILLA BASE EQUIPO Y MAQUINARIA" > /tmp/plantilla-base-equipo-maquinaria.json
+  --plantilla "PLANTILLA BASE EQUIPO Y MAQUINARIA" --conservar-marcas --conservar-notas \
+  > /tmp/equipo-maquinaria.json
 
-# 4. Al terminar, quitar del contenedor lo copiado (opcional: un despliegue lo trae de todos modos) y los archivos de /tmp
-docker exec -u root valuos-app rm -f /app/scripts/ops/exportar-plantilla-base.ts
-rm -f /tmp/exportar-plantilla-base.ts /tmp/base-template-row-names.ts
+# 3. Pasarlos a la Mac. El servidor tiene SSH cerrado a propósito: se imprimen en la consola y se pega la salida
+cd /tmp
+for x in terreno-urbano-construccion equipo-maquinaria; do
+  sha256sum $x.json; echo INICIO-$x; xz -9c $x.json | base64 -w 120; echo FIN-$x
+done
+
+# 4. Al terminar, borrar los archivos del servidor
+rm -f /tmp/terreno-urbano-construccion.json /tmp/equipo-maquinaria.json
 ```
 
-- El resumen (secciones, bloques, lo que se quitó, cuántos casos por consultar y cuántos símbolos raros) sale por la salida de error, así que se ve en la terminal y no ensucia el archivo. Si hay dos plantillas con el mismo nombre, el script no exporta y lista sus id públicos: se repite con `--plantilla <id público>` (y `--org <id>` si hace falta).
-- Si la estructura conservara algo que parece un archivo o una dirección (una liga, un `.jpg`), el script **no exporta** y dice dónde está: se corrige el título en la plantilla o se avisa a desarrollo.
-- **Textos por consultar con el cliente:** `reporte.porConsultar` lista lo que se vació y podría ser redacción de la plantilla (párrafos fijos, tablas de referencia, fórmulas mostradas, notas). Para ver esos textos y enseñárselos, se agrega `--textos-dudosos /tmp/dudas.json` al comando del paso 3: los escribe **dentro del contenedor**, en un archivo aparte que se saca con `docker cp valuos-app:/tmp/dudas.json /tmp/plantilla-base-dudas-<nombre>.json`. Ese archivo **no va al repositorio**.
-- **Dónde van los archivos:** en una rama, cada uno reemplaza al que hoy dice `null`: `src/features/valuations/services/base-template-data/terreno-urbano-construccion.json` y `equipo-maquinaria.json`. Se copian tal cual, sin editarlos a mano.
-- **Cómo verificar antes de fusionar:** `pnpm test` (`tests/base-templates.test.ts` falla si un archivo trae contenido) y `pnpm test:integration` (crea y guarda un avalúo con cada archivo). Luego `pnpm dev`, «Nuevo avalúo» con cada plantilla base: el avalúo abre con las secciones del cliente, sin datos ni imágenes, y guarda sin avisos. Después del despliegue se repite en producción con un avalúo de prueba.
-- En local: `pnpm templates:export-base --listar` y `pnpm templates:export-base --plantilla <id público | nombre> [--org <id>] [--salida <archivo>] [--textos-dudosos <archivo>]`.
+En la Mac, en una rama del repositorio, con la salida de la consola copiada (hace falta `xz`: `brew install xz`):
+
+```bash
+pbpaste > /tmp/plantillas-base-consola.txt
+for x in terreno-urbano-construccion equipo-maquinaria; do
+  sed -n "/^INICIO-$x\$/,/^FIN-$x\$/p" /tmp/plantillas-base-consola.txt | sed '1d;$d' | base64 -D | xz -d \
+    > src/features/valuations/services/base-template-data/$x.json
+  shasum -a 256 src/features/valuations/services/base-template-data/$x.json   # igual a la suma que imprimió el servidor
+done
+rm -f /tmp/plantillas-base-consola.txt
+```
+
+- El resumen sale por la salida de error, así que se ve en la terminal y no ensucia el archivo: secciones y bloques, lo que se quitó, lo que se conservó (nombres de renglón, relleno, párrafos cortos, claves de tipo, unidades) y la línea «Conservado por decisión del operador: N marcas «X» (--conservar-marcas), N notas de tabla (--conservar-notas)». Si hay dos plantillas con el mismo nombre, el script no exporta y lista sus id públicos: se repite con `--plantilla <id público>` (y `--org <id>` si hace falta).
+- **Qué revisar antes de subir los archivos:** `reporte.conservado` lista, con su texto y la regla que lo conserva, cada leyenda, clave de tipo, unidad, marca «X» y nota de tabla, y cuenta el relleno de puntos por ubicación; `reporte.porConsultar` lista lo escrito que se vació (ubicación y tipo, sin su texto). Una persona los lee: nada de lo conservado puede ser un valor de un bien concreto ni contenido de terceros (Términos 1.6; Licencia 17.3 y 17.6). Sin `--conservar-marcas` y `--conservar-notas` las marcas y las notas se vacían.
+- Si lo conservado tuviera algo que parece un correo, una dirección web, un teléfono, un archivo (una liga, un `.jpg`) o un importe, el script **no exporta** y dice dónde está: se corrige en la plantilla o se avisa a desarrollo.
+- **Textos por consultar con el cliente:** para ver los textos de `reporte.porConsultar` y enseñárselos, se agrega `--textos-dudosos /tmp/dudas.json` al comando del paso 2: los escribe **dentro del contenedor**, en un archivo aparte que se saca con `docker cp valuos-app:/tmp/dudas.json /tmp/plantilla-base-dudas-<nombre>.json`. Ese archivo **no va al repositorio**.
+- **Dónde van los archivos:** cada uno reemplaza al del mismo nombre en `src/features/valuations/services/base-template-data/`. Se copian tal cual, sin editarlos a mano.
+- **Cómo verificar antes de fusionar:** `pnpm test` (`tests/base-templates.test.ts` falla si un archivo trae algo que la regla no conserva, o marcas y notas sin la decisión registrada) y `pnpm test:integration` (crea y guarda un avalúo con cada archivo). Luego `pnpm dev`, «Nuevo avalúo» con cada plantilla base: el avalúo abre con las secciones del cliente, sus puntos y leyendas, sin datos ni imágenes, sin `#REF!` ni `#VALOR!`, y guarda sin avisos. Después del despliegue se repite en producción con un avalúo de prueba.
+- En local: `pnpm templates:export-base --listar` y `pnpm templates:export-base --plantilla <id público | nombre> [--org <id>] [--salida <archivo>] [--textos-dudosos <archivo>] [--conservar-marcas] [--conservar-notas]`.
 
 ## 27. Tutoriales en video (`TUTORIALS_EMBED_ENABLED`)
 

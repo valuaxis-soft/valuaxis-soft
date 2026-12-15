@@ -1,11 +1,15 @@
 {
   "exportacion": 1,
   "origen": {
-    "nombre": "PLANTILLA BASE INVENTADA 21f4d1bb",
-    "idPublico": "5f06f490-2f66-403b-9668-ffd6eff6d259",
+    "nombre": "PLANTILLA BASE INVENTADA 972236eb",
+    "idPublico": "0eb7721a-ec8d-45c9-b854-d22ea570b2f4",
     "version": 1,
     "tipoDeBien": "MAQUINARIA_EQUIPO",
-    "fecha": "2026-12-15T07:46:30.730Z"
+    "fecha": "2026-12-15T20:11:20.317Z"
+  },
+  "valoresDeMuestra": {
+    "marcas": true,
+    "notas": true
   },
   "reporte": {
     "conteo": {
@@ -16,23 +20,168 @@
       "seccionesPropias": 1,
       "bloques": 35,
       "subbloques": 17,
-      "conceptos": 173,
+      "conceptos": 174,
       "conceptosConFormula": 0,
-      "tablas": 12,
-      "columnas": 84,
+      "tablas": 14,
+      "columnas": 93,
       "lugaresDeImagen": 3
     },
     "quitado": {
       "conceptosConTexto": 48,
-      "conceptosDeRelleno": 36,
-      "celdasConTexto": 16,
-      "celdasDeRelleno": 1,
+      "conceptosDeRelleno": 6,
+      "celdasConTexto": 9,
+      "celdasDeRelleno": 0,
+      "marcasX": 0,
       "imagenesConArchivo": 1,
       "piesDeImagen": 1,
-      "notasDeTabla": 1,
+      "notasDeTabla": 0,
       "apuntes": 1,
-      "bloquesDelCalculo": 1,
-      "nombresDeRenglonConservados": 11
+      "bloquesDelCalculo": 1
+    },
+    "conservado": {
+      "conteo": {
+        "nombresDeRenglon": 15,
+        "conceptosDeRelleno": 30,
+        "celdasDeRelleno": 3,
+        "parrafos": 1,
+        "clavesDeTipo": 2,
+        "unidades": 2,
+        "marcasX": 2,
+        "notasDeTabla": 2
+      },
+      "porDecisionDelOperador": {
+        "marcasX": 2,
+        "notasDeTabla": 2
+      },
+      "textos": [
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Concepto «sin título»",
+          "texto": "<b><i>•Bitácora de mantenimiento del equipo</i></b>"
+        },
+        {
+          "regla": "Nota de tabla (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «COEFICIENTES DE DEPRECIACIÓN»",
+          "texto": "Fuente: tabla de pruebas"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «OBRAS DE PRUEBA (O.A., O.B.)» › renglón 1, columna 2 («Tipo»)",
+          "texto": "O.A."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «OBRAS DE PRUEBA (O.A., O.B.)» › renglón 1, columna 4 («Unidad»)",
+          "texto": "Pieza"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «OBRAS DE PRUEBA (O.A., O.B.)» › renglón 2, columna 2 («Tipo»)",
+          "texto": "O.B."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «OBRAS DE PRUEBA (O.A., O.B.)» › renglón 2, columna 4 («Unidad»)",
+          "texto": "m²"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «CALIFICACIÓN DE PRUEBA» › renglón 1, columna 3 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «CALIFICACIÓN DE PRUEBA» › renglón 2, columna 2 («8»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Nota de tabla (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «CALIFICACIÓN DE PRUEBA»",
+          "texto": "CALIFICACIÓN DE PRUEBA: 8 (BUENA)."
+        }
+      ],
+      "rellenoPorUbicacion": [
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN A VALUAR»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL SOLICITANTE»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «CARACTERÍSTICAS»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL AVALÚO»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «CONCLUSION»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES»",
+          "conceptos": 4,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «ENF. COSTOS» › Bloque «TERRENO»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «ENF. MERCADO VENTA» › Bloque «RESUMEN DEL ENFOQUE DE MERCADO EN VENTA»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «MERCADO RENTAS» › Bloque «RENTA ESTIMADA»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «ENF. INGRESOS» › Bloque «CAPITALIZACIÓN DE RENTAS»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «ENF. INGRESOS» › Bloque «TASA DE CAPITALIZACIÓN»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «ENF. INGRESOS» › Bloque «RESULTADO DEL ENFOQUE DE INGRESOS»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «FOTOGRAFÍAS SUJETO» › Bloque «ANEXO FOTOGRÁFICO DEL SUJETO»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CROQUIS Y FOTO COMP» › Bloque «CROQUIS Y FOTOGRAFÍAS DE COMPARABLES»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONCLUSIÓN» › Bloque «DECLARACIONES Y CERTIFICACIÓN»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO»",
+          "conceptos": 1,
+          "celdas": 3
+        }
+      ]
     },
     "porConsultar": [
       {
@@ -46,19 +195,39 @@
         "detalle": "Título escrito a mano en el recuadro del valor de la carátula."
       },
       {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES» › Tabla «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES»",
-        "detalle": "3 de 3 renglones con texto en 10 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «CARATULA» › Bloque «DATOS DE EMPRESA VALUADORA» › Concepto «Dirección de empresa»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
       },
       {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)»",
-        "detalle": "3 de 3 renglones con texto en 10 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «CARATULA» › Bloque «DATOS DE EMPRESA VALUADORA» › Concepto «Correo de empresa»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Concepto «Grado de terminación de obra»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «ENF. COSTOS» › Bloque «TERRENO» › Concepto «Valor unitario de terreno»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «ENF. COSTOS» › Bloque «RESUMEN DEL ENFOQUE DE COSTOS» › Concepto «Valor de construcciones»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «ENF. COSTOS» › Bloque «RESUMEN DEL ENFOQUE DE COSTOS» › Concepto «Valor físico o directo»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
       },
       {
         "tipo": "Párrafo",
         "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Concepto «sin título»",
-        "detalle": "Texto fijo de 47 caracteres (¿leyenda o redacción de la plantilla?)."
+        "detalle": "Texto fijo de 42 caracteres, largo o con cifras (¿leyenda o redacción de la plantilla?)."
       },
       {
         "tipo": "Fórmula mostrada",
@@ -68,17 +237,17 @@
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «COEFICIENTES DE DEPRECIACIÓN»",
-        "detalle": "3 de 3 renglones con texto en 4 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Notas de tabla",
-        "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «COEFICIENTES DE DEPRECIACIÓN»",
-        "detalle": "1 nota(s) impresas con la tabla («Fuente: …»)."
+        "detalle": "3 celda(s) con texto vaciadas de 3 renglones en 4 columnas (cifras, valores de muestra o tabla de referencia)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «MEDIDAS»",
-        "detalle": "2 de 2 renglones con texto en 2 columnas; 2 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "detalle": "2 celda(s) con texto vaciadas de 2 renglones en 2 columnas (cifras, valores de muestra o tabla de referencia)."
+      },
+      {
+        "tipo": "Tabla con celdas escritas",
+        "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «OBRAS DE PRUEBA (O.A., O.B.)»",
+        "detalle": "4 celda(s) con texto vaciadas de 2 renglones en 6 columnas (cifras, valores de muestra o tabla de referencia)."
       }
     ],
     "caracteresRaros": [
@@ -98,14 +267,15 @@
       }
     ],
     "textosConservadosPorCampo": {
-      "title": 83,
+      "title": 85,
       "headerData.hidden[]": 1,
       "label": 182,
+      "value": 31,
       "sectionLabel": 15,
       "valueFormat": 7,
       "rows[][]": 8,
       "columnKeys[]": 78,
-      "name": 84,
+      "name": 93,
       "layoutSpan": 2,
       "documentRole": 1,
       "pageBreak": 1,
@@ -113,8 +283,18 @@
       "formulaDisplay.align": 1,
       "options[]": 3,
       "rows[].cells.col-estado.value": 3,
+      "rows[].cells.col-vida.value": 1,
       "rows[].cells.col-alfa.formula.expression.operator": 1,
       "schema.columnPresentation.col-alfa.align": 1,
+      "schema.notes[].text": 2,
+      "schema.notes[].position": 2,
+      "rows[].cells.n.value": 2,
+      "rows[].cells.desc.value": 2,
+      "rows[].cells.tipo.value": 2,
+      "rows[].cells.unidad.value": 2,
+      "rows[].cells.g9.value": 1,
+      "rows[].cells.equipo.value": 2,
+      "rows[].cells.g8.value": 1,
       "layoutWidth": 1
     }
   },
@@ -259,7 +439,7 @@
               {
                 "id": "caratula-block-1-datos-del-bien-mueble-concept-2",
                 "label": "Marca",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -271,7 +451,7 @@
               {
                 "id": "caratula-block-1-datos-del-bien-mueble-concept-4",
                 "label": "Número de serie",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -283,7 +463,7 @@
               {
                 "id": "caratula-block-1-datos-del-bien-mueble-concept-6",
                 "label": "País de origen",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -442,7 +622,7 @@
               {
                 "id": "caratula-block-2-datos-del-solicitante-concept-2",
                 "label": "Solicitante",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -454,7 +634,7 @@
               {
                 "id": "caratula-block-2-datos-del-solicitante-concept-4",
                 "label": "Correo",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -552,7 +732,7 @@
               {
                 "id": "caratula-block-3-caracteristicas-del-bien-mueble-concept-2",
                 "label": "Horas de uso (horómetro)",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -564,7 +744,7 @@
               {
                 "id": "caratula-block-3-caracteristicas-del-bien-mueble-concept-4",
                 "label": "Estado de conservación",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -662,7 +842,7 @@
               {
                 "id": "caratula-block-4-datos-del-avaluo-concept-2",
                 "label": "Vigencia de avalúo",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -674,7 +854,7 @@
               {
                 "id": "caratula-block-4-datos-del-avaluo-concept-4",
                 "label": "Propósito del avalúo",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -852,7 +1032,7 @@
               {
                 "id": "caratula-block-6-conclusion-concept-2",
                 "label": "Cifra en letras",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -944,7 +1124,7 @@
         "title": "DATOS",
         "blocks": [
           {
-            "id": "863513bf-64c6-4ba2-bfba-7d72a5cb809e",
+            "id": "6efd038b-cbb6-4193-b2dd-4e3378464225",
             "title": "DATOS",
             "images": [],
             "tables": [],
@@ -971,7 +1151,7 @@
         "title": "INFO TERRENO",
         "blocks": [
           {
-            "id": "31f3a4ad-68d0-4ff6-8b0b-f05b431501fa",
+            "id": "f80ae415-91cc-4ecb-a895-a58b84e5cb6a",
             "title": "INFO TERRENO",
             "images": [],
             "tables": [],
@@ -1013,7 +1193,7 @@
               {
                 "id": "construccion_descripcion_general-concept-2",
                 "label": "Distribución del bien",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -1026,7 +1206,7 @@
               {
                 "id": "construccion_descripcion_general-concept-4",
                 "label": "Estado de conservación",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -1038,7 +1218,7 @@
               {
                 "id": "construccion_descripcion_general-concept-6",
                 "label": "Clase general del bien",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -1050,7 +1230,7 @@
               {
                 "id": "construccion_descripcion_general-concept-8",
                 "label": "Clase de Edificio",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -3257,7 +3437,7 @@
               {
                 "id": "costos-block-1-terreno-concept-4",
                 "label": "Observaciones",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -3853,7 +4033,7 @@
               {
                 "id": "mercadoVenta-block-3-resumen-del-enfoque-de-mercado-en-venta-concept-2",
                 "label": "Valor máximo observado",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -3865,7 +4045,7 @@
               {
                 "id": "mercadoVenta-block-3-resumen-del-enfoque-de-mercado-en-venta-concept-4",
                 "label": "Valor adoptado",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4167,7 +4347,7 @@
               {
                 "id": "mercadoRentas-block-3-renta-estimada-concept-2",
                 "label": "Renta mensual máxima",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4179,7 +4359,7 @@
               {
                 "id": "mercadoRentas-block-3-renta-estimada-concept-4",
                 "label": "Renta mensual adoptada",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4318,7 +4498,7 @@
               {
                 "id": "ingresos-block-1-capitalizacion-de-rentas-concept-2",
                 "label": "Renta anual bruta",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4330,7 +4510,7 @@
               {
                 "id": "ingresos-block-1-capitalizacion-de-rentas-concept-4",
                 "label": "Renta neta anual",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4342,7 +4522,7 @@
               {
                 "id": "ingresos-block-1-capitalizacion-de-rentas-concept-6",
                 "label": "Valor por capitalización",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -4473,7 +4653,7 @@
               {
                 "id": "ingresos-block-2-tasa-de-capitalizacion-concept-2",
                 "label": "Tasa adoptada",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4485,7 +4665,7 @@
               {
                 "id": "ingresos-block-2-tasa-de-capitalizacion-concept-4",
                 "label": "Observaciones",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -4584,7 +4764,7 @@
               {
                 "id": "ingresos-block-3-resultado-del-enfoque-de-ingresos-concept-2",
                 "label": "Valor adoptado",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -4676,7 +4856,7 @@
         "title": "MÉTODOS ALTERNATIVOS",
         "blocks": [
           {
-            "id": "80a5a825-c9e9-4d2a-bf7a-a60fc3fe3e7c",
+            "id": "018c8518-fdd8-4b4d-8d23-774d23783df9",
             "title": "MÉTODOS ALTERNATIVOS",
             "images": [],
             "tables": [],
@@ -4725,7 +4905,7 @@
               {
                 "id": "fotosSujeto-block-1-anexo-fotografico-del-sujeto-concept-2",
                 "label": "Observaciones",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -4833,7 +5013,7 @@
               {
                 "id": "croquisComparables-block-1-croquis-y-fotografias-de-comparables-concept-2",
                 "label": "Observaciones",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -5429,7 +5609,7 @@
               {
                 "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-2",
                 "label": "Alcance del avalúo",
-                "value": "",
+                "value": "......",
                 "enabled": true
               },
               {
@@ -5441,7 +5621,7 @@
               {
                 "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-4",
                 "label": "Fecha de emisión",
-                "value": "",
+                "value": "......",
                 "enabled": true
               }
             ],
@@ -5531,12 +5711,12 @@
         "startOnNewPage": false
       },
       {
-        "id": "seccion-3be256c7-8570-40e0-bc6b-c291b816fb23",
+        "id": "seccion-48f37767-7d0f-4078-9b25-9cc3e195e000",
         "label": "",
         "title": "FICHA TÉCNICA",
         "blocks": [
           {
-            "id": "1d18732e-305a-4534-b92f-86f8f36bb047",
+            "id": "1fa2bcf8-78a6-44c7-927b-c01c1bc561c4",
             "title": "FICHA TÉCNICA DEL EQUIPO",
             "images": [
               {
@@ -5581,7 +5761,7 @@
                       },
                       "col-vida": {
                         "kind": "value",
-                        "value": ""
+                        "value": "......"
                       },
                       "col-total": {
                         "kind": "value",
@@ -5644,7 +5824,14 @@
                       "align": "right",
                       "width": 140
                     }
-                  }
+                  },
+                  "notes": [
+                    {
+                      "text": "Fuente: tabla de pruebas",
+                      "small": true,
+                      "position": "bottom"
+                    }
+                  ]
                 },
                 "columns": [
                   {
@@ -5685,6 +5872,163 @@
                   "Metros"
                 ],
                 "enabled": true
+              },
+              {
+                "id": "tbl-obras",
+                "rows": [
+                  {
+                    "id": "obra-1",
+                    "cells": {
+                      "n": {
+                        "kind": "value",
+                        "value": "1"
+                      },
+                      "cant": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "desc": {
+                        "kind": "value",
+                        "value": "."
+                      },
+                      "tipo": {
+                        "kind": "value",
+                        "value": "O.A."
+                      },
+                      "estado": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "unidad": {
+                        "kind": "value",
+                        "value": "Pieza"
+                      }
+                    }
+                  },
+                  {
+                    "id": "obra-2",
+                    "cells": {
+                      "n": {
+                        "kind": "value",
+                        "value": "2"
+                      },
+                      "cant": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "desc": {
+                        "kind": "value",
+                        "value": "."
+                      },
+                      "tipo": {
+                        "kind": "value",
+                        "value": "O.B."
+                      },
+                      "estado": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "unidad": {
+                        "kind": "value",
+                        "value": "m²"
+                      }
+                    }
+                  }
+                ],
+                "title": "OBRAS DE PRUEBA (O.A., O.B.)",
+                "columns": [
+                  {
+                    "id": "n",
+                    "name": "#"
+                  },
+                  {
+                    "id": "tipo",
+                    "name": "Tipo"
+                  },
+                  {
+                    "id": "desc",
+                    "name": "Descripción"
+                  },
+                  {
+                    "id": "unidad",
+                    "name": "Unidad"
+                  },
+                  {
+                    "id": "cant",
+                    "name": "Cant."
+                  },
+                  {
+                    "id": "estado",
+                    "name": "Conservación"
+                  }
+                ],
+                "enabled": true,
+                "version": 2
+              },
+              {
+                "id": "tbl-calificacion",
+                "rows": [
+                  {
+                    "id": "cal-motor",
+                    "cells": {
+                      "g8": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "g9": {
+                        "kind": "value",
+                        "value": "X"
+                      },
+                      "equipo": {
+                        "kind": "value",
+                        "value": "MOTOR"
+                      }
+                    }
+                  },
+                  {
+                    "id": "cal-chasis",
+                    "cells": {
+                      "g8": {
+                        "kind": "value",
+                        "value": "X"
+                      },
+                      "g9": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "equipo": {
+                        "kind": "value",
+                        "value": "CHASIS"
+                      }
+                    }
+                  }
+                ],
+                "title": "CALIFICACIÓN DE PRUEBA",
+                "schema": {
+                  "zones": [],
+                  "notes": [
+                    {
+                      "text": "CALIFICACIÓN DE PRUEBA: 8 (BUENA).",
+                      "position": "bottom"
+                    }
+                  ]
+                },
+                "columns": [
+                  {
+                    "id": "equipo",
+                    "name": "Equipo"
+                  },
+                  {
+                    "id": "g8",
+                    "name": "8"
+                  },
+                  {
+                    "id": "g9",
+                    "name": "9"
+                  }
+                ],
+                "enabled": true,
+                "version": 2
               }
             ],
             "enabled": true,
@@ -5693,7 +6037,7 @@
                 "id": "ficha-marca",
                 "type": "text",
                 "label": "Marca",
-                "value": "",
+                "value": "..........",
                 "enabled": true
               },
               {
@@ -5705,6 +6049,13 @@
               },
               {
                 "id": "ficha-leyenda",
+                "type": "paragraph",
+                "label": "",
+                "value": "<b><i>•Bitácora de mantenimiento del equipo</i></b>",
+                "enabled": true
+              },
+              {
+                "id": "ficha-parrafo",
                 "type": "paragraph",
                 "label": "",
                 "value": "",
@@ -5782,7 +6133,7 @@
                       "items": [
                         {
                           "type": "concept",
-                          "id": "ficha-formula"
+                          "id": "ficha-parrafo"
                         }
                       ]
                     }
@@ -5793,6 +6144,15 @@
                   "columns": [
                     {
                       "id": "c-2-0",
+                      "items": [
+                        {
+                          "type": "concept",
+                          "id": "ficha-formula"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "c-2-1",
                       "items": [
                         {
                           "type": "concept",
@@ -5835,6 +6195,34 @@
                   "columns": [
                     {
                       "id": "c-5-0",
+                      "items": [
+                        {
+                          "type": "table",
+                          "id": "tbl-obras"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "r-6",
+                  "columns": [
+                    {
+                      "id": "c-6-0",
+                      "items": [
+                        {
+                          "type": "table",
+                          "id": "tbl-calificacion"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "r-7",
+                  "columns": [
+                    {
+                      "id": "c-7-0",
                       "items": [
                         {
                           "type": "image",
@@ -5902,6 +6290,24 @@
                       "rowId": "r-5"
                     }
                   ]
+                },
+                {
+                  "id": "bf-c-r-6",
+                  "items": [
+                    {
+                      "type": "content-row",
+                      "rowId": "r-6"
+                    }
+                  ]
+                },
+                {
+                  "id": "bf-c-r-7",
+                  "items": [
+                    {
+                      "type": "content-row",
+                      "rowId": "r-7"
+                    }
+                  ]
                 }
               ]
             }
@@ -5920,7 +6326,7 @@
         "title": "MAPA COMPARABLES",
         "blocks": [
           {
-            "id": "1e42691a-49e0-4b5f-876d-25f9a85a4a8f",
+            "id": "f290f247-fc12-4acb-83a4-64cf2bd8f963",
             "title": "MAPA COMPARABLES",
             "images": [],
             "tables": [],

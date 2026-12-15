@@ -204,6 +204,21 @@ export function computedFormulaText(content: TableContent | TableV2, rowId: stri
   return `=MAX(${life}${row}-${age}${row};0)`;
 }
 
+/**
+ * The ids of the columns of a capture table whose text the cost approach
+ * reads or writes (description, classification, age, useful life, VUR,
+ * conservation…), all but the unit: a base template keeps nothing written in
+ * them, not even its filler of dots, which would be captured as a datum.
+ */
+export function captureDataColumnIds(table: TableContent | TableV2): string[] {
+  const kind = captureKindOf(table);
+  if (!kind) return [];
+  const { byColumn } = columnMap(ensureTableV2(table), kind);
+  return [...byColumn.entries()]
+    .filter(([, column]) => (column.role === "field" && column.field !== "unit") || column.role === "computed" || column.role === "conservation")
+    .map(([id]) => id);
+}
+
 /** The id of the column of the references of a capture table; null without one. */
 export function captureRefColumnId(content: TableContent | TableV2): string | null {
   const kind = captureKindOf(content);
@@ -303,9 +318,14 @@ function rowRecord(table: TableV2, row: TableRow, kind: CaptureKind, map: Return
   return record;
 }
 
-/** The row's own data (beyond its reference) has something written. */
+/**
+ * The row's own data (beyond its reference) has something written. Its unit
+ * alone, which a base template leaves written to classify the row («Pieza»,
+ * «Lote»), is not yet an installation: a new valuation opens with it and
+ * captures nothing (15 Dec 2026).
+ */
 function rowHasData(table: TableV2, row: TableRow, map: ReturnType<typeof columnMap>): boolean {
-  return [...map.byColumn].some(([columnId, column]) => column.role === "field" && cellText(table, row, columnId) !== "");
+  return [...map.byColumn].some(([columnId, column]) => column.role === "field" && column.field !== "unit" && cellText(table, row, columnId) !== "");
 }
 
 const refOfRow = (table: TableV2, row: TableRow, map: ReturnType<typeof columnMap>) => {
