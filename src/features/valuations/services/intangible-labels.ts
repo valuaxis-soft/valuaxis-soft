@@ -29,8 +29,8 @@ export const INTANGIBLE_REFUSAL_MESSAGE =
 const UNEQUIVOCAL_TERMS = [
   "intangibles?",
   "negocios? en marcha",
-  "valor de (la )?empresas?",
-  "valor del negocio",
+  // A business as what is valued, whatever the noun («Valuación de empresas», «Avalúo del negocio»): the platform does not value businesses (operator, 15 Dec 2026).
+  "(valor(es)?|valuacion(es)?|valoracion(es)?|avaluos?) (de|del|de la|de las|de los|de un|de una) (empresas?|negocios?)",
   "good\\s*will",
   "credito mercantil",
   "plusvalia mercantil",

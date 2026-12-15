@@ -24,7 +24,7 @@ import {
 } from "../src/features/valuations/services/intangible-labels";
 
 const UNEQUIVOCAL = [
-  "Activos intangibles", "INTANGIBLE", "Negocio en marcha", "NEGOCIOS EN MARCHA", "Valor de la empresa", "Valor de empresas",
+  "Activos intangibles", "INTANGIBLE", "Negocio en marcha", "NEGOCIOS EN MARCHA", "Valor de la empresa", "Valor de empresas", "Valuación de empresas", "VALUACIÓN DE LA EMPRESA", "Avalúo del negocio", "Valoración de negocios",
   "Valor del negocio", "Goodwill", "Good will", "Crédito mercantil", "Plusvalía mercantil", "Derechos de autor",
   "Secreto industrial", "Cartera de clientes", "Acuerdo de no competencia", "Nombre de dominio",
 ];
