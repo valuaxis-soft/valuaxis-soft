@@ -8,6 +8,10 @@
  * (`ColumnPresentation.editorMaxWidth`) is cut there, and gives room first
  * when the table does not fit where it is shown, so the actions at the end of
  * the rows stay in reach (video obs1, 14 Dec 2026).
+ *
+ * A column with cells still to fill keeps room to write in a table that
+ * measures only what it holds: a base template arrives with its data empty,
+ * and «Dato» was as wide as its header (15 Dec 2026).
  */
 
 export type EditorColumn = {
@@ -21,15 +25,25 @@ export type EditorColumn = {
   least?: number;
   /** Room beside what it holds (the arrow of a list). */
   extra?: number;
+  /** Cells of it are still blank in a table that measures what it holds: it keeps room to write. */
+  writing?: boolean;
 };
 
 /** The narrowest a capped column gets when the table does not fit: still a few words to tell the rows apart. */
 export const EDITOR_SHRUNK_COLUMN_PX = 160;
 
+/** The least a column with blank cells measures in «Ajustar al contenido»: a name or a short line is written without the cell moving. */
+export const EDITOR_WRITING_COLUMN_PX = EDITOR_SHRUNK_COLUMN_PX;
+
+/** Whether a column still has a cell to fill: what «Ajustar al contenido» would shrink to its header. */
+export const hasBlankCell = (cells: string[]): boolean => cells.some((text) => !text.trim());
+
 /** The width of a column before the room the table has is known. */
 export function editorColumnBase(column: EditorColumn): number {
   const own = column.fixed ?? (column.cap !== undefined ? Math.min(column.content, column.cap) : column.content);
-  return Math.max(own, column.least ?? 0) + (column.extra ?? 0);
+  // A width given by hand stays as typed, and a cap is never passed.
+  const writing = column.writing && column.fixed === undefined ? Math.min(EDITOR_WRITING_COLUMN_PX, column.cap ?? EDITOR_WRITING_COLUMN_PX) : 0;
+  return Math.max(own, column.least ?? 0, writing) + (column.extra ?? 0);
 }
 
 /**
@@ -38,8 +52,9 @@ export function editorColumnBase(column: EditorColumn): number {
  * table fills it, as one printed at the width of the page does.
  *
  * - Too wide: the capped columns that follow their content narrow, in
- *   proportion to what they have over `EDITOR_SHRUNK_COLUMN_PX`; the others
- *   keep theirs and the table scrolls for the rest.
+ *   proportion to what they have over `EDITOR_SHRUNK_COLUMN_PX`, and the
+ *   room to write of a column with blank cells goes back to what it holds;
+ *   the others keep theirs and the table scrolls for the rest.
  * - Room to spare and `stretch`: the columns that follow their content share
  *   it in proportion; one with a width given by hand keeps exactly that width
  *   (unless all have one, and then all grow, as they print).
@@ -51,8 +66,11 @@ export function editorColumnWidths(columns: EditorColumn[], options: { available
   const total = base.reduce((sum, width) => sum + width, 0);
   if (total > available) {
     const floors = columns.map((column, index) => {
-      if (column.fixed !== undefined || column.cap === undefined) return base[index];
-      return Math.min(base[index], Math.max(Math.min(EDITOR_SHRUNK_COLUMN_PX, column.cap), column.least ?? 0) + (column.extra ?? 0));
+      if (column.fixed !== undefined) return base[index];
+      // The room to write never makes a table scroll that fitted without it.
+      const held = column.writing ? editorColumnBase({ ...column, writing: false }) : base[index];
+      if (column.cap === undefined) return held;
+      return Math.min(held, Math.max(Math.min(EDITOR_SHRUNK_COLUMN_PX, column.cap), column.least ?? 0) + (column.extra ?? 0));
     });
     const room = base.map((width, index) => width - floors[index]);
     const give = room.reduce((sum, width) => sum + width, 0);
