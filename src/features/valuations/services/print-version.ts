@@ -202,8 +202,12 @@
  *    option, at its left, so the box takes two lines, as the box beside it,
  *    instead of three («que no queden tres renglones, sino que queden en
  *    dos»; document-table.tsx, ConclusionBox). Before, on a line of its own.
+ * 10. Answer of 15 Dec 2026 («En blanco, como las demás por favor, en la
+ *     tabla de medidas y colindancias»): a cell of «Medidas y colindancias»
+ *     with nothing written prints blank, as the cells of every other table;
+ *     before, «No se proporcionó» (terreno-preview-modules.tsx, BoundaryTable).
  */
-export const CURRENT_PRINT_VERSION = 9;
+export const CURRENT_PRINT_VERSION = 10;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

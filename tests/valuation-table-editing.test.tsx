@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DocumentTable } from "../src/features/valuations/components/document-table";
 import { EditableContentLayout } from "../src/features/valuations/components/editor/editable-content-layout-v2";
 import { TableEditorItem } from "../src/features/valuations/components/editor/table-editor";
+import { PrintVersionProvider } from "../src/features/valuations/components/print-version-context";
 import { TerrenoPreview } from "../src/features/valuations/components/terreno-preview";
 import type { Apartado, TableContent } from "../src/features/valuations/model";
 import {
@@ -14,6 +15,7 @@ import {
   findBoundarySource,
   terrenoSection,
 } from "../src/features/valuations/sections/terreno";
+import { CURRENT_PRINT_VERSION } from "../src/features/valuations/services/print-version";
 import { createHomologationTable, ensureTableV2, moveTableColumnTo, type TableV2 } from "../src/features/valuations/services/table";
 import "./support/ssr-portal-shim";
 
@@ -32,7 +34,8 @@ function boundariesSection(edit: (apartado: Apartado, table: TableV2) => TableV2
   return section;
 }
 
-const printed = (section: ReturnType<typeof boundariesSection>) => renderToStaticMarkup(createElement(TerrenoPreview, { header: null, section }));
+const printed = (section: ReturnType<typeof boundariesSection>, version = CURRENT_PRINT_VERSION) =>
+  renderToStaticMarkup(createElement(PrintVersionProvider, { version }, createElement(TerrenoPreview, { header: null, section })));
 
 /* ------------------------------------------------------------------ */
 /*  Medidas y colindancias                                             */
@@ -47,7 +50,15 @@ test("the table of measures prints as the other tables, with its distances in wh
   assert.doesNotMatch(html, /border-slate-400/, "no header style of its own");
   const [firstRow] = html.match(/<tr[^>]*data-split-table-row[\s\S]*?<\/tr>/g)!;
   assert.deepEqual(firstRow.split("</td>").slice(0, -1).map(text), ["Al Norte:", "Calle Hidalgo", "12.5 m"], "the distance keeps its unit after the move");
-  assert.match(text(html), /Al Sur: No se proporcionó No se proporcionó/, "what was not written says so");
+  // Print rules 10 (15 dic 2026: «En blanco, como las demás»): what was not written prints blank, as in every other table.
+  assert.ok(CURRENT_PRINT_VERSION >= 10);
+  assert.doesNotMatch(html, /No se proporcionó/, "an empty cell prints blank");
+  const rows = html.match(/<tr[^>]*data-split-table-row[\s\S]*?<\/tr>/g)!;
+  assert.deepEqual(rows[1].split("</td>").slice(0, -1).map(text), ["Al Sur:", "", ""], "the row prints, with its empty cells");
+  // A dictamen concluded with rules 9 or 7 (in place) or 6 (the fixed format first) keeps «No se proporcionó».
+  for (const version of [9, 7, 6, 0]) {
+    assert.match(text(printed(section, version)), /Al Sur: No se proporcionó No se proporcionó/, `rules ${version}: what was not written says so`);
+  }
   assert.equal(findBoundaryDistanceColumnId(section.blocks[0].apartados[0].tables[0]), ensureTableV2(section.blocks[0].apartados[0].tables[0]).columns[2].id);
 });
 
