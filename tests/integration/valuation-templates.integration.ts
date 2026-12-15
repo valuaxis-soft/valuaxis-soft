@@ -5,6 +5,10 @@
  * to another section saved and read back in their new place.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { workAsyncStorage, type WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 import { workUnitAsyncStorage, type WorkUnitStore } from "next/dist/server/app-render/work-unit-async-storage.external";
@@ -19,8 +23,9 @@ import { getCostCalculation } from "../../src/features/valuations/calculation/co
 import { createCustomSection } from "../../src/features/valuations/components/workspace/model/content-factories";
 import { initialSectionsFor } from "../../src/features/valuations/components/workspace/model/initial-hydration";
 import { buildSectionsPayload } from "../../src/features/valuations/components/workspace/model/save-payload";
-import type { AppSection, Block } from "../../src/features/valuations/model";
+import type { AppSection, Block, TableContent } from "../../src/features/valuations/model";
 import { getValuationByPublicId } from "../../src/features/valuations/repositories/valuation.repository";
+import { baseTemplateSections, storedBaseTemplateFiles } from "../../src/features/valuations/services/base-template-document";
 import { importableBlocks, type DocumentTemplateContent } from "../../src/features/valuations/services/document-template";
 import { moveBlockToSection, pasteBlock } from "../../src/features/valuations/services/structure-transfer";
 import { templateTexts, textsToReview } from "../../src/features/valuations/services/template-texts";
@@ -649,7 +654,7 @@ test("video 9.11: a firm's template is given to another as its own, without data
   assert.deepEqual(await copyTemplateToOrganization({ templatePublicId: templateId, fromOrganizationId: receiver.organizationId, toOrganizationId: origin.organizationId }), { status: "not-found" });
 });
 
-test("a valuation starts from a base template of the Provider: its structure without data, all of it adaptable; another firm's template is not found", async () => {
+test("a valuation starts from a base template of the Provider: its structure without data, all of it adaptable; another firm's template is not found", async (t) => {
   const fixture = await createValuationFixture();
   const jar = await signIn(fixture);
   const catalogs = await getValuationCreationCatalogs(fixture.organizationId);
@@ -663,6 +668,10 @@ test("a valuation starts from a base template of the Provider: its structure wit
     ...body,
   });
 
+  // The system's structure, whatever files the repository holds: the next test starts one from a file.
+  const files = { ...storedBaseTemplateFiles };
+  Object.assign(storedBaseTemplateFiles, { TERRENO_URBANO_CONSTRUCCION: null, EQUIPO_MAQUINARIA: null });
+  t.after(() => Object.assign(storedBaseTemplateFiles, files));
   for (const [baseTemplate, appraisalClass, essence, kind] of [
     ["TERRENO_URBANO_CONSTRUCCION", "INMUEBLE", "Casa habitación", "CASA_HABITACION"],
     ["EQUIPO_MAQUINARIA", "MAQUINARIA", "Retroexcavadora", "MAQUINARIA_EQUIPO"],
@@ -703,4 +712,232 @@ test("a valuation starts from a base template of the Provider: its structure wit
   assert.equal(refused.status, 400);
   assert.equal((refused.body as { code?: string }).code, "TEMPLATE_MISSING");
   assert.equal((await create({ baseTemplate: "PLANTILLA_INVENTADA" })).status, 400, "only the two base templates");
+});
+
+/** Where the export of the invented template is kept for the unit tests and the screenshots (`UPDATE_BASE_TEMPLATE_FIXTURE=1` writes it again). */
+const BASE_TEMPLATE_FIXTURE = join(__dirname, "..", "fixtures", "plantilla-base-ejemplo.json");
+
+/**
+ * A firm's template as the client prepared his: the structure of a machinery
+ * valuation with dots as filling, captured data, a fixed paragraph, a
+ * reference table, a formula, pictures, a page of the calculation and a
+ * column header written with symbols the PDF's fonts lack. All of it invented.
+ */
+function inventedFirmTemplate(): AppSection[] {
+  const table = {
+    id: "tbl-coeficientes",
+    title: "COEFICIENTES DE DEPRECIACIÓN",
+    version: 2,
+    columns: [{ id: "col-estado", name: "Estado" }, { id: "col-alfa", name: "Coeficiente \u{1D6FC}" }, { id: "col-vida", name: "Vida \uF0B7 años" }, { id: "col-total", name: "\u03A3 Total" }],
+    rows: [
+      { id: "row-1", cells: { "col-estado": { kind: "value", value: "Nuevo" }, "col-alfa": { kind: "value", value: "0.9876" }, "col-vida": { kind: "value", value: "15" }, "col-total": { kind: "value", value: "" } } },
+      { id: "row-2", cells: { "col-estado": { kind: "value", value: "Usado" }, "col-alfa": { kind: "value", value: "0.4321" }, "col-vida": { kind: "value", value: "......" }, "col-total": { kind: "value", value: "" } } },
+      {
+        id: "row-3",
+        cells: {
+          "col-estado": { kind: "value", value: "Suma" },
+          "col-alfa": { kind: "formula", formula: { expression: { type: "binary", operator: "+", left: { type: "operand", operand: { type: "cell", rowId: "row-1", columnId: "col-alfa" } }, right: { type: "operand", operand: { type: "cell", rowId: "row-2", columnId: "col-alfa" } } } } },
+          "col-vida": { kind: "value", value: "" },
+          "col-total": { kind: "value", value: "" },
+        },
+      },
+    ],
+    schema: { zones: [], columnPresentation: { "col-alfa": { width: 140, align: "right" } }, notes: [{ position: "bottom", text: "Fuente: tabla inventada 2026", small: true }] },
+    enabled: true,
+  } as unknown as TableContent;
+  const legacyTable: TableContent = { id: "tbl-medidas", title: "MEDIDAS", columns: ["Lado", "Metros"], rows: [["Norte", "12.50"], ["Sur", "98,765.43"]], enabled: true };
+  const custom = createCustomSection();
+  const own: AppSection = {
+    ...custom,
+    title: "FICHA TÉCNICA",
+    titleEdited: true,
+    blocks: [{
+      ...custom.blocks[0],
+      title: "FICHA TÉCNICA DEL EQUIPO",
+      pageBreak: "new-page",
+      concepts: [
+        { id: "ficha-marca", label: "Marca", value: "..........", type: "text", enabled: true },
+        { id: "ficha-serie", label: "Número de serie", value: "SERIE-INVENTADA-001", type: "text", enabled: true },
+        { id: "ficha-leyenda", label: "", value: "Leyenda fija inventada del despacho de pruebas.", type: "paragraph", enabled: true },
+        { id: "ficha-formula", label: "Depreciación", value: "D = VRN \u00d7 (1 - \u{1D6FC})", type: "paragraph", formulaDisplay: { size: "large", align: "center", legend: "Donde: VRN es el valor inventado" }, enabled: true },
+        { id: "ficha-estado", label: "Estado", value: "Bueno", type: "list", options: ["Bueno", "Regular", "Malo"], enabled: true },
+      ],
+      tables: [table, legacyTable],
+      images: [{ id: "ficha-foto", title: "IMG_0001.jpg", src: "https://deposito-inventado.s3.amazonaws.com/org-1/foto-inventada.jpg", captionText: "Vista inventada del equipo", captionEnabled: true, layoutWidth: "full", enabled: true }],
+    }],
+  };
+  // The system's structure, asked for without a stored file, is what «Nueva plantilla» starts a machinery template with.
+  const sections = baseTemplateSections("EQUIPO_MAQUINARIA", undefined, undefined, null).map((section): AppSection => {
+    const filled = {
+      ...section,
+      blocks: section.blocks.map((block) => ({
+        ...block,
+        concepts: block.concepts.map((concept, index) => ({ ...concept, value: index % 2 ? "......" : `Dato inventado ${index}` })),
+        ...(block.id === "caratula-company-header" ? { valueTitle: "VALOR DE LA MÁQUINA INVENTADA", headerData: { hidden: ["rfc" as const], own: ["nombre" as const], nombre: "Despacho Inventado" } } : {}),
+      })),
+    };
+    if (section.id === "caratula") return { ...filled, documentTitle: "DICTAMEN DE LA MÁQUINA INVENTADA", workingNotes: [{ id: "apunte", src: "/api/archivos/apunte-inventado", title: "Apunte inventado" }] };
+    if (section.id === "mercadoVenta") {
+      return { ...filled, blocks: [...filled.blocks, { id: "motor-mercado-maquinaria-1", title: "COMPARABLES", sectionLabel: "", enabled: true, required: false, concepts: [{ id: "motor-c", label: "Valor unitario", value: "8,500.00", enabled: true }], apartados: [], tables: [], images: [] }] };
+    }
+    return filled;
+  });
+  const conclusion = sections.findIndex((section) => section.id === "conclusion");
+  return [...sections.slice(0, conclusion), own, ...sections.slice(conclusion)];
+}
+
+/** A valuation of a new firm started from a base template, as «Crear avalúo» starts it. */
+async function startFromBaseTemplate(baseTemplate: "TERRENO_URBANO_CONSTRUCCION" | "EQUIPO_MAQUINARIA") {
+  const fixture = await createValuationFixture();
+  const jar = await signIn(fixture);
+  const catalogs = await getValuationCreationCatalogs(fixture.organizationId);
+  const machinery = baseTemplate === "EQUIPO_MAQUINARIA";
+  const kind = machinery ? "MAQUINARIA_EQUIPO" : "CASA_HABITACION";
+  const created = await call(jar, postValuation as Handler, "POST", "/api/avaluos", {
+    title: machinery ? "Torno de prueba" : "Casa de prueba", clientName: "Cliente de Prueba", appraisalTypeId: catalogs.appraisalTypes[0].id,
+    propertyTypeId: (catalogs.propertyTypes.find((type) => type.key?.toUpperCase() === kind) ?? catalogs.propertyTypes[0]).id, operationTypeId: catalogs.operationTypes[0].id,
+    baseTemplate, appraisalClass: machinery ? "MAQUINARIA" : "INMUEBLE", essence: machinery ? "Torno" : "Casa habitación",
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const publicId = (created.body!.data as { publicId: string }).publicId;
+  return { fixture, publicId, sections: await load(publicId, fixture.organizationId) };
+}
+
+test("the client's own template becomes a base template: exported from the database as a structure, kept in a file and started from, without any of its data", async () => {
+  const origin = await createValuationFixture();
+  const catalogs = await getValuationCreationCatalogs(origin.organizationId);
+  const source = inventedFirmTemplate();
+  const name = `PLANTILLA BASE INVENTADA ${origin.publicId.slice(0, 8)}`;
+  const template = await prisma.plantillaAvaluo.create({
+    data: {
+      IdOrganizacion: origin.organizationId,
+      IdTipoAvaluo: catalogs.appraisalTypes[0].id,
+      SNombre: name,
+      versiones: { create: { IdUsuarioCreador: origin.user.id, INumeroVersion: 1, BPublicada: true, DFechaPublicacion: new Date(), JConfiguracionGeneral: { format: 1, includeData: true, includeImages: true, propertyTypeKey: "MAQUINARIA_EQUIPO", sections: source } as object } },
+    },
+    select: { UIdentificadorPublico: true, DFechaModificacion: true },
+  });
+
+  const folder = mkdtempSync(join(tmpdir(), "plantilla-base-"));
+  const script = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", "scripts/ops/exportar-plantilla-base.ts", ...args], { cwd: join(__dirname, "..", ".."), encoding: "utf8" });
+
+  // The list finds it, by firm, and tells it holds data and a picture.
+  const listed = script("--listar", "--org", String(origin.organizationId));
+  assert.equal(listed.status, 0, listed.stderr);
+  const line = listed.stdout.split("\n").find((row) => row.includes(template.UIdentificadorPublico))!.split("\t");
+  assert.deepEqual(line.slice(4), [String(source.length), String(source.reduce((total, section) => total + section.blocks.length, 0)), "sí", "1", name]);
+
+  // Exported by its exact name, to a file; the texts to ask about, to another one.
+  const file = join(folder, "exportada.json");
+  const doubtsFile = join(folder, "dudas.json");
+  const exported = script("--plantilla", name, "--org", String(origin.organizationId), "--salida", file, "--textos-dudosos", doubtsFile);
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.equal(exported.stdout, "", "with --salida nothing is printed");
+  const text = readFileSync(file, "utf8");
+  for (const datum of ["nventad", "98,765.43", "0.9876", "12.50", "SERIE-", "s3.amazonaws", "IMG_0001", "8,500.00", "......", "/api/archivos"]) {
+    assert.ok(!text.includes(datum), `the export holds «${datum}»`);
+  }
+  const result = JSON.parse(text) as {
+    origen: { nombre: string; tipoDeBien: string };
+    reporte: {
+      conteo: Record<string, number>; quitado: Record<string, number>;
+      porConsultar: Array<{ tipo: string; ubicacion: string; texto?: unknown }>;
+      caracteresRaros: Array<{ codigo: string; ubicacion: string; campo: string }>;
+    };
+    plantilla: DocumentTemplateContent;
+  };
+  assert.equal(result.origen.nombre, name);
+  assert.equal(result.origen.tipoDeBien, "MAQUINARIA_EQUIPO");
+  assert.equal(result.reporte.conteo.secciones, source.length);
+  assert.equal(result.reporte.conteo.bloques, source.reduce((total, section) => total + section.blocks.length, 0) - 1, "without the page of the calculation");
+  assert.equal(result.reporte.quitado.bloquesDelCalculo, 1);
+  assert.equal(result.reporte.quitado.imagenesConArchivo, 1);
+  assert.ok(result.reporte.quitado.conceptosDeRelleno > 5 && result.reporte.quitado.conceptosConTexto > 5);
+  // What may be structure is emptied and listed to be asked, without its text.
+  assert.deepEqual(result.reporte.porConsultar.map((doubt) => doubt.tipo).sort(), [
+    "Fórmula mostrada", "Notas de tabla", "Párrafo", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas",
+    "Título del documento", "Título del recuadro del valor",
+  ]);
+  // Two of those tables are the system's, with the rows it names («T-1», «IE-1»…); the other two, the firm's.
+  assert.equal(result.reporte.quitado.nombresDeRenglonConservados, 11);
+  assert.ok(result.reporte.porConsultar.every((doubt) => doubt.texto === undefined));
+  assert.match(readFileSync(doubtsFile, "utf8"), /Leyenda fija inventada del despacho de pruebas/, "the texts to ask about go apart");
+  // The symbols outside Latin-1 and basic Greek, with where they are; sigma is Greek.
+  assert.deepEqual(result.reporte.caracteresRaros.map((found) => [found.codigo, found.ubicacion.split(" › ").slice(-2).join(" › ")]), [
+    ["U+1D6FC", "Tabla «COEFICIENTES DE DEPRECIACIÓN» › Columna 2"],
+    ["U+F0B7", "Tabla «COEFICIENTES DE DEPRECIACIÓN» › Columna 3"],
+  ]);
+
+  // The structure the client wants stays: titles, order, columns, widths, formulas, formats, options, page breaks, what he hid.
+  const own = result.plantilla.sections.find((section) => section.title === "FICHA TÉCNICA")!;
+  assert.equal(result.plantilla.sections.indexOf(own), source.findIndex((section) => section.title === "FICHA TÉCNICA"));
+  const [block] = own.blocks;
+  assert.equal(block.pageBreak, "new-page");
+  assert.deepEqual(block.concepts.map((concept) => [concept.label, concept.type, concept.value]), [["Marca", "text", ""], ["Número de serie", "text", ""], ["", "paragraph", ""], ["Depreciación", "paragraph", ""], ["Estado", "list", ""]]);
+  assert.deepEqual(block.concepts[4].options, ["Bueno", "Regular", "Malo"]);
+  assert.deepEqual(block.concepts[3].formulaDisplay, { size: "large", align: "center" });
+  const [coefficients, measures] = block.tables as unknown as [{ columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }>; schema: Record<string, unknown> }, TableContent];
+  assert.deepEqual(coefficients.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
+  assert.deepEqual(coefficients.rows.map((row) => [row.id, row.cells["col-estado"].value, row.cells["col-alfa"].kind, row.cells["col-alfa"].value]), [
+    ["row-1", "Nuevo", "value", ""], ["row-2", "Usado", "value", ""], ["row-3", "Suma", "formula", undefined],
+  ], "the rows stay with their names, so the formula still reads them; what was written in them goes");
+  assert.deepEqual(coefficients.schema.columnPresentation, { "col-alfa": { width: 140, align: "right" } });
+  assert.equal(coefficients.schema.notes, undefined);
+  assert.deepEqual([measures.columns, measures.rows], [["Lado", "Metros"], [["Norte", ""], ["Sur", ""]]]);
+  assert.deepEqual(block.images.map((image) => [image.title, image.src, image.captionText, image.layoutWidth]), [["", "", undefined, "full"]], "the place of the picture, without it");
+  const header = result.plantilla.sections[0].blocks.find((item) => item.id === "caratula-company-header")!;
+  assert.deepEqual([header.headerData, header.valueTitle], [{ hidden: ["rfc"] }, undefined]);
+  assert.deepEqual(result.plantilla.sections.map((section) => [section.id, section.enabled]), source.map((section) => [section.id, section.enabled]), "the sections, their order and the hidden ones");
+
+  // Reading a template writes nothing.
+  const after = await prisma.plantillaAvaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: template.UIdentificadorPublico }, select: { DFechaModificacion: true, versiones: { select: { JConfiguracionGeneral: true } } } });
+  assert.equal(after.DFechaModificacion.getTime(), template.DFechaModificacion.getTime());
+  assert.equal(JSON.stringify(after.versiones.map((version) => version.JConfiguracionGeneral)).includes("SERIE-INVENTADA-001"), true);
+  if (process.env.UPDATE_BASE_TEMPLATE_FIXTURE) copyFileSync(file, BASE_TEMPLATE_FIXTURE);
+
+  // The file as the platform's base template: a valuation of another firm starts with that structure and none of the data.
+  const before = storedBaseTemplateFiles.EQUIPO_MAQUINARIA;
+  storedBaseTemplateFiles.EQUIPO_MAQUINARIA = JSON.parse(text);
+  try {
+    const { fixture, publicId, sections } = await startFromBaseTemplate("EQUIPO_MAQUINARIA");
+    const shape = (list: AppSection[]) => list.map((section) => [section.title, section.enabled, section.blocks
+      // An empty block of a section of the calculation is the editor's placeholder, not kept by a save.
+      .filter((item) => !item.id.startsWith("motor-") && item.concepts.length + item.apartados.length + item.tables.length + item.images.length > 0).map((item) => [
+      item.title, item.concepts.map((concept) => concept.label), item.apartados.map((apartado) => [apartado.title, apartado.concepts.map((concept) => concept.label)]),
+      item.tables.map((item2) => item2.title), item.images.length,
+    ])]);
+    assert.deepEqual(shape(sections), shape(result.plantilla.sections), "the client's structure, section by section");
+    const stored = JSON.stringify(sections);
+    for (const datum of ["nventad", "98,765.43", "0.9876", "SERIE-", "s3.amazonaws", "IMG_0001", "......"]) assert.ok(!stored.includes(datum), `the valuation holds «${datum}»`);
+    // His carátula takes this valuation's own data, and nothing else is written.
+    const caratula = sections.find((section) => section.id === "caratula")!;
+    const values = caratula.blocks.flatMap((item) => item.concepts.map((concept) => concept.value)).filter(Boolean);
+    assert.ok(values.includes("Torno de prueba") && values.includes("Cliente de Prueba"), JSON.stringify(values));
+    assert.equal(caratula.documentTitle, undefined);
+    // The first save and the next one keep it as it is.
+    await save({ ...fixture, publicId }, sections, publicId);
+    const saved = await load(publicId, fixture.organizationId);
+    assert.deepEqual(shape(saved), shape(sections));
+    const table = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[0] as unknown as { columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }> };
+    assert.deepEqual(table.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
+    // The rows the client named are there to be filled, and the formula reads them.
+    assert.deepEqual(table.rows.map((row) => [row.id, row.cells["col-estado"].value, row.cells["col-alfa"].kind]), [["row-1", "Nuevo", "value"], ["row-2", "Usado", "value"], ["row-3", "Suma", "formula"]]);
+    const measured = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[1] as unknown as { rows: Array<{ cells: Record<string, { value?: string }> }> };
+    assert.deepEqual(measured.rows.map((row) => Object.values(row.cells).map((cell) => cell.value)), [["Norte", ""], ["Sur", ""]]);
+  } finally {
+    storedBaseTemplateFiles.EQUIPO_MAQUINARIA = before;
+  }
+});
+
+test("the definitive base templates kept in the repository start a valuation that saves as it opened", async (t) => {
+  const stored = (["TERRENO_URBANO_CONSTRUCCION", "EQUIPO_MAQUINARIA"] as const).filter((key) => storedBaseTemplateFiles[key] !== null);
+  if (!stored.length) return t.skip("the client's files have not arrived: the base templates are the system's");
+  for (const key of stored) {
+    const { fixture, publicId, sections } = await startFromBaseTemplate(key);
+    const expected = baseTemplateSections(key);
+    assert.deepEqual(sections.map((section) => [section.id, section.title, section.enabled]), expected.map((section) => [section.id, section.title, section.enabled]), key);
+    await save({ ...fixture, publicId }, sections, publicId);
+    const saved = await load(publicId, fixture.organizationId);
+    assert.deepEqual(saved.map((section) => [section.title, section.blocks.map((block) => block.title)]), sections.map((section) => [section.title, section.blocks.map((block) => block.title)]), key);
+  }
 });

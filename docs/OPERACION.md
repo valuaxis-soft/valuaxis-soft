@@ -715,3 +715,37 @@ Medición de campañas del aviso integral, 9.1 (detalle en [LEGAL.md](LEGAL.md),
 - **Eventos:** visita de página, `CompleteRegistration`, `InitiateCheckout` y `Purchase` en Meta; `page_view`, `sign_up`, `begin_checkout` y `purchase` en Google. Para contar conversiones en Google Ads se importan desde Google Analytics o se crean en Ads a partir de esos eventos; no hay etiquetas de conversión por evento en el código.
 - **En Meta, apagar la «Coincidencia avanzada automática»** del píxel (Administrador de eventos → Configuración): lee los formularios para enviar correos y teléfonos, datos que el aviso no lista. El código ya apaga los eventos automáticos (`autoConfig`). En Google Analytics conviene dejar apagadas las «Señales de Google» y la medición mejorada de formularios por la misma razón.
 - Probar en local: poner identificadores de prueba en `.env`, abrir la página, comprobar en las herramientas del navegador (Red) que no sale nada a `facebook` ni a `google` antes de «Aceptar», y que sí sale después. Lo automatiza `tests/e2e/cookie-consent.e2e.ts` (con `E2E_BROWSER` y el servidor arrancado con las dos variables; sin ellas se omite).
+
+## 26. Plantillas base del Proveedor (`scripts/ops/exportar-plantilla-base.ts`)
+
+Las dos plantillas base («Terreno urbano con construcción» y «Equipo y maquinaria») toman su estructura de las plantillas que el cliente preparó en su cuenta (detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md), «Plantillas base del Proveedor»). El script **solo lee**: no escribe en la base ni en el almacenamiento, y lo que imprime es la estructura ya vacía (sin valores, celdas de datos, imágenes ni direcciones de archivos; de las tablas quedan los nombres de los renglones, su primera columna). Se puede correr sin desplegar: se copia al contenedor en marcha.
+
+```bash
+# 1. Copiar el script y su módulo al contenedor (no reconstruye ni reinicia nada)
+cd /opt/apps/valuos/repository && git fetch origin
+git show origin/main:scripts/ops/exportar-plantilla-base.ts > /tmp/exportar-plantilla-base.ts
+git show origin/main:src/features/valuations/services/base-template-row-names.ts > /tmp/base-template-row-names.ts
+docker cp /tmp/exportar-plantilla-base.ts valuos-app:/app/scripts/ops/exportar-plantilla-base.ts
+docker cp /tmp/base-template-row-names.ts valuos-app:/app/src/features/valuations/services/base-template-row-names.ts
+
+# 2. Localizar las plantillas (org, despacho, id público, versión, secciones, bloques, datos, imágenes, nombre)
+docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts --listar
+docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts --listar --org <id>   # solo un despacho
+
+# 3. Exportar cada una, por nombre exacto o por id público; la salida queda en un archivo del servidor
+docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts \
+  --plantilla "PLANTILLA BASE TERRENO CON CONSTRUCCIONES" > /tmp/plantilla-base-terreno-urbano-construccion.json
+docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts \
+  --plantilla "PLANTILLA BASE EQUIPO Y MAQUINARIA" > /tmp/plantilla-base-equipo-maquinaria.json
+
+# 4. Al terminar, quitar del contenedor lo copiado (opcional: un despliegue lo trae de todos modos) y los archivos de /tmp
+docker exec -u root valuos-app rm -f /app/scripts/ops/exportar-plantilla-base.ts
+rm -f /tmp/exportar-plantilla-base.ts /tmp/base-template-row-names.ts
+```
+
+- El resumen (secciones, bloques, lo que se quitó, cuántos casos por consultar y cuántos símbolos raros) sale por la salida de error, así que se ve en la terminal y no ensucia el archivo. Si hay dos plantillas con el mismo nombre, el script no exporta y lista sus id públicos: se repite con `--plantilla <id público>` (y `--org <id>` si hace falta).
+- Si la estructura conservara algo que parece un archivo o una dirección (una liga, un `.jpg`), el script **no exporta** y dice dónde está: se corrige el título en la plantilla o se avisa a desarrollo.
+- **Textos por consultar con el cliente:** `reporte.porConsultar` lista lo que se vació y podría ser redacción de la plantilla (párrafos fijos, tablas de referencia, fórmulas mostradas, notas). Para ver esos textos y enseñárselos, se agrega `--textos-dudosos /tmp/dudas.json` al comando del paso 3: los escribe **dentro del contenedor**, en un archivo aparte que se saca con `docker cp valuos-app:/tmp/dudas.json /tmp/plantilla-base-dudas-<nombre>.json`. Ese archivo **no va al repositorio**.
+- **Dónde van los archivos:** en una rama, cada uno reemplaza al que hoy dice `null`: `src/features/valuations/services/base-template-data/terreno-urbano-construccion.json` y `equipo-maquinaria.json`. Se copian tal cual, sin editarlos a mano.
+- **Cómo verificar antes de fusionar:** `pnpm test` (`tests/base-templates.test.ts` falla si un archivo trae contenido) y `pnpm test:integration` (crea y guarda un avalúo con cada archivo). Luego `pnpm dev`, «Nuevo avalúo» con cada plantilla base: el avalúo abre con las secciones del cliente, sin datos ni imágenes, y guarda sin avisos. Después del despliegue se repite en producción con un avalúo de prueba.
+- En local: `pnpm templates:export-base --listar` y `pnpm templates:export-base --plantilla <id público | nombre> [--org <id>] [--salida <archivo>] [--textos-dudosos <archivo>]`.
