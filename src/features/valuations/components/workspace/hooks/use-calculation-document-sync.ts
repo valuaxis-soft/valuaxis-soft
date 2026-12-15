@@ -19,7 +19,7 @@ import { canConclude, conclusionEngineConfig, conclusionInput, type ConclusionCa
 import { COST_TEMPLATE_BLOCK_IDS, costDocumentBlocks } from "@/features/valuations/calculation/cost-document";
 import { FACTOR_ANNEX_PREFIX, FACTOR_ANNEX_TEMPLATE_BLOCK_IDS, factorJustificationBlocks, marketsInReport } from "@/features/valuations/calculation/factor-justification-document";
 import { costEngineConfig, toCostEngineInput, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
-import { incomeDocumentBlocks, incomeFirstWriting, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
+import { incomeDocumentBlocks, incomeFirstWriting, incomeSectionInReport, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
 import { OWN_RATE_METHOD, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
 import { withOwnRateStarter, withoutUntouchedOwnRateStarter } from "@/features/valuations/calculation/own-rate-blocks";
 import { findMachinerySubjectLife, subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
@@ -194,14 +194,19 @@ export function useCalculationDocumentSync({
   };
 
   /**
-   * `shown`: the income panel is open. An approach never saved writes its
-   * pages then, in place of the template's blocks (or in a section that came
-   * without them, as a base template's does), as long as nothing was
-   * written in those (24 nov 2026: «Bloques de la plantilla», «Por capturar»
-   * and «tasa adoptada» confused the appraiser, and its tables could not be
-   * formatted before the first result). That first writing is not the
-   * appraiser's change: the editor starts from it (`baseline`) instead of
-   * saying «Cambios pendientes» on a first visit.
+   * An approach never saved writes its pages (with dashes where a datum is
+   * missing) on opening, as costs do, when its section goes into the dictamen
+   * (15 dic 2026: «que se muestre… si ellos no quieren uno, que apaguen el
+   * botoncito»; before, only once the section was visited, so the chapter and
+   * its numeral appeared then). They take the place of the template's blocks
+   * (or go in a section that came without them, as a base template's does),
+   * as long as nothing was written in those (24 nov 2026: «Bloques de la
+   * plantilla», «Por capturar» and «tasa adoptada» confused the appraiser,
+   * and its tables could not be formatted before the first result). That
+   * first writing is not the appraiser's change: the editor starts from it
+   * (`baseline`) instead of saying «Cambios pendientes».
+   * `shown`: the income panel is open. A section hidden or left out of the
+   * dictamen writes them then, as before, to capture in their tables.
    */
   // The method the income approach had: choosing «Construye tu propia tasa» puts its starting blocks once (own-rate-blocks.ts).
   const lastIncomeMethod = useRef<string | null>(null);
@@ -212,13 +217,13 @@ export function useCalculationDocumentSync({
     const chose = previous !== null && previous !== calculation.method;
     const own = (section: AppSection) =>
       chose && calculation.method === OWN_RATE_METHOD ? withOwnRateStarter(section) : chose && previous === OWN_RATE_METHOD ? withoutUntouchedOwnRateStarter(section) : section;
-    if (!calculation.configured && (!options.shown || machinery)) return;
+    const incomeSection = sections.find((section) => getCanonicalSectionKey(section.id) === "INGRESOS");
+    if (!calculation.configured && (machinery || !(options.shown || incomeSectionInReport(incomeSection)))) return;
     const input = toIncomeEngineInput(calculation);
     // Without a result the blocks print what was captured and why the value is not there yet, instead of a dash in every line.
     const blocks = input.ok
       ? incomeDocumentBlocks(calculation, computeIncomeApproach(input.input, incomeEngineConfig(calculation)), undefined, { goods: valuedGoodsOf(machinery, vehicle) })
       : incomeDocumentBlocks(calculation, null, input.reason, { goods: valuedGoodsOf(machinery, vehicle) });
-    const incomeSection = sections.find((section) => getCanonicalSectionKey(section.id) === "INGRESOS");
     updateBySection("motor-ingresos", (key, section) =>
       key === "INGRESOS" && (calculation.configured || incomeTemplateUntouched(section))
         ? own(withIncomeBlocks(section, blocks))

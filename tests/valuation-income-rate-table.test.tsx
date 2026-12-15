@@ -20,6 +20,7 @@ import {
   incomeCaptureBlocks,
   incomeDocumentBlocks,
   incomeFirstWriting,
+  incomeSectionInReport,
   incomeTemplateUntouched,
 } from "../src/features/valuations/calculation/income-document";
 import { DEFAULT_ANNUITY, DEFAULT_DEDUCTIONS, DEFAULT_MARKET_RATE, toIncomeEngineInput, type IncomeCalculationDto } from "../src/features/valuations/calculation/income-types";
@@ -212,6 +213,21 @@ test("the template's income blocks give way to the pages only while nothing was 
   const own = { ...template("").blocks[0], id: "block-own", concepts: [{ id: "own-c", label: "Nota", value: "Texto del valuador", enabled: true }] };
   assert.equal(incomeFirstWriting({ blocks: [own] }), true, "a block of the appraiser's is not the income pages");
   assert.equal(incomeFirstWriting({ blocks: [own, ...incomeDocumentBlocks(tch, resultOf(tch))] }), false);
+});
+
+test("an income approach never saved writes its pages on opening only where its section goes into the dictamen", () => {
+  // 15 dic 2026: «Enfoque de ingresos se imprime si desean que imprima, si no se ocultan»: before, the chapter and
+  // its numeral appeared only once the section was visited.
+  const income = { id: "ingresos", enabled: true };
+  assert.equal(incomeSectionInReport(income), true);
+  // Hidden, by the appraiser or by its template («ENF. INGRESOS · oculta» of the machinery one): it does not start printing.
+  assert.equal(incomeSectionInReport({ ...income, enabled: false }), false);
+  // «Agregar al informe valuatorio» off, which is «Quitar este enfoque» too.
+  assert.equal(incomeSectionInReport({ ...income, excludedFromReport: ["ingresos"] }), false);
+  assert.equal(incomeSectionInReport({ ...income, excludedFromReport: ["costos"] }), true, "another approach's switch is not this one's");
+  // Deleted from the tab strip, or a document without the section.
+  assert.equal(incomeSectionInReport({ ...income, removed: true }), false);
+  assert.equal(incomeSectionInReport(undefined), false);
 });
 
 test("the rate tables print whole on one page: they move to the next page instead of breaking after PROYECTO", () => {
