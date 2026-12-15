@@ -14,6 +14,7 @@ const allowedInternalPrefixes = [
   "/publicaciones",
   "/soporte",
   "/suscripcion",
+  "/tutoriales",
   "/workspace",
 ] as const;
 

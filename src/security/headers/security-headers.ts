@@ -113,7 +113,28 @@ const CAMPAIGN_TAG_SOURCES: Record<string, string[]> = {
   "frame-src": ["'self'", "https://td.doubleclick.net", "https://www.googletagmanager.com"],
 };
 
-export function contentSecurityPolicy(options: { development: boolean; nonce: string; googleMaps?: boolean; campaignTags?: boolean }) {
+/**
+ * The one frame «Tutoriales» may mount: a video from YouTube's
+ * privacy-enhanced domain, and only after the person asks for it. No script,
+ * image or font of YouTube's is allowed in the page itself; 'self' keeps the
+ * frames the app had under default-src.
+ */
+const TUTORIAL_VIDEO_SOURCES: Record<string, string[]> = {
+  "frame-src": ["'self'", "https://www.youtube-nocookie.com"],
+};
+
+const TUTORIALS_PAGE = /^\/tutoriales(?:\/|$)/;
+
+/**
+ * «Tutoriales» (/tutoriales), the only page whose document may frame a
+ * YouTube video, and only while the player is on (TUTORIALS_EMBED_ENABLED;
+ * the proxy decides). Every other page keeps its policy.
+ */
+export function tutorialsPage(pathname: string) {
+  return TUTORIALS_PAGE.test(pathname);
+}
+
+export function contentSecurityPolicy(options: { development: boolean; nonce: string; googleMaps?: boolean; campaignTags?: boolean; tutorialVideos?: boolean }) {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": [
@@ -135,7 +156,7 @@ export function contentSecurityPolicy(options: { development: boolean; nonce: st
     "form-action": ["'self'"],
     "object-src": ["'none'"],
   };
-  const extra = [...(options.googleMaps ? [GOOGLE_MAPS_SOURCES] : []), ...(options.campaignTags ? [CAMPAIGN_TAG_SOURCES] : [])];
+  const extra = [...(options.googleMaps ? [GOOGLE_MAPS_SOURCES] : []), ...(options.campaignTags ? [CAMPAIGN_TAG_SOURCES] : []), ...(options.tutorialVideos ? [TUTORIAL_VIDEO_SOURCES] : [])];
   for (const group of extra) {
     for (const [name, sources] of Object.entries(group)) {
       directives[name] = [...new Set([...(directives[name] ?? []), ...sources])];

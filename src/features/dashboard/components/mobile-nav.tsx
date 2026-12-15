@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { Bug, LifeBuoy, LogOut, Menu, Newspaper, Plus, UsersRound, X } from "lucide-react";
+import { Bug, CirclePlay, LifeBuoy, LogOut, Menu, Newspaper, Plus, UsersRound, X } from "lucide-react";
 import { useState } from "react";
 
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
@@ -14,6 +14,7 @@ import { Avatar, roleLabel } from "@/features/dashboard/components/user-menu";
 import { BLOG_ADMIN_HREF } from "@/features/blog/blog-categories";
 import { OPERATOR_USER_DIRECTORY_HREF } from "@/features/operator/operator-access";
 import { OPERATOR_FAILURE_REPORTS_HREF, SUPPORT_HREF } from "@/features/support/support-contact";
+import { TUTORIALS_HREF } from "@/features/tutorials/tutorial-catalog";
 import { NEW_VALUATION_HREF, type AppNavigation, type NavItem, type NavKey } from "@/features/dashboard/navigation";
 import { cn } from "@/lib/utils";
 
@@ -120,6 +121,17 @@ export function MobileNav({
                 <span className="min-w-0 flex-1">
                   <span className="block">Ayuda y soporte</span>
                   <span className="block truncate text-xs font-normal text-muted-foreground">Correo, WhatsApp y reportar una falla</span>
+                </span>
+              </Link>
+              <Link
+                href={TUTORIALS_HREF}
+                onClick={() => setOpen(false)}
+                className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <CirclePlay className="size-5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block">Tutoriales</span>
+                  <span className="block truncate text-xs font-normal text-muted-foreground">Videos paso a paso, por tema</span>
                 </span>
               </Link>
               {operator ? (

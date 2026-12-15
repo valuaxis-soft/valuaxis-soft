@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Clock, Mail, MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { CirclePlay, Clock, Mail, MessageCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardHeader } from "@/features/dashboard/components/header";
 import { PageContainer, PageHeader } from "@/features/dashboard/components/page-header";
@@ -10,6 +11,7 @@ import { FailureReportForm } from "@/features/support/components/failure-report-
 import { FailureReportList } from "@/features/support/components/failure-report-list";
 import { listFailureReports } from "@/features/support/failure-report.service";
 import { SUPPORT_HOURS, SUPPORT_HREF, supportContact } from "@/features/support/support-contact";
+import { TUTORIALS, TUTORIALS_HREF } from "@/features/tutorials/tutorial-catalog";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { env } from "@/lib/env";
 import { requireSession } from "@/security/guards/require-session";
@@ -65,6 +67,11 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                 <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
                 <span className="font-medium">Atención personal:</span>
                 <span>{SUPPORT_HOURS}</span>
+              </p>
+              <p className="flex items-center gap-2" data-support-tutorials="">
+                <CirclePlay className="size-4 text-muted-foreground" aria-hidden="true" />
+                <span className="font-medium">Tutoriales:</span>
+                <Link className="text-primary underline-offset-2 hover:underline" href={TUTORIALS_HREF}>{TUTORIALS.length} videos paso a paso, por tema</Link>
               </p>
             </CardContent>
           </Card>
