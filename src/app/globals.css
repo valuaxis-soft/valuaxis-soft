@@ -212,11 +212,12 @@ article[data-document-page] .light,
 @theme inline {
   /* IBM Plex Sans for the interface and figures, Fraunces for display titles.
      The appraisal document keeps Geist (see the document rule below). */
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  /* 'Symbols STIX Two' (document-fonts.ts) holds only U+1D400–1D7FF, the math letters pasted from Word. */
+  --font-sans: var(--font-plex-sans), 'Symbols STIX Two', ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --font-heading: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
-  --font-document: var(--font-geist-sans), Arial, sans-serif;
+  --font-document: var(--font-geist-sans), Arial, 'Symbols STIX Two', sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

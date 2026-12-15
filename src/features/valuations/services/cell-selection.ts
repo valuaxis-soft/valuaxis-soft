@@ -11,6 +11,7 @@
  * header row when the grid has one. The title is apart, a flag. Pure
  * TypeScript: no React, no DOM.
  */
+import { foldPastedSymbols } from "./pasted-symbols";
 
 export type GridPoint = { row: number; col: number };
 
@@ -150,7 +151,8 @@ export function parseTabularText(text: string): string[][] {
   let row: string[] = [];
   let cell = "";
   let index = 0;
-  const source = text.replace(/\r\n?/g, "\n");
+  // The math letters of Word and Excel come in as plain ones, as in a field (pasted-symbols.ts).
+  const source = foldPastedSymbols(text.replace(/\r\n?/g, "\n"));
   let atCellStart = true;
   while (index < source.length) {
     const char = source[index];

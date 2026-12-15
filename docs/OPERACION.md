@@ -87,6 +87,14 @@ Con eso, el Dockerfile del servidor queda sin uso: los cambios a la imagen entra
 
 La imagen incluye Chromium (`CHROMIUM_PATH=/usr/bin/chromium`) para generar el dictamen en PDF en el servidor; pesa alrededor de 2.6 GB. No hace falta ninguna variable nueva en `production.env`.
 
+**Fuentes del PDF.** El dictamen trae sus propias letras (Geist y las que elige el valuador, servidas desde nuestro dominio); lo que esas no tienen lo dibuja Chromium con las fuentes del sistema de la imagen: `fonts-liberation` (hace de Arial; trae griego) y `fonts-dejavu-core` (flechas, operadores, superíndices). Un carácter que no está en ninguna sale como un recuadro con una X. Así salieron el 14 dic 2026 las letras de una fórmula pegada de Word (𝜏, 𝜑, 𝜇: «Mathematical Alphanumeric Symbols», U+1D400–1D7FF), y por eso el documento lleva una fuente propia solo para ese bloque (ver [VALUATION_SECTIONS](VALUATION_SECTIONS.md), «Letras de fórmulas pegadas de Word o Excel»). Para saber qué fuente del sistema cubre un carácter dentro de la imagen (códigos en hexadecimal):
+
+```bash
+docker run --rm --entrypoint sh devpware/valuos:local -c 'for c in 3bc 3c4 2264 1d70f f074 2705; do printf "U+%s: " $c; fc-list ":charset=$c" family | sort -u | head -1 | grep . || echo "(ninguna)"; done'
+```
+
+«(ninguna)» quiere decir que el carácter solo se imprime si lo trae una fuente del documento. Hoy salen sin fuente del sistema U+1D70F (lo cubre la fuente del documento), los caracteres privados de la fuente Symbol de Word (U+F020–F0FF, que ninguna fuente puede dibujar: el editor los convierte al escribirlos o pegarlos) y los emojis (✅ U+2705): un emoji en un texto del avalúo se imprime como recuadro. No se instaló `fonts-noto-core` para cubrirlos: en la prueba cambiaba el dibujo de más de 500 caracteres que hoy ya se imprimen (superíndices, griego extendido, ℃, №), y un avalúo concluido debe imprimirse igual. Si se agrega un paquete de fuentes a la imagen, comparar antes y después con las fuentes exactas de producción (un contenedor `node:24-bookworm-slim` con los mismos paquetes de `deployment/Dockerfile.production`).
+
 ## 3. Actualizaciones del sistema y reinicio
 
 Se hizo así el 28 de septiembre de 2026 (37 paquetes, kernel 6.8.0-136 → 142). La plataforma estuvo fuera unos 2 minutos, durante el reinicio. Hacerlo en un horario de poco uso y avisar al cliente antes.

@@ -139,6 +139,7 @@ import { removedCoverImage, shownCoverImage } from "@/features/valuations/servic
 import { withTextsReviewed } from "@/features/valuations/services/template-texts";
 import { TemplateCalculationNote, TemplateEditingNotice, type TemplateEditing } from "./template-editing";
 import { useNoAutofill } from "../editor/no-autofill";
+import { usePlainSymbols } from "../editor/plain-symbols";
 import { HeaderDatesProvider } from "../editor/header-date-notice";
 import { headerDatesOf, valuationDateBeforeToday } from "@/features/valuations/services/header-dates";
 import { todayInMexico } from "@/features/valuations/calculation/comparable-card";
@@ -205,6 +206,8 @@ export function ValuationWorkspace({
   const router = useRouter();
   // Chrome offers no history under the fields of the editor (video 7.3).
   useNoAutofill();
+  // The math letters pasted from Word or Excel enter as plain ones (14 Dec 2026).
+  usePlainSymbols();
   const {
     editorPanelRef,
     previewPanelRef,
