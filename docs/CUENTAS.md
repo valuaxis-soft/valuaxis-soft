@@ -97,6 +97,8 @@ Cada paso de cada estado queda además en la auditoría (`ACCOUNT_SUSPENSION_NOT
 
 Cada avalúo concluido se conserva **durante su vigencia** (la «vigencia» de su carátula), **máximo doce meses desde su conclusión** (Términos 14.5; Aviso de privacidad integral 8.3, punto 3). Una vigencia anterior o igual a la conclusión no cuenta: aplican los doce meses (`retentionExpiry`). Confirmado por el operador el 12 dic 2026 («si los términos dicen 12 meses, 12 meses»); el código que suprime volvió del PR #168.
 
+**En pantalla:** la lista de avalúos (`/avaluos`, también «Archivados»; no la papelera) lleva siempre, bajo el título, el aviso «Los avalúos concluidos se conservan durante su vigencia, máximo 12 meses desde su fecha de conclusión; después se suprimen. Descarga y resguarda siempre tu PDF y tu memoria de cálculo.» (`retention-notice.tsx`; los meses salen de `RETENTION_MAX_MONTHS`). Lo pidió el cliente el 15 dic 2026; dice lo mismo que los Términos 14.5 y no se cierra.
+
 `pnpm valuations:retention` (OPERACION.md §21), una vez al día, **apagada por omisión**:
 
 1. **Aviso, treinta días naturales antes.** Correo `GUARDA_POR_VENCER` a la persona responsable del avalúo (o a quien lo creó) para que descargue o respalde su Reporte, su Memoria de cálculo con las fichas de los Comparables y las imágenes y demás evidencia; dice el día en que se suprime y que la evidencia que deba conservar por sus obligaciones profesionales corre a su cargo (la plataforma no es depositaria). Va a todo avalúo concluido, también si su cuenta está inactiva o dada de baja (el correo le dice que la reactive para descargarlo) o si está en la papelera.
