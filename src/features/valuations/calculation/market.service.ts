@@ -181,7 +181,30 @@ export type ReusedComparableEvidence = {
   screenshot?: StoredComparablePhoto | null;
   folio?: number | null;
   dataUpdatedAt?: Date | null;
+  /** The market it was captured in: its price is of that market's operation (`withoutPriceOfOtherOperation`). */
+  type?: ComparableType;
 };
+
+/**
+ * A sale brought to a market of rents, or a rent to one of sales (audio of 15
+ * Dec 2026: the same house may be for sale and for rent, and a comparable in
+ * one calculation is used in the other): its price is of the other operation
+ * and is never taken as this market's. It comes without price and the
+ * appraiser writes the one that applies; the market it comes from keeps its own.
+ */
+export function withoutPriceOfOtherOperation<T extends Pick<ComparableInputPayload, "price" | "operationType" | "listingDetails" | "formulas">>(
+  values: T, from: ComparableType | undefined, to: ComparableType,
+): T {
+  if (!from || isRentComparableType(from) === isRentComparableType(to)) return values;
+  const { price: _formula, ...formulas } = values.formulas ?? {};
+  return {
+    ...values,
+    price: null,
+    operationType: isRentComparableType(to) ? "RENTA" : "VENTA",
+    ...(values.listingDetails ? { listingDetails: { ...values.listingDetails, priceInCurrency: null } } : {}),
+    ...(values.formulas ? { formulas } : {}),
+  };
+}
 
 
 export async function comparableTypeId(tx: Tx, type: ComparableType) {
@@ -1169,6 +1192,7 @@ export function reusedEvidenceOf(row: {
   JPublicacionSnapshot: Prisma.JsonValue | null;
   DFechaActualizacionDatos: Date;
   propiedad: { IFolioComparable: number | null };
+  tipoComparable?: { SClave: string };
 }): ReusedComparableEvidence {
   const photos = (Array.isArray(row.JImagenesSnapshot) ? row.JImagenesSnapshot : []).flatMap((item) => {
     const photo = asRecord(item as Prisma.JsonValue);
@@ -1177,11 +1201,13 @@ export function reusedEvidenceOf(row: {
       : [];
   });
   const screenshot = storedScreenshot(row.JPublicacionSnapshot);
+  const type = COMPARABLE_TYPES.find((item) => item === row.tipoComparable?.SClave);
   return {
     photos,
     screenshot: screenshot ? { key: screenshot.key, title: screenshot.title } : null,
     folio: row.propiedad.IFolioComparable,
     dataUpdatedAt: row.DFechaActualizacionDatos,
+    ...(type ? { type } : {}),
   };
 }
 
@@ -1191,20 +1217,21 @@ export function reusedEvidenceOf(row: {
  * where it came from. The source is read only within the user's organization;
  * factors depend on the subject and are rated again.
  */
-async function reusedInput(tx: Tx, organizationId: number, sourceId: string) {
+async function reusedInput(tx: Tx, organizationId: number, sourceId: string, type?: ComparableType) {
   const source = await tx.comparableAvaluo.findFirst({
     where: { UIdentificadorPublico: sourceId, ...inFirmBase(organizationId) },
-    include: { ...comparableInclude, avaluo: { select: { SFolio: true } } },
+    include: { ...comparableInclude, avaluo: { select: { SFolio: true } }, tipoComparable: { select: { SClave: true } } },
   });
   if (!source) throw new ValuationWorkflowError("Comparable no encontrado", 404);
   const { formulas, ...values } = comparableFormValues(await toComparableDto(source, false));
-  const payload: ComparableInputPayload = {
+  const reused = reusedEvidenceOf(source);
+  const captured: ComparableInputPayload = {
     ...withProvenance(values, "Comparables del despacho", source.avaluo ? `avalúo ${source.avaluo.SFolio}` : null),
     // The factors stay behind, and so do their formulas.
     formulas: Object.fromEntries(Object.entries(formulas ?? {}).filter(([path]) => !path.startsWith("factors."))),
     factors: [],
   };
-  return { payload, reused: reusedEvidenceOf(source) };
+  return { payload: type ? withoutPriceOfOtherOperation(captured, reused.type, type) : captured, reused };
 }
 
 /** The day a capture's data is from: when its listing was consulted, else its offer, else today. */
@@ -1218,14 +1245,14 @@ export const capturedDay = (payload: Pick<ComparableInputPayload, "consultedOn" 
  * and its validity starts again. When the base's data is the more recent
  * (an import of an older offer), the base's comparable is used as it is.
  */
-async function mergedInput(tx: Tx, organizationId: number, sourceId: string, payload: ComparableInputPayload, options: { update?: boolean } = {}) {
+async function mergedInput(tx: Tx, organizationId: number, sourceId: string, payload: ComparableInputPayload, options: { update?: boolean; type?: ComparableType } = {}) {
   const source = await tx.comparableAvaluo.findFirst({
     where: { UIdentificadorPublico: sourceId, ...inFirmBase(organizationId) },
     include: { propiedad: { select: { IFolioComparable: true } } },
   });
   if (!source) throw new ValuationWorkflowError("Comparable no encontrado", 404);
   // An import keeps the most recent; «actualizar los datos de su ficha», chosen in the card, always takes the capture.
-  if (!options.update && todayInMexico(source.DFechaActualizacionDatos) > capturedDay(payload)) return reusedInput(tx, organizationId, sourceId);
+  if (!options.update && todayInMexico(source.DFechaActualizacionDatos) > capturedDay(payload)) return reusedInput(tx, organizationId, sourceId, options.type);
   const { dataUpdatedAt: _kept, ...evidence } = reusedEvidenceOf(source);
   return { payload, reused: evidence };
 }
@@ -1233,7 +1260,7 @@ async function mergedInput(tx: Tx, organizationId: number, sourceId: string, pay
 export async function reuseComparable(publicId: string, user: AuthUser, type: ComparableType, sourceId: string) {
   return prisma.$transaction(async (tx) => {
     const { avaluo, versionId } = await writableVersion(tx, publicId, user);
-    const { payload, reused } = await reusedInput(tx, user.organizationId, sourceId);
+    const { payload, reused } = await reusedInput(tx, user.organizationId, sourceId, type);
     const typeId = await comparableTypeId(tx, type);
     // Once per market (video 9.4, 04:21: the same pin added twice from the map entered twice).
     if (reused.folio !== null && reused.folio !== undefined && await tx.comparableAvaluo.findFirst({
@@ -1272,9 +1299,9 @@ export async function importComparableIds(publicId: string, user: AuthUser, type
     for (const entry of payloads) {
       // A row of an import the appraiser answered with "Usar el existente" or "Es el mismo".
       const { payload, reused, review } = "reuseFrom" in entry
-        ? { ...await reusedInput(tx, user.organizationId, entry.reuseFrom), review: null }
+        ? { ...await reusedInput(tx, user.organizationId, entry.reuseFrom, type), review: null }
         : "mergeInto" in entry
-          ? { ...await mergedInput(tx, user.organizationId, entry.mergeInto, entry.payload), review: entry.review ?? null }
+          ? { ...await mergedInput(tx, user.organizationId, entry.mergeInto, entry.payload, { type }), review: entry.review ?? null }
           : (({ reused: evidence, review: brought, ...captured }) => ({ payload: captured, reused: evidence, review: brought ?? null }))(entry);
       ids.push(await insertComparable(tx, { kind: "valuation", avaluo, versionId, typeId }, user, type, payload, reused, review));
     }

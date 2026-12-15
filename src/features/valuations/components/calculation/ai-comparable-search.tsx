@@ -140,11 +140,16 @@ export function roundSubject(round: Pick<WebSearchRoundDto, "type" | "kind" | "t
   return words.charAt(0).toLocaleUpperCase("es-MX") + words.slice(1);
 }
 
+/** The listing is already a comparable of this market: there it is not added twice; in any other market it is. */
+export const inThisMarket = (candidate: Pick<WebSearchCandidateDto, "existing">, type: ComparableType) => Boolean(candidate.existing?.markets.includes(type));
+
 /**
- * Whether a listing found in a search can become a comparable of this market:
- * a search of any market of the valuation serves another of the same
- * operation (video 9.5: the houses searched from «Terrenos en venta» are for
- * «Inmuebles en venta»), never a sale for a rent.
+ * Whether a search was made for this market's operation. A search of any
+ * market of the valuation serves any other (video 9.5: the houses searched
+ * from «Terrenos en venta» are for «Inmuebles en venta»; audio of 15 Dec 2026:
+ * the same house may be for sale and for rent); from the other operation the
+ * heading says so, because the card is created without that price. The
+ * machinery panel still takes only the offers of its own operation.
  */
 export const sameOperation = (round: Pick<WebSearchRoundDto, "type">, type: ComparableType) => isRentComparableType(round.type) === isRentComparableType(type);
 
@@ -202,13 +207,15 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
     return map;
   }, [rounds]);
   /**
-   * Listings of a search of the other operation are shown, not used here; one
-   * whose page nobody could read is used once the appraiser confirmed it.
+   * A listing of any search of the valuation is used in a market, also one
+   * found for the other operation (its card is created without that price);
+   * in the machinery panel, only those of its operation. One whose page nobody
+   * could read is used once the appraiser confirmed it.
    */
   const usableHere = useCallback((candidate: WebSearchCandidateDto) => {
     const found = roundOf.get(candidate.key);
-    return (!found || sameOperation(found, type)) && (!needsLiveConfirmation(candidate) || liveConfirmed.has(candidate.key));
-  }, [liveConfirmed, roundOf, type]);
+    return (target !== "machinery" || !found || sameOperation(found, type)) && (!needsLiveConfirmation(candidate) || liveConfirmed.has(candidate.key));
+  }, [liveConfirmed, roundOf, target, type]);
   /** «Lo abrí y sigue publicado»: unmarking it also takes the listing out of the chosen ones. */
   const confirmLive = useCallback((key: string, confirmed: boolean) => {
     setLiveConfirmed((current) => {
@@ -369,15 +376,18 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
   }, []);
 
   const create = useCallback(async (): Promise<MarketCalculationDto | null> => {
-    const chosen = candidates.filter((candidate) => selected.has(candidate.key) && !candidate.existing?.inValuation && usableHere(candidate));
+    const chosen = candidates.filter((candidate) => selected.has(candidate.key) && !inThisMarket(candidate, type) && usableHere(candidate));
     if (!chosen.length) return null;
     setCreating(true);
     try {
       const result = await api.ai.addWebListings(valuationId, type, chosen.map(candidateInputOf), kindOfChosen(chosen));
       setQuota(result.quota);
       const keys = new Set(chosen.map((candidate) => candidate.key));
-      // They are in the valuation now: shown as such, and not offered again.
-      markUsed(keys, (candidate) => ({ comparableId: candidate.existing?.comparableId ?? "", folio: candidate.existing?.folio ?? null, inValuation: true }));
+      // They are in this market now: shown as such, and not offered again here.
+      markUsed(keys, (candidate) => ({
+        comparableId: candidate.existing?.comparableId ?? "", folio: candidate.existing?.folio ?? null, inValuation: true,
+        markets: [...new Set([...(candidate.existing?.markets ?? []), type])],
+      }));
       setSelected(new Set());
       // The images pasted for each listing go to the comparable it became, through the routes of the form.
       let calculation = result.calculation;
@@ -440,7 +450,7 @@ export function useAiComparableSearch(valuationId: string, type: ComparableType,
       const byUrl = new Map(result.items.map((item) => [item.url, item]));
       markUsed(keys, (candidate) => {
         const item = byUrl.get(candidate.url);
-        return item ? { comparableId: item.comparableId, folio: item.folio, inValuation: false } : candidate.existing;
+        return item ? { comparableId: item.comparableId, folio: item.folio, inValuation: false, markets: candidate.existing?.markets ?? [] } : candidate.existing;
       });
       setSelected(new Set());
       for (const candidate of chosen) {
@@ -561,8 +571,8 @@ export function AiComparableSearchPanel({
     setSort((current) => (current?.key !== key ? { key, direction: "asc" } : current.direction === "asc" ? { key, direction: "desc" } : null));
 
   // In the machinery panel a listing already in the base can be added again as an offer; in a market, not twice.
-  // A listing of a search of the other operation (a sale, in a market of rents) stays in the history, not chosen here.
-  const usable = (candidate: WebSearchCandidateDto) => search.usableHere(candidate) && (machinery ? true : !candidate.existing?.inValuation);
+  // One another market of the valuation has is chosen here too (audio of 15 Dec 2026): only this market's own are taken.
+  const usable = (candidate: WebSearchCandidateDto) => search.usableHere(candidate) && (machinery ? true : !inThisMarket(candidate, type));
   const selectable = candidates.filter(usable);
   const chosen = selectable.filter((candidate) => selected.has(candidate.key));
   const toggle = (key: string, checked: boolean) =>
@@ -611,7 +621,8 @@ export function AiComparableSearchPanel({
   // «Buscar N más» never asks for more than the places left.
   const counts = Array.from({ length: Math.min(setup.batch, left) }, (_, index) => index + 1);
   const asking = Math.min(search.count, left);
-  const tooMany = !machinery && chosen.length > Math.max(0, quota.cap - quota.cards);
+  // One another market of the valuation already has is the same comparable with AI, not one more of the 25.
+  const tooMany = !machinery && chosen.filter((candidate) => !candidate.existing?.markets.length).length > Math.max(0, quota.cap - quota.cards);
   return (
     <>
       <div className="grid gap-1 rounded-md border bg-muted/40 p-3 text-xs" data-ai-quota>
@@ -796,9 +807,14 @@ export function AiComparableSearchPanel({
                           <span className="text-muted-foreground tabular-nums">· {searchedAt(group.round.searchedAt)} · {group.round.found} de {group.round.count} anuncio{group.round.count === 1 ? "" : "s"}</span>
                         </span>
                         <span className="mt-0.5 block text-muted-foreground">Lo que se pidió: «{group.round.request}»</span>
-                        {!sameOperation(group.round, type) ? (
+                        {sameOperation(group.round, type) ? null : machinery ? (
                           <span className="mt-0.5 block text-highlight-strong">Son anuncios en {isRentComparableType(group.round.type) ? "renta" : "venta"}: úsalos desde un mercado {isRentComparableType(group.round.type) ? "de rentas" : "de venta"}.</span>
-                        ) : null}
+                        ) : (
+                          <span className="mt-0.5 block text-highlight-strong" data-ai-other-operation>
+                            Son anuncios en {isRentComparableType(group.round.type) ? "renta" : "venta"}: puedes usarlos aquí, pero su ficha se crea sin precio.
+                            {" "}Captura {isRentComparableType(type) ? "la renta mensual" : "el precio de venta"} si el anuncio {isRentComparableType(type) ? "la" : "lo"} publica.
+                          </span>
+                        )}
                       </td>
                     </tr>
                     {!group.rows.length ? (
@@ -838,8 +854,15 @@ export function AiComparableSearchPanel({
                             <span className="block text-sm">{candidate.title}</span>
                             <span className="mt-0.5 flex flex-wrap items-center gap-1 text-muted-foreground">
                               <Badge variant="outline">Sin verificar</Badge>
-                              {candidate.existing?.inValuation ? <Badge variant="secondary">Ya está en este avalúo{folio ? ` (${folio})` : ""}</Badge>
-                                : candidate.existing ? <Badge variant="secondary">Ya está en tu base{folio ? ` (${folio})` : ""}: se usará esa ficha</Badge> : null}
+                              {!candidate.existing ? null : !machinery && inThisMarket(candidate, type) ? (
+                                <Badge variant="secondary" data-ai-in-market>Ya está en este mercado{folio ? ` (${folio})` : ""}</Badge>
+                              ) : !machinery && candidate.existing.markets.length ? (
+                                // A notice, never a block: the same listing serves another market (a sale and a rent of one house).
+                                <Badge variant="outline" data-ai-in-other-market>
+                                  También está en: {candidate.existing.markets.map((market) => COMPARABLE_TYPE_LABELS[market].toLowerCase()).join(", ")}{folio ? ` (${folio})` : ""}
+                                </Badge>
+                              ) : candidate.existing.inValuation ? <Badge variant="secondary">Ya está en este avalúo{folio ? ` (${folio})` : ""}</Badge>
+                                : <Badge variant="secondary">Ya está en tu base{folio ? ` (${folio})` : ""}: se usará esa ficha</Badge>}
                               {candidate.pageRead ? (
                                 <Badge variant="secondary" data-page-read>
                                   Página abierta: sigue publicado{candidate.verifiedFields.length ? ` · ${candidate.verifiedFields.length} datos confirmados en ella` : ""}
@@ -859,7 +882,7 @@ export function AiComparableSearchPanel({
                               {!land && candidate.landArea && !machinery ? <span>· Terreno {number(candidate.landArea)} m²</span> : null}
                               {candidate.listingDate ? <span>· Publicado {candidate.listingDate.split("-").reverse().join("/")}</span> : null}
                             </span>
-                            {unconfirmed && !readOnly && search.usableHere({ ...candidate, pageRead: true }) && (machinery || !candidate.existing?.inValuation) ? (
+                            {unconfirmed && !readOnly && search.usableHere({ ...candidate, pageRead: true }) && (machinery || !inThisMarket(candidate, type)) ? (
                               // Video 9.10: a listing nobody could read is never chosen by accident; the appraiser opens it and says it is still published.
                               <label className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md border border-highlight bg-background px-2 py-1 text-xs font-medium" data-confirm-live>
                                 <Checkbox
