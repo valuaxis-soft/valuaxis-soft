@@ -15,6 +15,7 @@ import { isMovableGoods, rentableWords, type ValuedGoods } from "./goods-wording
 import { RATE_TABLE_RATES, rateTableBreakdown, type IncomeApproachResult } from "../engine/income";
 import type { Apartado, AppSection, Block, TableContent } from "../model";
 import { apartadoStructuralId } from "../services/block-flow";
+import { approachIncluded } from "../services/report-approaches";
 import { cellStyleKey } from "../services/table-cell-style";
 import type { TableCellStyle, TableSummaryBox, TableSummaryRow, TableV2 } from "../services/table";
 import {
@@ -80,6 +81,18 @@ export function incomeTemplateUntouched(section: Pick<AppSection, "blocks">): bo
  */
 export function incomeFirstWriting(section: Pick<AppSection, "blocks">): boolean {
   return !section.blocks.some((block) => block.id.toLowerCase().startsWith(INCOME_BLOCK_PREFIX)) && incomeTemplateUntouched(section);
+}
+
+/**
+ * The income section goes into the dictamen: it is there, not hidden (by the
+ * appraiser or by its template, as the machinery one brings it) nor deleted,
+ * and its «Agregar al informe valuatorio» is on. Only then does an approach
+ * never saved write its pages on opening, without waiting for a visit to the
+ * section (Álvaro, 15 dic 2026: «Enfoque de ingresos se imprime si desean que
+ * imprima, si no se ocultan»).
+ */
+export function incomeSectionInReport(section: Pick<AppSection, "id" | "enabled" | "removed" | "excludedFromReport"> | undefined): boolean {
+  return section !== undefined && section.enabled !== false && !section.removed && approachIncluded(section, "ingresos");
 }
 
 /** Printed under the rate table: whose table it is (Álvaro, 24 nov 2026: «hacer la referencia de quien trabajó esa tabla»). */

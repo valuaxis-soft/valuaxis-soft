@@ -1,10 +1,13 @@
 /**
  * A valuation made from «Nuevo avalúo» with the default template (video 9.2):
  * the sections menu numbers the chapters as the dictamen prints them, with no
- * numeral missing, and visiting the calculation sections the first time
- * («ENF. INGRESOS» wrote its pages then) is not a change of the appraiser's:
- * no «Cambios pendientes» and nothing saved. «Vista previa» saves what the
- * editor started from, so the dictamen and the menu read the same numbers.
+ * numeral missing, and visiting the calculation sections the first time is
+ * not a change of the appraiser's: no «Cambios pendientes» and nothing saved.
+ * «ENF. INGRESOS» writes its pages on opening (15 dic 2026; before, on its
+ * first visit, which renumbered the conclusion from X–XII to XI–XIII), so its
+ * chapter is numbered from the start and visiting it changes nothing.
+ * «Vista previa» saves what the editor started from, so the dictamen and the
+ * menu read the same numbers.
  * In a browser (E2E_BROWSER or CHROMIUM_PATH; without one it is skipped).
  */
 import assert from "node:assert/strict";
@@ -52,8 +55,10 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-test("a new valuation numbers its menu as its dictamen, and a first visit to the calculations changes nothing", { skip: SKIP, timeout: 300_000 }, async () => {
-  const origin = BASE_URL.replace("127.0.0.1", "localhost");
+const origin = BASE_URL.replace("127.0.0.1", "localhost");
+
+/** «Nuevo avalúo» with what the screen proposes, the base template of its class, open in the editor; and the document's saves from then on. */
+async function newValuation(name: string) {
   const context = await browser!.newContext({ viewport: { width: 1512, height: 900 } });
   await context.addCookies([{ name: AUTH_SESSION_COOKIE, value: world.a.admin.token, url: origin }]);
   const page = await context.newPage();
@@ -63,22 +68,37 @@ test("a new valuation numbers its menu as its dictamen, and a first visit to the
     if (request.method() === "PUT" && /\/api\/avaluos\/[^/]+\/full$/.test(request.url())) documentSaves.push(request.url());
   });
 
-  // «Nuevo avalúo» with what the screen proposes: the base template of its class.
   await page.goto(`${origin}/workspace?action=new`, { waitUntil: "load", timeout: 120_000 });
   // The form answers once hydrated: the template it proposes is chosen by then.
   await page.waitForFunction(() => Boolean(document.querySelector("[data-base-template] input:checked")), null, { timeout: 60_000 });
   await page.waitForTimeout(1000);
-  await page.getByPlaceholder("Ej. Casa en Providencia").fill("Casa inventada E2E");
+  await page.getByPlaceholder("Ej. Casa en Providencia").fill(name);
   await page.getByPlaceholder("Persona o empresa que lo solicita").fill("Cliente Inventado");
   await page.getByRole("button", { name: "Generar nuevo avalúo" }).click();
   await page.waitForURL(/\/workspace\?id=/, { timeout: 90_000 });
   const id = /id=([\w-]+)/.exec(page.url())![1];
   await page.locator("[data-section-strip] button", { hasText: "ENF. INGRESOS" }).first().waitFor({ timeout: 60_000 });
   await page.waitForTimeout(3000);
+  return { context, page, id, documentSaves };
+}
+
+/** The numerals the dictamen prints at the start of a line, each once (the pages render twice: the measuring copy and the pages). */
+async function printedNumerals(page: Page) {
+  const printed = (await page.locator("body").innerText()).split("\n")
+    .map((line) => /^\s*([IVXLC]+)\. /.exec(line)?.[1])
+    .filter((numeral): numeral is string => Boolean(numeral))
+    .map(fromRoman);
+  return [...new Set(printed)];
+}
+
+test("a new valuation numbers its menu as its dictamen, and a first visit to the calculations changes nothing", { skip: SKIP, timeout: 300_000 }, async () => {
+  const { context, page, id, documentSaves } = await newValuation("Casa inventada E2E");
 
   const opened = await tabs(page);
   const numbers = opened.flatMap(tabNumbers);
   assert.deepEqual(numbers, numbers.map((_, index) => index + 1), `the menu skips a numeral: ${opened.join(" | ")}`);
+  // The income approach is in the dictamen from the start, without a visit to its section.
+  assert.ok(opened.some((label) => /^[IVXLC]+\. ENF\. INGRESOS$/.test(label)), `«ENF. INGRESOS» has no numeral on opening: ${opened.join(" | ")}`);
 
   const saveState = page.locator("[data-save-state]").first();
   for (const name of ["ENF. COSTOS", "ENF. MERCADO VENTA", "MERCADO RENTAS", "MÉTODOS ALTERNATIVOS", "CONCLUSIÓN", "ENF. INGRESOS"]) {
@@ -91,22 +111,18 @@ test("a new valuation numbers its menu as its dictamen, and a first visit to the
   await shot(page, "first-visit-ingresos");
   assert.deepEqual(documentSaves, [], "a first visit saved the document");
 
-  // Writing its pages for the first time renumbered what follows: still no numeral missing.
+  // Visiting renumbers nothing: the menu reads as on opening.
   const visited = await tabs(page);
   const visitedNumbers = visited.flatMap(tabNumbers);
-  assert.deepEqual(visitedNumbers, visitedNumbers.map((_, index) => index + 1), `the menu skips a numeral: ${visited.join(" | ")}`);
+  assert.deepEqual(visited, opened, "a first visit renumbered the menu");
 
   // The dictamen reads what is saved: «Vista previa» saves first what the editor started from.
   await page.getByRole("button", { name: "Vista previa" }).first().click();
   await page.waitForURL(/\/dictamen/, { timeout: 90_000 });
   assert.equal(documentSaves.length, 1, "«Vista previa» did not save what the editor shows");
   await page.waitForTimeout(8000);
-  const printed = (await page.locator("body").innerText()).split("\n")
-    .map((line) => /^\s*([IVXLC]+)\. /.exec(line)?.[1])
-    .filter((numeral): numeral is string => Boolean(numeral))
-    .map(fromRoman);
-  // The pages render twice (the measuring copy and the pages): each numeral once.
-  assert.deepEqual([...new Set(printed)], visitedNumbers, `menu ${visited.join(" | ")} vs dictamen ${[...new Set(printed)].join(",")}`);
+  const printed = await printedNumerals(page);
+  assert.deepEqual(printed, visitedNumbers, `menu ${visited.join(" | ")} vs dictamen ${printed.join(",")}`);
 
   // Opened again, the editor starts from what was saved: the same menu, nothing pending.
   await page.goto(`${origin}/workspace?id=${id}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
@@ -114,5 +130,25 @@ test("a new valuation numbers its menu as its dictamen, and a first visit to the
   await page.waitForTimeout(3000);
   assert.deepEqual(await tabs(page), visited);
   assert.notEqual(await saveState.getAttribute("data-save-state"), "pending");
+  await context.close();
+});
+
+test("the income chapter prints in a new valuation whose income section was never visited", { skip: SKIP, timeout: 300_000 }, async () => {
+  // 15 dic 2026 («que se muestre»): before, the chapter was missing from the menu's numbers and from the dictamen until the first visit.
+  const { context, page, documentSaves } = await newValuation("Casa sin visitar ingresos E2E");
+  const opened = await tabs(page);
+  const numbers = opened.flatMap(tabNumbers);
+  const income = opened.find((label) => / ENF\. INGRESOS$/.test(label));
+  assert.ok(income && tabNumbers(income).length === 1, `«ENF. INGRESOS» has no numeral on opening: ${opened.join(" | ")}`);
+  assert.deepEqual(documentSaves, [], "writing the income pages on opening saved the document");
+  assert.notEqual(await page.locator("[data-save-state]").first().getAttribute("data-save-state"), "pending", "«Cambios pendientes» on opening");
+
+  await page.getByRole("button", { name: "Vista previa" }).first().click();
+  await page.waitForURL(/\/dictamen/, { timeout: 90_000 });
+  await page.waitForTimeout(8000);
+  await shot(page, "income-never-visited-dictamen");
+  assert.deepEqual(await printedNumerals(page), numbers, `menu ${opened.join(" | ")} vs dictamen`);
+  const chapter = new RegExp(`^\\s*${/^([IVXLC]+)\./.exec(income)![1]}\\. ENFOQUE DE INGRESOS\\s*$`, "m");
+  assert.match(await page.locator("body").innerText(), chapter, "the dictamen does not print the income chapter with the menu's numeral");
   await context.close();
 });

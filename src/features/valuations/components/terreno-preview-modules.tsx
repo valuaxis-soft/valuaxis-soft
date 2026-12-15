@@ -10,6 +10,7 @@ import { ensureTableV2, type TableCellV2, type TableV2 } from "../services/table
 import { DocumentApartadoTitle, type ApartadoHead } from "./document-block-renderer";
 import { DocumentTable } from "./document-table";
 import { CURRENT_PRINT_VERSION, printsWith } from "../services/print-version";
+import { usePrintVersion } from "./print-version-context";
 
 const EMPTY_VALUE = "No se proporcionó";
 
@@ -99,11 +100,14 @@ function BoundariesPreview({ label, title, table, source }: {
 
 /**
  * The table of measures, printed as the other tables of the dictamen: its
- * distances with their unit, in whichever column "Distancia" was moved to,
- * and "No se proporcionó" where nothing was written.
+ * distances with their unit, in whichever column "Distancia" was moved to.
+ * What was not written prints blank, as in every other table (print rules,
+ * entry 10; Álvaro, 15 dic 2026: «En blanco, como las demás»); a dictamen
+ * concluded before keeps "No se proporcionó".
  */
 function BoundaryTable({ table }: { table: TableContent }) {
   const presentation = useNumberPresentation();
+  const empty = printsWith(usePrintVersion(), 10) ? "" : EMPTY_VALUE;
   const t2 = ensureTableV2(table);
   const distanceColumnId = findBoundaryDistanceColumnId(table);
   const printed: TableV2 = {
@@ -115,8 +119,8 @@ function BoundaryTable({ table }: { table: TableContent }) {
         const cell = row.cells[column.id];
         const value = cell?.kind === "value" ? cell.value : "";
         const shown = column.id === distanceColumnId
-          ? formatDistance(value, table.boundaryDistanceFormats?.[rowIndex], presentation)
-          : value.trim() || EMPTY_VALUE;
+          ? formatDistance(value, table.boundaryDistanceFormats?.[rowIndex], presentation, empty)
+          : value.trim() || empty;
         return [column.id, { kind: "value", value: shown }];
       })),
     })),
@@ -136,7 +140,8 @@ function formatDistance(
   value: string | undefined,
   format: Pick<Concept, "valueFormat" | "customUnit"> = { valueFormat: "m" },
   presentation?: NumberPresentation,
+  empty = EMPTY_VALUE,
 ) {
   const distance = value?.trim();
-  return distance ? formatNumericValue(distance, format, presentation) : EMPTY_VALUE;
+  return distance ? formatNumericValue(distance, format, presentation) : empty;
 }
