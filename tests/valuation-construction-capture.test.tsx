@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   asCaptureTable,
   captureColumnIds,
+  captureDataColumnIds,
   computedColumnIds,
   findCaptureTable,
   mergeCapture,
@@ -118,6 +119,24 @@ test("a new valuation's types table becomes the capture: its empty rows T-1…T-
   const items = readCapture(written, "types", []);
   assert.equal(items.length, 1);
   assert.deepEqual(items[0].item, { ref: "T-1", description: "Casa habitación", classification: "", quality: "", area: null, age: null, usefulLife: null });
+});
+
+test("the unit a base template leaves in a row of installations is not an installation until a datum is written (15 dic 2026)", () => {
+  const nothing: CostCalculationDto = { ...arandas, types: [], constructions: [], installations: [], configured: false, typesCaptured: false };
+  const section = withConstructionTables(templateSection(), nothing);
+  const installations = write(write(installationsTable(section), 0, "unidad", "Pieza"), 0, "tipo", "E.A.");
+  assert.deepEqual(readCapture(installations, "installations", []), [], "a unit and a type are not an installation");
+  // Nothing to write for it either: the table stays as the template left it.
+  assert.equal(normalizeCapture(installations, nothing), installations);
+  // Once the appraiser writes a datum, the row is captured with its unit.
+  const [installation] = readCapture(write(installations, 0, "cantidad", "2"), "installations", []);
+  assert.deepEqual(installation.item, { ref: "1", description: "", unit: "Pieza", quantity: 2, age: null, usefulLife: null, maintenance: "" });
+  // One the server already holds stays captured, with only its unit written.
+  const known = [{ rowId: ensureTableV2(installations).rows[0].id, item: { ref: "1", description: "", unit: "Pieza", quantity: null, age: null, usefulLife: null, maintenance: "" } }];
+  assert.equal(readCapture(installations, "installations", known).length, 1);
+  // A base template keeps nothing written in the columns the cost approach captures, but the unit.
+  assert.deepEqual(captureDataColumnIds(installations).sort(), ["cantidad", "conservacion", "descripcion", "edad", "mantenimiento", "vur", "vut"]);
+  assert.deepEqual(captureDataColumnIds(typesTable(section)), ["tipo_construccion", "clasificacion", "calidad", "conservacion", "edad", "vut", "vur", "sup_m2"]);
 });
 
 test("each row of the capture is a type with every datum the panel captured; the columns of the system are locked, the others are not", () => {

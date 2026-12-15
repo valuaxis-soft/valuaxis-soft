@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -719,9 +719,11 @@ const BASE_TEMPLATE_FIXTURE = join(__dirname, "..", "fixtures", "plantilla-base-
 
 /**
  * A firm's template as the client prepared his: the structure of a machinery
- * valuation with dots as filling, captured data, a fixed paragraph, a
- * reference table, a formula, pictures, a page of the calculation and a
- * column header written with symbols the PDF's fonts lack. All of it invented.
+ * valuation with dots as filling, captured data, a short legend and a
+ * paragraph with figures, a reference table, a table that classifies its rows
+ * (type and unit) with sample values, one of marks «X» with its note, a
+ * formula, pictures, a page of the calculation and a column header written
+ * with symbols the PDF's fonts lack. All of it invented.
  */
 function inventedFirmTemplate(): AppSection[] {
   const table = {
@@ -742,8 +744,26 @@ function inventedFirmTemplate(): AppSection[] {
         },
       },
     ],
-    schema: { zones: [], columnPresentation: { "col-alfa": { width: 140, align: "right" } }, notes: [{ position: "bottom", text: "Fuente: tabla inventada 2026", small: true }] },
+    schema: { zones: [], columnPresentation: { "col-alfa": { width: 140, align: "right" } }, notes: [{ position: "bottom", text: "Fuente: tabla de pruebas", small: true }] },
     enabled: true,
+  } as unknown as TableContent;
+  const cell = (value: string) => ({ kind: "value", value });
+  const works = {
+    id: "tbl-obras", title: "OBRAS DE PRUEBA (O.A., O.B.)", version: 2, enabled: true,
+    columns: [{ id: "n", name: "#" }, { id: "tipo", name: "Tipo" }, { id: "desc", name: "Descripción" }, { id: "unidad", name: "Unidad" }, { id: "cant", name: "Cant." }, { id: "estado", name: "Conservación" }],
+    rows: [
+      { id: "obra-1", cells: { n: cell("1"), tipo: cell("O.A."), desc: cell("."), unidad: cell("Pieza"), cant: cell("77"), estado: cell("Nuevo") } },
+      { id: "obra-2", cells: { n: cell("2"), tipo: cell("O.B."), desc: cell("."), unidad: cell("m²"), cant: cell("9"), estado: cell("Normal") } },
+    ],
+  } as unknown as TableContent;
+  const grades = {
+    id: "tbl-calificacion", title: "CALIFICACIÓN DE PRUEBA", version: 2, enabled: true,
+    columns: [{ id: "equipo", name: "Equipo" }, { id: "g8", name: "8" }, { id: "g9", name: "9" }],
+    rows: [
+      { id: "cal-motor", cells: { equipo: cell("MOTOR"), g8: cell(""), g9: cell("X") } },
+      { id: "cal-chasis", cells: { equipo: cell("CHASIS"), g8: cell("X"), g9: cell("") } },
+    ],
+    schema: { zones: [], notes: [{ position: "bottom", text: "CALIFICACIÓN DE PRUEBA: 8 (BUENA)." }] },
   } as unknown as TableContent;
   const legacyTable: TableContent = { id: "tbl-medidas", title: "MEDIDAS", columns: ["Lado", "Metros"], rows: [["Norte", "12.50"], ["Sur", "98,765.43"]], enabled: true };
   const custom = createCustomSection();
@@ -758,11 +778,12 @@ function inventedFirmTemplate(): AppSection[] {
       concepts: [
         { id: "ficha-marca", label: "Marca", value: "..........", type: "text", enabled: true },
         { id: "ficha-serie", label: "Número de serie", value: "SERIE-INVENTADA-001", type: "text", enabled: true },
-        { id: "ficha-leyenda", label: "", value: "Leyenda fija inventada del despacho de pruebas.", type: "paragraph", enabled: true },
+        { id: "ficha-leyenda", label: "", value: "<b><i>•Bitácora de mantenimiento del equipo</i></b>", type: "paragraph", enabled: true },
+        { id: "ficha-parrafo", label: "", value: "Párrafo inventado con 3 cifras de un bien.", type: "paragraph", enabled: true },
         { id: "ficha-formula", label: "Depreciación", value: "D = VRN \u00d7 (1 - \u{1D6FC})", type: "paragraph", formulaDisplay: { size: "large", align: "center", legend: "Donde: VRN es el valor inventado" }, enabled: true },
         { id: "ficha-estado", label: "Estado", value: "Bueno", type: "list", options: ["Bueno", "Regular", "Malo"], enabled: true },
       ],
-      tables: [table, legacyTable],
+      tables: [table, legacyTable, works, grades],
       images: [{ id: "ficha-foto", title: "IMG_0001.jpg", src: "https://deposito-inventado.s3.amazonaws.com/org-1/foto-inventada.jpg", captionText: "Vista inventada del equipo", captionEnabled: true, layoutWidth: "full", enabled: true }],
     }],
   };
@@ -834,13 +855,20 @@ test("the client's own template becomes a base template: exported from the datab
   assert.equal(exported.status, 0, exported.stderr);
   assert.equal(exported.stdout, "", "with --salida nothing is printed");
   const text = readFileSync(file, "utf8");
-  for (const datum of ["nventad", "98,765.43", "0.9876", "12.50", "SERIE-", "s3.amazonaws", "IMG_0001", "8,500.00", "......", "/api/archivos"]) {
+  // No datum of the source, nor its sample values: the quantities, the states, the marks «X» and the note of the table.
+  for (const datum of ["nventad", "98,765.43", "0.9876", "12.50", "SERIE-", "s3.amazonaws", "IMG_0001", "8,500.00", "/api/archivos", "\"Normal\"", "\"77\"", "CALIFICACIÓN DE PRUEBA: 8"]) {
     assert.ok(!text.includes(datum), `the export holds «${datum}»`);
   }
+  assert.match(exported.stderr, /Conservado por decisión del operador: 0 marcas «X» \(sin --conservar-marcas\), 0 notas de tabla \(sin --conservar-notas\)/);
   const result = JSON.parse(text) as {
     origen: { nombre: string; tipoDeBien: string };
+    valoresDeMuestra: { marcas: boolean; notas: boolean };
     reporte: {
       conteo: Record<string, number>; quitado: Record<string, number>;
+      conservado: {
+        conteo: Record<string, number>; porDecisionDelOperador: { marcasX: number; notasDeTabla: number };
+        textos: Array<{ regla: string; ubicacion: string; texto: string }>; rellenoPorUbicacion: Array<{ ubicacion: string; conceptos: number; celdas: number }>;
+      };
       porConsultar: Array<{ tipo: string; ubicacion: string; texto?: unknown }>;
       caracteresRaros: Array<{ codigo: string; ubicacion: string; campo: string }>;
     };
@@ -852,16 +880,27 @@ test("the client's own template becomes a base template: exported from the datab
   assert.equal(result.reporte.conteo.bloques, source.reduce((total, section) => total + section.blocks.length, 0) - 1, "without the page of the calculation");
   assert.equal(result.reporte.quitado.bloquesDelCalculo, 1);
   assert.equal(result.reporte.quitado.imagenesConArchivo, 1);
-  assert.ok(result.reporte.quitado.conceptosDeRelleno > 5 && result.reporte.quitado.conceptosConTexto > 5);
-  // What may be structure is emptied and listed to be asked, without its text.
-  assert.deepEqual(result.reporte.porConsultar.map((doubt) => doubt.tipo).sort(), [
-    "Fórmula mostrada", "Notas de tabla", "Párrafo", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas",
-    "Título del documento", "Título del recuadro del valor",
+  assert.ok(result.reporte.quitado.conceptosConTexto > 5);
+  // What is written and emptied is listed to be asked, without its text; the marks and the notes say how they are kept.
+  const doubtKinds = result.reporte.porConsultar.map((doubt) => doubt.tipo).sort();
+  assert.deepEqual(doubtKinds.filter((kind) => kind !== "Tabla con celdas escritas" && kind !== "Relleno no conservado"), [
+    "Fórmula mostrada", "Marcas «X»", "Notas de tabla", "Notas de tabla", "Párrafo", "Título del documento", "Título del recuadro del valor",
   ]);
-  // Two of those tables are the system's, with the rows it names («T-1», «IE-1»…); the other two, the firm's.
-  assert.equal(result.reporte.quitado.nombresDeRenglonConservados, 11);
+  assert.ok(doubtKinds.includes("Tabla con celdas escritas"));
   assert.ok(result.reporte.porConsultar.every((doubt) => doubt.texto === undefined));
-  assert.match(readFileSync(doubtsFile, "utf8"), /Leyenda fija inventada del despacho de pruebas/, "the texts to ask about go apart");
+  assert.match(readFileSync(doubtsFile, "utf8"), /Párrafo inventado con 3 cifras de un bien/, "the texts to ask about go apart");
+  // What the structure keeps written, one by one: the legend, the types and the units; the filler, by place.
+  assert.deepEqual(result.valoresDeMuestra, { marcas: false, notas: false });
+  assert.deepEqual(result.reporte.conservado.porDecisionDelOperador, { marcasX: 0, notasDeTabla: 0 });
+  assert.deepEqual(result.reporte.conservado.textos.map((kept) => [kept.regla, kept.texto]), [
+    ["Párrafo corto sin cifras (leyenda)", "<b><i>•Bitácora de mantenimiento del equipo</i></b>"],
+    ["Clave en una columna «Tipo»", "O.A."], ["Unidad en una columna «Unidad»", "Pieza"],
+    ["Clave en una columna «Tipo»", "O.B."], ["Unidad en una columna «Unidad»", "m²"],
+  ]);
+  assert.ok(result.reporte.conservado.conteo.conceptosDeRelleno > 5 && result.reporte.conservado.conteo.celdasDeRelleno === 3, JSON.stringify(result.reporte.conservado.conteo));
+  assert.ok(result.reporte.conservado.rellenoPorUbicacion.some((place) => place.ubicacion.includes("FICHA TÉCNICA DEL EQUIPO") && place.conceptos === 1 && place.celdas === 3));
+  // The names of the rows: the system's tables («T-1», «IE-1»…) and the firm's four.
+  assert.equal(result.reporte.conservado.conteo.nombresDeRenglon, 15);
   // The symbols outside Latin-1 and basic Greek, with where they are; sigma is Greek.
   assert.deepEqual(result.reporte.caracteresRaros.map((found) => [found.codigo, found.ubicacion.split(" › ").slice(-2).join(" › ")]), [
     ["U+1D6FC", "Tabla «COEFICIENTES DE DEPRECIACIÓN» › Columna 2"],
@@ -873,31 +912,80 @@ test("the client's own template becomes a base template: exported from the datab
   assert.equal(result.plantilla.sections.indexOf(own), source.findIndex((section) => section.title === "FICHA TÉCNICA"));
   const [block] = own.blocks;
   assert.equal(block.pageBreak, "new-page");
-  assert.deepEqual(block.concepts.map((concept) => [concept.label, concept.type, concept.value]), [["Marca", "text", ""], ["Número de serie", "text", ""], ["", "paragraph", ""], ["Depreciación", "paragraph", ""], ["Estado", "list", ""]]);
-  assert.deepEqual(block.concepts[4].options, ["Bueno", "Regular", "Malo"]);
-  assert.deepEqual(block.concepts[3].formulaDisplay, { size: "large", align: "center" });
-  const [coefficients, measures] = block.tables as unknown as [{ columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }>; schema: Record<string, unknown> }, TableContent];
+  assert.deepEqual(block.concepts.map((concept) => [concept.label, concept.type, concept.value]), [
+    ["Marca", "text", ".........."], ["Número de serie", "text", ""], ["", "paragraph", "<b><i>•Bitácora de mantenimiento del equipo</i></b>"], ["", "paragraph", ""],
+    ["Depreciación", "paragraph", ""], ["Estado", "list", ""],
+  ]);
+  assert.deepEqual(block.concepts[5].options, ["Bueno", "Regular", "Malo"]);
+  assert.deepEqual(block.concepts[4].formulaDisplay, { size: "large", align: "center" });
+  type Grid = { columns: Array<{ id: string; name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }>; schema: Record<string, unknown> };
+  const grid = (item: Grid) => item.rows.map((row) => item.columns.map((column) => row.cells[column.id].value));
+  const [coefficients, measures, works, grades] = block.tables as unknown as [Grid, TableContent, Grid, Grid];
+  assert.deepEqual(grid(works), [["1", "O.A.", ".", "Pieza", "", ""], ["2", "O.B.", ".", "m²", "", ""]], "the type and the unit classify the row; its quantity and its state are sample values");
+  assert.deepEqual(grid(grades), [["MOTOR", "", ""], ["CHASIS", "", ""]]);
+  assert.equal(grades.schema.notes, undefined);
   assert.deepEqual(coefficients.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
   assert.deepEqual(coefficients.rows.map((row) => [row.id, row.cells["col-estado"].value, row.cells["col-alfa"].kind, row.cells["col-alfa"].value]), [
     ["row-1", "Nuevo", "value", ""], ["row-2", "Usado", "value", ""], ["row-3", "Suma", "formula", undefined],
   ], "the rows stay with their names, so the formula still reads them; what was written in them goes");
+  assert.equal(coefficients.rows[1].cells["col-vida"].value, "......", "the filler stays where it was");
   assert.deepEqual(coefficients.schema.columnPresentation, { "col-alfa": { width: 140, align: "right" } });
   assert.equal(coefficients.schema.notes, undefined);
   assert.deepEqual([measures.columns, measures.rows], [["Lado", "Metros"], [["Norte", ""], ["Sur", ""]]]);
   assert.deepEqual(block.images.map((image) => [image.title, image.src, image.captionText, image.layoutWidth]), [["", "", undefined, "full"]], "the place of the picture, without it");
   const header = result.plantilla.sections[0].blocks.find((item) => item.id === "caratula-company-header")!;
   assert.deepEqual([header.headerData, header.valueTitle], [{ hidden: ["rfc"] }, undefined]);
+  // Nor the dots written in that block: its title, address, phone and email are data of each valuation, checked when it is saved.
+  assert.deepEqual(header.concepts.map((concept) => concept.value).filter(Boolean), []);
   assert.deepEqual(result.plantilla.sections.map((section) => [section.id, section.enabled]), source.map((section) => [section.id, section.enabled]), "the sections, their order and the hidden ones");
 
   // Reading a template writes nothing.
   const after = await prisma.plantillaAvaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: template.UIdentificadorPublico }, select: { DFechaModificacion: true, versiones: { select: { JConfiguracionGeneral: true } } } });
   assert.equal(after.DFechaModificacion.getTime(), template.DFechaModificacion.getTime());
   assert.equal(JSON.stringify(after.versiones.map((version) => version.JConfiguracionGeneral)).includes("SERIE-INVENTADA-001"), true);
-  if (process.env.UPDATE_BASE_TEMPLATE_FIXTURE) copyFileSync(file, BASE_TEMPLATE_FIXTURE);
+
+  // By a decision of the operator, the marks «X» and the notes stay: the file records it and the report counts them.
+  const decided = join(folder, "exportada-con-muestra.json");
+  const withSample = script("--plantilla", name, "--org", String(origin.organizationId), "--salida", decided, "--conservar-marcas", "--conservar-notas");
+  assert.equal(withSample.status, 0, withSample.stderr);
+  assert.match(withSample.stderr, /Conservado por decisión del operador: 2 marcas «X» \(--conservar-marcas\), 2 notas de tabla \(--conservar-notas\)/);
+  const decidedText = readFileSync(decided, "utf8");
+  const sampled = JSON.parse(decidedText) as typeof result;
+  assert.deepEqual(sampled.valoresDeMuestra, { marcas: true, notas: true });
+  assert.deepEqual(sampled.reporte.conservado.porDecisionDelOperador, { marcasX: 2, notasDeTabla: 2 });
+  assert.deepEqual(sampled.reporte.conservado.textos.filter((kept) => kept.regla.includes("decisión del operador")).map((kept) => kept.texto), ["Fuente: tabla de pruebas", "X", "X", "CALIFICACIÓN DE PRUEBA: 8 (BUENA)."]);
+  const sampledGrades = sampled.plantilla.sections.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[3] as unknown as Grid;
+  assert.deepEqual(grid(sampledGrades), [["MOTOR", "", "X"], ["CHASIS", "X", ""]]);
+  assert.deepEqual(sampledGrades.schema.notes, [{ position: "bottom", text: "CALIFICACIÓN DE PRUEBA: 8 (BUENA)." }]);
+  for (const datum of ["nventad", "98,765.43", "0.9876", "SERIE-", "\"Normal\"", "\"77\""]) assert.ok(!decidedText.includes(datum), `the export with the sample holds «${datum}»`);
+  if (process.env.UPDATE_BASE_TEMPLATE_FIXTURE) copyFileSync(decided, BASE_TEMPLATE_FIXTURE);
+
+  // Nothing kept may read like a contact, an address, a file or an amount: the export stops and says where.
+  const risky = await prisma.plantillaAvaluo.create({
+    data: {
+      IdOrganizacion: origin.organizationId,
+      IdTipoAvaluo: catalogs.appraisalTypes[0].id,
+      SNombre: `${name} CON CONTACTO`,
+      versiones: { create: { IdUsuarioCreador: origin.user.id, INumeroVersion: 1, BPublicada: true, DFechaPublicacion: new Date(), JConfiguracionGeneral: { format: 1, includeData: true, includeImages: true, sections: source.map((section) => (section.title !== "FICHA TÉCNICA" ? section : {
+        ...section,
+        blocks: section.blocks.map((item) => ({
+          ...item,
+          concepts: [...item.concepts, { id: "ficha-contacto", label: "", value: "Informes: pruebas@example.com", type: "paragraph", enabled: true }],
+          tables: item.tables.map((one) => (one.id === "tbl-calificacion" ? { ...one, schema: { zones: [], notes: [{ position: "bottom", text: "Costo de prueba: $1,234.00" }] } } : one)),
+        })),
+      })) } as object } },
+    },
+    select: { UIdentificadorPublico: true },
+  });
+  const refusedFile = join(folder, "con-contacto.json");
+  const refusedExport = script("--plantilla", risky.UIdentificadorPublico, "--salida", refusedFile, "--conservar-notas");
+  assert.equal(refusedExport.status, 1);
+  assert.match(refusedExport.stderr, /no se exporta[\s\S]*Concepto «sin título»: parece correo[\s\S]*CALIFICACIÓN DE PRUEBA» › nota: parece importe/);
+  assert.equal(existsSync(refusedFile), false, "nothing is written");
 
   // The file as the platform's base template: a valuation of another firm starts with that structure and none of the data.
   const before = storedBaseTemplateFiles.EQUIPO_MAQUINARIA;
-  storedBaseTemplateFiles.EQUIPO_MAQUINARIA = JSON.parse(text);
+  storedBaseTemplateFiles.EQUIPO_MAQUINARIA = JSON.parse(decidedText);
   try {
     const { fixture, publicId, sections } = await startFromBaseTemplate("EQUIPO_MAQUINARIA");
     const shape = (list: AppSection[]) => list.map((section) => [section.title, section.enabled, section.blocks
@@ -908,7 +996,20 @@ test("the client's own template becomes a base template: exported from the datab
     ])]);
     assert.deepEqual(shape(sections), shape(result.plantilla.sections), "the client's structure, section by section");
     const stored = JSON.stringify(sections);
-    for (const datum of ["nventad", "98,765.43", "0.9876", "SERIE-", "s3.amazonaws", "IMG_0001", "......"]) assert.ok(!stored.includes(datum), `the valuation holds «${datum}»`);
+    for (const datum of ["nventad", "98,765.43", "0.9876", "SERIE-", "s3.amazonaws", "IMG_0001", "\"Normal\"", "\"77\""]) assert.ok(!stored.includes(datum), `the valuation holds «${datum}»`);
+    // What the base template keeps written is in the valuation as it is created: the dots, the legend, the types, the units, the marks and the note.
+    const kept = (list: AppSection[]) => {
+      const [ficha] = list.find((section) => section.title === "FICHA TÉCNICA")!.blocks;
+      const [, , obras, calificacion] = ficha.tables as unknown as Grid[];
+      return { values: ficha.concepts.map((concept) => concept.value), obras: grid(obras), calificacion: grid(calificacion), notes: calificacion.schema?.notes };
+    };
+    const expectedKept = {
+      values: ["..........", "", "<b><i>•Bitácora de mantenimiento del equipo</i></b>", "", "", ""],
+      obras: [["1", "O.A.", ".", "Pieza", "", ""], ["2", "O.B.", ".", "m²", "", ""]],
+      calificacion: [["MOTOR", "", "X"], ["CHASIS", "X", ""]],
+      notes: [{ position: "bottom", text: "CALIFICACIÓN DE PRUEBA: 8 (BUENA)." }],
+    };
+    assert.deepEqual(kept(sections), expectedKept);
     // His carátula takes this valuation's own data, and nothing else is written.
     const caratula = sections.find((section) => section.id === "caratula")!;
     const values = caratula.blocks.flatMap((item) => item.concepts.map((concept) => concept.value)).filter(Boolean);
@@ -918,6 +1019,7 @@ test("the client's own template becomes a base template: exported from the datab
     await save({ ...fixture, publicId }, sections, publicId);
     const saved = await load(publicId, fixture.organizationId);
     assert.deepEqual(shape(saved), shape(sections));
+    assert.deepEqual(kept(saved), expectedKept, "a save and a reload keep it all");
     const table = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[0] as unknown as { columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }> };
     assert.deepEqual(table.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
     // The rows the client named are there to be filled, and the formula reads them.

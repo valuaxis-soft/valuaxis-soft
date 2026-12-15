@@ -4,10 +4,11 @@
  * builds them, and the carátula of that kind with its blocks and fields; all
  * of it emptied, so it holds no information, images, values or data
  * (Términos y condiciones de uso 1.6). What stays is the structure: section,
- * block, subbloque, concept and column titles, the names of the rows of a
- * table (base-template-row-names.ts), their order, the concept types and
- * formats, the formulas that read other cells, and the places for images
- * without a picture.
+ * block, subbloque, concept and column titles, their order, the concept types
+ * and formats, the formulas that read other cells, the places for images
+ * without a picture, and the few texts that are structure too
+ * (base-template-kept-texts.ts): the names of the rows of a table, the filler
+ * of dots, the short legends and what classifies a row.
  *
  * The structure is the client's once its file is in `base-template-data/`
  * (an export of his own template, `pnpm templates:export-base`; see
@@ -28,7 +29,7 @@ import { classOfPropertyKind } from "./appraisal-subject";
 import { baseTemplateOf, type BaseTemplateKey } from "./base-templates";
 import storedMachinery from "./base-template-data/equipo-maquinaria.json";
 import storedLand from "./base-template-data/terreno-urbano-construccion.json";
-import { withRowNames } from "./base-template-row-names";
+import { NO_SAMPLE_VALUES, sampleValuesOf, withKeptTexts, type SampleValues } from "./base-template-kept-texts";
 import { blankTemplateSections, readDocumentTemplate } from "./document-template";
 import { blockWithoutData } from "./structure-transfer";
 
@@ -105,12 +106,17 @@ function emptyBlock({ headerData, valueTitle: _title, coverImageRemoved: _remove
   };
 }
 
-/** The sections with nothing captured in them: only their structure, the names of the rows of their tables included. */
-export function emptied(sections: AppSection[]): AppSection[] {
-  return withRowNames(sections, sections.map(({ workingNotes: _notes, inheritedTexts: _texts, documentTitle: _title, ...section }) => ({
+/**
+ * The sections with nothing captured in them: only their structure, with what
+ * a base template keeps written (base-template-kept-texts.ts): the names of
+ * the rows of their tables, the filler of dots, the short legends and what
+ * classifies a row. `sample`: the marks and notes the operator decided to keep.
+ */
+export function emptied(sections: AppSection[], sample: SampleValues = NO_SAMPLE_VALUES): AppSection[] {
+  return withKeptTexts(sections, sections.map(({ workingNotes: _notes, inheritedTexts: _texts, documentTitle: _title, ...section }) => ({
     ...section,
     blocks: section.blocks.filter((block) => !isGeneratedBlock(block)).map(emptyBlock),
-  })));
+  })), sample);
 }
 
 /**
@@ -128,7 +134,7 @@ export function storedBaseTemplateSections(file: unknown): AppSection[] | null {
   if (file === null || file === undefined) return null;
   const content = isRecord(file) && file.exportacion === 1 ? readDocumentTemplate(file.plantilla) : null;
   if (!content?.sections.length) throw new Error("The stored base template is not an export of `pnpm templates:export-base`.");
-  return emptied(content.sections);
+  return emptied(content.sections, sampleValuesOf(file));
 }
 
 /**

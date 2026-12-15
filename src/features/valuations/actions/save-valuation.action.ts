@@ -39,7 +39,7 @@ import {
 import { inheritedTextsOf } from "@/features/valuations/services/template-texts";
 import { templateDocumentForCreation } from "@/features/valuations/services/valuation-template.service";
 import { baseTemplateSections } from "@/features/valuations/services/base-template-document";
-import { withRowNames } from "@/features/valuations/services/base-template-row-names";
+import { EVERY_SAMPLE_VALUE, withKeptTexts } from "@/features/valuations/services/base-template-kept-texts";
 import type { BaseTemplateKey } from "@/features/valuations/services/base-templates";
 import {
   classOfPropertyKind,
@@ -254,7 +254,7 @@ export async function saveValuation(input: SaveValuationInput) {
     if (input.templateId && !input.baseTemplate && !plantilla) return missingCatalog("TEMPLATE_MISSING", "Plantilla");
     // A base template is a structure without data; a template of the firm's own carries a whole document: both start valuations of any type.
     const templateDocument = input.baseTemplate
-      ? { sections: baseTemplateSections(input.baseTemplate, tipoInmueble.SClave, essence), valuationTexts: [] as string[], coverImage: null, rowNames: true }
+      ? { sections: baseTemplateSections(input.baseTemplate, tipoInmueble.SClave, essence), valuationTexts: [] as string[], coverImage: null, keptTexts: true }
       : plantilla && !plantilla.BEsSistema
         ? await templateDocumentForCreation(prisma, plantilla.IdPlantillaAvaluo, user.organizationId)
         : null;
@@ -422,13 +422,14 @@ async function validateCreationCatalogs(input: SaveValuationInput, organizationI
  * system's template does.
  */
 function templateDocumentPayload(
-  { sections, valuationTexts, rowNames }: { sections: AppSection[]; valuationTexts?: string[]; rowNames?: boolean }, defaults: GeneralCaratulaDefaults,
+  { sections, valuationTexts, keptTexts }: { sections: AppSection[]; valuationTexts?: string[]; keptTexts?: boolean }, defaults: GeneralCaratulaDefaults,
 ): SectionPayload[] {
   // A template with a valuation's data never passes them on, nor the texts the appraiser left out of it.
   const stripped = stripClientDataFromSections(sections, { includeImages: true, valuationTexts });
-  // A base template holds no data: the only cells written in it are the names of its tables' rows, which are its structure.
+  // A base template holds no data: what is written in it (the names of its tables' rows, its filler of dots, its legends) is its
+  // structure, already emptied by its own rule (base-template-kept-texts.ts), so all of it stays.
   // A template saved before a change of format starts the valuation in the current one (and its version).
-  const clean = withCurrentLayout(rowNames ? withRowNames(sections, stripped) : stripped);
+  const clean = withCurrentLayout(keptTexts ? withKeptTexts(sections, stripped, EVERY_SAMPLE_VALUE) : stripped);
   // The construction tables become the capture here, not on the first opening (which then asked to save).
   const hydrated = clean.map((section) => (section.id === "caratula" ? hydrateGeneralCaratulaTemplate(section, defaults)
     : getCanonicalSectionKey(section.id) === "CONSTRUCCION" ? withCaptureMarks(section)

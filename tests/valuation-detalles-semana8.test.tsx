@@ -187,7 +187,7 @@ test("valuation creation stamps the current version; the hook highlights only th
   const action = source("src/features/valuations/actions/save-valuation.action.ts");
   assert.match(action, /await stampCurrentLayoutVersion\(tx, versionId\);/);
   assert.match(action, /const stripped = stripClientDataFromSections\(sections/);
-  assert.match(action, /withCurrentLayout\(rowNames \? withRowNames\(sections, stripped\) : stripped\)/);
+  assert.match(action, /withCurrentLayout\(keptTexts \? withKeptTexts\(sections, stripped, EVERY_SAMPLE_VALUE\) : stripped\)/);
   const hook = source("src/features/valuations/components/workspace/hooks/use-layout-refresh.ts");
   assert.match(hook, /const pending = useMemo\(\(\) => canEdit && hasPendingLayoutSteps\(sections\), \[canEdit, sections\]\);/);
 });
