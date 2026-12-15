@@ -58,10 +58,20 @@ export type GeneratedColumn = {
    * for a numeric column, so nothing in it is marked as a typo (video 9.9, 18:08).
    */
   text?: boolean;
+  /** The most it takes in the editor on its own (px); the dictamen does not read it (`ColumnPresentation.editorMaxWidth`). */
+  editorMaxWidth?: number;
 };
 
 /** A column of text. */
 export const textColumn = (name: string, align?: GeneratedColumn["align"]): GeneratedColumn => ({ name, ...(align ? { align } : {}) });
+/**
+ * How wide the long texts of a comparable show in the editor before they are
+ * cut (video obs1, 14 Dec 2026: «Características» took a line of 2,400 px and
+ * the row's actions were a long scroll away; «si saliera de 250 está bien»).
+ */
+export const EDITOR_LONG_TEXT_PX = 250;
+/** An address: most of them whole on a wide screen. */
+export const EDITOR_ADDRESS_PX = 560;
 /** A column of figures: on one line, centered unless told otherwise. */
 export const figureColumn = (name: string, options: { align?: GeneratedColumn["align"]; group?: string; strong?: boolean } = {}): GeneratedColumn =>
   ({ name, align: options.align ?? "center", noWrap: true, ...(options.group ? { group: options.group } : {}), ...(options.strong ? { strong: true } : {}) });
@@ -206,11 +216,12 @@ export function generatedTable(
   }
   const columnPresentation: NonNullable<TableSchema["columnPresentation"]> = {};
   columns.forEach((column, index) => {
-    if (column.align || column.noWrap || column.strong) {
+    if (column.align || column.noWrap || column.strong || column.editorMaxWidth) {
       columnPresentation[columnIds[index]] = {
         ...(column.align ? { align: column.align } : {}),
         ...(column.noWrap ? { noWrap: true } : {}),
         ...(column.strong ? { bold: true } : {}),
+        ...(column.editorMaxWidth ? { editorMaxWidth: column.editorMaxWidth } : {}),
       };
     }
   });

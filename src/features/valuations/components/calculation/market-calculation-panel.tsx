@@ -1706,6 +1706,8 @@ function MarketTypePanel(props: {
               // Each comparable has its own address: «Copiar valor a toda la columna» never writes one over the others (V8.11).
               noFill
               value={comparable.location}
+              // Cut where its column ends: the whole address shows on hover and on entering the cell.
+              title={comparable.location}
               onCommit={(text) => {
                 // A comparable is known by where it is: an emptied cell keeps the one it had.
                 if (text.trim()) changeComparable(comparable, (current) => ({ ...current, location: text.trim() }));
@@ -1719,7 +1721,8 @@ function MarketTypePanel(props: {
               disabled={readOnly}
               value={comparable.characteristicsText ?? ""}
               placeholder={characteristicsLine(comparable, fields) || "Sus características, de la hoja 2.1"}
-              title="En gris, la línea que arma el sistema con la hoja de características (2.1). Escribe aquí un texto libre para imprimirlo en su lugar; vacío, vuelve la línea."
+              // The line is cut where its column ends (video obs1): whole on hover, with what the field does.
+              title={`${comparable.characteristicsText?.trim() || characteristicsLine(comparable, fields)}\n\nEn gris, la línea que arma el sistema con la hoja de características (2.1). Escribe aquí un texto libre para imprimirlo en su lugar; vacío, vuelve la línea.`}
               noFill
               onCommit={(text) => changeComparable(comparable, (current) => ({ ...current, characteristicsText: text.trim() || null }))}
             />

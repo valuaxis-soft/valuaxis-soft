@@ -296,3 +296,14 @@ La metodología está en [fase0/metodologia/02-mercado-homologacion.md](fase0/me
 
 - La ficha de un comparable de terreno (venta o renta) da, además de «Superficie de terreno (m²)», «Superficie de terreno (ha)» en decimal y como la escriben los levantamientos agrarios: 4,780 m² es «0.478 ha (00-47-80.00)». Un comparable construido la da solo si su terreno llega a una hectárea. La de terreno en venta da también «$/ha» junto a «$/m²» ($3,120,000 por 4,780 m² es $6,527,196.65/ha). La superficie sigue guardada en m²; sin migración (`comparable-card-view.tsx`).
 - La memoria de cálculo imprime esos renglones desde la regla de impresión 7; la de un avalúo concluido antes los deja fuera (`hectares: false` en `memoryComparableCards`).
+
+## Anchos de la tabla de comparables en el editor (video obs1, 14 dic 2026)
+
+En el bloque «DATOS DE COMPARABLES» de todos los mercados (terrenos e inmuebles en venta y en renta, y el de un bien mueble), la tabla «Comparables» ya no muestra la línea de características a lo largo (medía unos 2,400 px y «Ver ficha», «Sin revisar» y «Eliminar» quedaban a un desplazamiento largo):
+
+- **«CARACTERÍSTICAS» se corta a 250 px** y «UBICACIÓN» a lo que mide su texto, con tope de 560 px (`EDITOR_LONG_TEXT_PX` y `EDITOR_ADDRESS_PX` de `generated-content.ts`, escritos por `market-document.ts` como `editorMaxWidth`). Lo que no cabe termina en «…»; el texto completo se lee al pasar el cursor y al entrar a la celda. Las columnas agregadas con «Columna con un dato de la ficha» que son de texto llevan el mismo tope de 250 px, y en maquinaria «Descripción» y «Aditamentos» del resumen de comparables.
+- En una pantalla angosta (1366 px) esas dos columnas ceden lo necesario para que la tabla quepa sin desplazarse; en una ancha (1920 px) la tabla llena su espacio. Si aun así no cabe (muchas columnas de la ficha, un ancho grande dado a mano), las acciones de la fila quedan pegadas al borde derecho visible.
+- **Solo cambia el editor.** El dictamen imprime la tabla como antes, con la línea de características completa; un avalúo guardado antes del cambio toma los topes al abrirse, sin marcar cambios pendientes.
+- El valuador puede fijar otro ancho con «Ancho de columna…» o regresar al automático con «Autoajustar ancho de columna» y «Autoajustar todas las columnas»: ver «Anchos y «Autoajustar»» en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md). Ojo: un ancho dado a mano también se usa al imprimir, como en cualquier tabla.
+
+La lista de la sección Comparables (`column-layout.ts`) es otra tabla, con su propio diseño por usuario; no cambió.

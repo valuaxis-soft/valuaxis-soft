@@ -303,7 +303,7 @@ test("the column, row and block menus follow the model and the state of what was
   const column = tableContextMenu("editable", { kind: "column", canInsertBeside: true, canRename: true, canMoveLeft: false, canMoveRight: true, canDelete: true, hidden: true, canHide: true });
   assert.deepEqual(column.map((group) => group.map((entry) => entry.label)), [
     ["Seleccionar todo (Ctrl+A)"],
-    ["Insertar columna a la izquierda", "Insertar columna a la derecha", "Renombrar", "Mover a la izquierda", "Mover a la derecha", "Ancho de columna…", "Unidades de valor de la columna", "Decimales de la columna", "Ordenar A→Z", "Ordenar Z→A", "Mostrar en el dictamen"],
+    ["Insertar columna a la izquierda", "Insertar columna a la derecha", "Renombrar", "Mover a la izquierda", "Mover a la derecha", "Ancho de columna…", "Autoajustar ancho de columna", "Unidades de valor de la columna", "Decimales de la columna", "Ordenar A→Z", "Ordenar Z→A", "Mostrar en el dictamen"],
     ["Negrita", "Cursiva", "Subrayado", "Alineación", "Limpiar formato"],
     ["Eliminar columna"],
   ]);

@@ -30,6 +30,7 @@ import {
   offerOptionsTable,
   percent,
   textColumn,
+  EDITOR_LONG_TEXT_PX,
   whole,
   gridColumn,
   type GeneratedCell,
@@ -460,7 +461,7 @@ export function machineryMarketBlocks(
 
   const linked = (table: MachineryLinkTable) => machineryLinkedFields(market, table);
   const linkedColumns = (table: MachineryLinkTable) => linked(table).map((field) => ({
-    ...(field.figure ? figureColumn(plainLabel(field.key)) : textColumn(plainLabel(field.key))),
+    ...(field.figure ? figureColumn(plainLabel(field.key)) : { ...textColumn(plainLabel(field.key)), editorMaxWidth: EDITOR_LONG_TEXT_PX }),
     id: linkedColumnId(field.key),
   }));
   const linkedCells = (table: MachineryLinkTable, offer: MachineryOfferDto) => linked(table).map((field) => field.text(offer));
@@ -474,12 +475,13 @@ export function machineryMarketBlocks(
         [
           { ...figureColumn("REF."), id: "col-1" },
           ...(withFolio ? [{ ...figureColumn(plainLabel("folio")), id: "col-folio" }] : []),
-          { ...textColumn(plainLabel("description")), id: "col-2" },
+          // Its long texts cut in the editor, as a comparable's characteristics (video obs1, 14 Dec 2026); the dictamen prints them whole.
+          { ...textColumn(plainLabel("description")), id: "col-2", editorMaxWidth: EDITOR_LONG_TEXT_PX },
           { ...textColumn(plainLabel("brand"), "center"), id: "col-3" },
           { ...textColumn(plainLabel("model"), "center"), id: "col-4" },
           { ...figureColumn(plainLabel("year")), id: "col-5" },
           { ...figureColumn(plainLabel("hours")), id: "col-6" },
-          { ...textColumn(plainLabel("attachments")), id: "col-7" },
+          { ...textColumn(plainLabel("attachments")), id: "col-7", editorMaxWidth: EDITOR_LONG_TEXT_PX },
           { ...figureColumn(plainLabel("date")), id: "col-8" },
           { ...moneyColumn(plainLabel("price")), id: "col-9" },
           ...linkedColumns("resumen"),

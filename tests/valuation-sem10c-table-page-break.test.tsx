@@ -57,9 +57,10 @@ test("10.6 00:17: «Iniciar en nueva página» is kept in the table and taken of
 });
 
 test("10.6 00:17: the right click on a table offers it checked, as «Mostrar el título en el dictamen»", () => {
-  const off = withTableFormatGroup([], { captionShown: true, startsOnNewPage: false }).at(-1)!.at(-1)!;
+  const item = (startsOnNewPage: boolean) => withTableFormatGroup([], { captionShown: true, startsOnNewPage }).at(-1)!.find((entry) => entry.action === "table-page-break")!;
+  const off = item(false);
   assert.deepEqual([off.action, off.label, off.checked], ["table-page-break", "Iniciar en nueva página", false]);
-  const on = withTableFormatGroup([], { captionShown: true, startsOnNewPage: true }).at(-1)!.at(-1)!;
+  const on = item(true);
   assert.equal(on.checked, true);
 });
 

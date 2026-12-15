@@ -161,6 +161,13 @@ export type ColumnPresentation = {
   noWrap?: boolean;
   /** Printed in bold: the resultant factors of the calculation tables. */
   bold?: boolean;
+  /**
+   * The most the column takes in the editor while it follows its content
+   * (px): a long line («Características» of a comparable) is cut there with
+   * its whole text in the field. Only the editor reads it; the dictamen
+   * prints the column as ever, and a width given by hand wins.
+   */
+  editorMaxWidth?: number;
 };
 
 export type TableSummaryRow = {
@@ -2412,6 +2419,17 @@ export function setColumnWidth(table: TableV2, columnId: string, width: number |
   if (Object.keys(columnPresentation).length) schema.columnPresentation = columnPresentation;
   else delete schema.columnPresentation;
   return { ...table, schema };
+}
+
+/** «Autoajustar todas las columnas»: no column keeps a width given by hand, each follows what it holds. */
+export function clearColumnWidths(table: TableV2): TableV2 {
+  return Object.keys(table.schema?.columnPresentation ?? {}).reduce((cleared, columnId) => (columnWidthOf(cleared, columnId) === undefined ? cleared : setColumnWidth(cleared, columnId, null)), table);
+}
+
+/** The most a column takes in the editor on its own (px), when its table says so. */
+export function editorMaxWidthOf(table: Pick<TableV2, "schema">, columnId: string): number | undefined {
+  const width = table.schema?.columnPresentation?.[columnId]?.editorMaxWidth;
+  return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : undefined;
 }
 
 /** The width a column was given, in pixels; undefined when it follows its content. */

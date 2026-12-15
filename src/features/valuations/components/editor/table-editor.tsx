@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import type { TableContent } from "@/features/valuations/model";
@@ -34,7 +34,9 @@ import {
   canInsertBesideColumn,
   columnHasData,
   columnValueSuggestions,
+  clearColumnWidths,
   columnWidthOf,
+  editorMaxWidthOf,
   estimateColumnChars,
   moveTableRow,
   insertTableColumnBeside,
@@ -132,6 +134,8 @@ import { useCellLists } from "./cell-list-context";
 import { CELL_SELECTION_HINT, CellSelectionBar, selectionLabel } from "./cell-selection-bar";
 import { ConfigHint } from "./editor-config-panel";
 import { ROW_ACTIONS_COLUMN, useCaptureColumnWidths } from "./use-capture-column-widths";
+import { ColumnWidthDialog, type ColumnWidthRequest } from "./column-width-dialog";
+import { editorColumnWidths } from "@/features/valuations/services/table-editor-widths";
 import { useCellSelection, type CellSelectionApi } from "./use-cell-selection";
 import { parseTabularText, pastePlan, type GridPoint } from "../../services/cell-selection";
 import {
@@ -220,7 +224,7 @@ import {
 } from "@dnd-kit/core";
 import { editorCanScroll } from "./editor-dnd-autoscroll";
 import { TableNotesEditor, homologationNoteSuggestion } from "./table-notes-editor";
-import { SURFACE_TONE_CLASS, SurfaceToneProvider, useNestedTone } from "./surface-tone";
+import { SURFACE_TONE_CLASS, SurfaceToneProvider, useNestedTone, useSurfaceTone } from "./surface-tone";
 import {
   SortableContext,
   useSortable,
@@ -313,6 +317,8 @@ const EDITOR_HEADER_CHROME_PX = 22;
 const EDITOR_ROW_CHROME_PX = 56;
 /** The end of the rows when the capture puts its actions there (the handle and «Ver ficha» and «Eliminar»). */
 const ROW_ACTIONS_PX = 330;
+/** The end of the rows held at the visible edge of a table that scrolls sideways, over the cells that pass under it. */
+const ROW_ACTIONS_STICKY = "sticky right-0 z-[2] shadow-[-6px_0_6px_-6px_var(--border)]";
 /** The arrow of a list beside what a cell holds. */
 const CELL_LIST_PX = 24;
 
@@ -1700,6 +1706,7 @@ function SortableRow({
   };
   const hidden = isRowHidden(tableV2, row.id);
   const rowCaptured = useCaptureDeclared({ table: tableId, row: row.id });
+  const tone = useSurfaceTone();
   // The same menu from the row's number and from its handle.
   const selection = useContext(TableSelectionContext);
   // Its number in a selection of several rows: «Eliminar filas (n)» takes all of them (video 10.2, 01:35).
@@ -1765,8 +1772,8 @@ function SortableRow({
           structure={structure}
         />
       ))}
-      {/* Row context menu + drag handle */}
-      <TableCell className="w-8 p-0.5">
+      {/* Row context menu + drag handle. With the capture's actions it stays at the visible edge while the table scrolls sideways (video obs1). */}
+      <TableCell className={cn("w-8 p-0.5", rowCaptured && ROW_ACTIONS_STICKY, rowCaptured && SURFACE_TONE_CLASS[tone])} data-row-actions={rowCaptured ? "" : undefined}>
         <div className="flex items-center">
           {!rowFixed ? (
             <ContextMenu>
@@ -2017,6 +2024,7 @@ export function TableEditorItem({
   }, [formulaMode, selectionFormula, cancelFormulaSelection, applyFormulaSelection]);
 
   /* ---- Column actions, from the header's menus and the cells' ---- */
+  const displayColumns = useMemo(() => getDisplayColumns(tableV2), [tableV2]);
   const columnName = useCallback((columnId: string) => tableV2.columns.find((c) => c.id === columnId)?.name.trim() || "La columna", [tableV2]);
 
   const ctxInsertColumn = useCallback((columnId: string, side: "left" | "right") => {
@@ -2031,6 +2039,14 @@ export function TableEditorItem({
     }
     onUpdate(table.id, v2Updater((v2) => removeTableColumn(v2, columnId)));
   }, [table.id, tableV2, columnName, onUpdate, calculated]);
+
+  // «Ancho de columna…» asks in its own window; «Autoajustar» drops the width given by hand, and the column follows what it holds.
+  const [widthRequest, setWidthRequest] = useState<ColumnWidthRequest | null>(null);
+  const autofitColumn = useCallback((columnId: string) => {
+    const fixed = columnWidthOf(tableV2, columnId) !== undefined;
+    if (fixed) onUpdate(table.id, v2Updater((v2) => setColumnWidth(v2, columnId, null)));
+    toast.info(fixed ? `«${columnName(columnId)}» se ajusta a su contenido.` : `«${columnName(columnId)}» ya se ajusta a su contenido.`, { id: `column-autofit-${table.id}` });
+  }, [table.id, tableV2, columnName, onUpdate]);
 
   const handleColumnAction = useCallback<ColumnActionHandler>((columnId, action, format) => {
     switch (action) {
@@ -2050,17 +2066,13 @@ export function TableEditorItem({
         return;
       }
       case "column-width": {
-        const current = columnWidthOf(tableV2, columnId);
-        const typed = prompt("Ancho de la columna en píxeles (vacío: según su contenido):", current === undefined ? "" : String(current));
-        if (typed === null) return;
-        const width = typed.trim() === "" ? null : Number(typed.replace(/[^\d.]/g, ""));
-        if (width !== null && !(width > 0)) {
-          toast.error("Escribe un número de píxeles, por ejemplo 120.");
-          return;
-        }
-        onUpdate(table.id, v2Updater((v2) => setColumnWidth(v2, columnId, width)));
+        // Its own window, once the menu has closed; the width it shows now is offered when it has none of its own.
+        const shown = sectionRef.current?.querySelector<HTMLElement>(`thead th[data-grid-col="${displayColumns.findIndex((column) => column.id === columnId)}"]`)?.getBoundingClientRect().width;
+        const request: ColumnWidthRequest = { columnId, columnName: columnName(columnId), fixed: columnWidthOf(tableV2, columnId), shown: shown ? Math.round(shown) : undefined };
+        window.setTimeout(() => setWidthRequest(request), 80);
         return;
       }
+      case "column-autofit": autofitColumn(columnId); return;
       case "column-format": onUpdate(table.id, v2Updater((v2) => setColumnFormat(v2, columnId, format ?? null))); return;
       case "sort-asc":
       case "sort-desc": onUpdate(table.id, v2Updater((v2) => sortTableRows(v2, columnId, action === "sort-asc" ? "asc" : "desc", formulaResults))); return;
@@ -2075,7 +2087,7 @@ export function TableEditorItem({
       default:
         return;
     }
-  }, [ctxInsertColumn, ctxDeleteColumn, formulaResults, table.id, tableV2, onUpdate]);
+  }, [ctxInsertColumn, ctxDeleteColumn, formulaResults, table.id, tableV2, onUpdate, displayColumns, columnName, autofitColumn]);
 
   /* ---- Row actions, from the row's number and handle and from the cells ---- */
   const rowIndexOf = useCallback((rowId: string) => tableV2.rows.findIndex((r) => r.id === rowId), [tableV2.rows]);
@@ -2126,7 +2138,6 @@ export function TableEditorItem({
 
   const rowIds = useMemo(() => tableV2.rows.map((r) => r.id), [tableV2.rows]);
   const headerLayout = useMemo(() => getTableHeaderLayout(tableV2), [tableV2]);
-  const displayColumns = useMemo(() => getDisplayColumns(tableV2), [tableV2]);
   const displayColumnIds = useMemo(() => displayColumns.map((column) => column.id), [displayColumns]);
   // Formulas name a cell by the letter of its column and the number of its row, as the table shows them.
   const letterOf = useCallback((columnId: string) => columnLetter(displayColumns.findIndex((c) => c.id === columnId)), [displayColumns]);
@@ -2145,17 +2156,39 @@ export function TableEditorItem({
   // What a calculation captures in a column (a field with its list, a percentage with its sign) always has its room.
   const captureWidths = useCaptureColumnWidths(table.id, Boolean(calculated?.inPlace));
   const cellLists = useCellLists();
-  const columnPixels = displayColumns.map((column, index) => Math.max(
-    columnWidthOf(tableV2, column.id) ?? Math.max(columnChars[index], EDITOR_MIN_COLUMN_CHARS) * EDITOR_CHAR_PX + EDITOR_HEADER_CHROME_PX,
-    captureWidths[index] ?? 0,
-  ) + (cellLists?.columns.has(column.id) ? CELL_LIST_PX : 0));
+  // What its header alone asks for: a column whose fields are measured is never narrower than its name.
+  const headerChars = useMemo(() => estimateColumnChars(displayColumns.map((column) => ({ header: column.name, cells: [] }))), [displayColumns]);
+  const charsPx = (chars: number) => Math.max(chars, EDITOR_MIN_COLUMN_CHARS) * EDITOR_CHAR_PX + EDITOR_HEADER_CHROME_PX;
+  // A capture that puts actions at the end of each row («Ver ficha», «Eliminar») gets their room there.
+  const rowActions = useCaptureRowSlots(table.id);
+  const rowActionsPx = captureWidths.least[ROW_ACTIONS_COLUMN] ?? ROW_ACTIONS_PX;
+  const rowChromePx = EDITOR_ROW_CHROME_PX + (rowActions ? rowActionsPx - 32 : 0);
+  // The room the table has where it is shown: its long texts give way before the row's actions go out of reach (video obs1).
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [gridWidth, setGridWidth] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setGridWidth(Math.floor(grid.clientWidth)));
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
+  const columnPixels = editorColumnWidths(displayColumns.map((column, index) => {
+    const cap = editorMaxWidthOf(tableV2, column.id);
+    // The fields of a capped column are measured with their own type; the others are counted by their characters.
+    const measured = cap === undefined ? undefined : captureWidths.content[index];
+    return {
+      fixed: columnWidthOf(tableV2, column.id),
+      content: measured === undefined ? charsPx(columnChars[index]) : Math.max(charsPx(headerChars[index]), measured),
+      cap,
+      least: captureWidths.least[index],
+      extra: cellLists?.columns.has(column.id) ? CELL_LIST_PX : 0,
+    };
+  }), { available: gridWidth === undefined ? undefined : gridWidth - rowChromePx, stretch: tableV2.schema?.widthMode !== "content" });
   const totalPixels = columnPixels.reduce((total, pixels) => total + pixels, 0) || 1;
   const widthOf = new Map(displayColumns.map((column, index) => [column.id, columnPixels[index]]));
   const getColumnWidth = (columnId: string): CSSProperties => ({ width: `${((widthOf.get(columnId) ?? 0) / totalPixels) * 100}%` });
-  // A capture that puts actions at the end of each row («Ver ficha», «Eliminar») gets their room there.
-  const rowActions = useCaptureRowSlots(table.id);
-  const rowActionsPx = captureWidths[ROW_ACTIONS_COLUMN] ?? ROW_ACTIONS_PX;
-  const tableMinWidth = totalPixels + EDITOR_ROW_CHROME_PX + (rowActions ? rowActionsPx - 32 : 0);
+  const tableMinWidth = totalPixels + rowChromePx;
 
   const headerProps = (columnId: string) => ({
     column: tableV2.columns.find((c) => c.id === columnId)!,
@@ -2375,6 +2408,15 @@ export function TableEditorItem({
       if (action === "caption-show" || action === "caption-hide") {
         onUpdate(table.id, v2Updater((v2) => setTableCaptionShown(v2, action === "caption-show")));
         toast.info(action === "caption-show" ? "El título de la tabla se imprime en el dictamen." : "El título de la tabla ya no se imprime; sigue nombrándola en el editor.");
+        return true;
+      }
+      if (action === "autofit-columns") {
+        const fixed = displayColumns.filter((column) => columnWidthOf(tableV2, column.id) !== undefined).length;
+        if (fixed) onUpdate(table.id, v2Updater(clearColumnWidths));
+        toast.info(fixed ? "Las columnas se ajustan a su contenido." : "Las columnas ya se ajustan a su contenido.", {
+          id: `autofit-columns-${table.id}`,
+          description: tableV2.schema?.widthMode === "content" ? undefined : "La tabla ocupa el ancho de la página; para que mida solo lo que contiene elige «Ajustar al contenido» en «Formato de la tabla».",
+        });
         return true;
       }
       if (action === "table-page-break") {
@@ -2608,7 +2650,7 @@ export function TableEditorItem({
       )}
 
       {/* Table grid */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" ref={gridRef}>
         <DndContext
           sensors={sensors}
           collisionDetection={collisionDetection}
@@ -2659,7 +2701,7 @@ export function TableEditorItem({
                           />
                         )
                       ))}
-                      <TableHead className="w-8 p-0" rowSpan={2} />
+                      <TableHead className={cn("w-8 p-0", rowActions && ROW_ACTIONS_STICKY, rowActions && SURFACE_TONE_CLASS[frameTone])} rowSpan={2} />
                     </TableRow>
                     {/* Row 2: grouped child column headers */}
                     {headerLayout.bottomRow && (
@@ -2678,7 +2720,7 @@ export function TableEditorItem({
                       {displayColumns.map((column) => (
                         <SortableColumnHeader key={column.id} {...headerProps(column.id)} />
                       ))}
-                    <TableHead className="w-8 p-0" />
+                    <TableHead className={cn("w-8 p-0", rowActions && ROW_ACTIONS_STICKY, rowActions && SURFACE_TONE_CLASS[frameTone])} />
                   </TableRow>
                 )}
                 </SortableContext>
@@ -2765,6 +2807,12 @@ export function TableEditorItem({
           </div>
         </div>
       )}
+      <ColumnWidthDialog
+        request={widthRequest}
+        onClose={() => setWidthRequest(null)}
+        onWidth={(columnId, width) => onUpdate(table.id, v2Updater((v2) => setColumnWidth(v2, columnId, width)))}
+        onAutofit={autofitColumn}
+      />
     </section>
     </SurfaceToneProvider>
     </TableSelectionContext.Provider>
