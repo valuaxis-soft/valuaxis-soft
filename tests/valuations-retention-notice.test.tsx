@@ -1,7 +1,7 @@
 /**
  * The list of valuations always says how long a concluded valuation is kept
- * (asked by the client on 15 Dec 2026), in the words of the Terms (14.5) and
- * with the months the retention itself uses.
+ * (asked by the client on 15 Dec 2026), in the client's words and with the
+ * months the retention itself uses.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,19 +14,17 @@ import { RETENTION_NOTICE, RetentionNotice } from "../src/features/dashboard/com
 test("the notice reads exactly as agreed", () => {
   assert.equal(
     RETENTION_NOTICE,
-    "Los avalúos concluidos se conservan durante su vigencia, máximo 12 meses desde su fecha de conclusión; después se suprimen. Descarga y resguarda siempre tu PDF y tu memoria de cálculo.",
+    "Los avalúos se suprimirán después de 12 meses a partir de su fecha de conclusión, por lo que es importante que siempre mantengas el resguardo de tu información: tu PDF y tu memoria de cálculo.",
   );
 });
 
-test("it promises what the retention does: the validity, never more than twelve months from the conclusion", () => {
+test("its months are the retention's, which a shorter validity ends sooner (Terms 14.5)", () => {
   assert.equal(RETENTION_MAX_MONTHS, 12);
-  assert.ok(RETENTION_NOTICE.includes(`máximo ${RETENTION_MAX_MONTHS} meses desde su fecha de conclusión`));
+  assert.ok(RETENTION_NOTICE.includes(`después de ${RETENTION_MAX_MONTHS} meses a partir de su fecha de conclusión`));
   const concludedAt = new Date("2026-12-15T18:00:00Z");
-  // Without a validity, twelve months; a shorter validity ends the retention sooner, which is why the notice says «máximo».
   assert.equal(retentionExpiry({ concludedAt, validUntil: null }).toISOString(), "2027-12-15T18:00:00.000Z");
+  // The notice is the client's wording; the retention still follows the Terms.
   assert.equal(retentionExpiry({ concludedAt, validUntil: new Date("2027-06-15T18:00:00Z") }).toISOString(), "2027-06-15T18:00:00.000Z");
-  // The Terms' own words for the term (14.5), which the notice must not exceed.
-  assert.match(readFileSync("docs/legal/terminos.md", "utf8"), /se conserva en la Plataforma durante su vigencia, que no excederá de doce meses desde su conclusión/);
 });
 
 test("it is one quiet note with its icon and no button: it cannot be closed", () => {

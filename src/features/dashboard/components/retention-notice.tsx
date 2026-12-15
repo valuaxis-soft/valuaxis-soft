@@ -4,13 +4,14 @@ import { RETENTION_MAX_MONTHS } from "@/features/account/standing/account-standi
 import { cn } from "@/lib/utils";
 
 /**
- * What the list of valuations always says about their retention (asked by the
- * client on 15 Dec 2026). It says what the Terms say (14.5: a valuation is
- * kept during its validity, at most twelve months from its conclusion, and
- * then suppressed) and nothing more; the months are the ones the retention
- * itself uses.
+ * What the list of valuations always says about their retention, in the
+ * client's own words (audio of 15 Dec 2026; the operator chose them over a
+ * wording closer to the Terms). The Terms (14.5) keep a valuation during its
+ * validity, at most twelve months from its conclusion: one with a shorter
+ * validity is suppressed sooner than this line says. The months are the ones
+ * the retention itself uses.
  */
-export const RETENTION_NOTICE = `Los avalúos concluidos se conservan durante su vigencia, máximo ${RETENTION_MAX_MONTHS} meses desde su fecha de conclusión; después se suprimen. Descarga y resguarda siempre tu PDF y tu memoria de cálculo.`;
+export const RETENTION_NOTICE = `Los avalúos se suprimirán después de ${RETENTION_MAX_MONTHS} meses a partir de su fecha de conclusión, por lo que es importante que siempre mantengas el resguardo de tu información: tu PDF y tu memoria de cálculo.`;
 
 /** One quiet line above the list: it informs, with no button, and it is not closed. */
 export function RetentionNotice({ className }: { className?: string }) {
