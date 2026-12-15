@@ -10,6 +10,7 @@ import { currentTime } from "@/features/dashboard/attention";
 import { EmptyState } from "@/features/dashboard/components/empty-state";
 import { DashboardHeader } from "@/features/dashboard/components/header";
 import { PageContainer, PageHeader } from "@/features/dashboard/components/page-header";
+import { RetentionNotice } from "@/features/dashboard/components/retention-notice";
 import { ValuationsFilters } from "@/features/dashboard/components/valuations-filters";
 import { ValuationsTable } from "@/features/dashboard/components/valuations-table";
 import { NEW_VALUATION_HREF } from "@/features/dashboard/navigation";
@@ -94,7 +95,13 @@ export default async function ValuationsPage({
       <PageContainer>
         <PageHeader
           title={title}
-          description={description}
+          description={
+            <>
+              <p>{description}</p>
+              {/* The trash speaks of its own thirty days; the retention is said where the valuations are kept. */}
+              {params.trash ? null : <RetentionNotice className="mt-2" />}
+            </>
+          }
           actions={
             canCreate && !params.trash ? (
               <Link href={NEW_VALUATION_HREF} className={cn(buttonVariants(), "h-11 gap-2 px-4 sm:h-10")}>
