@@ -29,7 +29,7 @@ import type { CaratulaPayload, SectionPayload, Tx } from "./types";
 import { initializeWorkingVersionStructure } from "./working-version";
 import { exclusionKey, recomputeConclusion, reportExclusionsOf } from "@/features/valuations/calculation/conclusion.service";
 import { excludedReportApproaches } from "@/features/valuations/services/report-approaches";
-import { INTANGIBLE_REFUSAL_MESSAGE, intangibleConclusiveName } from "@/features/valuations/services/intangible-labels";
+import { INTANGIBLE_REFUSAL_MESSAGE, documentTitles, intangibleConclusiveName, newIntangibleTitle } from "@/features/valuations/services/intangible-labels";
 
 /**
  * A full valuation writes hundreds of rows (blocks, concepts, tables, cells);
@@ -74,6 +74,14 @@ export async function saveValuationSections(input: {
       throw new ValuationWorkflowError("El avaluo esta bloqueado", 409);
     }
 
+    // Titles of sections, blocks and subbloques and names of the boxes of values (15 Dec 2026): one that values
+    // intangibles is refused only when it is new to the document, so what a valuation already had keeps saving.
+    // Read before the registry sync below, which writes the configuration of the registry sections again.
+    // The saved document is read only when the one sent has such a title.
+    if (newIntangibleTitle(input.sections, []) && newIntangibleTitle(input.sections, avaluo.IdVersionTrabajo ? await savedTitles(tx, avaluo.IdVersionTrabajo) : [])) {
+      throw new ValuationWorkflowError(INTANGIBLE_REFUSAL_MESSAGE, 400);
+    }
+
     // An approach turned on or off for the dictamen changes what the conclusion may use. Read
     // before the registry sync below, which resets the configuration of the registry sections.
     const exclusionsBefore = avaluo.IdVersionTrabajo ? exclusionKey(await reportExclusionsOf(tx, avaluo.IdVersionTrabajo)) : "";
@@ -93,6 +101,32 @@ export async function saveValuationSections(input: {
     logPersistenceStats(stats);
     return { versionId, sections: input.sections.length, stats };
   }, SAVE_TRANSACTION_OPTIONS);
+}
+
+/**
+ * The titles the saved document has, and the names written in its boxes of
+ * values: from the sections as they were sent last (their configuration) and
+ * from the rows themselves, the deleted blocks too, so one brought back with
+ * «Deshacer» is not new.
+ */
+async function savedTitles(tx: Tx, versionId: number): Promise<string[]> {
+  const sections = await tx.seccionDocumento.findMany({
+    where: { IdVersionAvaluo: versionId },
+    select: {
+      SNombre: true,
+      JConfiguracion: true,
+      nodos: {
+        where: { tipoNodoDocumento: { SClave: { in: ["BLOQUE", "SUBBLOQUE"] } } },
+        select: { STitulo: true, tablasDocumentos: { select: { JConfiguracion: true } } },
+      },
+    },
+  });
+  return sections.flatMap((section) => [
+    section.SNombre,
+    ...documentTitles([(section.JConfiguracion ?? {}) as SectionPayload]),
+    ...section.nodos.map((node) => node.STitulo),
+    ...documentTitles([{ blocks: [{ tables: section.nodos.flatMap((node) => node.tablasDocumentos.map((table) => ({ schema: (table.JConfiguracion as { schema?: unknown } | null)?.schema }))) }] }]),
+  ]);
 }
 
 /**
