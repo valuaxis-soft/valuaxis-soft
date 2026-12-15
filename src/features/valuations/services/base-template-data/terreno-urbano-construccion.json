@@ -5,7 +5,7 @@
     "idPublico": "ad651143-40a9-45ef-ba4a-b5cfb1d0f982",
     "version": 1,
     "tipoDeBien": null,
-    "fecha": "2026-12-15T05:57:58.103Z"
+    "fecha": "2026-12-15T07:53:14.579Z"
   },
   "reporte": {
     "conteo": {
@@ -31,28 +31,29 @@
       "piesDeImagen": 2,
       "notasDeTabla": 0,
       "apuntes": 0,
-      "bloquesDelCalculo": 0
+      "bloquesDelCalculo": 0,
+      "nombresDeRenglonConservados": 21
     },
     "porConsultar": [
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «VÍAS DE ACCESO, INDICANDO IMPORTANCIA, DISTANCIA Y ORIENTACIÓN CON RESPECTO AL SUJETO» › Tabla «Tabla configurable»",
-        "detalle": "3 de 3 renglones con texto en 2 columnas; 3 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "3 de 3 renglones con texto en 2 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «MEDIDAS Y COLINDANCIAS» › Tabla «Medidas y colindancias»",
-        "detalle": "4 de 4 renglones con texto en 3 columnas; 4 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "4 de 4 renglones con texto en 3 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES» › Tabla «Tabla configurable»",
-        "detalle": "1 de 1 renglones con texto en 10 columnas; 1 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "1 de 1 renglones con texto en 10 columnas; 1 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)»",
-        "detalle": "13 de 13 renglones con texto en 10 columnas; 13 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "13 de 13 renglones con texto en 10 columnas; 13 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       }
     ],
     "caracteresRaros": [],
@@ -70,11 +71,13 @@
       "valueFormat": 15,
       "sectionLabel": 16,
       "conceptPresentation.columnGaps": 2,
+      "rows[].cells.col-concepto-tbl-mw4en6zs-ad5x.value": 3,
       "schema.widthMode": 1,
       "name": 29,
       "layoutWidth": 2,
       "captionAlign": 2,
       "captionPosition": 2,
+      "rows[].cells.column-1.value": 4,
       "schema.cellStyles.header:column-1.align": 1,
       "schema.cellStyles.header:column-2.align": 1,
       "schema.cellStyles.header:column-3.align": 1,
@@ -97,6 +100,8 @@
       "schema.cellStyles.r-terreno-block-1-terreno-subblock-1-medidas-y-colindancias-table-1-medidas-y-colindancias-0:column-2.align": 1,
       "schema.cellStyles.r-terreno-block-1-terreno-subblock-1-medidas-y-colindancias-table-1-medidas-y-colindancias-0:column-3.align": 1,
       "boundaryDistanceFormats[].valueFormat": 4,
+      "rows[].cells.col-concepto-tbl-mvgxa12q-32pw.value": 1,
+      "rows[].cells.col-concepto-tbl-mv7cmj47-arce.value": 13,
       "excludedFromReport[]": 1,
       "valueChartStyle": 1,
       "layoutSpan": 1,
@@ -2502,7 +2507,33 @@
                           },
                           "col-concepto-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
+                            "value": "1."
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-1-mxfbrzao",
+                        "cells": {
+                          "col-dato-tbl-mw4en6zs-ad5x": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mw4en6zs-ad5x": {
+                            "kind": "value",
+                            "value": "2."
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-2-mxfbrzl1",
+                        "cells": {
+                          "col-dato-tbl-mw4en6zs-ad5x": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mw4en6zs-ad5x": {
+                            "kind": "value",
+                            "value": "3."
                           }
                         }
                       }
@@ -2586,7 +2617,58 @@
                         "cells": {
                           "column-1": {
                             "kind": "value",
+                            "value": "Al Norte:"
+                          },
+                          "column-2": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "column-3": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-3-mxfbt3nz",
+                        "cells": {
+                          "column-1": {
+                            "kind": "value",
+                            "value": "Al Sur:"
+                          },
+                          "column-2": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "column-3": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-4-mxfbt3ti",
+                        "cells": {
+                          "column-1": {
+                            "kind": "value",
+                            "value": "Al Este:"
+                          },
+                          "column-2": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "column-3": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-5-mxfbt3za",
+                        "cells": {
+                          "column-1": {
+                            "kind": "value",
+                            "value": "Al Oeste:"
                           },
                           "column-2": {
                             "kind": "value",
@@ -3414,7 +3496,7 @@
                           },
                           "col-concepto-tbl-mvgxa12q-32pw": {
                             "kind": "value",
-                            "value": ""
+                            "value": "T-1"
                           },
                           "col-observacion-tbl-mvgxa12q-32pw": {
                             "kind": "value",
@@ -4648,7 +4730,547 @@
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
+                            "value": "1"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
                             "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmvpd-hohp",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "2"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "r-tbl-7db63d7f-b908-453a-9e01-9a69d08b40a7-2",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "3"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmwkn-kjan",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "4"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmymf-8ev5",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "5"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmyzj-ud8u",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "6"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmzev-wh0b",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "7"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-mv7cmzu5-rtnu",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "8"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-1-mw5m5bnm",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "9"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-2-mw5m5bsq",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "10"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-3-mw5m5by2",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "11"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-4-mw5m5c2p",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "12"
+                          },
+                          "col-observacion-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-5-mw5m5c75",
+                        "cells": {
+                          "col-1-mw5m7exs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn93d-mbrs": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9i9-5b4q": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cn9wp-h3rc": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnaac-3w2y": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnao1-9mkp": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-mv7cnazb-ol28": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mv7cmj47-arce": {
+                            "kind": "value",
+                            "value": "13"
                           },
                           "col-observacion-tbl-mv7cmj47-arce": {
                             "kind": "value",

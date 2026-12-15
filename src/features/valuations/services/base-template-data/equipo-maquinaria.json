@@ -5,7 +5,7 @@
     "idPublico": "4fb6827e-9922-4e52-a648-f0ec77cc4e57",
     "version": 1,
     "tipoDeBien": null,
-    "fecha": "2026-12-15T05:57:59.025Z"
+    "fecha": "2026-12-15T07:53:15.610Z"
   },
   "reporte": {
     "conteo": {
@@ -31,7 +31,8 @@
       "piesDeImagen": 0,
       "notasDeTabla": 1,
       "apuntes": 0,
-      "bloquesDelCalculo": 0
+      "bloquesDelCalculo": 0,
+      "nombresDeRenglonConservados": 86
     },
     "porConsultar": [
       {
@@ -42,57 +43,57 @@
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «Datos Generales»",
-        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «Datos de identificación del Bien»",
-        "detalle": "9 de 9 renglones con texto en 2 columnas; 9 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "9 de 9 renglones con texto en 2 columnas; 9 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «ESTADO FÍSICO DEL BIEN»",
-        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «VIDA ÚTIL DEL BIEN»",
-        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «ESTRUCTURA Y CHASIS»",
-        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «MOTOR Y SISTEMA DE ENFRIAMIENTO»",
-        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «FRENOS Y SISTEMA DE SEGURIDAD»",
-        "detalle": "10 de 10 renglones con texto en 2 columnas; 10 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "10 de 10 renglones con texto en 2 columnas; 10 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «INTERIORES»",
-        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «MOTOR»",
-        "detalle": "6 de 6 renglones con texto en 2 columnas; 6 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "6 de 6 renglones con texto en 2 columnas; 6 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «SISTEMA ELÉCTRICO»",
-        "detalle": "7 de 7 renglones con texto en 2 columnas; 7 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "7 de 7 renglones con texto en 2 columnas; 7 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable»",
-        "detalle": "14 de 14 renglones con texto en 12 columnas; 14 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "14 de 14 renglones con texto en 12 columnas; 14 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Notas de tabla",
@@ -149,14 +150,25 @@
       "valueFormat": 6,
       "pageBreak": 2,
       "customUnit": 2,
+      "rows[].cells.col-concepto-tbl-mx7whemf-06jj.value": 4,
       "schema.frame": 11,
       "schema.rules": 11,
       "schema.widthMode": 1,
       "schema.headerGroups[].title": 10,
       "name": 76,
+      "rows[].cells.col-concepto-tbl-mx7wix4h-ql1a.value": 9,
+      "rows[].cells.col-concepto-tbl-mx7x82xm-8see.value": 5,
+      "rows[].cells.col-concepto-tbl-mx7x8s4c-urmd.value": 4,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.format.unit": 1,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.format.customUnit": 1,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.formula.expression.operator": 1,
+      "rows[].cells.col-concepto-tbl-mx7xghw0-duax.value": 5,
+      "rows[].cells.col-concepto-tbl-mx7xgi2z-9ccn.value": 11,
+      "rows[].cells.col-concepto-tbl-mx7xgi8w-syui.value": 10,
+      "rows[].cells.col-concepto-tbl-mx7xgif4-3ee8.value": 11,
+      "rows[].cells.col-concepto-tbl-mx7xgikg-jjsl.value": 6,
+      "rows[].cells.col-concepto-tbl-mx7xgiwx-y1nj.value": 7,
+      "rows[].cells.col-concepto-tbl-mx6qu2yi-nz26.value": 14,
       "layoutSpan": 2
     }
   },
@@ -2675,7 +2687,46 @@
                           },
                           "col-concepto-tbl-mx7whemf-06jj": {
                             "kind": "value",
+                            "value": "Solicitante"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-1-mx7wt075",
+                        "cells": {
+                          "col-dato-tbl-mx7whemf-06jj": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7whemf-06jj": {
+                            "kind": "value",
+                            "value": "Propietario"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-2-mx7wt0hc",
+                        "cells": {
+                          "col-dato-tbl-mx7whemf-06jj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7whemf-06jj": {
+                            "kind": "value",
+                            "value": "Perito valuador"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-3-mx7wt0vc",
+                        "cells": {
+                          "col-dato-tbl-mx7whemf-06jj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7whemf-06jj": {
+                            "kind": "value",
+                            "value": "Ubicación del bien"
                           }
                         }
                       }
@@ -2735,7 +2786,111 @@
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
+                            "value": "Tipo de máquina"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-5-mx7wy8ug",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "Marca"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-6-mx7wy94g",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "Modelo"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-7-mx7wy9eo",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "Serie / Línea"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-8-mx7wz7f7",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "Matrícula"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-9-mx7wz7jv",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "País de origen"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-10-mx7wz7ou",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "Año de fabricación"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-11-mx7wz7tn",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "No. de serie (VIN)"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-12-mx7wz7yn",
+                        "cells": {
+                          "col-dato-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7wix4h-ql1a": {
+                            "kind": "value",
+                            "value": "No. de serie motor"
                           }
                         }
                       }
@@ -2789,7 +2944,59 @@
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
+                            "value": "Estado Operativo"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-18-mx7xf173",
+                        "cells": {
+                          "col-dato-tbl-mx7x82xm-8see": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": "Estado de Conservación"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-19-mx7xf1db",
+                        "cells": {
+                          "col-dato-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": "Mantenimiento"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-20-mx7xf1jj",
+                        "cells": {
+                          "col-dato-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": "Tipo de Mantenimiento"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-21-mx7xf1pb",
+                        "cells": {
+                          "col-dato-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x82xm-8see": {
+                            "kind": "value",
+                            "value": "Frecuencia de Mantenimiento"
                           }
                         }
                       }
@@ -2835,6 +3042,45 @@
                     "id": "tbl-f35b29d7-5a35-4131-aa8c-eb2c3eefce51",
                     "rows": [
                       {
+                        "id": "row-tbl-mx7x8s4c-urmd-1",
+                        "cells": {
+                          "col-dato-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": "Edad Cronológica"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-15-mx7xari6",
+                        "cells": {
+                          "col-dato-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": "Edad Efectiva"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-16-mx7xarty",
+                        "cells": {
+                          "col-dato-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7x8s4c-urmd": {
+                            "kind": "value",
+                            "value": "Vida útil total"
+                          }
+                        }
+                      },
+                      {
                         "id": "row-17-mx7xas39",
                         "cells": {
                           "col-dato-tbl-mx7x8s4c-urmd": {
@@ -2870,7 +3116,7 @@
                           },
                           "col-concepto-tbl-mx7x8s4c-urmd": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Vida útil remanente"
                           }
                         }
                       }
@@ -2929,7 +3175,59 @@
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
+                            "value": "Integridad Estructural"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-23-mx7xhnhh",
+                        "cells": {
+                          "col-dato-tbl-mx7xghw0-duax": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": "Golpes"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-24-mx7xhnme",
+                        "cells": {
+                          "col-dato-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": "Abolladuras"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-25-mx7xhnr1",
+                        "cells": {
+                          "col-dato-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": "Rayaduras"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-26-mx7xi4a1",
+                        "cells": {
+                          "col-dato-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xghw0-duax": {
+                            "kind": "value",
+                            "value": "Corrosión"
                           }
                         }
                       }
@@ -2983,7 +3281,137 @@
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
+                            "value": "Marca / Tipo de motor"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-27-mx7xktbn",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Cilindrada"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-28-mx7xktgc",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "N. de cilindros"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-29-mx7xktkq",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Ruidos"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-30-mx7xktp5",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Humo de escape"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-31-mx7xkttd",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Sistema de enfriamiento"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-32-mx7xktxp",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Radiador"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-33-mx7xku31",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Bandas"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-34-mx7xku7e",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "aceite"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-35-mx7xkubq",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Nivel de aceite"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-36-mx7xkugc",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi2z-9ccn": {
+                            "kind": "value",
+                            "value": "Nivel de refrigerante"
                           }
                         }
                       }
@@ -3037,7 +3465,124 @@
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
+                            "value": "Pedal de Freno"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-39-mx7xnl6t",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Freno de mano"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-40-mx7xnlc1",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Bolsas de aire"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-41-mx7xnlgz",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Alarma"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-42-mx7xnlle",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Sensores"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-43-mx7xnlqj",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Luces de advertencia en tablero"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-44-mx7xnmpf",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Cámara de reversa"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-45-mx7xnmuz",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Vida de neumáticos"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-46-mx7xnmzc",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Llanta de refacción"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-47-mx7xotpo",
+                        "cells": {
+                          "col-dato-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgi8w-syui": {
+                            "kind": "value",
+                            "value": "Cinturones de seguridad"
                           }
                         }
                       }
@@ -3091,7 +3636,137 @@
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
+                            "value": "Estado de los interiores"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-48-mx7xqtez",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Asientos"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-49-mx7xqtkr",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Tapicería"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-50-mx7xqtpn",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Volante"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-51-mx7xqtuk",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Tablero"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-52-mx7xqtzq",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Palanca de cambios"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-53-mx7xqugr",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Cielo interior"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-54-mx7xqumj",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Alfombras"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-55-mx7xqutn",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Testigos en tablero"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-56-mx7xrk3a",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Pantalla / Sistema multimedia"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-57-mx7xrk7y",
+                        "cells": {
+                          "col-dato-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgif4-3ee8": {
+                            "kind": "value",
+                            "value": "Direccionales"
                           }
                         }
                       }
@@ -3150,7 +3825,72 @@
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
+                            "value": "Color de humo"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-62-mx7xwggy",
+                        "cells": {
+                          "col-dato-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": "Temperatura"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-63-mx7xwglq",
+                        "cells": {
+                          "col-dato-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": "Sist. de enfriamiento"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-64-mx7xwgq7",
+                        "cells": {
+                          "col-dato-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": "Bandas"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-65-mx7xwgvn",
+                        "cells": {
+                          "col-dato-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": "Nivel de Refrigerante"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-66-mx7xwzoq",
+                        "cells": {
+                          "col-dato-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgikg-jjsl": {
+                            "kind": "value",
+                            "value": "Fugas de aceite"
                           }
                         }
                       }
@@ -3204,7 +3944,85 @@
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
+                            "value": "Encendido"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-67-mx7xyvvf",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
                             "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Batería"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-68-mx7xyw06",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Luces delanteras"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-69-mx7xyw4e",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Luces traseras"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-70-mx7xyw9n",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Direccionales"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-71-mx7xywe2",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Claxon"
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-72-mx7xywim",
+                        "cells": {
+                          "col-dato-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx7xgiwx-y1nj": {
+                            "kind": "value",
+                            "value": "Limpiaparabrisas"
                           }
                         }
                       }
@@ -3526,7 +4344,696 @@
                           },
                           "col-concepto-tbl-mx6qu2yi-nz26": {
                             "kind": "value",
+                            "value": "MOTOR"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
                             "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-1-mx6qwgwz",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "CHASIS"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-2-mx6qwh83",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "CARROCERÍA"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-3-mx6qwhk3",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "ESTRUCTURA EXTERNA"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-4-mx6qwoi7",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "TREN DE RODAJE (LLANTAS)"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-5-mx6qwor2",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "SISTEMA ELÉCTRICO"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-6-mx6qwoxz",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "SISTEMA HIDRÁULICO"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-7-mx6qwp3z",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "PINTURA"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-8-mx6qwscu",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "PIEZAS ESPECIALES"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-9-mx6qwswd",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "INTERIORES"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-10-mx6qwtla",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "CRISTALES"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-11-mx6qwtrv",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "FAROS"
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-12-mx6qww1n",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "ESPEJOS "
+                          },
+                          "col-observacion-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          }
+                        }
+                      },
+                      {
+                        "id": "row-13-mx6qwwm2",
+                        "cells": {
+                          "col-1-mx6qutz8": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-2-mx6quu7f": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-3-mx6quudf": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-4-mx6quuhm": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-5-mx6quumb": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-6-mx6quuqr": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-7-mx6quuw3": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-8-mx6quvmz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-9-mx6quvwz": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-dato-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": ""
+                          },
+                          "col-concepto-tbl-mx6qu2yi-nz26": {
+                            "kind": "value",
+                            "value": "OTROS"
                           },
                           "col-observacion-tbl-mx6qu2yi-nz26": {
                             "kind": "value",
