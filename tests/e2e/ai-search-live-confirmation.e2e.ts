@@ -4,7 +4,9 @@
  * to a list) cannot be chosen until the appraiser marks «Lo abrí y sigue
  * publicado»; then it becomes an offer with its brand, model, year and km. One
  * whose page was read is chosen at once. The search is kept in the history
- * beforehand, so no AI is called.
+ * beforehand, so no AI is called. The stored listing carries the advertiser's
+ * name, agency and phone as one kept before 12 Dec 2026 did: neither the row
+ * nor the offer shows them (AI annex 3.1 and 3.3).
  *
  * Needs a Chromium (E2E_BROWSER, or CHROMIUM_PATH) and a server where «Buscar
  * con IA» is on (ANTHROPIC_API_KEY and AI_COMPARABLE_SEARCH_ENABLED=true);
@@ -69,7 +71,12 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   assert.equal((await call(actor, "PUT", `/api/avaluos/${id}/maquinaria`, { json: { cost: { item, attachments: [], rounding: -4, conservationTwice: true } } })).status, 200);
   const valuation = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: id }, select: { IdAvaluo: true, IdVersionTrabajo: true, IdVersionFinal: true } });
   const read = car({ key: "agencia.example/usado/auto-inventado-2021-gris", url: "https://agencia.example/usado/auto-inventado-2021-gris", pageRead: true, title: "Auto Inventado 2021 gris" });
-  const unread = car({ key: "seminuevos.example/vehicle/auto-inventado-2022/4742999", url: "https://seminuevos.example/vehicle/auto-inventado-2022/4742999", title: "Auto Inventado 2022 amarillo", year: 2022, mileage: 19_000, price: 379_900 });
+  // As a search kept before 12 Dec 2026 stored it: with the advertiser, which the history drops on read.
+  const advertiser = { contactName: "Persona Inventada", agency: "Autos Inventados", contactPhone: "33 0000 0000" };
+  const unread = car({
+    key: "seminuevos.example/vehicle/auto-inventado-2022/4742999", url: "https://seminuevos.example/vehicle/auto-inventado-2022/4742999", title: "Auto Inventado 2022 amarillo", year: 2022, mileage: 19_000, price: 379_900,
+    ...(advertiser as object),
+  });
   const kept = await recordWebSearch({
     valuation, organizationId: actor.organizationId, userId: actor.userId,
     search: {
@@ -121,7 +128,10 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   await unreadRow.scrollIntoViewIfNeeded();
   // The car of a site nobody could read says so, and cannot be chosen, not even with «Elegir todos».
   assert.match(await unreadRow.innerText(), /No se pudo confirmar que siga publicado: puede estar vendido, vencido o llevar a un listado/);
-  assert.match(await unreadRow.innerText(), /Anunciante Autos Inventados/);
+  // The row shows the data of the car and where it was found, and nothing of the advertiser the stored listing carries (AI annex 3.1 and 3.3).
+  assert.match(await unreadRow.innerText(), /Datos del anuncio \(4\): Marca Marca Inventada · Modelo Modelo X · Año 2022 · Kilometraje 19,000 km/);
+  assert.match(await unreadRow.innerText(), /Portal Ejemplo/);
+  assert.doesNotMatch(await dialog.innerText(), /Anunciante|Autos Inventados|Persona Inventada|33 0000 0000/);
   assert.equal(await unreadRow.getByRole("checkbox", { name: /^Elegir/ }).isDisabled(), true);
   await dialog.getByRole("checkbox", { name: "Elegir todos los anuncios" }).click();
   assert.match(await dialog.getByRole("button", { name: /Crear ofertas/ }).innerText(), /\(1\)/);
@@ -136,7 +146,7 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   await dialog.getByRole("button", { name: /Crear ofertas/ }).click();
   await dialog.waitFor({ state: "detached", timeout: 30_000 });
 
-  let offers: Array<{ brand?: string; model?: string; year?: unknown; price?: unknown }> = [];
+  let offers: Array<{ brand?: string; model?: string; year?: unknown; price?: unknown; contact?: string; phone?: string; company?: string; notes?: string }> = [];
   for (let attempt = 0; attempt < 30 && !offers.length; attempt += 1) {
     await page.waitForTimeout(1_000);
     const machinery = await call(actor, "GET", `/api/avaluos/${id}/maquinaria`);
@@ -147,6 +157,11 @@ test("«Buscar con IA» de vehículos: un anuncio sin confirmar se elige solo co
   assert.equal(offers[0].model, "Modelo X");
   assert.equal(Number(offers[0].year), 2022);
   assert.equal(Number(offers[0].price), 379_900);
+  // The offer keeps the portal as its source, and no contact, phone nor agency of the advertiser.
+  assert.equal(offers[0].company, "Portal Ejemplo");
+  assert.equal(offers[0].contact, "");
+  assert.equal(offers[0].phone, "");
+  assert.doesNotMatch(JSON.stringify(offers[0]), /Autos Inventados|Persona Inventada|33 0000 0000/);
   assert.deepEqual(errors, []);
   await context.close();
 });
