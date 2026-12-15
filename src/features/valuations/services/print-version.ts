@@ -196,8 +196,14 @@
  *    - The optional legend of software and AI tools says what the AI was used
  *      for: «…incluida inteligencia artificial para localizar comparables…»
  *      (ai-tools-legend.ts).
+ * 9. Audio of 15 Dec 2026: the title of a box of options, the ones marked
+ *    with an «x» («Homologación de acuerdo a:» over the homologation of a
+ *    land market, for sale or for rent), prints on the line of its first
+ *    option, at its left, so the box takes two lines, as the box beside it,
+ *    instead of three («que no queden tres renglones, sino que queden en
+ *    dos»; document-table.tsx, ConclusionBox). Before, on a line of its own.
  */
-export const CURRENT_PRINT_VERSION = 8;
+export const CURRENT_PRINT_VERSION = 9;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
