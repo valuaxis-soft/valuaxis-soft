@@ -19,7 +19,7 @@ import { canConclude, conclusionEngineConfig, conclusionInput, type ConclusionCa
 import { COST_TEMPLATE_BLOCK_IDS, costDocumentBlocks } from "@/features/valuations/calculation/cost-document";
 import { FACTOR_ANNEX_PREFIX, FACTOR_ANNEX_TEMPLATE_BLOCK_IDS, factorJustificationBlocks, marketsInReport } from "@/features/valuations/calculation/factor-justification-document";
 import { costEngineConfig, toCostEngineInput, type CostCalculationDto } from "@/features/valuations/calculation/cost-types";
-import { incomeDocumentBlocks, incomeTemplateShown, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
+import { incomeDocumentBlocks, incomeFirstWriting, incomeTemplateUntouched, withIncomeBlocks } from "@/features/valuations/calculation/income-document";
 import { OWN_RATE_METHOD, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "@/features/valuations/calculation/income-types";
 import { withOwnRateStarter, withoutUntouchedOwnRateStarter } from "@/features/valuations/calculation/own-rate-blocks";
 import { findMachinerySubjectLife, subjectWithLife } from "@/features/valuations/calculation/machinery-subject-life";
@@ -195,7 +195,8 @@ export function useCalculationDocumentSync({
 
   /**
    * `shown`: the income panel is open. An approach never saved writes its
-   * pages then, in place of the template's blocks, as long as nothing was
+   * pages then, in place of the template's blocks (or in a section that came
+   * without them, as a base template's does), as long as nothing was
    * written in those (24 nov 2026: «Bloques de la plantilla», «Por capturar»
    * and «tasa adoptada» confused the appraiser, and its tables could not be
    * formatted before the first result). That first writing is not the
@@ -221,7 +222,7 @@ export function useCalculationDocumentSync({
     updateBySection("motor-ingresos", (key, section) =>
       key === "INGRESOS" && (calculation.configured || incomeTemplateUntouched(section))
         ? own(withIncomeBlocks(section, blocks))
-        : section, { baseline: !calculation.configured && incomeSection !== undefined && incomeTemplateShown(incomeSection) });
+        : section, { baseline: !calculation.configured && incomeSection !== undefined && incomeFirstWriting(incomeSection) });
   };
 
   const applyMachinery = (calculation: MachineryCalculationDto) => {

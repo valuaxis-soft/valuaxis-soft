@@ -72,13 +72,14 @@ export function incomeTemplateUntouched(section: Pick<AppSection, "blocks">): bo
 }
 
 /**
- * The income section still has the template's blocks, untouched: the pages
- * of an approach never saved are about to take their place for the first
- * time, which settles the document rather than changes it.
+ * The income pages are about to be written in the section for the first
+ * time: it has none of them yet, and the template's blocks they stand in for
+ * are untouched or are not there at all (a template made from a valuation,
+ * the Provider's base templates among them, brings the section without
+ * them). That first writing settles the document rather than changes it.
  */
-export function incomeTemplateShown(section: Pick<AppSection, "blocks">): boolean {
-  const ids = new Set(INCOME_TEMPLATE_BLOCK_IDS);
-  return section.blocks.some((block) => ids.has(block.id.toLowerCase())) && incomeTemplateUntouched(section);
+export function incomeFirstWriting(section: Pick<AppSection, "blocks">): boolean {
+  return !section.blocks.some((block) => block.id.toLowerCase().startsWith(INCOME_BLOCK_PREFIX)) && incomeTemplateUntouched(section);
 }
 
 /** Printed under the rate table: whose table it is (Álvaro, 24 nov 2026: «hacer la referencia de quien trabajó esa tabla»). */
