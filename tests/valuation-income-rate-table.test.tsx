@@ -19,7 +19,7 @@ import {
   INCOME_TEMPLATE_BLOCK_IDS,
   incomeCaptureBlocks,
   incomeDocumentBlocks,
-  incomeTemplateShown,
+  incomeFirstWriting,
   incomeTemplateUntouched,
 } from "../src/features/valuations/calculation/income-document";
 import { DEFAULT_ANNUITY, DEFAULT_DEDUCTIONS, DEFAULT_MARKET_RATE, toIncomeEngineInput, type IncomeCalculationDto } from "../src/features/valuations/calculation/income-types";
@@ -203,9 +203,15 @@ test("the template's income blocks give way to the pages only while nothing was 
   assert.equal(incomeTemplateUntouched(template("8.5 % según mercado")), false);
   // Writing the pages for the first time settles the document (video 9.2: no «Cambios pendientes» on a first visit);
   // once they are there, or with something written in the template's blocks, it is a change.
-  assert.equal(incomeTemplateShown(template("")), true);
-  assert.equal(incomeTemplateShown(template("8.5 % según mercado")), false);
-  assert.equal(incomeTemplateShown({ blocks: incomeDocumentBlocks(tch, resultOf(tch)) }), false);
+  assert.equal(incomeFirstWriting(template("")), true);
+  assert.equal(incomeFirstWriting(template("8.5 % según mercado")), false);
+  assert.equal(incomeFirstWriting({ blocks: incomeDocumentBlocks(tch, resultOf(tch)) }), false);
+  // A section that came without the template's blocks (the Provider's base templates, a template made from a
+  // valuation; 15 dic 2026: the first visit said «Cambios pendientes» and autosaved) is a first writing too.
+  assert.equal(incomeFirstWriting({ blocks: [] }), true);
+  const own = { ...template("").blocks[0], id: "block-own", concepts: [{ id: "own-c", label: "Nota", value: "Texto del valuador", enabled: true }] };
+  assert.equal(incomeFirstWriting({ blocks: [own] }), true, "a block of the appraiser's is not the income pages");
+  assert.equal(incomeFirstWriting({ blocks: [own, ...incomeDocumentBlocks(tch, resultOf(tch))] }), false);
 });
 
 test("the rate tables print whole on one page: they move to the next page instead of breaking after PROYECTO", () => {
