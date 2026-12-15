@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 import { withAnnexesLast } from "@/features/valuations/services/document-structure";
 
 import type { ValuationMeta } from "@/features/valuations/services/valuation-constants";
@@ -32,6 +33,8 @@ import { withOpeningSigners } from "@/features/valuations/calculation/conclusion
 import { withCaratulaFreeBlockOrder } from "@/features/valuations/services/caratula-blocks";
 import { normalizeEditorSections } from "../model/section-numbering";
 import { headerDatesOf, withHeaderDates } from "@/features/valuations/services/header-dates";
+import { INTANGIBLE_REFUSAL_MESSAGE, withIntangibleTitlesRefused } from "@/features/valuations/services/intangible-labels";
+import { NEW_SECTION_TITLE } from "@/features/valuations/services/section-edit-operations";
 
 /**
  * Editor document state (meta, sections, carátula), its undo/redo history and
@@ -216,8 +219,11 @@ export function useEditorState({
     updateEditorState((current) => ({
       ...current,
       sections: (() => {
-        const updatedSections = updater(current.sections);
-        if (updatedSections === current.sections) return current.sections;
+        const written = updater(current.sections);
+        if (written === current.sections) return current.sections;
+        // No title nor name of a box of values that values intangibles (15 Dec 2026), whatever wrote it: it goes back, and says why.
+        const { sections: updatedSections, refused } = withIntangibleTitlesRefused(current.sections, written, NEW_SECTION_TITLE);
+        if (refused) toast.error(INTANGIBLE_REFUSAL_MESSAGE, { id: "intangible-title" });
         // Leaf content patches (Concept value/title) don't need structural normalization
         if (options?.normalize === false) return updatedSections;
         const normalized = normalizeEditorSections(updatedSections);

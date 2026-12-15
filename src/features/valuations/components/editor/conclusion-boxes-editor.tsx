@@ -69,6 +69,7 @@ import {
 } from "@/features/valuations/calculation/conclusion-boxes";
 import { ROUNDING_OPTIONS } from "@/features/valuations/engine/config";
 import { systemCellOf, withBoxLabel } from "@/features/valuations/calculation/generated-table-layout";
+import { titleRefusal } from "@/features/valuations/services/intangible-labels";
 import { COMPUTED_FIGURE_TITLE } from "@/features/valuations/components/calculation/computed-figure";
 import { boxRowBaseFormat, boxRowText } from "@/features/valuations/services/box-row-text";
 import { BOX_RULE_COLOR, BOX_SHADOW_COLOR, BOX_TONE_COLOR } from "@/features/valuations/services/document-palette";
@@ -1597,6 +1598,8 @@ function TextField(props: {
       rows={1}
       autoComplete="off"
       aria-label={props.ariaLabel}
+      aria-invalid={draft !== null && titleRefusal(draft) ? true : undefined}
+      title={(draft !== null && titleRefusal(draft)) || undefined}
       disabled={props.disabled}
       placeholder={props.placeholder}
       className={cn(
@@ -1608,7 +1611,10 @@ function TextField(props: {
       onFocus={() => setDraft(props.value)}
       onChange={(event) => setDraft(event.target.value.replace(/\n/g, " "))}
       onBlur={() => {
-        if (!cancelled.current && draft !== null && draft !== props.value) props.onCommit(draft);
+        // The name of a box of values never values intangibles (15 Dec 2026): it goes back to what it was, and says why.
+        const reason = !cancelled.current && draft !== null && draft !== props.value ? titleRefusal(draft) : null;
+        if (reason) toast.error(reason);
+        else if (!cancelled.current && draft !== null && draft !== props.value) props.onCommit(draft);
         cancelled.current = false;
         setDraft(null);
       }}

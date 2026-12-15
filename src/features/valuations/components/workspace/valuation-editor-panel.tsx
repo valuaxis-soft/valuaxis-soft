@@ -16,7 +16,7 @@ import { COMPARABLE_TYPE_LABELS } from "@/features/valuations/calculation/market
 import { MARKET_ACCENT } from "@/features/valuations/components/calculation/market-accent";
 import { generatedMarketOf, shownForActiveMarket, type ActiveMarket } from "@/features/valuations/components/workspace/model/active-market";
 import { isConclusionCalculatedConcept } from "@/features/valuations/calculation/conclusion-document";
-import { conclusiveLabelRefusal } from "@/features/valuations/services/intangible-labels";
+import { conclusiveLabelRefusal, titleRefusal } from "@/features/valuations/services/intangible-labels";
 import {
   ConceptCalculationLinkScope,
   ConceptValueFormatEverywhere,
@@ -1046,7 +1046,8 @@ function SortableBlockEditor(props: {
         value: block.title,
         onChange: (title) => props.onUpdateBlock(section.id, block.id, { title: title.toUpperCase() }),
         // The titles of the conclusion name the concluded value: never after intangibles (24 Nov 2026).
-        ...(getCanonicalSectionKey(section.id) === "CONCLUSIONES" || caratulaBlockKind === "conclusion" ? { refusal: conclusiveLabelRefusal } : {}),
+        // Any other title, never one that values them (15 Dec 2026): «Marca y modelo» is a heading as any.
+        refusal: getCanonicalSectionKey(section.id) === "CONCLUSIONES" || caratulaBlockKind === "conclusion" ? conclusiveLabelRefusal : titleRefusal,
       }}
       structuralActions={{
         conceptPresentation: block.conceptPresentation,

@@ -15,7 +15,9 @@ import type { ConceptPresentation } from "@/features/valuations/services/concept
 
 import { StructuralActions, type StructuralActionLocks } from "./structural-actions";
 import { deleteConfirmation, useConfirmDelete } from "./delete-confirm";
+import { useRefusedDraft } from "./refused-draft";
 import { upperCaseTyped } from "./upper-case-field";
+import { titleRefusal } from "@/features/valuations/services/intangible-labels";
 import { SURFACE_TONE_CLASS, SurfaceToneProvider, siblingTone, useSurfaceTone } from "./surface-tone";
 import type { PrintTitleChoice } from "./structure-transfer-actions";
 
@@ -97,6 +99,8 @@ export function ApartadoEditor({
   const titleRef = useRef<HTMLInputElement | null>(null);
   const askDelete = () => (deletesAtOnce ? onRemove() : confirmDelete({ ...deleteConfirmation("subblock", subBlock.title), onConfirm: onRemove }));
   const draft = useCalculatedTitle(calculatedTitle, subBlock.title, onTitleChange);
+  // One of the appraiser's is written on every key: a title that values intangibles stays in the field, never in the document (15 Dec 2026).
+  const refused = useRefusedDraft(calculatedTitle ? null : titleRefusal);
   const titleField = (
     <Input
       ref={titleRef}
@@ -106,13 +110,14 @@ export function ApartadoEditor({
         printTitle && !printTitle.printed && "line-through decoration-1 opacity-60",
       )}
       disabled={readOnly}
+      aria-invalid={refused.reason ? true : undefined}
       placeholder={calculatedTitle?.original || "Sin título"}
-      title={printTitle && !printTitle.printed ? "Este título no se imprime en el dictamen («Imprimir título» está apagado)." : calculatedTitle ? "Escribe el título que se imprime. Vacío, vuelve el del cálculo." : undefined}
+      title={refused.reason ? refused.reason : printTitle && !printTitle.printed ? "Este título no se imprime en el dictamen («Imprimir título» está apagado)." : calculatedTitle ? "Escribe el título que se imprime. Vacío, vuelve el del cálculo." : undefined}
       maxLength={calculatedTitle ? 200 : undefined}
-      value={draft?.value ?? subBlock.title}
+      value={draft?.value ?? refused.draft ?? subBlock.title}
       data-generated-apartado-title={calculatedTitle ? "" : undefined}
-      onChange={(event) => (draft ? draft.change(upperCaseTyped(event)) : onTitleChange(upperCaseTyped(event)))}
-      onBlur={draft?.commit}
+      onChange={(event) => (draft ? draft.change(upperCaseTyped(event)) : refused.change(upperCaseTyped(event), onTitleChange))}
+      onBlur={draft ? draft.commit : () => { refused.leave(); }}
       onKeyDown={draft ? (event) => {
         if (event.key === "Enter") {
           event.preventDefault();
