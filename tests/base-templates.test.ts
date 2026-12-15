@@ -26,11 +26,24 @@ const textsOf = (value: unknown): string[] => typeof value === "string" ? [value
   : Array.isArray(value) ? value.flatMap(textsOf)
     : typeof value === "object" && value !== null ? Object.values(value).flatMap(textsOf) : [];
 
-/** The written cells of a table of either shape; a formula that reads other cells is structure. */
+/**
+ * The written cells of a table of either shape. A formula that reads other
+ * cells is structure, and so is the name of a row, in its first column.
+ */
 function cellsOf(table: Block["tables"][number]): string[] {
+  const first = (table.columns as unknown as Array<string | { id: string }>)[0];
   return (table.rows as unknown[]).flatMap((row) => Array.isArray(row)
-    ? row.map((cell) => String(cell ?? ""))
-    : Object.values((row as { cells?: Record<string, { kind: string; value?: string }> }).cells ?? {}).map((cell) => (cell.kind === "value" ? cell.value ?? "" : "")));
+    ? row.slice(1).map((cell) => String(cell ?? ""))
+    : Object.entries((row as { cells?: Record<string, { kind: string; value?: string }> }).cells ?? {})
+        .map(([columnId, cell]) => (cell.kind === "value" && !(typeof first === "object" && columnId === first.id) ? cell.value ?? "" : "")));
+}
+
+/** The names of the rows of a table of either shape. */
+function rowNamesOf(table: Block["tables"][number]): string[] {
+  const first = (table.columns as unknown as Array<string | { id: string }>)[0];
+  return (table.rows as unknown[]).map((row) => Array.isArray(row)
+    ? String(row[0] ?? "")
+    : (typeof first === "object" ? (row as { cells: Record<string, { value?: string }> }).cells[first.id]?.value ?? "" : ""));
 }
 
 /** Whatever a base template holds besides its structure: a value, a table cell, a picture, a caption or a file. */
@@ -125,6 +138,7 @@ test("a template written with content goes back to its structure before it is a 
   assert.deepEqual(contentOf(structure), []);
   assert.deepEqual(structure[0].blocks[0].concepts.map((concept) => concept.label), block.concepts.map((concept) => concept.label), "the fields and their order stay");
   assert.deepEqual(structure[0].blocks[0].tables[0].columns, ["Lado", "Metros"]);
+  assert.deepEqual(structure[0].blocks[0].tables[0].rows, [["Norte", ""]], "the name of the row stays, its figure goes");
   assert.equal(structure[0].blocks[0].images[0].title, "Fachada", "the place for the picture stays, empty");
 });
 
@@ -162,7 +176,7 @@ test("an exported structure is the base template whatever the kind of property, 
   const block = tampered.plantilla.sections.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0];
   block.concepts[1].value = "SERIE-INVENTADA-001";
   block.images[0].src = "https://example.com/foto-inventada.jpg";
-  (block.tables[0].rows as unknown as Array<{ cells: Record<string, { kind: string; value: string }> }>)[0].cells["col-estado"].value = "Nuevo inventado";
+  (block.tables[0].rows as unknown as Array<{ cells: Record<string, { kind: string; value: string }> }>)[0].cells["col-vida"].value = "15 inventado";
   assert.equal(contentOf(tampered.plantilla.sections).length, 4, "the value, the picture, its address and the cell");
   assert.deepEqual(contentOf(baseTemplateSections("EQUIPO_MAQUINARIA", null, null, tampered)), []);
 });
@@ -194,4 +208,41 @@ test("the choice screen keeps the base template of the class, and a template of 
   assert.equal(startForClass("own", "MAQUINARIA"), "own", "one's own template serves any class");
   assert.equal(baseTemplateOfStart("base:EQUIPO_MAQUINARIA")?.name, "Equipo y maquinaria");
   assert.equal(baseTemplateOfStart("own"), null);
+});
+
+test("the tables of a base template keep the names of their rows, and the formulas that read them", () => {
+  const cell = (value: string) => ({ kind: "value", value });
+  const life = {
+    id: "tbl-vida", title: "VIDA ÚTIL DEL BIEN", version: 2, enabled: true,
+    columns: [{ id: "col-concepto", name: "Concepto" }, { id: "col-dato", name: "Dato" }],
+    rows: [
+      { id: "row-edad", cells: { "col-concepto": cell("Edad efectiva"), "col-dato": cell("4 años") } },
+      { id: "row-total", cells: { "col-concepto": cell("Vida útil total"), "col-dato": cell("30 años") } },
+      { id: "row-relleno", cells: { "col-concepto": cell("."), "col-dato": cell(".") } },
+      {
+        id: "row-remanente",
+        cells: {
+          "col-concepto": cell("Vida útil remanente"),
+          "col-dato": { kind: "formula", formula: { expression: { type: "binary", operator: "-", left: { type: "operand", operand: { type: "cell", rowId: "row-total", columnId: "col-dato" } }, right: { type: "operand", operand: { type: "cell", rowId: "row-edad", columnId: "col-dato" } } } } },
+        },
+      },
+    ],
+  };
+  // A table whose first column names nothing (filler, or blank) keeps a single blank row.
+  const access = { id: "tbl-vias", title: "VÍAS DE ACCESO", version: 2, enabled: true, columns: [{ id: "c1", name: "Vía" }, { id: "c2", name: "Distancia" }], rows: [{ id: "r1", cells: { c1: cell("."), c2: cell("250 m inventados") } }, { id: "r2", cells: { c1: cell(""), c2: cell("1 km inventado") } }] };
+  // The settings of a method are not names of rows.
+  const method = { id: "tbl-metodo", title: "PONDERACIÓN", version: 2, enabled: true, schema: { settingColumns: ["c1"] }, columns: [{ id: "c1", name: "Peso" }, { id: "c2", name: "Valor" }], rows: [{ id: "r1", cells: { c1: cell("0.25"), c2: cell("1,000.00") } }] };
+  const [caratula] = baseTemplateSections("EQUIPO_MAQUINARIA", undefined, undefined, null);
+  const section = { ...caratula, id: "datos", title: "DATOS", blocks: [{ ...caratula.blocks[1], id: "inspeccion", concepts: [], apartados: [], images: [], tables: [life, access, method] as unknown as Block["tables"] }] } as AppSection;
+
+  const structure = emptied([section]);
+  const [lifeOut, accessOut, methodOut] = structure[0].blocks[0].tables as unknown as Array<{ rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }> }>;
+  assert.deepEqual(rowNamesOf(structure[0].blocks[0].tables[0]), ["Edad efectiva", "Vida útil total", "", "Vida útil remanente"]);
+  assert.deepEqual(lifeOut.rows.map((row) => row.id), ["row-edad", "row-total", "row-relleno", "row-remanente"], "the rows a formula reads keep their ids");
+  assert.deepEqual(lifeOut.rows.map((row) => row.cells["col-dato"].kind === "formula" ? "fórmula" : row.cells["col-dato"].value), ["", "", "", "fórmula"]);
+  assert.equal(accessOut.rows.length, 1);
+  assert.deepEqual(Object.values(methodOut.rows[0].cells).map((item) => item.value), ["", ""]);
+  assert.deepEqual(contentOf(structure), []);
+  assert.ok(!JSON.stringify(structure).includes("años") && !JSON.stringify(structure).includes("inventad"));
+  assert.deepEqual(emptied(structure), structure, "emptying it again changes nothing");
 });

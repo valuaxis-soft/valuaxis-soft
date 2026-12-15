@@ -1,11 +1,11 @@
 {
   "exportacion": 1,
   "origen": {
-    "nombre": "PLANTILLA BASE INVENTADA 7ad33290",
-    "idPublico": "dcac043d-cf79-4d87-9b07-7ca5bbd2ada3",
+    "nombre": "PLANTILLA BASE INVENTADA 21f4d1bb",
+    "idPublico": "5f06f490-2f66-403b-9668-ffd6eff6d259",
     "version": 1,
     "tipoDeBien": "MAQUINARIA_EQUIPO",
-    "fecha": "2026-12-14T22:34:55.962Z"
+    "fecha": "2026-12-15T07:46:30.730Z"
   },
   "reporte": {
     "conteo": {
@@ -25,13 +25,14 @@
     "quitado": {
       "conceptosConTexto": 48,
       "conceptosDeRelleno": 36,
-      "celdasConTexto": 10,
+      "celdasConTexto": 16,
       "celdasDeRelleno": 1,
       "imagenesConArchivo": 1,
       "piesDeImagen": 1,
       "notasDeTabla": 1,
       "apuntes": 1,
-      "bloquesDelCalculo": 1
+      "bloquesDelCalculo": 1,
+      "nombresDeRenglonConservados": 11
     },
     "porConsultar": [
       {
@@ -43,6 +44,16 @@
         "tipo": "Título del recuadro del valor",
         "ubicacion": "Sección «CARATULA» › Bloque «DATOS DE EMPRESA VALUADORA»",
         "detalle": "Título escrito a mano en el recuadro del valor de la carátula."
+      },
+      {
+        "tipo": "Tabla con celdas escritas",
+        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES» › Tabla «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES»",
+        "detalle": "3 de 3 renglones con texto en 10 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+      },
+      {
+        "tipo": "Tabla con celdas escritas",
+        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)»",
+        "detalle": "3 de 3 renglones con texto en 10 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Párrafo",
@@ -57,7 +68,7 @@
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «COEFICIENTES DE DEPRECIACIÓN»",
-        "detalle": "3 de 3 renglones con texto en 4 columnas; 3 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "3 de 3 renglones con texto en 4 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       },
       {
         "tipo": "Notas de tabla",
@@ -67,7 +78,7 @@
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «FICHA TÉCNICA» › Bloque «FICHA TÉCNICA DEL EQUIPO» › Tabla «MEDIDAS»",
-        "detalle": "2 de 2 renglones con texto en 2 columnas; 2 con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?)."
+        "detalle": "2 de 2 renglones con texto en 2 columnas; 2 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
       }
     ],
     "caracteresRaros": [
@@ -92,6 +103,7 @@
       "label": 182,
       "sectionLabel": 15,
       "valueFormat": 7,
+      "rows[][]": 8,
       "columnKeys[]": 78,
       "name": 84,
       "layoutSpan": 2,
@@ -100,6 +112,7 @@
       "formulaDisplay.size": 1,
       "formulaDisplay.align": 1,
       "options[]": 3,
+      "rows[].cells.col-estado.value": 3,
       "rows[].cells.col-alfa.formula.expression.operator": 1,
       "schema.columnPresentation.col-alfa.align": 1,
       "layoutWidth": 1
@@ -931,7 +944,7 @@
         "title": "DATOS",
         "blocks": [
           {
-            "id": "2ccd1dff-e4eb-4235-a693-e11d5d3d5c65",
+            "id": "863513bf-64c6-4ba2-bfba-7d72a5cb809e",
             "title": "DATOS",
             "images": [],
             "tables": [],
@@ -958,7 +971,7 @@
         "title": "INFO TERRENO",
         "blocks": [
           {
-            "id": "d9b8e2fc-f08c-404f-944f-cc77f7d3e9a3",
+            "id": "31f3a4ad-68d0-4ff6-8b0b-f05b431501fa",
             "title": "INFO TERRENO",
             "images": [],
             "tables": [],
@@ -1067,7 +1080,31 @@
                     "id": "construccion_tipos",
                     "rows": [
                       [
+                        "T-1",
                         "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        ""
+                      ],
+                      [
+                        "T-2",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        ""
+                      ],
+                      [
+                        "T-3",
                         "",
                         "",
                         "",
@@ -2297,7 +2334,31 @@
                     "id": "instalaciones_especiales",
                     "rows": [
                       [
+                        "1",
                         "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        ""
+                      ],
+                      [
+                        "2",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        ""
+                      ],
+                      [
+                        "3",
                         "",
                         "",
                         "",
@@ -4615,7 +4676,7 @@
         "title": "MÉTODOS ALTERNATIVOS",
         "blocks": [
           {
-            "id": "dac05e3c-49a2-4aa2-8fe8-1ebf0da0bbe5",
+            "id": "80a5a825-c9e9-4d2a-bf7a-a60fc3fe3e7c",
             "title": "MÉTODOS ALTERNATIVOS",
             "images": [],
             "tables": [],
@@ -5470,12 +5531,12 @@
         "startOnNewPage": false
       },
       {
-        "id": "seccion-acb2c44a-5500-46e0-b289-b0df0aa33380",
+        "id": "seccion-3be256c7-8570-40e0-bc6b-c291b816fb23",
         "label": "",
         "title": "FICHA TÉCNICA",
         "blocks": [
           {
-            "id": "4345fab6-4f1d-4db2-bd5a-0b5b8eba8757",
+            "id": "1d18732e-305a-4534-b92f-86f8f36bb047",
             "title": "FICHA TÉCNICA DEL EQUIPO",
             "images": [
               {
@@ -5490,6 +5551,48 @@
               {
                 "id": "tbl-coeficientes",
                 "rows": [
+                  {
+                    "id": "row-1",
+                    "cells": {
+                      "col-alfa": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-vida": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-total": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-estado": {
+                        "kind": "value",
+                        "value": "Nuevo"
+                      }
+                    }
+                  },
+                  {
+                    "id": "row-2",
+                    "cells": {
+                      "col-alfa": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-vida": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-total": {
+                        "kind": "value",
+                        "value": ""
+                      },
+                      "col-estado": {
+                        "kind": "value",
+                        "value": "Usado"
+                      }
+                    }
+                  },
                   {
                     "id": "row-3",
                     "cells": {
@@ -5528,7 +5631,7 @@
                       },
                       "col-estado": {
                         "kind": "value",
-                        "value": ""
+                        "value": "Suma"
                       }
                     }
                   }
@@ -5568,7 +5671,11 @@
                 "id": "tbl-medidas",
                 "rows": [
                   [
-                    "",
+                    "Norte",
+                    ""
+                  ],
+                  [
+                    "Sur",
                     ""
                   ]
                 ],
@@ -5813,7 +5920,7 @@
         "title": "MAPA COMPARABLES",
         "blocks": [
           {
-            "id": "f3015217-513a-4899-a0f7-b67d06c82950",
+            "id": "1e42691a-49e0-4b5f-876d-25f9a85a4a8f",
             "title": "MAPA COMPARABLES",
             "images": [],
             "tables": [],

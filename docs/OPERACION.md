@@ -718,13 +718,15 @@ Medición de campañas del aviso integral, 9.1 (detalle en [LEGAL.md](LEGAL.md),
 
 ## 26. Plantillas base del Proveedor (`scripts/ops/exportar-plantilla-base.ts`)
 
-Las dos plantillas base («Terreno urbano con construcción» y «Equipo y maquinaria») toman su estructura de las plantillas que el cliente preparó en su cuenta (detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md), «Plantillas base del Proveedor»). El script **solo lee**: no escribe en la base ni en el almacenamiento, y lo que imprime es la estructura ya vacía (sin valores, celdas, imágenes ni direcciones de archivos). Se puede correr sin desplegar: se copia al contenedor en marcha.
+Las dos plantillas base («Terreno urbano con construcción» y «Equipo y maquinaria») toman su estructura de las plantillas que el cliente preparó en su cuenta (detalle en [VALUATION_SECTIONS.md](VALUATION_SECTIONS.md), «Plantillas base del Proveedor»). El script **solo lee**: no escribe en la base ni en el almacenamiento, y lo que imprime es la estructura ya vacía (sin valores, celdas de datos, imágenes ni direcciones de archivos; de las tablas quedan los nombres de los renglones, su primera columna). Se puede correr sin desplegar: se copia al contenedor en marcha.
 
 ```bash
-# 1. Copiar el script al contenedor (no reconstruye ni reinicia nada)
+# 1. Copiar el script y su módulo al contenedor (no reconstruye ni reinicia nada)
 cd /opt/apps/valuos/repository && git fetch origin
 git show origin/main:scripts/ops/exportar-plantilla-base.ts > /tmp/exportar-plantilla-base.ts
+git show origin/main:src/features/valuations/services/base-template-row-names.ts > /tmp/base-template-row-names.ts
 docker cp /tmp/exportar-plantilla-base.ts valuos-app:/app/scripts/ops/exportar-plantilla-base.ts
+docker cp /tmp/base-template-row-names.ts valuos-app:/app/src/features/valuations/services/base-template-row-names.ts
 
 # 2. Localizar las plantillas (org, despacho, id público, versión, secciones, bloques, datos, imágenes, nombre)
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts --listar
@@ -736,8 +738,9 @@ docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts 
 docker exec valuos-app node --import tsx scripts/ops/exportar-plantilla-base.ts \
   --plantilla "PLANTILLA BASE EQUIPO Y MAQUINARIA" > /tmp/plantilla-base-equipo-maquinaria.json
 
-# 4. Al terminar, quitar el script del contenedor (opcional: un despliegue lo trae de todos modos)
-docker exec -u root valuos-app rm /app/scripts/ops/exportar-plantilla-base.ts
+# 4. Al terminar, quitar del contenedor lo copiado (opcional: un despliegue lo trae de todos modos) y los archivos de /tmp
+docker exec -u root valuos-app rm -f /app/scripts/ops/exportar-plantilla-base.ts
+rm -f /tmp/exportar-plantilla-base.ts /tmp/base-template-row-names.ts
 ```
 
 - El resumen (secciones, bloques, lo que se quitó, cuántos casos por consultar y cuántos símbolos raros) sale por la salida de error, así que se ve en la terminal y no ensucia el archivo. Si hay dos plantillas con el mismo nombre, el script no exporta y lista sus id públicos: se repite con `--plantilla <id público>` (y `--org <id>` si hace falta).

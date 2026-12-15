@@ -730,8 +730,8 @@ function inventedFirmTemplate(): AppSection[] {
     version: 2,
     columns: [{ id: "col-estado", name: "Estado" }, { id: "col-alfa", name: "Coeficiente \u{1D6FC}" }, { id: "col-vida", name: "Vida \uF0B7 años" }, { id: "col-total", name: "\u03A3 Total" }],
     rows: [
-      { id: "row-1", cells: { "col-estado": { kind: "value", value: "Nuevo inventado" }, "col-alfa": { kind: "value", value: "0.9876" }, "col-vida": { kind: "value", value: "15" }, "col-total": { kind: "value", value: "" } } },
-      { id: "row-2", cells: { "col-estado": { kind: "value", value: "Usado inventado" }, "col-alfa": { kind: "value", value: "0.4321" }, "col-vida": { kind: "value", value: "......" }, "col-total": { kind: "value", value: "" } } },
+      { id: "row-1", cells: { "col-estado": { kind: "value", value: "Nuevo" }, "col-alfa": { kind: "value", value: "0.9876" }, "col-vida": { kind: "value", value: "15" }, "col-total": { kind: "value", value: "" } } },
+      { id: "row-2", cells: { "col-estado": { kind: "value", value: "Usado" }, "col-alfa": { kind: "value", value: "0.4321" }, "col-vida": { kind: "value", value: "......" }, "col-total": { kind: "value", value: "" } } },
       {
         id: "row-3",
         cells: {
@@ -745,7 +745,7 @@ function inventedFirmTemplate(): AppSection[] {
     schema: { zones: [], columnPresentation: { "col-alfa": { width: 140, align: "right" } }, notes: [{ position: "bottom", text: "Fuente: tabla inventada 2026", small: true }] },
     enabled: true,
   } as unknown as TableContent;
-  const legacyTable: TableContent = { id: "tbl-medidas", title: "MEDIDAS", columns: ["Lado", "Metros"], rows: [["Norte inventado", "12.50"], ["Sur inventado", "98,765.43"]], enabled: true };
+  const legacyTable: TableContent = { id: "tbl-medidas", title: "MEDIDAS", columns: ["Lado", "Metros"], rows: [["Norte", "12.50"], ["Sur", "98,765.43"]], enabled: true };
   const custom = createCustomSection();
   const own: AppSection = {
     ...custom,
@@ -855,8 +855,11 @@ test("the client's own template becomes a base template: exported from the datab
   assert.ok(result.reporte.quitado.conceptosDeRelleno > 5 && result.reporte.quitado.conceptosConTexto > 5);
   // What may be structure is emptied and listed to be asked, without its text.
   assert.deepEqual(result.reporte.porConsultar.map((doubt) => doubt.tipo).sort(), [
-    "Fórmula mostrada", "Notas de tabla", "Párrafo", "Tabla con celdas escritas", "Tabla con celdas escritas", "Título del documento", "Título del recuadro del valor",
+    "Fórmula mostrada", "Notas de tabla", "Párrafo", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas", "Tabla con celdas escritas",
+    "Título del documento", "Título del recuadro del valor",
   ]);
+  // Two of those tables are the system's, with the rows it names («T-1», «IE-1»…); the other two, the firm's.
+  assert.equal(result.reporte.quitado.nombresDeRenglonConservados, 11);
   assert.ok(result.reporte.porConsultar.every((doubt) => doubt.texto === undefined));
   assert.match(readFileSync(doubtsFile, "utf8"), /Leyenda fija inventada del despacho de pruebas/, "the texts to ask about go apart");
   // The symbols outside Latin-1 and basic Greek, with where they are; sigma is Greek.
@@ -875,10 +878,12 @@ test("the client's own template becomes a base template: exported from the datab
   assert.deepEqual(block.concepts[3].formulaDisplay, { size: "large", align: "center" });
   const [coefficients, measures] = block.tables as unknown as [{ columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }>; schema: Record<string, unknown> }, TableContent];
   assert.deepEqual(coefficients.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
-  assert.deepEqual(coefficients.rows.map((row) => [row.id, row.cells["col-alfa"].kind]), [["row-3", "formula"]], "the row of the formula stays, the written ones go");
+  assert.deepEqual(coefficients.rows.map((row) => [row.id, row.cells["col-estado"].value, row.cells["col-alfa"].kind, row.cells["col-alfa"].value]), [
+    ["row-1", "Nuevo", "value", ""], ["row-2", "Usado", "value", ""], ["row-3", "Suma", "formula", undefined],
+  ], "the rows stay with their names, so the formula still reads them; what was written in them goes");
   assert.deepEqual(coefficients.schema.columnPresentation, { "col-alfa": { width: 140, align: "right" } });
   assert.equal(coefficients.schema.notes, undefined);
-  assert.deepEqual([measures.columns, measures.rows], [["Lado", "Metros"], [["", ""]]]);
+  assert.deepEqual([measures.columns, measures.rows], [["Lado", "Metros"], [["Norte", ""], ["Sur", ""]]]);
   assert.deepEqual(block.images.map((image) => [image.title, image.src, image.captionText, image.layoutWidth]), [["", "", undefined, "full"]], "the place of the picture, without it");
   const header = result.plantilla.sections[0].blocks.find((item) => item.id === "caratula-company-header")!;
   assert.deepEqual([header.headerData, header.valueTitle], [{ hidden: ["rfc"] }, undefined]);
@@ -913,9 +918,12 @@ test("the client's own template becomes a base template: exported from the datab
     await save({ ...fixture, publicId }, sections, publicId);
     const saved = await load(publicId, fixture.organizationId);
     assert.deepEqual(shape(saved), shape(sections));
-    const table = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[0] as unknown as { columns: Array<{ name: string }>; rows: Array<{ cells: Record<string, { kind: string }> }> };
+    const table = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[0] as unknown as { columns: Array<{ name: string }>; rows: Array<{ id: string; cells: Record<string, { kind: string; value?: string }> }> };
     assert.deepEqual(table.columns.map((column) => column.name), ["Estado", "Coeficiente \u{1D6FC}", "Vida \uF0B7 años", "\u03A3 Total"]);
-    assert.equal(table.rows[0].cells["col-alfa"].kind, "formula");
+    // The rows the client named are there to be filled, and the formula reads them.
+    assert.deepEqual(table.rows.map((row) => [row.id, row.cells["col-estado"].value, row.cells["col-alfa"].kind]), [["row-1", "Nuevo", "value"], ["row-2", "Usado", "value"], ["row-3", "Suma", "formula"]]);
+    const measured = saved.find((section) => section.title === "FICHA TÉCNICA")!.blocks[0].tables[1] as unknown as { rows: Array<{ cells: Record<string, { value?: string }> }> };
+    assert.deepEqual(measured.rows.map((row) => Object.values(row.cells).map((cell) => cell.value)), [["Norte", ""], ["Sur", ""]]);
   } finally {
     storedBaseTemplateFiles.EQUIPO_MAQUINARIA = before;
   }

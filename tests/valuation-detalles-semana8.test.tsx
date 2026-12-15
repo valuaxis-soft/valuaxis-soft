@@ -186,7 +186,8 @@ test("an old valuation is still offered the refresh, and not after it took it or
 test("valuation creation stamps the current version; the hook highlights only the steps after the valuation's", () => {
   const action = source("src/features/valuations/actions/save-valuation.action.ts");
   assert.match(action, /await stampCurrentLayoutVersion\(tx, versionId\);/);
-  assert.match(action, /withCurrentLayout\(stripClientDataFromSections\(sections/);
+  assert.match(action, /const stripped = stripClientDataFromSections\(sections/);
+  assert.match(action, /withCurrentLayout\(rowNames \? withRowNames\(sections, stripped\) : stripped\)/);
   const hook = source("src/features/valuations/components/workspace/hooks/use-layout-refresh.ts");
   assert.match(hook, /const pending = useMemo\(\(\) => canEdit && hasPendingLayoutSteps\(sections\), \[canEdit, sections\]\);/);
 });

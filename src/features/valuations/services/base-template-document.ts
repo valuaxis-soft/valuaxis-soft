@@ -4,9 +4,10 @@
  * builds them, and the carátula of that kind with its blocks and fields; all
  * of it emptied, so it holds no information, images, values or data
  * (Términos y condiciones de uso 1.6). What stays is the structure: section,
- * block, subbloque, concept and column titles, their order, the concept
- * types and formats, the formulas that read other cells, and the places for
- * images without a picture.
+ * block, subbloque, concept and column titles, the names of the rows of a
+ * table (base-template-row-names.ts), their order, the concept types and
+ * formats, the formulas that read other cells, and the places for images
+ * without a picture.
  *
  * The structure is the client's once its file is in `base-template-data/`
  * (an export of his own template, `pnpm templates:export-base`; see
@@ -27,6 +28,7 @@ import { classOfPropertyKind } from "./appraisal-subject";
 import { baseTemplateOf, type BaseTemplateKey } from "./base-templates";
 import storedMachinery from "./base-template-data/equipo-maquinaria.json";
 import storedLand from "./base-template-data/terreno-urbano-construccion.json";
+import { withRowNames } from "./base-template-row-names";
 import { blankTemplateSections, readDocumentTemplate } from "./document-template";
 import { blockWithoutData } from "./structure-transfer";
 
@@ -103,12 +105,12 @@ function emptyBlock({ headerData, valueTitle: _title, coverImageRemoved: _remove
   };
 }
 
-/** The sections with nothing captured in them: only their structure. */
+/** The sections with nothing captured in them: only their structure, the names of the rows of their tables included. */
 export function emptied(sections: AppSection[]): AppSection[] {
-  return sections.map(({ workingNotes: _notes, inheritedTexts: _texts, documentTitle: _title, ...section }) => ({
+  return withRowNames(sections, sections.map(({ workingNotes: _notes, inheritedTexts: _texts, documentTitle: _title, ...section }) => ({
     ...section,
     blocks: section.blocks.filter((block) => !isGeneratedBlock(block)).map(emptyBlock),
-  }));
+  })));
 }
 
 /**

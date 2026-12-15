@@ -6,10 +6,11 @@
  * What leaves the server is the structure already emptied (Términos y
  * condiciones de uso 1.6: «sin información, imágenes, valores ni datos»): no
  * value, table cell, image, caption, file address or storage key. Titles,
- * column headers, formats, widths, formulas that read other cells, page
- * breaks, hidden sections and the section's settings stay. What may be either
- * (a fixed paragraph, the rows of a reference table…) is emptied too and
- * listed in `reporte.porConsultar`, to be asked to the client.
+ * column headers, the names of the rows of a table (its first column),
+ * formats, widths, formulas that read other cells, page breaks, hidden
+ * sections and the section's settings stay. What may be either (a fixed
+ * paragraph, the cells of a reference table…) is emptied too and listed in
+ * `reporte.porConsultar`, to be asked to the client.
  *
  *   pnpm templates:export-base --listar [--org <id>]
  *   pnpm templates:export-base --plantilla <id público | nombre exacto> [--org <id>] [--salida <archivo>]
@@ -22,15 +23,18 @@
  * Inside the production container: node --import tsx scripts/ops/exportar-plantilla-base.ts …
  *
  * It is copied into the running container without rebuilding the image, so
- * it imports only modules the image of 14 Dec 2026 already has; what it needs
- * beyond them lives here (`withoutLeftovers` repeats the one of
- * base-template-document.ts on purpose).
+ * it imports only modules the image of 14 Dec 2026 already has, and
+ * base-template-row-names.ts, which is copied with it; what it needs beyond
+ * them lives here (`withoutLeftovers` repeats the one of
+ * base-template-document.ts on purpose, and the row names are put back here
+ * because the `emptied` of that image does not keep them).
  */
 import { writeFileSync } from "node:fs";
 
 import { isGeneratedBlock } from "../../src/features/valuations/calculation/market-document";
 import type { Apartado, AppSection, Block } from "../../src/features/valuations/model";
 import { emptied } from "../../src/features/valuations/services/base-template-document";
+import { withRowNames } from "../../src/features/valuations/services/base-template-row-names";
 import { readDocumentTemplate } from "../../src/features/valuations/services/document-template";
 import { prisma } from "../../src/infrastructure/database/prisma-client";
 
@@ -176,7 +180,7 @@ function tableRows(table: { rows: unknown; columns: unknown }): string[][] {
 function removedFrom(sections: AppSection[]) {
   const counts = {
     conceptosConTexto: 0, conceptosDeRelleno: 0, celdasConTexto: 0, celdasDeRelleno: 0, imagenesConArchivo: 0, piesDeImagen: 0,
-    notasDeTabla: 0, apuntes: 0, bloquesDelCalculo: 0,
+    notasDeTabla: 0, apuntes: 0, bloquesDelCalculo: 0, nombresDeRenglonConservados: 0,
   };
   const doubts: DoubtText[] = [];
   const doubt = (tipo: string, ubicacion: string, detalle: string, texto: unknown) => doubts.push({ tipo, ubicacion, detalle, texto });
@@ -223,7 +227,7 @@ function removedFrom(sections: AppSection[]) {
           if (realRows.length) {
             const labelled = realRows.filter((row) => written(row[0]) && !isFiller(row[0])).length;
             doubt("Tabla con celdas escritas", inTable,
-              `${realRows.length} de ${rows.length} renglones con texto en ${rows[0]?.length ?? 0} columnas; ${labelled} con texto en la primera columna (¿tabla de referencia o renglones con nombre fijo?).`, rows);
+              `${realRows.length} de ${rows.length} renglones con texto en ${rows[0]?.length ?? 0} columnas; ${labelled} con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?).`, rows);
           }
           const schema = isRecord(table.schema) ? table.schema : {};
           if (Array.isArray(schema.settingColumns) && schema.settingColumns.length) {
@@ -350,7 +354,7 @@ async function exportTemplate(args: ReturnType<typeof parseArgs>) {
   const stored = readDocumentTemplate(row.versiones[0]?.JConfiguracionGeneral);
   if (!stored) throw new Error("La versión en uso de esa plantilla no tiene un documento que se pueda leer.");
 
-  const sections = withoutLeftovers(emptied(stored.sections));
+  const sections = withoutLeftovers(withRowNames(stored.sections, emptied(stored.sections)));
   const kept = keptTexts(sections);
   // Nothing that reads like a file or an address leaves, wherever it is: the export stops instead.
   // (`sourceFile` is the name the system gives the section in its registry, not a file.)
@@ -363,6 +367,10 @@ async function exportTemplate(args: ReturnType<typeof parseArgs>) {
     caracter: character, codigo: codeOf(character.codePointAt(0)!), ubicacion: item.ubicacion, campo: item.campo, texto: item.texto,
   })));
   const { counts, doubts } = removedFrom(stored.sections);
+  // The only cells the structure keeps written: the names of the rows.
+  counts.nombresDeRenglonConservados = sections
+    .flatMap((section) => section.blocks.flatMap((block) => [block, ...block.apartados]))
+    .reduce((total, container) => total + container.tables.reduce((sum, table) => sum + tableRows(table).flat().filter(written).length, 0), 0);
   const fields: Record<string, number> = {};
   for (const item of words) {
     const field = item.campo.replace(/\[\d+\]/g, "[]");
@@ -394,7 +402,7 @@ async function exportTemplate(args: ReturnType<typeof parseArgs>) {
 
   const note = (text: string) => console.error(text);
   note(`«${row.SNombre}» (versión ${result.origen.version}): ${result.reporte.conteo.secciones} secciones, ${result.reporte.conteo.bloques} bloques, ${result.reporte.conteo.conceptos} conceptos.`);
-  note(`Se quitó: ${counts.conceptosConTexto} conceptos con texto y ${counts.conceptosDeRelleno} de relleno, ${counts.celdasConTexto} celdas con texto y ${counts.celdasDeRelleno} de relleno, ${counts.imagenesConArchivo} imágenes, ${counts.bloquesDelCalculo} bloques del cálculo.`);
+  note(`Se quitó: ${counts.conceptosConTexto} conceptos con texto y ${counts.conceptosDeRelleno} de relleno, ${counts.celdasConTexto} celdas con texto (menos ${counts.nombresDeRenglonConservados} nombres de renglón, que se conservan) y ${counts.celdasDeRelleno} de relleno, ${counts.imagenesConArchivo} imágenes, ${counts.bloquesDelCalculo} bloques del cálculo.`);
   note(`Por consultar con el cliente: ${doubts.length}. Caracteres fuera de Latin-1 y griego en títulos: ${unusual.length}.`);
   if (args.output) note(`Estructura escrita en ${args.output}.`);
   if (args.doubts) note(`Textos por consultar escritos en ${args.doubts} (no va al repositorio).`);
