@@ -41,7 +41,7 @@ import { defaultKindOfType, isOtherKind, kindFromText, type ComparableKind } fro
 import { findDuplicates } from "../calculation/comparable-card.service";
 import { getMachineryCalculation } from "../calculation/machinery.service";
 import { getMarketCalculation, importComparableIds, importToFirmBase, type ImportEntry } from "../calculation/market.service";
-import { isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto } from "../calculation/market-types";
+import { COMPARABLE_TYPES, isLandComparableType, isRentComparableType, type ComparableType, type MarketCalculationDto } from "../calculation/market-types";
 import { readAppraisalSubject } from "../services/appraisal-subject";
 import { ValuationWorkflowError } from "../services/valuation-workflow/errors";
 import { identityKeys, urlKey, withProvenance } from "./normalize";
@@ -113,9 +113,14 @@ export const AI_CAP_REACHED = `Este avalúo ya tiene ${AI_COMPARABLES_PER_VALUAT
 /** What «Crear fichas» did with one listing, and the comparable of the valuation it is now. */
 export type WebListingOutcome = { url: string; outcome: "CREATED" | "REUSED" | "SKIPPED"; comparableId: string | null };
 
-/** A listing found, with the comparable of the firm's base that has the same address on the web, if any. */
+/**
+ * A listing found, with the comparable of the firm's base that has the same
+ * address on the web, if any. `markets` are the markets of this valuation that
+ * have it: only there it is taken; any other market may use it too (audio of
+ * 15 Dec 2026: «así ya esté en otro cálculo, lo pueden hacer»).
+ */
 export type WebSearchCandidateDto = WebListingCandidate & {
-  existing: { comparableId: string; folio: number | null; inValuation: boolean } | null;
+  existing: { comparableId: string; folio: number | null; inValuation: boolean; markets: ComparableType[] } | null;
 };
 
 /** A search of the history with its listings marked as the dialog shows them. */
@@ -198,12 +203,14 @@ export async function aiComparableQuota(tx: Tx, valuation: Valuation): Promise<A
     webSearchKnownUrls(valuation.IdAvaluo, tx),
   ]);
   const searched = new Set(history.flatMap((url) => urlKey(url) ?? []));
-  const untracked = cards.filter((row) => {
+  const keys = cards.map((row) => {
     const url = (row.JPublicacionSnapshot as { url?: unknown } | null)?.url;
-    const key = typeof url === "string" ? urlKey(url) : null;
-    return !key || !searched.has(key);
-  }).length;
-  return { used: found + untracked, cap: AI_COMPARABLES_PER_VALUATION, cards: cards.length };
+    return typeof url === "string" ? urlKey(url) : null;
+  });
+  const untracked = keys.filter((key) => !key || !searched.has(key)).length;
+  // One listing used in two markets (a sale and a rent of the same house) is one comparable obtained with AI, not two.
+  const listings = new Set(keys.filter((key) => key !== null));
+  return { used: found + untracked, cap: AI_COMPARABLES_PER_VALUATION, cards: listings.size + keys.filter((key) => key === null).length };
 }
 
 /** The lock that puts the requests of one valuation in line to take its places of the 25. */
@@ -293,14 +300,36 @@ export function searchPlaceOf(
   };
 }
 
-/** The comparable of the firm's base with the same address on the web as each candidate. */
+/** The markets of the valuation that have each address on the web among their comparables. */
+async function listingMarkets(valuation: Valuation): Promise<Map<string, ComparableType[]>> {
+  const where = currentComparables(valuation);
+  const rows = where
+    ? await prisma.comparableAvaluo.findMany({ where, select: { JPublicacionSnapshot: true, tipoComparable: { select: { SClave: true } } } })
+    : [];
+  const markets = new Map<string, ComparableType[]>();
+  for (const row of rows) {
+    const url = (row.JPublicacionSnapshot as { url?: unknown } | null)?.url;
+    const key = typeof url === "string" ? urlKey(url) : null;
+    const type = COMPARABLE_TYPES.find((item) => item === row.tipoComparable.SClave);
+    if (!key || !type || markets.get(key)?.includes(type)) continue;
+    markets.set(key, [...(markets.get(key) ?? []), type]);
+  }
+  return markets;
+}
+
+/** The comparable of the firm's base with the same address on the web as each candidate, and the markets of the valuation that have it. */
 async function withExisting(publicId: string, organizationId: number, candidates: WebListingCandidate[]): Promise<WebSearchCandidateDto[]> {
   const marked: WebSearchCandidateDto[] = [];
+  const markets = candidates.length ? await listingMarkets(await findValuation(prisma, publicId, organizationId)) : new Map<string, ComparableType[]>();
   // One at a time: a search brings five at most, and the pool of connections is small.
   for (const candidate of candidates) {
     const matches = await findDuplicates(publicId, organizationId, { url: candidate.url, location: "", contactPhone: null, price: null });
     const same = matches.find((match) => match.reasons.includes("URL"));
-    marked.push({ ...candidate, existing: same ? { comparableId: same.comparableId, folio: same.folio, inValuation: same.sameValuation } : null });
+    const key = urlKey(candidate.url);
+    marked.push({
+      ...candidate,
+      existing: same ? { comparableId: same.comparableId, folio: same.folio, inValuation: same.sameValuation, markets: (key && markets.get(key)) || [] } : null,
+    });
   }
   return marked;
 }
@@ -624,17 +653,26 @@ export function webSearchStatus(publicId: string, user: Pick<AuthUser, "id" | "o
 }
 
 /** The listing as a capture of a comparable, «Sin revisar», with where it came from. */
-const capturedListing = (type: ComparableType, candidate: WebListingCandidateInput, today: string, kind: ComparableKind | null) =>
-  foundComparableSchema.parse(withProvenance(comparableFromWebListing(type, candidate, today, kind), WEB_SEARCH_SOURCE_LABEL, candidate.portal));
+const capturedListing = (
+  type: ComparableType, candidate: WebListingCandidateInput, today: string, kind: ComparableKind | null, foundFor: "VENTA" | "RENTA" | null = null,
+) => foundComparableSchema.parse(withProvenance(comparableFromWebListing(type, candidate, today, kind, foundFor), WEB_SEARCH_SOURCE_LABEL, candidate.portal));
 
 /**
  * «Crear fichas»: each chosen listing becomes a comparable of the market,
  * filled with what the listing gave and left «Sin revisar», so it goes
  * through the firm's checklist like any other. A listing the firm's base
  * already has (same address on the web, same market) is brought from the base
- * with its number and its evidence instead of captured twice; one the
- * valuation already has is skipped. Every card stays in the firm's base,
+ * with its number and its evidence instead of captured twice; one this market
+ * already has is skipped. Every card stays in the firm's base,
  * also once it is taken out of the market (`deleteComparable`, V8.8).
+ *
+ * A listing another market of the valuation has is not skipped (audio of 15
+ * Dec 2026: houses added to «Terrenos en venta» by mistake were blocked in
+ * «Inmuebles en venta», and the same house may be for sale and for rent): it
+ * becomes a card of this market too, measured as this market measures, under
+ * the number and with the photos of the one the valuation has. Each market
+ * keeps its own capture, price and factors, and taking it out of one leaves
+ * the other. Found for the other operation, its price is not taken.
  *
  * `items` says, in the order the listings came, what became of each and the
  * comparable it is now: the browser uploads to it the screenshot and photos
@@ -654,13 +692,26 @@ export async function addWebListings(
   const current = await getMarketCalculation(publicId, user.organizationId, type);
   if (current.locked) throw new ValuationWorkflowError("El avalúo está concluido; reábrelo para editarlo.", 409);
   const today = todayInMexico();
+  const valuation = await findValuation(prisma, publicId, user.organizationId);
+  // The operation each listing was found for, by the search that found it first; the server's own record, not the browser's word.
+  const foundFor = new Map<string, "VENTA" | "RENTA">();
+  for (const round of await webSearchHistory(valuation.IdAvaluo, { target: "market" })) {
+    for (const found of round.candidates) {
+      const key = urlKey(found.url);
+      if (key && !foundFor.has(key)) foundFor.set(key, isRentComparableType(round.type) ? "RENTA" : "VENTA");
+    }
+  }
   const seen = new Set(current.comparables.flatMap(identityKeys));
+  const inMarkets = await listingMarkets(valuation);
   const entries: ImportEntry[] = [];
+  // The entries of listings another market of the valuation has: the same comparable obtained with AI, not one more of the 25.
+  let shared = 0;
   const items: WebListingOutcome[] = [];
   // The item of each entry, so the ids the import answers land on their listing.
   const itemOfEntry: number[] = [];
   for (const candidate of candidates) {
-    const comparable = capturedListing(type, candidate, today, kind);
+    const address = urlKey(candidate.url);
+    const comparable = capturedListing(type, candidate, today, kind, (address && foundFor.get(address)) || null);
     const keys = identityKeys(comparable);
     if (keys.some((key) => seen.has(key))) {
       items.push({ url: candidate.url, outcome: "SKIPPED", comparableId: null });
@@ -673,13 +724,17 @@ export async function addWebListings(
       items.push({ url: candidate.url, outcome: "SKIPPED", comparableId: null });
       continue;
     }
+    // The same listing as a card of another market: a capture of its own for this one, with that one's number and evidence.
+    const elsewhere = same ? undefined : matches.find((match) => match.reasons.includes("URL"));
+    if (address && inMarkets.has(address)) shared += 1;
     itemOfEntry.push(items.length);
     items.push({ url: candidate.url, outcome: same ? "REUSED" : "CREATED", comparableId: null });
-    entries.push(same ? { reuseFrom: same.comparableId } : { ...comparable, factors: [] });
+    entries.push(same
+      ? { reuseFrom: same.comparableId }
+      : elsewhere ? { mergeInto: elsewhere.comparableId, payload: { ...comparable, factors: [] } } : { ...comparable, factors: [] });
   }
-  const valuation = await findValuation(prisma, publicId, user.organizationId);
   const quota = await aiComparableQuota(prisma, valuation);
-  if (quota.cards + entries.length > quota.cap) {
+  if (quota.cards + entries.length - shared > quota.cap) {
     const left = Math.max(0, quota.cap - quota.cards);
     throw new ValuationWorkflowError(left
       ? `Este avalúo tiene ${quota.cards} de ${quota.cap} comparables encontrados con IA: solo puedes agregar ${left === 1 ? "uno más" : `${left} más`}. Elige menos anuncios o captura los demás a mano.`

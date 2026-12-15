@@ -887,11 +887,20 @@ const money = (value: number, currency: Currency) => `${currency} ${value.toLoca
  * The candidate as the capture form takes it. Only what the listing gave is
  * filled; a price in dollars is not written as the price (the calculation is
  * in pesos) and stays in the notes as published.
+ *
+ * `foundFor` is the operation the listing was found for. Used in a market of
+ * the other one (audio of 15 Dec 2026: a house for sale that is also for
+ * rent), its price is not this market's: a sale price is never taken as a
+ * rent, so the card is created without price, with the one published in its
+ * notes, and the appraiser writes the one the listing gives for this market.
  */
 export function comparableFromWebListing(
   type: ComparableType, candidate: WebListingCandidateInput, today: string, chosenKind: ComparableKind | null = null,
+  foundFor: "VENTA" | "RENTA" | null = null,
 ): FoundComparable {
   const land = isLandComparableType(type);
+  const rent = isRentComparableType(type);
+  const otherOperation = foundFor !== null && (foundFor === "RENTA") !== rent && candidate.price !== null;
   // The kind asked for in the dialog; else the one the listing says, or the market's (a land market is «Terreno / Lote»).
   const kind = chosenKind ?? (land ? defaultKindOfType(type) : candidate.propertyType ? kindFromText(candidate.propertyType, "INMUEBLE") : null);
   const streetType = candidate.street ? streetTypeOfName(candidate.street) : null;
@@ -908,7 +917,7 @@ export function comparableFromWebListing(
   const reference = candidate.reference && !(formatted && says(formatted, candidate.reference)) ? candidate.reference : null;
   const parts = [reference, candidate.neighborhood, candidate.municipality, candidate.state].filter((part): part is string => Boolean(part));
   const place = formatted || parts.filter((part, index) => !parts.some((other, at) => at < index && says(other, part))).join(", ");
-  const dollars = candidate.currency === "USD" && candidate.price !== null;
+  const dollars = candidate.currency === "USD" && candidate.price !== null && !otherOperation;
   const count = (value: number | null, one: string, many: string) => (value === null ? null : `${value.toLocaleString("es-MX")} ${value === 1 ? one : many}`);
   // A land's card has no rooms, levels nor age: what the listing says of its construction goes to the notes.
   const construction = land
@@ -930,6 +939,9 @@ export function comparableFromWebListing(
     candidate.floor ? `Piso: ${candidate.floor}` : null,
     ...construction,
     dollars ? `Precio publicado en dólares: ${money(candidate.price ?? 0, "USD")}; no se convirtió a pesos: escribe el tipo de cambio en la ficha` : null,
+    otherOperation
+      ? `El anuncio se encontró en ${rent ? "venta" : "renta"} (${money(candidate.price ?? 0, candidate.currency)}): ${rent ? "captura su renta mensual" : "captura su precio de venta"} en la ficha si lo publica`
+      : null,
   ].filter(Boolean).map((part) => String(part).replace(/[.\s]+$/, "")).join(". ");
   const building = land ? null : {
     landArea: candidate.landArea,
@@ -949,7 +961,7 @@ export function comparableFromWebListing(
   return {
     location: (place || candidate.title).slice(0, 500),
     area: land ? candidate.landArea : candidate.builtArea,
-    price: dollars ? null : candidate.price,
+    price: dollars || otherOperation ? null : candidate.price,
     landUse: candidate.landUse,
     shape: candidate.shape,
     zone: null,
@@ -969,7 +981,7 @@ export function comparableFromWebListing(
     consultedOn: today,
     validityMonths: WEB_LISTING_VALIDITY_MONTHS,
     address,
-    operationType: isRentComparableType(type) ? "RENTA" : "VENTA",
+    operationType: rent ? "RENTA" : "VENTA",
     ...(building ?? {}),
     ...(propertyDetails ? { propertyDetails } : {}),
     ...(machine ? { machinery: machine } : {}),

@@ -220,12 +220,15 @@ async function search(query: ComparableSearchQuery, context: ComparableSearchCon
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The photos, screenshot and number of a comparable of the firm, read only within the organization of the search. */
+/** The photos, screenshot, number and market of a comparable of the firm, read only within the organization of the search. */
 async function evidence(comparableId: string, context: Pick<ComparableSearchContext, "organizationId">): Promise<ReusedComparableEvidence> {
   if (!UUID.test(comparableId)) return {};
   const row = await prisma.comparableAvaluo.findFirst({
     where: { UIdentificadorPublico: comparableId, ...inFirmBase(context.organizationId) },
-    select: { JImagenesSnapshot: true, JPublicacionSnapshot: true, DFechaActualizacionDatos: true, propiedad: { select: { IFolioComparable: true } } },
+    select: {
+      JImagenesSnapshot: true, JPublicacionSnapshot: true, DFechaActualizacionDatos: true,
+      propiedad: { select: { IFolioComparable: true } }, tipoComparable: { select: { SClave: true } },
+    },
   });
   return row ? reusedEvidenceOf(row) : {};
 }
