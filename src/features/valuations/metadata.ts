@@ -169,6 +169,8 @@ export type BlockMetadata = {
   headerData?: HeaderDataSettings;
   /** Video 8.14: a block of photographs, its photos a row and their size. */
   photoGrid?: PhotoGridSettings;
+  /** A block of the subject's photographs whose rows are the appraiser's (model.ts). */
+  photosArranged?: boolean;
   /** A block of the calculation taken into the document before its first result (model.ts). */
   awaitingCalculation?: boolean;
   /** The carátula's company header block only: the size of the principal cover image. */
@@ -459,6 +461,7 @@ export function blockMetadataFromContent(content: BlockMetadataContent): BlockMe
     ...(readStoredFileId(content.coverImageRemoved) ? { coverImageRemoved: content.coverImageRemoved } : {}),
     ...(content.coverImageCaptions?.length ? { coverImageCaptions: content.coverImageCaptions } : {}),
     ...(readPhotoGrid(content.photoGrid) ? { photoGrid: readPhotoGrid(content.photoGrid) } : {}),
+    ...(content.photosArranged ? { photosArranged: true } : {}),
     ...(content.awaitingCalculation ? { awaitingCalculation: true } : {}),
     valueChart: content.valueChart || undefined,
     ...(content.valueTitle?.trim() ? { valueTitle: content.valueTitle.trim().slice(0, VALUE_TITLE_MAX) } : {}),
@@ -555,6 +558,7 @@ export function hydrateBlockMetadata(config: unknown): BlockMetadata {
     ...visibility,
     ...(ownTitles ? { ownTitles } : {}),
     ...(photoGrid ? { photoGrid } : {}),
+    ...(readConfigMetadata(config, (value) => (isRecord(value) && value.photosArranged === true ? true : undefined)) ? { photosArranged: true } : {}),
     ...(sectionBooleanMetadata(config, "awaitingCalculation") ? { awaitingCalculation: true } : {}),
   };
 }

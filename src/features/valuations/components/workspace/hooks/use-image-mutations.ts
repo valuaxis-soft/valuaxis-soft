@@ -10,6 +10,7 @@ import {
 } from "@/features/valuations/services/caratula-company-header";
 import { resolveContentLayout } from "@/features/valuations/services/content-layout";
 import { replacedImage } from "@/features/valuations/services/document-image-layout";
+import { isPhotoSection, photoGridOf, withNewPhotosPaired } from "@/features/valuations/services/photo-layout";
 import { extractStorageKey } from "@/features/valuations/services/image-source";
 import { newId } from "../model/content-factories";
 import { imageContentFromDocumentHeaderImage } from "../model/initial-hydration";
@@ -206,16 +207,19 @@ export function useImageMutations({
     toast.success(documentImageUploadSummary(uploadedImages.length, files.length));
 
     const replacement = replaceImageId ? uploadedImages[0] : null;
+    // FAL-11: the subject's photographs uploaded together go two a row, as the dictamen prints them.
+    const photos = isPhotoSection(sectionId) ? uploadedImages.map((image) => image.id) : [];
     updateSectionBlocks(sectionId, (blocks) =>
       blocks.map((block) => {
         if (block.id !== blockId) return block;
         if (!apartadoId) {
           if (!replacement) {
             // In their order, each on a row of its own at the end, as one image added alone.
-            return uploadedImages.reduce(
+            const added = uploadedImages.reduce(
               (current, image) => withAddedBlockContent({ ...current, images: [...current.images, image] }, { type: "image", id: image.id }),
               block,
             );
+            return photos.length > 1 ? ensureBlockContentIntegrity(withNewPhotosPaired(added, photos, photoGridOf(block).perRow)) : added;
           }
           return ensureBlockContentIntegrity({
             ...block,
@@ -229,10 +233,11 @@ export function useImageMutations({
           apartados: block.apartados.map((subBlock) => {
             if (subBlock.id !== apartadoId) return subBlock;
             if (!replacement) {
-              return uploadedImages.reduce(
+              const added = uploadedImages.reduce(
                 (current, image) => withAddedApartadoContent({ ...current, images: [...current.images, image] }, { type: "image", id: image.id }),
                 subBlock,
               );
+              return withNewPhotosPaired(added, photos, photoGridOf(block).perRow);
             }
             const updated = {
               ...subBlock,

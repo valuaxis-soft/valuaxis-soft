@@ -259,6 +259,16 @@ Términos y condiciones de uso 1.3 y 1.6; Licencia de uso del software 17.3 y 17
 
 Decisión del valuador (14 nov 2026, auditoría FAL-11): las fotografías del sujeto (sección `FOTOS_SUJETO`) y de los comparables (bloques `motor-mercado-…-fotos` del anexo) se imprimen dos por renglón, cada una con su pie: su descripción (el título de la imagen; un nombre de archivo como «IMG_2034.jpg» no se imprime). Una imagen con pie propio lo conserva. Se aplica al armar el dictamen (`services/photo-layout.ts`, `inPhotoGrid` en `document-block-renderer.tsx`), igual en la vista previa y en el PDF del servidor, sin cambiar lo que guarda el editor: dos renglones seguidos con una sola foto cada uno se juntan, la última foto impar queda a media hoja, y un croquis o fotos que el valuador ya puso lado a lado no se mueven. Antes cada foto ocupaba una hoja.
 
+**Las fotografías del sujeto se imprimen como están en el editor** (video del 15 dic 2026: «las quise acomodar una debajo de la otra y no se acomodaron»; regla de impresión 13). El editor mostraba cada foto en su renglón y el dictamen las juntaba de dos en dos sin importar lo que el valuador hubiera acomodado: dos fotos en renglones propios y dos lado a lado salían en cuadrícula de 2 × 2. Ahora hay una sola versión de los renglones, la del editor:
+
+- Al abrir el editor, cada bloque de `FOTOS_SUJETO` que nunca se acomodó (fotos subidas, cada una en su renglón) toma los renglones con los que siempre se imprimió, de dos en dos, y queda marcado (`photosArranged` en la configuración del bloque, sin migración; `arrangedPhotoBlock` en `photo-layout.ts`). La foto impar del final conserva el ancho con que salía (media hoja), ahora centrada y con su proporción. Un bloque donde ya había fotos lado a lado se considera acomodado por el valuador y no se toca: sus fotos solas se quedan solas.
+- Desde ahí el dictamen imprime exactamente esos renglones: una foto sola en su renglón sale sola, al ancho de su control de tamaño; las que comparten renglón salen lado a lado. Nada las vuelve a agrupar.
+- Las fotos que se suben juntas llegan de dos en dos, después de lo que el bloque ya tiene; una sola llega en su renglón.
+- Un avalúo guardado antes y todavía sin abrir se imprime igual que como lo mostrará el editor (`photoGridBlock` aplica la misma función). Un avalúo concluido antes de la regla 13 conserva su cuadrícula.
+- Las fichas de comparables no cambian: sus fotos por renglón se eligen en su panel. Las demás secciones (anexos, croquis, planos, secciones propias) ya imprimían los renglones del editor.
+
+Pruebas: `tests/valuation-photo-rows.test.tsx` y, con navegador, `tests/e2e/photo-rows.e2e.ts` (arrastra una foto debajo de otra y compara editor y dictamen).
+
 ## Agregar al informe valuatorio
 
 Cada enfoque (costos, mercado de venta de inmuebles, de terrenos, de rentas, ingresos) tiene un interruptor en la configuración de su sección. Apagado se guarda en `excludedFromReport` de la sección (`services/report-approaches.ts`): el dictamen no imprime la sección (o, en mercado de venta, las páginas de ese mercado y sus fotos del anexo), no toma número, y la conclusión lo trata como "no aplica" (el servidor lo lee del documento guardado; el mercado se toma de inmuebles y si no de terrenos, entre los que siguen incluidos). Guardar un cambio de interruptor recalcula la conclusión.

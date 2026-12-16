@@ -264,6 +264,7 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
       ...(block.coverImageRemoved ? { coverImageRemoved: block.coverImageRemoved } : {}),
       ...(block.coverImageCaptions ? { coverImageCaptions: block.coverImageCaptions } : {}),
       ...(block.photoGrid ? { photoGrid: block.photoGrid } : {}),
+      ...(block.photosArranged ? { photosArranged: true } : {}),
       ...(block.awaitingCalculation ? { awaitingCalculation: true } : {}),
       ...(block.valueChart ? { valueChart: true } : {}),
       ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}),
