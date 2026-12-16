@@ -118,6 +118,24 @@ export function externalPreviewNavigation(message: unknown, editorId?: string): 
  */
 export const MAIN_CLOSED_GRACE_MS = 4000;
 
+/**
+ * How long an editor shown in «2 pantallas» without its window waits for one
+ * still open (across a reload) to answer: it answers «main-ready» at once.
+ */
+export const PREVIEW_WINDOW_ANSWER_MS = 1500;
+
+/**
+ * What an editor shown in «2 pantallas» without its window does after
+ * waiting: nothing when a window answered (it already shows this editor);
+ * open it while the browser allows it (just after a click); else offer a
+ * button. A browser opens no window without a click, so opening it on load
+ * failed with an alarming error after every reload (QA of 16 Dec 2026). Pure.
+ */
+export function externalPreviewOnArrival(input: { windowAnswered: boolean; userActivated: boolean }): "none" | "open" | "offer" {
+  if (input.windowAnswered) return "none";
+  return input.userActivated ? "open" : "offer";
+}
+
 /** The editor tab a preview window shows: which one, when it last changed and when the appraiser was last in it. */
 export type ShownEditor = { editorId: string | null; changedAt: number | null; activeAt: number | null };
 

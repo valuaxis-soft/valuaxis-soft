@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   PREVIEW_HEARTBEAT_MS,
   externalPreviewNavigation,
+  externalPreviewOnArrival,
   externalPreviewReveal,
   externalPreviewWindowAction,
   livePreviewWindows,
@@ -137,4 +138,14 @@ test("the window browses the editor it shows, not the other tab of the valuation
   assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: 1, to: "uno" }, "uno"), { direction: 1 });
   assert.equal(externalPreviewNavigation({ type: "preview-navigate", direction: 1, to: "uno" }, "dos"), null);
   assert.deepEqual(externalPreviewNavigation({ type: "preview-navigate", direction: -1 }, "dos"), { direction: -1 }, "a window of an older version");
+});
+
+test("«2 pantallas» remembered after a reload: no window opened without a click, a window still open is enough, else one click (QA 16 Dec 2026)", () => {
+  // The window left open across the reload answered: it shows this editor, nothing is opened nor said.
+  assert.equal(externalPreviewOnArrival({ windowAnswered: true, userActivated: false }), "none");
+  assert.equal(externalPreviewOnArrival({ windowAnswered: true, userActivated: true }), "none");
+  // No window and no click: the browser would block it, so the editor offers «Abrir la segunda pantalla» instead of an error.
+  assert.equal(externalPreviewOnArrival({ windowAnswered: false, userActivated: false }), "offer");
+  // Just after a click (the layout chosen again with another button): it opens.
+  assert.equal(externalPreviewOnArrival({ windowAnswered: false, userActivated: true }), "open");
 });
