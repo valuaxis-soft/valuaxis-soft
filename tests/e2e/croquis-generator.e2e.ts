@@ -1035,3 +1035,38 @@ test("15 Dec 2026: placing the subject highlights no street on its own, the fron
   assert.deepEqual(errors, []);
   await page.context().close();
 });
+
+/**
+ * Test of 16 Dec 2026: «Av. Chapultepec Sur 480» put the pin on a corner and
+ * the croquis highlighted the side street, the closest, as the front one. The
+ * search gives the street of the address (Google's «route») and it wins among
+ * the streets within range, however OpenStreetMap spells it. Invented streets.
+ */
+const CORNER_SIDE = "Calle Vidrio Inventada";
+const CORNER_AVENUE = "Avenida Bosque Inventado";
+test("16 Dec 2026: on a corner the front street is the street of the address, not the closest", { skip: SKIP, timeout: 300_000 }, async (t) => {
+  const id = await seed({ includeComparables: false, lines: [], streets: { front: null, streets: [], styles: DEFAULT_HIGHLIGHT_STYLES, names: true } });
+  const { page, errors } = await openPage(id);
+  // The pin 6 m from the side street and 18 m from the avenue of its address.
+  const ways = [
+    { id: 1, n: CORNER_SIDE, r: 4, g: [at(6, -2500), at(6, 2500)] },
+    { id: 2, n: CORNER_AVENUE, r: 2, g: [at(-2500, -18), at(2500, -18)] },
+  ];
+  await page.route("**/api/mapas/calles?**", (route) => route.fulfill({ json: { data: { ways } } }));
+  await page.route("**/api/mapas/geocodificar?**", (route) => route.fulfill({
+    json: { data: [{ address: "Av. Bosque Inventado Sur 480, Col. Inventada, Ciudad Inventada, Jal., México", point: SUBJECT, precision: "ROOFTOP", approximate: false, street: "Avenida Bosque Inventado Sur" }] },
+  }));
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  await page.getByLabel("Buscar dirección").fill("Av. Bosque Inventado Sur 480");
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await page.getByText(/^Pin colocado en/).waitFor();
+  await settle(page);
+  const stored = await storedSettings(id);
+  assert.equal(stored.streets.front, CORNER_AVENUE);
+  assert.deepEqual(stored.streets.streets, [], "only the front street is highlighted on its own");
+  assert.equal((await call(world.a.admin, "GET", `/api/avaluos/${id}/ubicacion`)).data.location.street, "Avenida Bosque Inventado Sur");
+  await shot(page, "esquina-calle-de-frente");
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});

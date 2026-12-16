@@ -134,3 +134,33 @@ test("a template saved without data keeps the rows its formulas read, so a valua
   const cells = shown(applyValuationFormulas([section("costos-propios", [block("mio", {}), ...kept])]));
   assert.equal(Object.values(cells).includes("#REF!"), false, JSON.stringify(cells));
 });
+
+test("every block of the base templates imported without data reads no #REF! (the machinery «VIDA ÚTIL DEL BIEN» did)", async () => {
+  const { baseTemplateSections } = await import("../src/features/valuations/services/base-template-document");
+  const refs = (sections: AppSection[], blockIds: Set<string>) => sections.flatMap((item) => item.blocks.filter((entry) => blockIds.has(entry.id)).flatMap((entry) =>
+    [entry, ...entry.apartados].flatMap((container) => [
+      ...container.concepts.filter((concept) => concept.formula && /#REF!/.test(concept.value)).map((concept) => `${entry.title}: ${concept.label}`),
+      ...(container.tables as unknown as TableV2[]).flatMap((content) => Object.entries(content.formulaResults ?? {})
+        .filter(([, result]) => !result.ok && formulaErrorLabel(result.error) === "#REF!").map(([cellKey]) => `${entry.title}: ${content.title} ${cellKey}`)),
+    ])));
+  for (const [key, other] of [["EQUIPO_MAQUINARIA", "TERRENO_URBANO_CONSTRUCCION"], ["TERRENO_URBANO_CONSTRUCCION", "EQUIPO_MAQUINARIA"]] as const) {
+    const tree = importTree(applyValuationFormulas(baseTemplateSections(key)));
+    const found: string[] = [];
+    let imported = 0;
+    for (const item of tree) {
+      for (const entry of item.blocks) {
+        const target = applyValuationFormulas(baseTemplateSections(other));
+        const into = (target.find((candidate) => candidate.id === item.section.id && candidate.id !== "caratula") ?? target.find((candidate) => candidate.id !== "caratula"))!;
+        const before = new Set(target.flatMap((candidate) => candidate.blocks.map((block) => block.id)));
+        const leaves = new Set(sectionLeaves({ ...item, blocks: [entry] }));
+        const result = importStructure(target, into.id, planImport(tree, { leaves, wholeSections: new Set() }, target), { includeData: false, includeImages: false, withoutPersonalData: true });
+        if (!result.changed) continue;
+        imported += 1;
+        const after = applyValuationFormulas(result.sections);
+        found.push(...refs(after, new Set(after.flatMap((candidate) => candidate.blocks.map((block) => block.id)).filter((id) => !before.has(id)))));
+      }
+    }
+    assert.ok(imported > 10, `${key}: ${imported} blocks imported`);
+    assert.deepEqual(found, [], key);
+  }
+});
