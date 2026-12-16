@@ -288,8 +288,11 @@ describe("inactivity", () => {
     withFlag(t, "ACCOUNT_INACTIVITY_ENABLED", "true");
     const fixture = await createAuthUserFixture({ label: "inactiva" });
     await adjustCredits({ organizationId: fixture.organizationId, credits: 4, reason: "Saldo de prueba" });
-    const now = new Date();
-    const createdAt = addDays(addMonths(now, -3), 15);
+    const createdAt = addDays(addMonths(new Date(), -3), 15);
+    // The day the notice falls due, counted from the account as the rule counts it:
+    // going back three months and forward again does not land on today when the
+    // months are of different lengths (1 Oct + 3 months - 15 days is 17 Dec, not 16).
+    const now = addDays(addMonths(createdAt, 3), -15);
     await prisma.usuario.update({ where: { IdUsuario: fixture.userId }, data: { DFechaCreacion: createdAt } });
 
     // A day earlier it is not due; a dry run counts and writes nothing.
