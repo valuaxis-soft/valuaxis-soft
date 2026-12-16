@@ -102,7 +102,7 @@ test("10.2 10:07: the dictamen prints each box where the editor shows it, fitted
   assert.doesNotMatch(print(table(layout), 6), /ml-auto[^"]*"[^>]*data-conclusion-box="valor"/);
 });
 
-test("10.2 18:44: each box has its own frame, width and place; «Como los demás recuadros» gives back the table's", () => {
+test("10.2 18:44: each box has its own frame, width and place; «El de su grupo» gives back the table's", () => {
   const own = withBoxLook(withBoxLook(withBoxFrame<GeneratedTableLayout>({}, "thick"), "valor", { frame: "none", fit: true }), "valor", { align: "end" });
   assert.deepEqual(own.boxes?.looks, { valor: { frame: "none", fit: true, align: "end" } });
   const arranged = arrangeBoxes(table(own));

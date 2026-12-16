@@ -35,6 +35,10 @@ import {
   boxFrameFor,
   placeBoxes,
   withBoxLook,
+  withBoxAligned,
+  withBoxDropped,
+  withBoxGroupLook,
+  withBoxRowSplit,
   withBoxGroupHidden,
   type BoxPlace,
   boxStyleOf,
@@ -42,8 +46,6 @@ import {
   summaryCaptionKey,
   withBoxValueFormat,
   printsOnlyBoxes,
-  withBoxFrame,
-  withBoxStyle,
   withBoxHidden,
   withBoxMoved,
   withBoxRemoved,
@@ -63,6 +65,7 @@ import {
   renamedFrom,
   type BoxHistory,
   type BoxRowView,
+  type BoxDrop,
   type BoxTarget,
   type BoxView,
   type ResolvedBoxStyle,
@@ -78,6 +81,7 @@ import {
   tableValueDecimals,
   tableValueFormat,
   tableValueUnit,
+  type BoxAlign,
   type BoxRowStyle,
   type BoxShade,
   type BoxTextSize,
@@ -131,8 +135,11 @@ const BoxesContext = createContext<BoxesEditing | null>(null);
 const useBoxes = () => useContext(BoxesContext)!;
 
 type DragData = { kind: "box"; box: string; label: string } | { kind: "row"; row: string; label: string; own: boolean };
-/** `line`: the room of a line itself, beside its boxes: the place is the side of the pointer (video 10.2, 02:23). */
-type DropData = { accepts: "box"; target: BoxTarget; line?: string } | { accepts: "row"; box: string; row: string | null };
+/**
+ * `line`: the room of a line itself, beside its boxes: the place is the side of the pointer (video 10.2, 02:23).
+ * `beside`: a side of a box, where only a box goes; a row dragged to the other places leaves its box for one of its own.
+ */
+type DropData = { accepts: "box"; target: BoxDrop; line?: string; beside?: boolean } | { accepts: "row"; box: string; row: string | null };
 
 /** A field being written keeps its own Ctrl/⌘+Z. */
 const isTextField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
@@ -185,15 +192,23 @@ const unmarkTransfer = () => document.querySelectorAll(`[${TRANSFER_MARK}]`).for
 /** A row drops on the row under the pointer, over or under it; a box, on a place of the lines. */
 const collisionDetection: CollisionDetection = (args) => {
   const kind = (args.active.data.current as DragData | undefined)?.kind;
-  const droppableContainers = args.droppableContainers.filter((container) => (container.data.current as DropData | undefined)?.accepts === kind);
+  const dataOf = (id: UniqueIdentifier) => args.droppableContainers.find((container) => container.id === id)?.data.current as DropData | undefined;
+  // A row goes to a row or a box, and also out of its box: to a line of its own or to the room of a line (video of 15 Dec 2026).
+  const droppableContainers = args.droppableContainers.filter((container) => {
+    const data = container.data.current as DropData | undefined;
+    return data?.accepts === kind || (kind === "row" && data?.accepts === "box" && !data.beside);
+  });
   const within = pointerWithin({ ...args, droppableContainers });
   // A side of a box or a line of its own wins over the room of the line around them.
-  if (kind !== "row") {
-    const isLineRoom = (id: UniqueIdentifier) => Boolean((droppableContainers.find((container) => container.id === id)?.data.current as { line?: string } | undefined)?.line);
-    return [...within].sort((a, b) => Number(isLineRoom(a.id)) - Number(isLineRoom(b.id)));
-  }
-  const onRow = within.find((collision) => droppableContainers.some((container) => container.id === collision.id && (container.data.current as Extract<DropData, { accepts: "row" }>).row));
-  const found = onRow ?? within[0];
+  const isLineRoom = (id: UniqueIdentifier) => Boolean((dataOf(id) as { line?: string } | undefined)?.line);
+  if (kind !== "row") return [...within].sort((a, b) => Number(isLineRoom(a.id)) - Number(isLineRoom(b.id)));
+  // For a row: a row first, then the box under the pointer, then a line of its own, then the room of a line.
+  const rank = (id: UniqueIdentifier) => {
+    const data = dataOf(id);
+    if (data?.accepts === "row") return data.row ? 0 : 1;
+    return isLineRoom(id) ? 3 : 2;
+  };
+  const found = [...within].sort((a, b) => rank(a.id) - rank(b.id))[0];
   if (!found || !args.pointerCoordinates) return [];
   const rect = args.droppableRects.get(found.id);
   const after = rect ? args.pointerCoordinates.y > rect.top + rect.height / 2 : true;
@@ -265,20 +280,34 @@ export function ConclusionBoxesScope(props: {
       return;
     }
     if (!active || !drop) return;
-    if (active.kind === "box" && drop.accepts === "box") {
+    if (drop.accepts === "box") {
       const point = pointerOf(event);
+      // A row out of its box; the only row of a box moves the box, so either handle does the same.
+      const fromBox = active.kind === "row" ? arranged.lines.flatMap((line) => line.boxes).find((box) => box.rows.some((row) => row.key === active.row)) : undefined;
+      if (active.kind === "row" && !fromBox) return;
+      const moving = active.kind === "box" ? active.box : fromBox!.rows.length === 1 ? fromBox!.id : null;
       // The room of a line: the side of the pointer among its boxes.
-      const target: BoxTarget = drop.line && drop.target.kind === "line" && point
-        ? { ...drop.target, index: placeInLine(table.id, drop.line, point.x, active.box) }
+      const target: BoxDrop = drop.line && drop.target.kind === "room" && point
+        ? { ...drop.target, index: placeInLine(table.id, drop.line, point.x, moving ?? undefined) }
         : drop.target;
       const inLine = drop.line ? arranged.lines.find((line) => line.id === drop.line) : undefined;
       // Moving within its own line, the place counts it as gone.
-      const own = inLine?.boxes.findIndex((box) => box.id === active.box) ?? -1;
-      const shown = target.kind === "line" && own !== -1 && target.index > own ? { ...target, index: target.index + 1 } : target;
-      onLayout((layout) => withBoxMoved(layout, arranged, active.box, shown));
+      const own = moving ? inLine?.boxes.findIndex((box) => box.id === moving) ?? -1 : -1;
+      const shown = target.kind === "room" && own !== -1 && target.index > own ? { ...target, index: target.index + 1 } : target;
+      const position = shown.kind === "new" ? shown.position : arranged.lines.find((line) => line.id === shown.line)?.position;
+      const fits = boxStyleOf(table, position).fit === true;
+      if (active.kind === "box") {
+        onLayout((layout) => withBoxDropped(layout, arranged, active.box, shown, fits));
+        return;
+      }
+      if (!withBoxRowSplit(boxLayoutOf(table) as GeneratedTableLayout, arranged, active.row, shown, fits).box) {
+        toast.info("La tabla ya tiene el máximo de recuadros tuyos.");
+        return;
+      }
+      onLayout((layout) => withBoxRowSplit(layout, arranged, active.row, shown, fits).layout);
       return;
     }
-    if (active.kind !== "row" || drop.accepts !== "row" || drop.row === active.row) return;
+    if (active.kind !== "row" || drop.row === active.row) return;
     const rows = arranged.lines.flatMap((line) => line.boxes).find((box) => box.id === drop.box)?.rows.map((row) => row.key) ?? [];
     const others = without(rows, active.row);
     const at = drop.row === null ? others.length : others.indexOf(drop.row) + (afterOf(event) ? 1 : 0);
@@ -336,7 +365,7 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
   // With no grid there is no «over the table».
   const only = printsOnlyBoxes(editing.table);
   if (!bottom && only && !lines.length) return null;
-  if (!lines.length && dragging !== "box" && (!bottom || (readOnly && !removed))) return null;
+  if (!lines.length && !dragging && (!bottom || (readOnly && !removed))) return null;
   const addBox = () => {
     const next = withOwnBox(editing.table.schema?.generated?.layout ?? editing.table.schema?.ownBoxes ?? {}, position);
     if (!next.id) {
@@ -346,7 +375,7 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
     change((layout) => withOwnBox(layout, position).layout);
     editing.setFresh({ key: `${next.id}.propio-1`, formula: false });
   };
-  if (!lines.length && !only && dragging !== "box") {
+  if (!lines.length && !only && !dragging) {
     // A table without boxes only offers them: no empty frame under every table. With every box taken out the frame goes
     // too, and what was taken out is put back from beside the button (videos 9.16, 14:57, and 9.17, 10:20: «queda ahí esto
     // inservible… debería de reducirse»).
@@ -359,13 +388,14 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
       </span>
     );
   }
-  // Every box of the group taken out at once, as a group apart is (video 9.17, 10:20: «no tiene "quitar el elemento"… pero debería de»).
+  // Every box of the group taken out at once, as a group apart is (video 9.17, 10:20: «no tiene "quitar el elemento"… pero debería de»);
+  // the group over the table too, and only its own boxes (video of 15 Dec 2026: «no tiene las mismas opciones que en todos los demás»).
   const removeAll = () => confirmDelete({
-    title: "¿Quitar los recuadros de valores de esta tabla?",
+    title: bottom ? "¿Quitar los recuadros de valores de esta tabla?" : "¿Quitar los recuadros de valores de arriba de la tabla?",
     description: `Se quitan del dictamen; el cálculo no cambia. Vuelven desde «Quitados», junto a «${ADD_VALUE_BOX_LABEL}», o con «Deshacer».`,
     confirmLabel: "Quitar los recuadros",
     onConfirm: () => {
-      const ids = arranged.lines.flatMap((line) => line.boxes.map((box) => box.id));
+      const ids = lines.flatMap((line) => line.boxes.map((box) => box.id));
       change((layout) => ids.reduce((next, id) => withBoxRemoved(next, id, true), layout));
       toast.success("Recuadros quitados.", {
         duration: 10_000,
@@ -409,7 +439,7 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
             </>
           ) : null}
           {/* Over the table or under it, the same options for its boxes (video 10.2, 18:46: «el que está arriba de la tabla no tengo la opción de los marcos»). */}
-          <BoxFrameSelect />
+          <BoxFrameSelect position={position} />
           {!readOnly && lines.length ? <GroupEye position={position} /> : null}
           {!readOnly && !only && lines.length && transfer ? (
             // The whole frame beside its table, as a table of boxes that goes anywhere (video 10.2, 13:21: «¿por qué no tengo los puntitos aquí?»).
@@ -425,13 +455,13 @@ export function ConclusionBoxLines({ position, actions }: { position: Position; 
               <Columns2 data-icon="inline-start" /> Al lado de la tabla
             </Button>
           ) : null}
-          {!readOnly && bottom && !only && lines.length ? (
-            <Button type="button" size="icon-xs" variant="ghost" aria-label="Quitar los recuadros de valores de esta tabla" title="Quitar todos los recuadros de esta tabla" onClick={removeAll} data-boxes-remove-all="">
+          {!readOnly && !only && lines.length ? (
+            <Button type="button" size="icon-xs" variant="ghost" aria-label={bottom ? "Quitar los recuadros de valores de esta tabla" : "Quitar los recuadros de valores de arriba de la tabla"} title={bottom ? "Quitar todos los recuadros de debajo de la tabla" : "Quitar todos los recuadros de arriba de la tabla"} onClick={removeAll} data-boxes-remove-all={position}>
               <Trash2 />
             </Button>
           ) : null}
-          {!readOnly && bottom ? (
-            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={addBox} data-add-conclusion-box="">
+          {!readOnly ? (
+            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" title={bottom ? undefined : "Agrega un recuadro arriba de la tabla"} onClick={addBox} data-add-conclusion-box={position}>
               <Plus data-icon="inline-start" /> {ADD_VALUE_BOX_LABEL}
             </Button>
           ) : null}
@@ -532,7 +562,7 @@ const BOX_RELIEF_OPTIONS = [
 const BOX_SELECT = "h-6 rounded-md border border-input bg-background px-1.5 text-xs";
 /** One box's own frame, over the one chosen for every box of the table. */
 const BOX_OWN_FRAME_OPTIONS: Array<{ value: "" | "none" | "thin" | "medium" | "thick"; label: string }> = [
-  { value: "", label: "Como los demás recuadros" },
+  { value: "", label: "El de su grupo" },
   { value: "none", label: "Sin marco" },
   { value: "thin", label: "Marco delgado" },
   { value: "medium", label: "Marco medio" },
@@ -540,33 +570,35 @@ const BOX_OWN_FRAME_OPTIONS: Array<{ value: "" | "none" | "thin" | "medium" | "t
 ];
 /** One box's own width in a line it shares. */
 const BOX_OWN_WIDTH_OPTIONS: Array<{ value: "" | "fit" | "share"; label: string }> = [
-  { value: "", label: "Como los demás recuadros" },
+  { value: "", label: "El de su grupo" },
   { value: "fit", label: "Ajustar al contenido" },
   { value: "share", label: "Repartir el renglón" },
 ];
 
 /**
- * How the boxes of the table print, all of them, above and below: the
- * thickness of their frame or none (video 9.2, 20:05; video 9.10), as wide as
- * what each holds (video 9.11, 19:43: «ajustarlo a su ancho») and a relief
- * so they do not read flat (video 9.11, 03:15: «darle algún tipo de textura»).
+ * How the boxes of one group print, the ones over the table or the ones under
+ * it: the thickness of their frame or none (video 9.2, 20:05; video 9.10), as
+ * wide as what each holds (video 9.11, 19:43: «ajustarlo a su ancho») and a
+ * relief so they do not read flat (video 9.11, 03:15: «darle algún tipo de
+ * textura»). Each group keeps its own (video of 15 Dec 2026: «pongo marco y se
+ * me cambia igual a este; deberían de ser independientes»).
  */
-function BoxFrameSelect() {
+function BoxFrameSelect({ position }: { position: Position }) {
   const { table, readOnly, change } = useBoxes();
-  const chosen = boxFrameOf(table) ?? "";
-  const style = boxStyleOf(table);
+  const chosen = boxFrameOf(table, position) ?? "";
+  const style = boxStyleOf(table, position);
   return (
     <>
       <select
         aria-label="Marco de los recuadros"
-        title="Marco de los recuadros de esta tabla, como se imprime. Automático: el «Marco de las tablas» de Formato del documento (Carátula), o el de siempre si no tiene"
+        title="Marco de los recuadros de este grupo, como se imprime; el otro grupo de la tabla conserva el suyo. Automático: el «Marco de las tablas» de Formato del documento (Carátula), o el de siempre si no tiene"
         className={BOX_SELECT}
         disabled={readOnly}
         value={chosen}
         data-box-frame-select=""
         onChange={(event) => {
           const value = event.target.value;
-          change((layout) => withBoxFrame(layout, value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : null));
+          change((layout) => withBoxGroupLook(layout, position, { frame: value === "none" || value === "thin" || value === "medium" || value === "thick" ? value : "auto" }));
         }}
       >
         {BOX_FRAME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -578,7 +610,7 @@ function BoxFrameSelect() {
         disabled={readOnly}
         value={style.fit ? "fit" : ""}
         data-box-width-select=""
-        onChange={(event) => change((layout) => withBoxStyle(layout, { fit: event.target.value === "fit" }))}
+        onChange={(event) => change((layout) => withBoxGroupLook(layout, position, { fit: event.target.value === "fit" }))}
       >
         {BOX_WIDTH_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
@@ -591,7 +623,7 @@ function BoxFrameSelect() {
         data-box-relief-select=""
         onChange={(event) => {
           const value = event.target.value;
-          change((layout) => withBoxStyle(layout, { relief: value === "shadow" || value === "tone" ? value : null }));
+          change((layout) => withBoxGroupLook(layout, position, { relief: value === "shadow" || value === "tone" ? value : "none" }));
         }}
       >
         {BOX_RELIEF_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -609,7 +641,7 @@ const ALIGNS: Array<{ align: Align; label: string }> = [
 /** Between two lines, while a box is dragged: a line of its own, to the left, in the middle or to the right. */
 function NewLineZones({ position, before }: { position: Position; before: string | null }) {
   const { dragging } = useBoxes();
-  if (dragging !== "box") return null;
+  if (!dragging) return null;
   return (
     <div className="grid grid-cols-3 gap-1" data-box-new-line={before ?? "final"}>
       {ALIGNS.map(({ align, label }) => <Zone key={align} id={`nuevo|${position}|${before ?? ""}|${align}`} target={{ kind: "new", position, before, align }} label={label} />)}
@@ -617,7 +649,7 @@ function NewLineZones({ position, before }: { position: Position; before: string
   );
 }
 
-function Zone({ id, target, label }: { id: string; target: BoxTarget; label: string }) {
+function Zone({ id, target, label }: { id: string; target: BoxDrop; label: string }) {
   const { setNodeRef, isOver } = useDroppable({ id, data: { accepts: "box", target } satisfies DropData });
   return (
     <div
@@ -639,7 +671,7 @@ function Zone({ id, target, label }: { id: string; target: BoxTarget; label: str
 function LineRow({ line }: { line: BoxLineView }) {
   const alone = line.boxes.length === 1;
   // Where each box sits and how wide, as the dictamen prints it (placeBoxes; video 10.2, 10:07), and the line on its side (03:40).
-  const places = placeBoxes(line, boxStyleOf(useBoxes().table).fit === true);
+  const places = placeBoxes(line, boxStyleOf(useBoxes().table, line.position).fit === true);
   const fit = places.every((place) => place.fit);
   return (
     <div
@@ -658,7 +690,7 @@ function LineRow({ line }: { line: BoxLineView }) {
           place={places[index]}
           className={cn(
             alone ? "w-fit max-w-full min-w-[min(100%,20rem)]" : places[index].fit ? "max-w-full min-w-0 flex-[0_1_auto]" : "max-w-full min-w-0 flex-[1_1_auto]",
-            places[index].margin === "both" ? "mx-auto" : places[index].margin === "left" ? "ml-auto" : "",
+            places[index].margin === "both" ? "mx-auto" : places[index].margin === "left" ? "ml-auto" : places[index].margin === "right" ? "mr-auto" : "",
           )}
         />
       ))}
@@ -670,26 +702,36 @@ function LineRow({ line }: { line: BoxLineView }) {
 const LINE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
 
 /**
- * The room of a line beside its boxes, while a box is dragged (video 10.2,
- * 02:23: «yo lo quiero al mismo nivel que acá, pero no me deja… me los sube
- * ahí arriba»): dropped there, the box joins the line on the side of the
- * pointer. A full line (three boxes) takes no more.
+ * The room of a line beside its boxes, while a box or a row is dragged (video
+ * 10.2, 02:23: «yo lo quiero al mismo nivel que acá, pero no me deja… me los
+ * sube ahí arriba»): its left, its centre and its right, each one named.
+ * Dropped there, the box joins the line among the others by the pointer and
+ * sits on that side; alone in that line already, it moves to that side (video
+ * of 15 Dec 2026: «lo moví al centro y ya no pude regresarlo»). A full line
+ * (three boxes) takes no more.
  */
 function LineRoom({ line }: { line: BoxLineView }) {
-  const { dragging, over } = useBoxes();
-  const id = `renglon|${line.id}`;
-  const open = dragging === "box" && line.boxes.length < 3;
-  const { setNodeRef } = useDroppable({ id, disabled: !open, data: { accepts: "box", target: { kind: "line", line: line.id, index: line.boxes.length }, line: line.id } satisfies DropData });
-  if (!open) return null;
+  const { dragging } = useBoxes();
+  if (!dragging || line.boxes.length >= 3) return null;
+  return (
+    <div className="pointer-events-none absolute -inset-y-0.5 inset-x-0 z-10 grid grid-cols-3 gap-1" data-box-line-room={line.id}>
+      {ALIGNS.map(({ align, label }) => <LineRoomSide key={align} line={line} side={align} label={label} />)}
+    </div>
+  );
+}
+
+function LineRoomSide({ line, side, label }: { line: BoxLineView; side: Align; label: string }) {
+  const { over } = useBoxes();
+  const id = `renglon|${line.id}|${side}`;
+  const { setNodeRef } = useDroppable({ id, data: { accepts: "box", target: { kind: "room", line: line.id, index: line.boxes.length, side }, line: line.id } satisfies DropData });
   const isOver = over?.id === id;
   return (
     <div
       ref={setNodeRef}
-      className={cn("pointer-events-none absolute -inset-y-0.5 inset-x-0 z-10 rounded-md border-2 border-dashed border-primary/25", isOver && "border-solid border-primary bg-primary/10")}
+      className={cn("relative rounded-md border-2 border-dashed border-primary/25", isOver && "border-solid border-primary bg-primary/10")}
       data-box-zone={id}
-      data-box-line-room={line.id}
     >
-      {isOver ? <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded bg-primary px-1.5 text-[10px] font-medium whitespace-nowrap text-primary-foreground">En este renglón</span> : null}
+      {isOver ? <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded bg-primary px-1.5 text-[10px] font-medium whitespace-nowrap text-primary-foreground">En este renglón · {label.toLowerCase()}</span> : null}
     </div>
   );
 }
@@ -707,7 +749,7 @@ function SideZones({ line, index }: { line: BoxLineView; index: number }) {
 }
 
 function SideZone({ id, target, side }: { id: string; target: BoxTarget; side: "left" | "right" }) {
-  const { setNodeRef, isOver } = useDroppable({ id, data: { accepts: "box", target } satisfies DropData });
+  const { setNodeRef, isOver } = useDroppable({ id, data: { accepts: "box", target, beside: true } satisfies DropData });
   return (
     <div
       ref={setNodeRef}
@@ -722,9 +764,9 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
   const editing = useBoxes();
   const { readOnly, change, arranged } = editing;
   const label = box.title || box.rows[0]?.label || "Recuadro";
-  const chosenFrame = boxFrameFor(editing.table, box);
+  const chosenFrame = boxFrameFor(editing.table, box, line.position);
   const frameWidth = chosenFrame ? BOX_FRAME_PX[chosenFrame] : undefined;
-  const relief = boxStyleOf(editing.table).relief;
+  const relief = boxStyleOf(editing.table, line.position).relief;
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: `recuadro|${box.id}`, disabled: readOnly, data: { kind: "box", box: box.id, label } satisfies DragData });
   const { setNodeRef: setBodyRef, isOver: overBody } = useDroppable({ id: `cuerpo|${box.id}`, data: { accepts: "row", box: box.id, row: null } satisfies DropData });
   const move = (target: BoxTarget) => change((layout) => withBoxMoved(layout, arranged, box.id, target));
@@ -768,7 +810,11 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
   };
   return (
     <div
-      ref={setDragRef}
+      // The whole box takes a row dropped on it, its title too.
+      ref={(element) => {
+        setDragRef(element);
+        setBodyRef(element);
+      }}
       className={cn(
         "group/box relative min-w-0 rounded-sm border-2 bg-background data-[box-transfer-over]:ring-2 data-[box-transfer-over]:ring-primary data-[box-transfer-over]:ring-offset-1",
         // «Con fondo tenue»: its fields let the tone through, so the box reads tinted as it prints (video 9.16, 03:06).
@@ -789,6 +835,7 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
       data-box-align={place.align}
       data-box-fit={place.fit ? "" : undefined}
       data-box-frame={chosenFrame ?? undefined}
+      data-box-text={box.look.text}
     >
       <SideZones line={line} index={index} />
       <div className="flex min-w-0 items-center gap-0.5 border-b border-primary/15 pr-0.5">
@@ -797,7 +844,7 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
             <GripVertical />
           </Button>
         ) : null}
-        <BoxTitle box={box} label={label} />
+        <BoxTitle box={box} label={label} relief={relief} />
         {!readOnly ? (
           <AddRow box={box} />
         ) : null}
@@ -829,19 +876,7 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 {/* Its place, its frame and its width, as a concept's (video 10.2, 18:44 and 19:37: «si lo quiero en la izquierda, centrarlo, a la derecha… como el tema de los conceptos»). */}
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Alineación</DropdownMenuLabel>
-                  {ALIGNS.map(({ align, label: side }) => (
-                    <DropdownMenuItem
-                      key={align}
-                      // Alone, the line is placed; sharing it, the box, whether it fits what it holds or the line is shared.
-                      onClick={() => (lone ? move({ kind: "new", position: line.position, before: line.id, align }) : change((layout) => withBoxLook(place.fit ? layout : withBoxLook(layout, box.id, { fit: true }), box.id, { align })))}
-                      data-box-align-item={align}
-                    >
-                      <Check className={cn("size-3.5", place.align !== align && "invisible")} aria-hidden /> {side}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
+                <BoxAlignItems parts={DROPDOWN_PARTS} box={box} place={place} flat />
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Marco del recuadro</DropdownMenuLabel>
@@ -869,10 +904,75 @@ function BoxCard({ box, line, index, place, className }: { box: BoxView; line: B
           </span>
         ) : null}
       </div>
-      <div ref={setBodyRef} className={cn("grid min-w-0", overBody && editing.dragging === "row" && !box.rows.length && "bg-primary/10")}>
-        {box.rows.map((row) => <BoxRow key={row.key} row={row} box={box} roomyTools={ROOMY_TOOLS[line.boxes.length]} />)}
+      <div className={cn("grid min-w-0", box.look.text && TEXT_ALIGN_BODY[box.look.text], overBody && editing.dragging === "row" && !box.rows.length && "bg-primary/10")}>
+        {box.rows.map((row) => <BoxRow key={row.key} row={row} box={box} place={place} roomyTools={ROOMY_TOOLS[line.boxes.length]} />)}
       </div>
     </div>
+  );
+}
+
+/**
+ * «Alineación del texto» (video of 15 Dec 2026: «los valores dentro de un
+ * recuadro deben poder alinearse como cualquier tabla»): the rows of a box,
+ * its names and its figures together, at the left, in the middle or at the
+ * right of the box, as the dictamen prints them. The names of a box share a
+ * column and its figures another, so they stay one under the other.
+ */
+const TEXT_ALIGN_BODY: Record<BoxAlign, string> = {
+  start: "grid-cols-[auto_minmax(0,auto)_auto_minmax(0,1fr)]",
+  center: "grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto_minmax(0,1fr)]",
+  end: "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
+};
+const TEXT_ALIGN_TITLE: Record<BoxAlign, string> = { start: "text-left", center: "text-center", end: "text-right" };
+
+/**
+ * The two alignments of a box, each with its name (video of 15 Dec 2026:
+ * «alineaciones de recuadro y alineaciones de texto, por favor»), with the
+ * words of a table's «Alineación»: where the box sits in its line, and where
+ * its text sits inside it. In its «⋯» and in the right click of its rows.
+ */
+function BoxAlignItems({ parts, box, place, flat = false }: { parts: MenuParts; box: BoxView; place: BoxPlace; flat?: boolean }) {
+  const { change, arranged } = useBoxes();
+  const { Item, Sub, SubTrigger, SubContent } = parts;
+  const check = (on: boolean) => <Check aria-hidden className={cn("size-3.5", !on && "invisible")} />;
+  const ofBox = ALIGNS.map(({ align, label }) => (
+    // Alone, its line is placed; sharing it, the box goes to that end of the line, as wide as what it holds.
+    <Item key={align} onClick={() => change((layout) => withBoxAligned(layout, arranged, box.id, align, place.fit))} data-box-align-item={align}>
+      {check(place.align === align)}{label}
+    </Item>
+  ));
+  const ofText = ALIGNS.map(({ align, label }) => (
+    // The one chosen, chosen again, gives back the text of always: the figures at the right.
+    <Item key={align} onClick={() => change((layout) => withBoxLook(layout, box.id, { text: box.look.text === align ? null : align }))} data-box-text-item={align}>
+      {check(box.look.text === align)}{label}
+    </Item>
+  ));
+  if (flat) {
+    return (
+      <>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel title="Dónde queda el recuadro en su renglón">Alineación del recuadro</DropdownMenuLabel>
+          {ofBox}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel title="Dónde quedan los nombres y las cifras dentro del recuadro; se nota cuando el recuadro es más ancho que lo que lleva">Alineación del texto</DropdownMenuLabel>
+          {ofText}
+        </DropdownMenuGroup>
+      </>
+    );
+  }
+  return (
+    <>
+      <Sub>
+        <SubTrigger data-box-align-menu="">Alineación del recuadro</SubTrigger>
+        <SubContent>{ofBox}</SubContent>
+      </Sub>
+      <Sub>
+        <SubTrigger data-box-text-menu="">Alineación del texto</SubTrigger>
+        <SubContent>{ofText}</SubContent>
+      </Sub>
+    </>
   );
 }
 
@@ -963,14 +1063,14 @@ function AddRow({ box }: { box: BoxView }) {
 }
 
 /** The title of a box, written in place, with the same format as its rows (video 9.15, 02:37: «el título también debería de tener la opción del formato»). */
-function BoxTitle({ box, label }: { box: BoxView; label: string }) {
+function BoxTitle({ box, label, relief }: { box: BoxView; label: string; relief: "shadow" | "tone" | undefined }) {
   const { change, readOnly, table } = useBoxes();
   const key = summaryCaptionKey(box);
   const style = box.titleStyle;
   const styled = Boolean(boxLayoutOf(table).boxes?.styles?.[key]);
   const mark = (name: "bold" | "italic" | "underline") => change((layout) => withBoxRowStyle(layout, key, { [name]: !style[name] }));
   const items = (parts: MenuParts) => (
-    <StyleItems parts={parts} style={style} styled={styled} toned={boxStyleOf(table).relief === "tone"} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
+    <StyleItems parts={parts} style={style} styled={styled} toned={relief === "tone"} onMark={mark} onStyle={(next) => change((layout) => withBoxRowStyle(layout, key, next))} />
   );
   const field = (
     <span
@@ -992,7 +1092,7 @@ function BoxTitle({ box, label }: { box: BoxView; label: string }) {
         value={box.title}
         placeholder="Título (opcional)"
         disabled={readOnly}
-        className={cn("text-xs", EDITOR_SIZE[style.size] && `${EDITOR_SIZE[style.size]}!`)}
+        className={cn("text-xs", EDITOR_SIZE[style.size] && `${EDITOR_SIZE[style.size]}!`, box.look.text && TEXT_ALIGN_TITLE[box.look.text])}
         onCommit={(text) => change((layout) => withBoxTitle(layout, box, text))}
       />
       {!readOnly ? (
@@ -1022,7 +1122,7 @@ const EDITOR_SHADE: Record<BoxShade, string> = {
 /** The eye and the trash of a row show where the box has room for them; the menu of its format has them always. */
 const ROOMY_TOOLS = ["", "", "hidden @2xl:inline-flex @max-md:inline-flex", "hidden @4xl:inline-flex @max-xl:inline-flex"] as const;
 
-function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomyTools: string }) {
+function BoxRow({ row, box, place, roomyTools }: { row: BoxRowView; box: BoxView; place: BoxPlace; roomyTools: string }) {
   const editing = useBoxes();
   const { table, change, readOnly, arranged, over, dragging } = editing;
   const managed = useCaptureColumnsOf(table.id);
@@ -1093,6 +1193,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       parts={parts}
       row={row}
       box={box}
+      place={place}
       hidden={hidden}
       onMark={toggle}
       onShift={shift}
@@ -1124,6 +1225,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
   }, []);
   const overThis = dragging === "row" && !isDragging && over?.id === id;
   const shaded = row.style.shade !== "none";
+  const textAlign = box.look.text;
   const content = (
     <div
       ref={(element) => {
@@ -1138,7 +1240,9 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
         };
       }}
       className={cn(
-        "group/row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-0.5 pr-0.5 text-sm",
+        "group/row relative grid min-w-0 items-center gap-0.5 pr-0.5 text-sm",
+        // With an «Alineación del texto», the rows share the columns of their box (TEXT_ALIGN_BODY).
+        textAlign ? "col-span-full grid-cols-subgrid" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
         EDITOR_SHADE[row.style.shade],
         EDITOR_SIZE[row.style.size],
         row.style.size !== "normal" && "[&_input]:[font-size:inherit] [&_textarea]:[font-size:inherit] [&_input]:h-auto",
@@ -1161,8 +1265,9 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           <GripVertical className="size-3.5" />
         </button>
       ) : <span className="w-1" />}
+      {textAlign === "center" ? <span aria-hidden /> : null}
       {/* The «x» of an option next to its label, as it prints (audio of 15 Dec 2026; print rules, entry 11). */}
-      <span className={cn("flex min-w-0 items-center gap-1", row.mark !== undefined && "justify-end")}>
+      <span className={cn("flex min-w-0 items-center gap-1", row.mark !== undefined && textAlign !== "start" && "justify-end")}>
         {row.mark !== undefined ? <span className={cn("flex size-4 shrink-0 items-center justify-center border border-current/30 text-[10px] font-bold", row.mark && "bg-[var(--doc-pastel,#BDD7EE)]")} aria-hidden data-box-row-mark={row.mark ? "on" : "off"}>{row.mark ? "x" : ""}</span> : null}
         <TextField
           ariaLabel={`Etiqueta ${row.label || "del renglón"}`}
@@ -1171,7 +1276,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           disabled={readOnly || (row.at !== undefined && !editing.writeCell)}
           autoFocus={editing.fresh?.key === row.key && !editing.fresh.formula}
           onFocused={() => editing.setFresh(null)}
-          className={cn("text-right", row.mark !== undefined && "w-auto max-w-full")}
+          className={cn(textAlign === "start" ? "text-left" : "text-right", row.mark !== undefined && "w-auto max-w-full")}
           onCommit={rename}
         />
         {renamedFrom(row) ? (
@@ -1184,7 +1289,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
       <RowValue row={row} name={name} shaded={shaded} />
       {!readOnly ? (
         // Beside the figure, never over it: the figure is a field, or has its rounding.
-        <span className="flex shrink-0 items-center text-current opacity-40 no-underline group-hover/row:opacity-100 focus-within:opacity-100 [&_button]:size-5 [&_button]:text-current [&_button:hover]:bg-foreground/10" data-box-row-tools="">
+        <span className={cn("flex shrink-0 items-center text-current opacity-40 no-underline group-hover/row:opacity-100 focus-within:opacity-100 [&_button]:size-5 [&_button]:text-current [&_button:hover]:bg-foreground/10", textAlign && "justify-self-end")} data-box-row-tools="">
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Formato de «${name}»`} title="Negrita, cursiva, subrayado y sombreado" data-box-row-format={row.key}><PaintBucket /></Button>} />
             <DropdownMenuContent align="end" className="w-60">{menu(DROPDOWN_PARTS)}</DropdownMenuContent>
@@ -1273,6 +1378,8 @@ function RowMenu(props: {
   parts: MenuParts;
   row: BoxRowView;
   box: BoxView;
+  /** Where its box sits, for «Alineación del recuadro». */
+  place: BoxPlace;
   hidden: boolean;
   onMark: (mark: "bold" | "italic" | "underline") => void;
   onShift: (step: -1 | 1) => void;
@@ -1311,10 +1418,12 @@ function RowMenu(props: {
         parts={props.parts}
         style={row.style}
         styled={styled}
-        toned={boxStyleOf(table).relief === "tone"}
+        toned={boxStyleOf(table, arranged.lines.find((line) => line.boxes.some((item) => item.id === box.id))?.position).relief === "tone"}
         onMark={props.onMark}
         onStyle={(style) => change((layout) => withBoxRowStyle(layout, row.key, style))}
       />
+      {/* The alignments of its box, where a table has its «Alineación» (video of 15 Dec 2026). */}
+      <BoxAlignItems parts={props.parts} box={box} place={props.place} />
       <Separator />
       <Sub>
         <SubTrigger data-box-units-menu="">Unidades de valor</SubTrigger>
@@ -1341,10 +1450,24 @@ function RowMenu(props: {
       <Separator />
       <Item disabled={at <= 0} onClick={() => props.onShift(-1)}>Subir</Item>
       <Item disabled={at === box.rows.length - 1} onClick={() => props.onShift(1)}>Bajar</Item>
-      {others.length || elsewhere.length ? (
+      {others.length || elsewhere.length || box.rows.length > 1 ? (
         <Sub>
           <SubTrigger data-box-move-menu="">Mover al recuadro</SubTrigger>
           <SubContent className="max-h-72 max-w-80 overflow-y-auto">
+            {box.rows.length > 1 ? (
+              // Out of its box, to one of its own under it: what dragging it to a place of the lines does.
+              <Item onClick={() => {
+                const lines = arranged.lines;
+                const at = lines.findIndex((line) => line.boxes.some((item) => item.id === box.id));
+                const position = lines[at]?.position ?? "bottom";
+                const before = lines[at + 1]?.position === position ? lines[at + 1].id : null;
+                const drop: BoxDrop = { kind: "new", position, before, align: "start" };
+                if (!withBoxRowSplit(layout, arranged, row.key, drop, false).box) return void toast.info("La tabla ya tiene el máximo de recuadros tuyos.");
+                change((current) => withBoxRowSplit(current, arranged, row.key, drop, false).layout);
+              }} data-box-row-split="">
+                Un recuadro nuevo
+              </Item>
+            ) : null}
             {others.map((item) => (
               <Item key={item.id} onClick={() => change((layout) => withBoxRowMoved(layout, arranged, row.key, item.id, item.rows.length))}>
                 <span className="truncate">{item.title || item.rows[0]?.label || "Recuadro vacío"}</span>

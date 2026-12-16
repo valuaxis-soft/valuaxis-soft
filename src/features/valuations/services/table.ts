@@ -258,6 +258,9 @@ export type BoxTextSize = "normal" | "large" | "xlarge";
  */
 export type BoxRowStyle = { bold?: boolean; italic?: boolean; underline?: boolean; shade?: BoxShade; size?: BoxTextSize };
 
+/** Left, centre or right: where a box sits in its line, and where its text sits inside it. */
+export type BoxAlign = "start" | "center" | "end";
+
 /**
  * How the figure of a row of a box prints, whatever wrote it (video 9.15,
  * 04:26–06:06): «Unidades de valor» and «Decimales» (`format`), «En letra»
@@ -303,16 +306,37 @@ export type BoxArrangement = {
   typed?: Record<string, string>;
   /** How each box looks on its own, by box id, over what the table sets for all (`BoxLook`). */
   looks?: Record<string, BoxLook>;
+  /**
+   * What was chosen for the boxes over the table and for the ones under it,
+   * each group on its own (video of 15 Dec 2026: «deberían de ser
+   * independientes»). Absent, what the table sets for all (`boxFrame`,
+   * `boxStyle`), as a valuation saved before reads.
+   */
+  groups?: Partial<Record<"top" | "bottom", BoxGroupLook>>;
 };
+
+/**
+ * The frame, the width and the relief of one group of boxes. Every choice is
+ * written, also the ones that mean «none» (`auto`, `false`, `none`), so a
+ * group never falls back to what the other one, or the table, has.
+ */
+export type BoxGroupLook = { frame?: TableFrame | "auto"; fit?: boolean; relief?: "shadow" | "tone" | "none" };
 
 /**
  * The options of one box, as a concept has them (video 10.2, 18:44 and 10:07:
  * «todos los recuadritos de valores, arriba o abajo de la tabla, deben traer
  * sus marcos… ajustar al contenido… y si lo quiero en la izquierda, centrarlo,
  * a la derecha»): its frame, as wide as what it holds, and its place in a
- * line it shares. Absent, what the table sets for all its boxes.
+ * line it shares. Absent, what its group sets for all its boxes.
  */
-export type BoxLook = { frame?: TableFrame; fit?: boolean; align?: "start" | "center" | "end" };
+export type BoxLook = {
+  frame?: TableFrame;
+  fit?: boolean;
+  /** «Alineación del recuadro»: its place in a line it shares. */
+  align?: BoxAlign;
+  /** «Alineación del texto»: where its rows and its title sit inside it (video of 15 Dec 2026); absent, as always, the figures at the right. */
+  text?: BoxAlign;
+};
 
 /** The boxes of a table of the appraiser's own, kept as the ones of a table the calculation writes. */
 export type TableBoxes = Pick<GeneratedTableLayout, "boxLabels" | "boxRows" | "boxes" | "boxFrame" | "boxStyle">;

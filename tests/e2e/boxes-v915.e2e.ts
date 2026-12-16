@@ -234,14 +234,20 @@ test("video 9.15: the boxes offer the same on every row and on their title, and 
   await page.keyboard.press("Escape");
   const handle = rowOf(page, "e2e-grupo-1", "recuadro-1.propio-2").locator("[data-sortable-handle]");
   const target = group(page, "e2e-grupo-2").locator("[data-box-editor]").first();
-  await target.scrollIntoViewIfNeeded();
+  // In the middle of the window: at its foot the editor scrolls while dragging and the box leaves the pointer.
+  await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(300);
   const from = (await handle.boundingBox())!;
-  const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 10, from.y + 20, { steps: 5 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
   await page.waitForTimeout(300);
+  // Where the box is once the drag started: the places a row can go to open over it and move it down.
+  for (let step = 0; step < 2; step += 1) {
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
+    await page.waitForTimeout(300);
+  }
   assert.equal(await target.getAttribute("data-box-transfer-over"), "", "the box it goes to is marked");
   await shoot(page, "05-arrastre-a-otro-grupo");
   await page.mouse.up();

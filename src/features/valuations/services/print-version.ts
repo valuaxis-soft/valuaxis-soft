@@ -213,8 +213,16 @@
  *     label, after the title, which takes the room left; before, at the left
  *     of the title (document-table.tsx, ConclusionBox). A box of options
  *     without a title already printed it beside the label.
+ * 12. Video of 15 Dec 2026 («Alineación izquierda no hizo nada»): in a line
+ *     of boxes put in the centre or at the right, a box placed at the left
+ *     goes to the left and leaves the others on the line's side; before, it
+ *     stayed packed with them (conclusion-boxes.ts, placeBoxes, `ownLeft`).
+ *     Not gated, because a dictamen concluded before cannot hold them: the
+ *     frame, width and relief of each group of boxes (`boxes.groups`; one
+ *     without them reads the table's, as always) and «Alineación del texto»
+ *     of a box (`looks[id].text`).
  */
-export const CURRENT_PRINT_VERSION = 11;
+export const CURRENT_PRINT_VERSION = 12;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
