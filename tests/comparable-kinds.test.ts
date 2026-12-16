@@ -314,6 +314,8 @@ test("Excel: the kinds the app has, unknown ones as «Otro» with the text kept,
     ["custom:retroexcavadora", "MAQUINARIA", 2018, 8],
   );
   assert.equal(payload.constructionType, null, "a machine has no type of construction");
+  // 16 dic 2026: a machine has no surface nor $/m², and the import said «Sin base del unitario…» and «Sin superficie de construcción…».
+  assert.doesNotMatch(row.warnings.join(" "), /base del unitario|superficie/i);
   // Without the firm's list nothing says it is a machine: «Otro» (of real estate), the name kept as written, with a warning.
   const [unknown] = parseComparableSheet(file.rows, { defaultType: null }).rows;
   assert.deepEqual([unknown.payload?.propertyDetails?.kind, unknown.payload?.propertyDetails?.kindLabel], [OTHER_REAL_ESTATE_KIND, "Retroexcavadora"]);
