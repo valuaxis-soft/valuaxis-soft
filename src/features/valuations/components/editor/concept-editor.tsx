@@ -819,6 +819,9 @@ function ConceptCellAlignmentControl({
   );
 }
 
+/** One option per line, without blank lines or the spaces around each. */
+const listOptionsFromText = (text: string) => text.split(/\r?\n/).map((option) => option.trim()).filter(Boolean);
+
 /** The options of a "list" concept, one per line. */
 function ConceptListOptionsEditor({
   concept,
@@ -830,13 +833,26 @@ function ConceptListOptionsEditor({
   readOnly: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The same text, for when the menu goes away without the field's blur.
+  const draftRef = useRef<string | null>(null);
   const text = draft ?? (concept.options ?? []).join("\n");
   const commit = () => {
     if (draft === null) return;
-    const options = draft.split(/\r?\n/).map((option) => option.trim()).filter(Boolean);
-    onUpdate(concept.id, { options });
+    draftRef.current = null;
+    onUpdate(concept.id, { options: listOptionsFromText(draft) });
     setDraft(null);
   };
+  // Esc or a click outside closes the menu and takes the field away with no blur, and what was typed was lost
+  // (QA of 16 Dec 2026). It is kept, as with Tab: every other control of the menu applies at once too.
+  const updateRef = useRef(onUpdate);
+  useEffect(() => {
+    updateRef.current = onUpdate;
+  });
+  useEffect(() => () => {
+    if (draftRef.current === null) return;
+    updateRef.current(concept.id, { options: listOptionsFromText(draftRef.current) });
+    draftRef.current = null;
+  }, [concept.id]);
   return (
     <Field className="gap-1 px-2 py-1">
       <FieldLabel className="text-xs text-muted-foreground">Opciones de la lista</FieldLabel>
@@ -846,7 +862,10 @@ function ConceptListOptionsEditor({
         disabled={readOnly}
         placeholder={"Una opción por renglón\nBueno\nRegular\nMalo"}
         value={text}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          draftRef.current = event.target.value;
+          setDraft(event.target.value);
+        }}
         onBlur={commit}
       />
       <FieldDescription className="text-[11px]">Una opción por renglón. El dato se elige entre ellas.</FieldDescription>
