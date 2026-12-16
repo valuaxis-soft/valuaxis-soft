@@ -625,6 +625,13 @@ type CopyContext = {
   destination: ReadonlySet<string>;
   /** Every id stays: the same content without its data, for a document of its own (a template). */
   keepIds: boolean;
+  /**
+   * The rows of each table of the copy (by the table's id in the source) that
+   * a formula the copy keeps reads: without the data they come all the same,
+   * blank, so the formula reads the copy's row and not a row that is gone
+   * (16 Dec 2026: an imported table read «#REF!»).
+   */
+  readRows: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 const COPY_ALL: Required<Omit<CopyOptions, "ownValues">> = { includeData: true, includeImages: true, withoutPersonalData: false, personalNames: [] };
@@ -670,7 +677,7 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
     for (const concept of container.concepts) concepts.set(concept.id, keepIds ? concept.id : newId());
     for (const table of container.tables) tables.set(table.id, keepIds ? table.id : `tbl-${newId()}`);
   }
-  return {
+  const context: CopyContext = {
     concepts,
     tables,
     keys: new Map(),
@@ -681,7 +688,78 @@ function createCopyContext(item: Block | Apartado, sections: AppSection[], optio
       ...container.concepts.map((concept) => concept.id), ...container.tables.map((table) => table.id),
     ])))),
     keepIds,
+    readRows: new Map(),
   };
+  // Only a copy without the data leaves rows behind.
+  return context.options.includeData ? context : { ...context, readRows: rowsReadByKeptFormulas(item, context) };
+}
+
+/** The rows of the tables of `item` that the formulas its copy keeps read, by table (see `CopyContext.readRows`). */
+function rowsReadByKeptFormulas(item: Block | Apartado, context: CopyContext): Map<string, Set<string>> {
+  const read = new Map<string, Set<string>>();
+  const tablesById = new Map(containersOf(item).flatMap((container) => container.tables).flatMap((table) => (table.version === 2 ? [[table.id, table as unknown as TableV2] as const] : [])));
+  const add = (tableId: string | undefined, rowIds: readonly string[]) => {
+    if (!tableId || !tablesById.has(tableId)) return;
+    const rows = read.get(tableId) ?? new Set<string>();
+    for (const rowId of rowIds) rows.add(rowId);
+    read.set(tableId, rows);
+  };
+  const visit = (node: FormulaExpression, home: string | undefined) => {
+    if (node.type === "binary" || node.type === "compare") {
+      visit(node.left, home);
+      visit(node.right, home);
+    } else if (node.type === "function") {
+      node.args.forEach((arg) => visit(arg, home));
+    } else if (node.type === "operand") {
+      const { operand } = node;
+      if (operand.type === "cell") add(operand.tableId ?? home, [operand.rowId]);
+      else if (operand.type === "row") add(home, [operand.rowId]);
+      else if (operand.type === "range") add(home, operand.cells.map((cell) => cell.rowId));
+      else if (operand.type === "span") {
+        // Every row between its corners, as the table shows them: the range stays the one it was.
+        const tableId = operand.tableId ?? home;
+        const rows = (tableId ? tablesById.get(tableId)?.rows : undefined) ?? [];
+        const from = rows.findIndex((row) => row.id === operand.from.rowId);
+        const to = rows.findIndex((row) => row.id === operand.to.rowId);
+        if (from >= 0 && to >= 0) add(tableId, rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((row) => row.id));
+      }
+    }
+  };
+  eachFormula(item, (formula, home) => {
+    if (keepsFormula(formula, context)) visit(formula.expression, home);
+  });
+  return read;
+}
+
+/** Every formula of a Block or Apartado: of its concepts, of the cells of its tables, of their results and of the rows of their boxes (`home`: its table). */
+function eachFormula(item: Block | Apartado, visit: (formula: TableFormula, home?: string) => void) {
+  for (const container of containersOf(item)) {
+    for (const concept of container.concepts) if (concept.formula) visit(concept.formula);
+    for (const table of container.tables) {
+      if (table.version !== 2) continue;
+      const v2 = table as unknown as TableV2;
+      for (const row of v2.rows) for (const cell of Object.values(row.cells ?? {})) if (cell?.kind === "formula") visit(cell.formula, v2.id);
+      for (const group of v2.schema?.resultGroups ?? []) for (const entry of group.items) if (entry.formula) visit(entry.formula, v2.id);
+      for (const boxes of [v2.schema?.ownBoxes, v2.schema?.generated?.layout]) {
+        for (const rows of Object.values(boxes?.boxRows ?? {})) for (const extra of rows.extra ?? []) if (extra.cell?.kind === "formula") visit(extra.cell.formula, v2.id);
+      }
+    }
+  }
+}
+
+/**
+ * How many formulas of the Block read something its copy into `sections`
+ * leaves behind (a concept or a table of another Block of the source), so the
+ * copy does not keep them: with the data their figure comes, without them
+ * they come blank. «Importar» says so.
+ */
+export function formulasLeftBehind(block: Block, sections: AppSection[], options: CopyOptions = {}): number {
+  const context = createCopyContext(block, sections, options);
+  let left = 0;
+  eachFormula(block, (formula) => {
+    if (formulaReferences(formula.expression).reads && !keepsFormula(formula, context)) left += 1;
+  });
+  return left;
 }
 
 function copyKey(key: string | undefined, context: CopyContext, own = false): string | undefined {
@@ -870,9 +948,10 @@ function copyTable(table: TableContent, context: CopyContext): TableContent {
         : copiedCell(cell, cell.kind === "value" && isSetting(columnId) ? cell.value : keptValue(row, columnId, cell.kind === "formula" ? figureOf(row, columnId) : cell.value)),
     ])),
   }));
-  // Without data the table keeps its headers, its formula rows and one empty row to start from.
+  // Without data the table keeps its headers, its formula rows, the rows those formulas read (blank) and one empty row to start from.
+  const readRows = context.readRows.get(table.id);
   const holdsSetting = (row: TableRow) => Object.entries(row.cells ?? {}).some(([columnId, cell]) => settings.has(columnId) && cell.kind === "value" && cell.value.trim() !== "");
-  const kept = context.options.includeData ? remapped : remapped.filter((row) => rowHasFormula(row) || holdsSetting(row));
+  const kept = context.options.includeData ? remapped : remapped.filter((row) => rowHasFormula(row) || holdsSetting(row) || readRows?.has(row.id) === true);
   const finalRows = kept.length || !remapped.length ? kept : [remapped[0]];
   const stored = table.schema as TableSchema | undefined;
   const boxResults = (table as unknown as { boxResults?: BoxResults }).boxResults ?? {};
