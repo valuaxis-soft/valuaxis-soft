@@ -58,7 +58,7 @@ import { UnaccreditedNotice, useUnaccreditedNotice } from "@/features/accreditat
 import { NOTICE_SECTION_KEYS } from "@/features/accreditation/accreditation-notice";
 import { titlePrints } from "@/features/valuations/services/block-title";
 import { textScaleOf } from "@/features/valuations/services/document-typography";
-import { isPhotoBlock, photoGridBlock, photoGridOf } from "@/features/valuations/services/photo-layout";
+import { isPhotoBlock, photoGridBlock, photoGridColumns } from "@/features/valuations/services/photo-layout";
 
 /** The root of a document: always light, with the colours of its palette as CSS variables. */
 function DocumentRoot({ children }: { children: ReactNode }) {
@@ -422,8 +422,9 @@ function sectionBlockItems(section: AppSection, applyConceptLayout: boolean, car
   const halved = key === "METODOS_ALTERNATIVOS";
   const items = section.blocks
     .filter((block) => block.enabled)
-    // FAL-11: the photographs of the subject and of the comparables, two per row with their captions.
-    .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block, printVersion)), photoGridOf(block).perRow) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
+    // FAL-11: the photographs of the subject and of the comparables with their captions; the comparables' two per
+    // row, the subject's in the rows of the editor (print rule 13).
+    .flatMap((block) => (isPhotoBlock(key, block) ? inPhotoGrid(print(photoGridBlock(block, printVersion)), photoGridColumns(block, printVersion)) : conclusion ? conclusionBlockFlowItems(block, caratula, print) : print(block)));
   if (conclusion && printsWith(printVersion, 5)) return tightConclusion(items);
   return halved ? inTableHalves(items) : items;
 }

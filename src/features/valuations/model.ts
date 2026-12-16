@@ -466,6 +466,14 @@ export type Block = {
   /** Video 8.14: a block of photographs (the comparables' fichas): how many a row and the size of each, in % of its cell. */
   photoGrid?: PhotoGridSettings;
   /**
+   * Only a block of the subject's photographs (video of 15 Dec 2026): its
+   * rows are the ones the editor shows, and the dictamen prints them as
+   * they are, a photo alone in its row alone. Absent, the photos were never
+   * laid out in the editor and print two a row (photo-layout.ts,
+   * `arrangedPhotoBlock`).
+   */
+  photosArranged?: boolean;
+  /**
    * Only a block the calculation writes, taken into the document by the
    * appraiser before its calculation's first result (moved, or something of
    * his added to it): it is edited as any block and prints nothing until the

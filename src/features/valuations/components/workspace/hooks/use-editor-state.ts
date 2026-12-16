@@ -34,6 +34,7 @@ import { withCaratulaFreeBlockOrder } from "@/features/valuations/services/carat
 import { normalizeEditorSections } from "../model/section-numbering";
 import { headerDatesOf, withHeaderDates } from "@/features/valuations/services/header-dates";
 import { INTANGIBLE_REFUSAL_MESSAGE, withIntangibleTitlesRefused } from "@/features/valuations/services/intangible-labels";
+import { withArrangedPhotos } from "@/features/valuations/services/photo-layout";
 import { NEW_SECTION_TITLE } from "@/features/valuations/services/section-edit-operations";
 
 /**
@@ -55,8 +56,8 @@ export function useEditorState({
   const [meta, setMeta] = useState<ValuationMeta>(initialMetaFor(initialValuation));
   const [sections, setSections] = useState<AppSection[]>(() => (initialDocument
     ? initialSectionsFromDocument(initialDocument.map(withCaratulaFreeBlockOrder))
-    // Read only, it shows what was saved.
-    : canEdit ? withOpeningSigners(initialSectionsFor(initialValuation), initialValuation?.caratula?.firmas ?? []) : initialSectionsFor(initialValuation)));
+    // Read only, it shows what was saved. To edit, the subject's photographs open in the rows they print (photo-layout.ts).
+    : canEdit ? withArrangedPhotos(withOpeningSigners(initialSectionsFor(initialValuation), initialValuation?.caratula?.firmas ?? [])) : initialSectionsFor(initialValuation)));
   const [caratula, setCaratula] = useState<CaratulaFormData>(() =>
     caratulaFromValuation(
       initialValuation,

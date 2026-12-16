@@ -221,8 +221,15 @@
  *     frame, width and relief of each group of boxes (`boxes.groups`; one
  *     without them reads the table's, as always) and «Alineación del texto»
  *     of a box (`looks[id].text`).
+ * 13. Video of 15 Dec 2026 («las quise acomodar una debajo de la otra y no se
+ *     acomodaron»): the subject's photographs print the rows of the editor,
+ *     a photo alone in its row alone, at its width, and the ones sharing a
+ *     row side by side. Before, the dictamen grouped every two rows of one
+ *     photo into a row of two, whatever the editor showed; the editor now
+ *     shows them two a row from the start (photo-layout.ts,
+ *     `arrangedPhotoBlock`). The fichas of the comparables print as before.
  */
-export const CURRENT_PRINT_VERSION = 12;
+export const CURRENT_PRINT_VERSION = 13;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

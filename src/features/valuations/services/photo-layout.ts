@@ -5,8 +5,17 @@
  * laid out (on screen, in the preview and in the server's PDF, which share
  * the renderer), so the photos of every valuation print this way without
  * touching what the editor stores. Pure functions.
+ *
+ * Video of 15 Dec 2026 («las quise acomodar una debajo de la otra y no se
+ * acomodaron»): the subject's photographs print the rows of the editor,
+ * which shows them two a row from the start (`arrangedPhotoBlock`, print
+ * rule 13). Only the fichas of the comparables, whose photos a row are
+ * chosen in their own panel, are still grouped when the dictamen is laid out.
  */
-import type { Apartado, Block, ContentLayout, ContentLayoutRowV2, ImageContent } from "../model";
+import type { Apartado, AppSection, Block, ContentLayout, ContentLayoutRowV2, ImageContent } from "../model";
+import { getCanonicalSectionKey } from "../sections/section-registry";
+import { isBlockFlowV2, normalizeBlockFlowV2 } from "./block-flow";
+import { clampImageWidthPercent, resolveImageWidthPercent } from "./document-image-layout";
 import { GENERATED_ID_PREFIX as GENERATED_BLOCK_PREFIX } from "../calculation/generated-block-layout";
 import { resolveContentLayout } from "./content-layout";
 import { printedImageCaptions } from "./image-captions";
@@ -114,9 +123,78 @@ export function photoGridOf(block: Pick<Block, "photoGrid">) {
   return { perRow: block.photoGrid?.perRow ?? 2, size: block.photoGrid?.size ?? 100, fit: block.photoGrid?.fit ?? "cover" };
 }
 
-type GridOptions = { perRow: number; size: number; fit: "cover" | "contain"; fichas: boolean };
+/** The section of the subject's photographs, by its id or its key. */
+export const isPhotoSection = (sectionKey: string) => getCanonicalSectionKey(sectionKey) === PHOTO_SECTION_KEY;
 
-function photoGrid<T extends Block | Apartado>(container: T, { perRow, size, fit, fichas }: GridOptions): T {
+/** A row where a photo shares the line with something: only the appraiser puts it there. */
+function holdsPhotoBeside(row: ContentLayoutRowV2, images: ReadonlyMap<string, ImageContent>) {
+  return row.columns.length > 1 && row.columns.some((column) => column.items.some((item) => {
+    const image = item.type === "image" ? images.get(item.id) : undefined;
+    return Boolean(image && !image.croquis);
+  }));
+}
+
+/**
+ * The photos of a block or subbloque never laid out in the editor, in the
+ * rows they always printed in: `perRow` a row. One left alone by them (the
+ * odd last one) keeps the width it printed with, a cell of the row, now
+ * centered and in its own shape. Where a photo already shares a row the appraiser laid them
+ * out, and every row stays as he left it (the video: two photos each in its
+ * row and two side by side printed as a grid of 2 × 2).
+ */
+function arrangedPhotos<T extends Block | Apartado>(container: T, perRow: number): T {
+  if (!container.images.length) return container;
+  const byId = new Map(container.images.map((image) => [image.id, image]));
+  const layout = resolveContentLayout(container);
+  if (layout.rows.some((row) => holdsPhotoBeside(row, byId))) return container;
+  const rows = pairedPhotoRows(layout, byId, perRow);
+  const alone = new Set(perRow > 1 ? rows.flatMap((row) => {
+    const item = row.columns.length === 1 && row.columns[0].items.length === 1 ? row.columns[0].items[0] : undefined;
+    const image = item?.type === "image" ? byId.get(item.id) : undefined;
+    // An empty frame of the template has no width to keep: the photo uploaded into it takes the whole one.
+    return image && !image.croquis && image.src ? [image.id] : [];
+  }) : []);
+  const images = container.images.map((image) => (alone.has(image.id)
+    ? { ...image, layoutWidthPercent: clampImageWidthPercent(resolveImageWidthPercent(image) / perRow) }
+    : image));
+  return { ...container, images, contentLayout: { version: 2, rows } };
+}
+
+/**
+ * A block of the subject's photographs with the rows the editor shows and
+ * the dictamen prints (video of 15 Dec 2026). The first time, its photos go
+ * into the rows they printed in (`arrangedPhotos`) and the block is marked
+ * (`photosArranged`); from then on its rows are only what the appraiser
+ * does in the editor, and nothing groups them again.
+ */
+export function arrangedPhotoBlock(block: Block): Block {
+  if (block.photosArranged || isComparableFichasBlock(block)) return block;
+  const { perRow } = photoGridOf(block);
+  const arranged: Block = { ...arrangedPhotos(block, perRow), apartados: block.apartados.map((apartado) => arrangedPhotos(apartado, perRow)), photosArranged: true };
+  // The rows joined to another are gone from the block's flow too.
+  return arranged.blockFlow && isBlockFlowV2(arranged.blockFlow) ? { ...arranged, blockFlow: normalizeBlockFlowV2(arranged, arranged.blockFlow) } : arranged;
+}
+
+/** The document with the blocks of the subject's photographs as the editor shows them (`arrangedPhotoBlock`); the same document when they already are. */
+export function withArrangedPhotos(sections: AppSection[]): AppSection[] {
+  if (!sections.some((section) => isPhotoSection(section.id) && section.blocks.some((block) => arrangedPhotoBlock(block) !== block))) return sections;
+  return sections.map((section) => (isPhotoSection(section.id) ? { ...section, blocks: section.blocks.map(arrangedPhotoBlock) } : section));
+}
+
+/**
+ * Photos just uploaded to a block of the subject's photographs: each came on
+ * a row of its own, and they go `perRow` a row among themselves (FAL-11),
+ * after what the block already holds, which does not move.
+ */
+export function withNewPhotosPaired<T extends Block | Apartado>(container: T, imageIds: readonly string[], perRow = 2): T {
+  const added = new Map(container.images.filter((image) => imageIds.includes(image.id)).map((image) => [image.id, image]));
+  if (added.size < 2) return container;
+  return { ...container, contentLayout: { version: 2, rows: pairedPhotoRows(resolveContentLayout(container), added, perRow) } };
+}
+
+type GridOptions = { perRow: number; size: number; fit: "cover" | "contain"; fichas: boolean; grouped: boolean };
+
+function photoGrid<T extends Block | Apartado>(container: T, { perRow, size, fit, fichas, grouped }: GridOptions): T {
   if (!container.images.length) return container;
   const sized = (image: ImageContent) => image.layoutWidthPercent !== undefined || Boolean(image.layoutWidth);
   // The chosen size, for the photos the appraiser did not size one by one. A ficha takes «Completa» too: an
@@ -128,18 +206,35 @@ function photoGrid<T extends Block | Apartado>(container: T, { perRow, size, fit
       ? { ...widened, framing: { ...widened.framing, size: { ...widened.framing.size, fit: "contain" as const } } }
       : widened;
   });
+  if (!grouped) return { ...container, images };
   const layout = resolveContentLayout(container);
   return { ...container, images, contentLayout: { version: 2, rows: pairedPhotoRows(layout, new Map(images.map((image) => [image.id, image])), perRow) } };
+}
+
+/**
+ * Print rule 13 (video of 15 Dec 2026): the subject's photographs print the
+ * rows of the editor. The fichas of the comparables, and a dictamen
+ * concluded before, are grouped when the dictamen is laid out.
+ */
+const printsEditorRows = (block: Pick<Block, "id">, printVersion: number) => printsWith(printVersion, 13) && !isComparableFichasBlock(block);
+
+/** The photos a row the renderer keeps for the short rows of the block (`inPhotoGrid`); none when it prints the rows of the editor. */
+export function photoGridColumns(block: Pick<Block, "id" | "photoGrid">, printVersion = CURRENT_PRINT_VERSION) {
+  return printsEditorRows(block, printVersion) ? 0 : photoGridOf(block).perRow;
 }
 
 /**
  * The block as its photographs print: two per row (or as chosen), with their
  * captions, in the block and in its apartados. With print rule 5 (video
  * 9.6) the fichas of comparables print at the size chosen, «Completa» the
- * whole cell, and whole in their frames when chosen.
+ * whole cell, and whole in their frames when chosen. With print rule 13 the
+ * subject's photographs keep the rows of the editor; a block the editor has
+ * not laid out yet (saved before) prints as it will show there.
  */
-export function photoGridBlock(block: Block, printVersion = CURRENT_PRINT_VERSION): Block {
+export function photoGridBlock(source: Block, printVersion = CURRENT_PRINT_VERSION): Block {
+  const grouped = !printsEditorRows(source, printVersion);
+  const block = grouped ? source : arrangedPhotoBlock(source);
   const { perRow, size, fit } = photoGridOf(block);
-  const options: GridOptions = { perRow, size, fit, fichas: isComparableFichasBlock(block) && printsWith(printVersion, 5) };
+  const options: GridOptions = { perRow, size, fit, fichas: isComparableFichasBlock(block) && printsWith(printVersion, 5), grouped };
   return { ...photoGrid(block, options), apartados: block.apartados.map((apartado) => photoGrid(apartado, options)) };
 }

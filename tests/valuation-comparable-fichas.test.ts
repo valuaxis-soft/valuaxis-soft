@@ -42,7 +42,7 @@ test("the fichas print 3 a row when chosen, the last row short but with the widt
   assert.ok(photoGridBlock(block, 4).images.every((image) => image.layoutWidthPercent === undefined), "before print rule 5, the size of any image");
   // The renderer gives the short last row the columns of the full ones.
   assert.match(readFileSync("src/features/valuations/components/document-block-renderer.tsx", "utf8"), /const shownColumns = shortPhotoRow \? photoGrid : columnCount;/);
-  assert.match(readFileSync("src/features/valuations/components/report-preview.tsx", "utf8"), /inPhotoGrid\(print\(photoGridBlock\(block, printVersion\)\), photoGridOf\(block\)\.perRow\)/);
+  assert.match(readFileSync("src/features/valuations/components/report-preview.tsx", "utf8"), /inPhotoGrid\(print\(photoGridBlock\(block, printVersion\)\), photoGridColumns\(block, printVersion\)\)/);
 });
 
 test("the order the appraiser gives the fichas is the order they print, and it survives the calculation writing them again", () => {
