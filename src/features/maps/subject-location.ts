@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 
+import { addressStreet } from "./street-names";
 import { croquisSettingsSchema, latLonSchema, readCroquisSettings, type CroquisSettings } from "./croquis";
 
 /** Keys inside JCaracteristicas; the own-kind names (`tipoBienOtro`…) live beside them. */
@@ -21,6 +22,8 @@ export const subjectLocationSchema = z.object({
   source: z.enum(["busqueda", "pin"]),
   /** The search found a city or a colonia, not an address: the pin faces no street of the subject. Absent on a pin placed by hand or found by its address. */
   approximate: z.boolean().optional(),
+  /** The street of the address the search found (Google's «route»), so a pin on a corner faces it and not the side street. Absent on a pin placed by hand and on the ones stored before 16 Dec 2026. */
+  street: z.string().max(200).optional(),
   /** ISO date of the last change. */
   updatedAt: z.string(),
 });
@@ -29,7 +32,7 @@ export type SubjectLocation = z.infer<typeof subjectLocationSchema>;
 
 /** What the editor sends: the pin and the settings, either optional (absent, it keeps what is stored). */
 export const subjectLocationInputSchema = z.object({
-  location: z.object({ point: latLonSchema, address: z.string().max(500).nullable().optional(), source: z.enum(["busqueda", "pin"]), approximate: z.boolean().optional() }).nullable().optional(),
+  location: z.object({ point: latLonSchema, address: z.string().max(500).nullable().optional(), source: z.enum(["busqueda", "pin"]), approximate: z.boolean().optional(), street: z.string().max(200).optional() }).nullable().optional(),
   croquis: croquisSettingsSchema.optional(),
 });
 
@@ -41,6 +44,16 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 export function readSubjectLocation(characteristics: unknown): SubjectLocation | null {
   const parsed = subjectLocationSchema.safeParse(asRecord(characteristics)[SUBJECT_LOCATION_KEY]);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * The street the pin was found on, to tell its front street: the one the
+ * search gave, else the one its found address starts with (the pins found
+ * before the search kept it). Null for a pin placed by hand.
+ */
+export function foundStreet(location: Pick<SubjectLocation, "source" | "address" | "street"> | null | undefined): string | null {
+  if (!location || location.source !== "busqueda") return null;
+  return location.street || (location.address ? addressStreet(location.address) : null);
 }
 
 export function readSubjectCroquisSettings(characteristics: unknown): CroquisSettings {
@@ -61,6 +74,7 @@ export function withSubjectLocation(characteristics: unknown, input: SubjectLoca
       address: input.location.address?.trim() || null,
       source: input.location.source,
       ...(input.location.source === "busqueda" && input.location.approximate ? { approximate: true } : {}),
+      ...(input.location.source === "busqueda" && input.location.street?.trim() ? { street: input.location.street.trim() } : {}),
       updatedAt: now.toISOString(),
     };
     current[SUBJECT_LOCATION_KEY] = location;

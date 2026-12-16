@@ -39,6 +39,21 @@ export function sameStreet(a: string, b: string) {
   return left.every((word) => words.has(word));
 }
 
+/** Which stretch of a street it is: Google writes it («Av. Chapultepec Sur») where OpenStreetMap may not («Avenida Chapultepec»), or the other way round. */
+const STRETCH = new Set(["norte", "nte", "sur", "oriente", "ote", "poniente", "pte"]);
+
+/**
+ * How surely a street of the map is the one an address names: 2 when they
+ * are the same street (`sameStreet`), 1 when they only differ by the stretch
+ * («Sur», «Norte», «Ote.»), 0 when they are different streets.
+ */
+export function addressStreetMatch(streetName: string, addressStreetName: string): 0 | 1 | 2 {
+  if (sameStreet(streetName, addressStreetName)) return 2;
+  const core = (name: string) => streetWords(name).filter((word) => !STRETCH.has(word)).sort().join(" ");
+  const left = core(streetName);
+  return left && left === core(addressStreetName) ? 1 : 0;
+}
+
 /** A token that is the number of the address, not part of the street's name. */
 const NUMBER_TOKEN = /^(\d+[a-z]?(-\d+[a-z]?)?|s\/n|#\d*|no\.?|n[oº°]\.?|n[uú]m\.?|n[uú]mero)$/i;
 
