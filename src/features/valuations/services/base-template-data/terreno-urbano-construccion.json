@@ -5,7 +5,11 @@
     "idPublico": "ad651143-40a9-45ef-ba4a-b5cfb1d0f982",
     "version": 1,
     "tipoDeBien": null,
-    "fecha": "2026-12-15T07:53:14.579Z"
+    "fecha": "2026-12-15T23:52:56.831Z"
+  },
+  "valoresDeMuestra": {
+    "marcas": true,
+    "notas": true
   },
   "reporte": {
     "conteo": {
@@ -24,36 +28,321 @@
     },
     "quitado": {
       "conceptosConTexto": 14,
-      "conceptosDeRelleno": 150,
-      "celdasConTexto": 129,
-      "celdasDeRelleno": 24,
+      "conceptosDeRelleno": 2,
+      "celdasConTexto": 82,
+      "celdasDeRelleno": 16,
+      "marcasX": 0,
       "imagenesConArchivo": 2,
       "piesDeImagen": 2,
       "notasDeTabla": 0,
       "apuntes": 0,
-      "bloquesDelCalculo": 0,
-      "nombresDeRenglonConservados": 21
+      "bloquesDelCalculo": 0
+    },
+    "conservado": {
+      "conteo": {
+        "nombresDeRenglon": 21,
+        "conceptosDeRelleno": 148,
+        "celdasDeRelleno": 8,
+        "parrafos": 0,
+        "clavesDeTipo": 13,
+        "unidades": 13,
+        "marcasX": 0,
+        "notasDeTabla": 0
+      },
+      "porDecisionDelOperador": {
+        "marcasX": 0,
+        "notasDeTabla": 0
+      },
+      "textos": [
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 1, columna 2 («Tipo»)",
+          "texto": "E.A."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 1, columna 4 («Unidad»)",
+          "texto": "Pieza"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 2, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 2, columna 4 («Unidad»)",
+          "texto": "Lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 3, columna 2 («Tipo»)",
+          "texto": "E.A."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 3, columna 4 («Unidad»)",
+          "texto": "lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 4, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 4, columna 4 («Unidad»)",
+          "texto": "m²"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 5, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 5, columna 4 («Unidad»)",
+          "texto": "m²"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 6, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 6, columna 4 («Unidad»)",
+          "texto": "m²"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 7, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 7, columna 4 («Unidad»)",
+          "texto": "Lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 8, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 8, columna 4 («Unidad»)",
+          "texto": "Lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 9, columna 2 («Tipo»)",
+          "texto": "E.A."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 9, columna 4 («Unidad»)",
+          "texto": "Pieza"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 10, columna 2 («Tipo»)",
+          "texto": "E.A."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 10, columna 4 («Unidad»)",
+          "texto": "Pieza"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 11, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 11, columna 4 («Unidad»)",
+          "texto": "Lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 12, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 12, columna 4 («Unidad»)",
+          "texto": "Lote"
+        },
+        {
+          "regla": "Clave en una columna «Tipo»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 13, columna 2 («Tipo»)",
+          "texto": "O.C."
+        },
+        {
+          "regla": "Unidad en una columna «Unidad»",
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › renglón 13, columna 4 («Unidad»)",
+          "texto": "Lote"
+        }
+      ],
+      "rellenoPorUbicacion": [
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN» › Subbloque «DATOS DEL INMUEBLE»",
+          "conceptos": 6,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN» › Subbloque «DATOS DEL SOLICITANTE»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN» › Subbloque «CARACTERISTICAS»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN» › Subbloque «DATOS DEL AVALUO»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «ANTECEDENTES»",
+          "conceptos": 4,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «INFORMACIÓN GENERAL DEL INMUEBLE»",
+          "conceptos": 5,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «UBICACIÓN DEL INMUEBLE»",
+          "conceptos": 12,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «CARACTERÍSTICAS URBANAS DE LA ZONA»",
+          "conceptos": 9,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «CARACTERÍSTICAS URBANAS DE LA ZONA» › Subbloque «EQUIPAMIENTO URBANO»",
+          "conceptos": 9,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «CARACTERÍSTICAS URBANAS DE LA ZONA» › Subbloque «OTROS SERVICIOS»",
+          "conceptos": 6,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «VÍAS DE ACCESO, INDICANDO IMPORTANCIA, DISTANCIA Y ORIENTACIÓN CON RESPECTO AL SUJETO»",
+          "conceptos": 0,
+          "celdas": 3
+        },
+        {
+          "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «MEDIDAS Y COLINDANCIAS»",
+          "conceptos": 1,
+          "celdas": 4
+        },
+        {
+          "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «CONFIGURACIÓN Y TOPOGRAFÍA»",
+          "conceptos": 13,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES»",
+          "conceptos": 10,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES»",
+          "conceptos": 0,
+          "celdas": 1
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «OBRA GRUESA O NEGRA»",
+          "conceptos": 7,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «REVESTIMIENTOS Y ACABADOS INTERIORES»",
+          "conceptos": 7,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «CARPINTERÍA»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «INSTALACIONES HIDRÁULICAS Y SANITARIAS»",
+          "conceptos": 5,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «INSTALACIONES ELÉCTRICAS»",
+          "conceptos": 5,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «HERRERÍA Y CANCELERÍA»",
+          "conceptos": 7,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «ELEMENTOS DE CONSTRUCCIÓN» › Subbloque «OTROS»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «DEFINICIONES»",
+          "conceptos": 17,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «COMENTARIOS GENERALES, SUPUESTOS Y CONDICIONES LIMITANTES DEL AVALÚO»",
+          "conceptos": 8,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONCLUSIÓN» › Bloque «CONSIDERACIONES PREVIAS A LA CONCLUSIÓN» › Subbloque «CONSIDERACIONES PREVIAS A LA CONCLUSIÓN»",
+          "conceptos": 5,
+          "celdas": 0
+        }
+      ]
     },
     "porConsultar": [
       {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «VÍAS DE ACCESO, INDICANDO IMPORTANCIA, DISTANCIA Y ORIENTACIÓN CON RESPECTO AL SUJETO» › Tabla «Tabla configurable»",
-        "detalle": "3 de 3 renglones con texto en 2 columnas; 3 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN» › Subbloque «CARACTERISTICAS» › Concepto «Superficie total de construcción»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
       },
       {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «MEDIDAS Y COLINDANCIAS» › Tabla «Medidas y colindancias»",
-        "detalle": "4 de 4 renglones con texto en 3 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «INFO TERRENO» › Bloque «INF TERRENO» › Subbloque «CONFIGURACIÓN Y TOPOGRAFÍA» › Concepto «Superficie Vendible (m²):»",
+        "detalle": "Puntos en un concepto que no es de texto, que lee una fórmula, que escribe el cálculo o que está en el encabezado de la carátula."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES» › Tabla «Tabla configurable»",
-        "detalle": "1 de 1 renglones con texto en 10 columnas; 1 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "detalle": "4 celda(s) con texto vaciadas de 1 renglones en 10 columnas (cifras, valores de muestra o tabla de referencia)."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «DESCRIPCIÓN GENERAL DE LAS CONSTRUCCIONES» › Subbloque «TIPOS DE CONSTRUCCIONES, CALIDADES Y CLASIFICACIONES» › Tabla «Tabla configurable»",
+        "detalle": "3 celda(s) de puntos vaciadas: las lee una fórmula, las captura el cálculo de Costos o la tabla es de un método."
       },
       {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)»",
-        "detalle": "13 de 13 renglones con texto en 10 columnas; 13 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
+        "detalle": "78 celda(s) con texto vaciadas de 13 renglones en 10 columnas (cifras, valores de muestra o tabla de referencia)."
+      },
+      {
+        "tipo": "Relleno no conservado",
+        "ubicacion": "Sección «INF CONSTRUCCIONES» › Bloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS» › Subbloque «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)» › Tabla «INSTALACIONES ESPECIALES, ELEMENTOS ACCESORIOS Y OBRAS COMPLEMENTARIAS (I.E., E.A., O.C.)»",
+        "detalle": "13 celda(s) de puntos vaciadas: las lee una fórmula, las captura el cálculo de Costos o la tabla es de un método."
       }
     ],
     "caracteresRaros": [],
@@ -64,6 +353,7 @@
       "bindingMargin": 1,
       "headerData.hidden[]": 1,
       "label": 194,
+      "value": 148,
       "pageBreak": 5,
       "contentLayout.rows[].columns[].conceptPresentation.mode": 13,
       "conceptPresentation.mode": 12,
@@ -71,6 +361,7 @@
       "valueFormat": 15,
       "sectionLabel": 16,
       "conceptPresentation.columnGaps": 2,
+      "rows[].cells.col-dato-tbl-mw4en6zs-ad5x.value": 3,
       "rows[].cells.col-concepto-tbl-mw4en6zs-ad5x.value": 3,
       "schema.widthMode": 1,
       "name": 29,
@@ -78,6 +369,7 @@
       "captionAlign": 2,
       "captionPosition": 2,
       "rows[].cells.column-1.value": 4,
+      "rows[].cells.column-2.value": 4,
       "schema.cellStyles.header:column-1.align": 1,
       "schema.cellStyles.header:column-2.align": 1,
       "schema.cellStyles.header:column-3.align": 1,
@@ -100,7 +392,10 @@
       "schema.cellStyles.r-terreno-block-1-terreno-subblock-1-medidas-y-colindancias-table-1-medidas-y-colindancias-0:column-2.align": 1,
       "schema.cellStyles.r-terreno-block-1-terreno-subblock-1-medidas-y-colindancias-table-1-medidas-y-colindancias-0:column-3.align": 1,
       "boundaryDistanceFormats[].valueFormat": 4,
+      "rows[].cells.col-7-mvgxafnv.value": 1,
       "rows[].cells.col-concepto-tbl-mvgxa12q-32pw.value": 1,
+      "rows[].cells.col-1-mw5m7exs.value": 13,
+      "rows[].cells.col-dato-tbl-mv7cmj47-arce.value": 13,
       "rows[].cells.col-concepto-tbl-mv7cmj47-arce.value": 13,
       "excludedFromReport[]": 1,
       "valueChartStyle": 1,
@@ -253,7 +548,7 @@
                   {
                     "id": "caratula-block-1-datos-del-inmueble-concept-1",
                     "label": "Calle",
-                    "value": "",
+                    "value": ".                                        ",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-1-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-1-value"
@@ -261,7 +556,7 @@
                   {
                     "id": "caratula-block-1-datos-del-inmueble-concept-2",
                     "label": "Numero exterior",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-2-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-2-value"
@@ -270,7 +565,7 @@
                     "id": "60c9f36c-8322-4678-ac3e-25c89ee6aeb0",
                     "type": "text",
                     "label": "Fraccionamiento",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "60c9f36c-8322-4678-ac3e-25c89ee6aeb0-label-55",
                     "valueKey": "60c9f36c-8322-4678-ac3e-25c89ee6aeb0-value-56"
@@ -288,7 +583,7 @@
                     "id": "780e67c2-6221-4a4c-bd6c-e847c2899e06",
                     "type": "text",
                     "label": "Municipio",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "780e67c2-6221-4a4c-bd6c-e847c2899e06-label-57",
                     "valueKey": "780e67c2-6221-4a4c-bd6c-e847c2899e06-value-58"
@@ -297,7 +592,7 @@
                     "id": "89062569-4c1f-4ba9-b6f6-eba9621893b8",
                     "type": "text",
                     "label": "Codigo postal",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "89062569-4c1f-4ba9-b6f6-eba9621893b8-label-59",
                     "valueKey": "89062569-4c1f-4ba9-b6f6-eba9621893b8-value-60"
@@ -305,7 +600,7 @@
                   {
                     "id": "caratula-block-1-datos-del-inmueble-concept-6",
                     "label": "Entidad federativa",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-6-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-6-value"
@@ -463,7 +758,7 @@
                     "id": "0de5b2cc-d311-4be8-ac93-d08f48edcd58",
                     "type": "text",
                     "label": "Lugar y Fecha de solicitud",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0de5b2cc-d311-4be8-ac93-d08f48edcd58-label-73",
                     "valueKey": "0de5b2cc-d311-4be8-ac93-d08f48edcd58-value-74"
@@ -558,7 +853,7 @@
                     "id": "02ca8407-ff91-4036-9aab-f2b0cddb9654",
                     "type": "text",
                     "label": "Superficie total Terreno",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "02ca8407-ff91-4036-9aab-f2b0cddb9654-label-75",
                     "valueKey": "d6d06d5e-1233-4292-8404-750e83cd687e-key",
@@ -569,7 +864,7 @@
                     "id": "9da552b5-305f-48b2-949a-d2e77ca60e5c",
                     "type": "text",
                     "label": "Número de Niveles:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "9da552b5-305f-48b2-949a-d2e77ca60e5c-label-79",
                     "valueKey": "9da552b5-305f-48b2-949a-d2e77ca60e5c-value-80"
@@ -589,7 +884,7 @@
                     "id": "2d566aa9-a84f-4524-b316-8d068634e12c",
                     "type": "text",
                     "label": "Uso actual del inmueble:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "219e6405-507a-41bb-ad83-bfb4126082b2-key",
                     "valueKey": "57f24338-d738-42d3-8c86-c69b6c5ce5a3-key",
@@ -697,7 +992,7 @@
                     "id": "f558635b-3995-428a-bf05-f784e80509c3",
                     "type": "text",
                     "label": "Uso del Avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f558635b-3995-428a-bf05-f784e80509c3-label-89",
                     "valueKey": "f558635b-3995-428a-bf05-f784e80509c3-value-90"
@@ -706,7 +1001,7 @@
                     "id": "c48acb85-cc33-4b43-9c51-9eea032fd4a7",
                     "type": "text",
                     "label": "Propósito del Avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c48acb85-cc33-4b43-9c51-9eea032fd4a7-label-103",
                     "valueKey": "c48acb85-cc33-4b43-9c51-9eea032fd4a7-value-104"
@@ -1007,7 +1302,7 @@
                     "id": "5cf514e7-006a-4d14-855e-41445c20ec96",
                     "type": "text",
                     "label": "Asunto",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5cf514e7-006a-4d14-855e-41445c20ec96-label-107",
                     "valueKey": "5cf514e7-006a-4d14-855e-41445c20ec96-value-108"
@@ -1025,7 +1320,7 @@
                     "id": "2e22b228-63a8-4027-9763-1f9b367b6930",
                     "type": "text",
                     "label": "Lugar y Fecha de solicitud",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0de5b2cc-d311-4be8-ac93-d08f48edcd58-label-73",
                     "valueKey": "0de5b2cc-d311-4be8-ac93-d08f48edcd58-value-74",
@@ -1092,7 +1387,7 @@
                     "id": "1457f6e2-5d5b-4726-acc2-0287a6ab23c1",
                     "type": "text",
                     "label": "Uso del Avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d08d885f-f9e1-42c5-b981-c75252e53d0a-key",
                     "valueKey": "f558635b-3995-428a-bf05-f784e80509c3-value-90"
@@ -1101,7 +1396,7 @@
                     "id": "fd44140c-c38c-4b66-9625-254c9996c72a",
                     "type": "text",
                     "label": "Propósito del Avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "15ccb7f2-62ed-4ffe-ab0f-995d06eb071e-key",
                     "valueKey": "c48acb85-cc33-4b43-9c51-9eea032fd4a7-value-104"
@@ -1306,7 +1601,7 @@
                     "id": "aa7afc40-ac0c-4b63-897d-97f024d8ec7b",
                     "type": "text",
                     "label": "Inmueble que se valúa",
-                    "value": "",
+                    "value": ".\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t",
                     "enabled": true,
                     "labelKey": "be65bd72-3a1a-47b8-bfd8-5ffea886b2d6-key",
                     "valueKey": "bf039b8d-43a7-4623-8f7f-b867ab45ea72-key"
@@ -1315,7 +1610,7 @@
                     "id": "dc015c9a-5394-4e2a-a026-0257e15a97d2",
                     "type": "text",
                     "label": "N° Cuenta Predial",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b045f79c-d331-4f30-84ce-50d863a2a9e9-key",
                     "valueKey": "cc066cae-ac63-4694-83b0-a1cbc00aa59a-key"
@@ -1324,7 +1619,7 @@
                     "id": "50b31ebf-ada4-4686-bf3b-78a0da5e45eb",
                     "type": "text",
                     "label": "Régimen de propiedad",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "47b498bb-8d23-445b-ac56-5f1ed4933c14-key",
                     "valueKey": "7831578a-983a-490a-a3e7-2ad80759d4c0-key"
@@ -1333,7 +1628,7 @@
                     "id": "eb98e268-4ebf-4775-851e-ef438b273f18",
                     "type": "text",
                     "label": "N° Cuenta de Agua",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "70aa49bf-b301-4b45-b4d9-7bb1a7fc4163-key",
                     "valueKey": "16c28021-91f7-4b80-90cd-576ea5d66312-key"
@@ -1342,7 +1637,7 @@
                     "id": "6ee8511e-616c-472c-ad4e-0eaa9ee07c28",
                     "type": "text",
                     "label": "Descripción",
-                    "value": "",
+                    "value": ".\t\t\t\t\t\t\t\t\t\t\t\t\t\t",
                     "enabled": true,
                     "labelKey": "6ee8511e-616c-472c-ad4e-0eaa9ee07c28-label-11",
                     "valueKey": "6ee8511e-616c-472c-ad4e-0eaa9ee07c28-value-12"
@@ -1435,7 +1730,7 @@
                     "id": "4038d7aa-308a-410c-b02f-d16547d81923",
                     "type": "text",
                     "label": "Clave de Municipio (INEGI)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "cc603c45-1069-4490-92c4-10c0377e75b0-key",
                     "valueKey": "5850dd0d-0f0b-4aae-9536-d4029532f153-key"
@@ -1444,7 +1739,7 @@
                     "id": "973f9eaf-c42a-4d68-9f6b-3d0e795c1ca0",
                     "type": "text",
                     "label": "Clave de Entidad Federativa (INEGI):",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f4225d9b-f3fc-4e0e-8685-41518acfe78f-key",
                     "valueKey": "460c1870-6ecf-45a4-aef1-96af50a84f25-key",
@@ -1456,7 +1751,7 @@
                     "id": "6124155b-7067-46cd-93dc-4a2e68edfc5c",
                     "type": "text",
                     "label": "Longitud Geográfica:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "9c5be499-955b-407a-ba8e-30aa7a205c93-key",
                     "valueKey": "3c8207a9-fee0-4ff3-8080-31179efaf6b6-key"
@@ -1465,7 +1760,7 @@
                     "id": "47383faf-20d2-4bce-a08b-e58d8b4dc656",
                     "type": "text",
                     "label": "Superficie total Terreno:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f2fade2f-840f-4bd8-b018-91d2079f0dfb-key",
                     "valueKey": "d6d06d5e-1233-4292-8404-750e83cd687e-key"
@@ -1474,7 +1769,7 @@
                     "id": "34d44b67-332e-4f0d-a4d3-89742ca09d0d",
                     "type": "text",
                     "label": "Latitud Geográfica:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f00a5f17-2c82-4e55-a1bb-b9bb23d56e4f-key",
                     "valueKey": "06e848fb-a4fa-46e3-96af-3449bbc3c4cd-key"
@@ -1483,7 +1778,7 @@
                     "id": "6a4388e6-ab02-48b2-9612-8718527029fb",
                     "type": "text",
                     "label": "Calle",
-                    "value": "",
+                    "value": ".                                        ",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-1-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-1-value"
@@ -1492,7 +1787,7 @@
                     "id": "f18aa48b-9e41-45b3-9fd8-09aef1b3f28c",
                     "type": "text",
                     "label": "Numero exterior",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-2-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-2-value"
@@ -1501,7 +1796,7 @@
                     "id": "1057e62a-045f-4049-81e2-be693305fdf1",
                     "type": "text",
                     "label": "Fraccionamiento",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "60c9f36c-8322-4678-ac3e-25c89ee6aeb0-label-55",
                     "valueKey": "60c9f36c-8322-4678-ac3e-25c89ee6aeb0-value-56"
@@ -1510,7 +1805,7 @@
                     "id": "f012ee3c-8531-43f4-9f09-922e827e3faa",
                     "type": "text",
                     "label": "Codigo postal",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "89062569-4c1f-4ba9-b6f6-eba9621893b8-label-59",
                     "valueKey": "89062569-4c1f-4ba9-b6f6-eba9621893b8-value-60"
@@ -1519,7 +1814,7 @@
                     "id": "f2bded09-18ba-458b-b7f1-432847729b65",
                     "type": "text",
                     "label": "Municipio",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "780e67c2-6221-4a4c-bd6c-e847c2899e06-label-57",
                     "valueKey": "780e67c2-6221-4a4c-bd6c-e847c2899e06-value-58"
@@ -1528,7 +1823,7 @@
                     "id": "8e78cf2e-5cd4-4514-8585-0935bdf7c83e",
                     "type": "text",
                     "label": "Entidad federativa",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "caratula-block-1-datos-del-inmueble-concept-6-label",
                     "valueKey": "caratula-block-1-datos-del-inmueble-concept-6-value"
@@ -1537,7 +1832,7 @@
                     "id": "bc47cb9a-6630-47c6-afdd-b42c8f325698",
                     "type": "text",
                     "label": "Altitud Geográfica",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "bc47cb9a-6630-47c6-afdd-b42c8f325698-label-13",
                     "valueKey": "bc47cb9a-6630-47c6-afdd-b42c8f325698-value-14"
@@ -1766,7 +2061,7 @@
                 "id": "6e18806f-ec95-45fb-b110-fb34826b348e",
                 "type": "longText",
                 "label": "Características de la zona",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "61061301-dbf9-4337-aa43-82d6122208a2-key",
                 "valueKey": "fcc17941-6e0f-401f-bf48-63171481f90b-key",
@@ -1776,7 +2071,7 @@
                 "id": "f4d3fd2b-096b-404b-a729-b26206e753b0",
                 "type": "longText",
                 "label": "Referencia de proximidad urbana",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "0b24ed48-5984-4143-b9f4-b9c8e6c8431a-key",
                 "valueKey": "833a3838-b3d2-4dfb-b932-b1046cddcc41-key"
@@ -1785,7 +2080,7 @@
                 "id": "004beb69-e68b-4432-950d-b7d1ccafa35d",
                 "type": "longText",
                 "label": "Construcción dominante",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "a4ce81f6-c4a0-4de9-82d8-51ffd2a117a7-key",
                 "valueKey": "00a50499-c512-4bc5-b158-7989fbce13ff-key"
@@ -1794,7 +2089,7 @@
                 "id": "11a8a1e9-c41d-4ff3-8414-99d60b349132",
                 "type": "text",
                 "label": "Nivel socioeconómico",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "f2c6ce3e-23f2-405c-99fb-ec74d87cd494-key",
                 "valueKey": "9bdd916b-2092-43c7-a445-a1c054aac208-key",
@@ -1804,7 +2099,7 @@
                 "id": "6f21d9d7-da47-4edf-84de-18fce8dd8a40",
                 "type": "text",
                 "label": "Densidad de Población",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "94fdfec4-6540-45ee-b6a4-378accebd5fc-key",
                 "valueKey": "6fc25e4c-f644-4005-9217-53bd6474b409-key",
@@ -1814,7 +2109,7 @@
                 "id": "1ca7cce1-b673-4f80-8b6c-949a0ad8b7df",
                 "type": "text",
                 "label": "Contaminación Ambiental",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "f5137cca-bb42-4945-833c-e788d0f5d910-key",
                 "valueKey": "901827e1-ec50-42af-b159-add866b906c8-key"
@@ -1823,7 +2118,7 @@
                 "id": "8f1452b9-b3b9-4f09-8bc4-b9e79702cbb3",
                 "type": "text",
                 "label": "Uso de Suelo",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "a3cd172b-c596-41f7-92af-c67ad134ecf7-key",
                 "valueKey": "daf5a45b-db31-4cd8-8552-1ace79c7493b-key"
@@ -1832,7 +2127,7 @@
                 "id": "02cb9e20-5a42-4295-83fa-fd63baa88fd7",
                 "type": "longText",
                 "label": "Clasificación de la Zona",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "02cb9e20-5a42-4295-83fa-fd63baa88fd7-label-121",
                 "valueKey": "02cb9e20-5a42-4295-83fa-fd63baa88fd7-value-122"
@@ -1841,7 +2136,7 @@
                 "id": "5fc2f7d3-83dd-4e26-8e87-df28f95e8701",
                 "type": "text",
                 "label": "Índice de saturación de la zona",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "ee644945-df76-4ac7-8727-ca6907d70362-key",
                 "valueKey": "04f5389d-50c9-4e0f-a80f-7a29ea356b6e-key"
@@ -1860,7 +2155,7 @@
                     "id": "e9fac94c-c127-412f-919f-a30d1c2c442c",
                     "type": "text",
                     "label": "Infraestructura disponible en la zona",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ad464a8d-9229-4ca2-a01c-f57a1a99abd2-key",
                     "valueKey": "c6901d80-a442-46b0-9379-67989c8d9a6c-key"
@@ -1869,7 +2164,7 @@
                     "id": "49f6c543-9fac-42fd-998a-096486f284e1",
                     "type": "text",
                     "label": "Agua potable",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2392057f-5e5c-4d52-a3d2-487d0bf4bede-key",
                     "valueKey": "48b88c99-4acc-4779-a8d1-6faf163cad91-key"
@@ -1878,7 +2173,7 @@
                     "id": "62a3d1c6-c4f0-4264-8408-27d7466fde3a",
                     "type": "text",
                     "label": "Vialidades",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "e8580825-2b73-444a-9469-a5579801e472-key",
                     "valueKey": "724c87cf-982e-4be5-a39a-07ef80d2bc01-key"
@@ -1887,7 +2182,7 @@
                     "id": "82ba12e9-3608-4fa7-a9eb-b697be18bf33",
                     "type": "text",
                     "label": "Electrificación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "8bd40592-8d51-4473-8d5d-1ad6b8dfa88a-key",
                     "valueKey": "7bdd934f-729c-4bcc-a29e-cdfbb2da577e-key"
@@ -1896,7 +2191,7 @@
                     "id": "0cd663d0-4dd5-45df-9f42-0292e1c0eaaf",
                     "type": "text",
                     "label": "Banquetas / Guarniciones",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0af12bec-2e5f-4e5f-8337-511f5ff34447-key",
                     "valueKey": "23e24562-d8e6-4edf-bfbf-aedb0844cce6-key"
@@ -1905,7 +2200,7 @@
                     "id": "06c566bc-d7ab-4e9f-9cf6-062a649f1725",
                     "type": "text",
                     "label": "Alumbrado Público",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "3333027a-5023-4b57-b5d7-0dd702a4dc28-key",
                     "valueKey": "1bd7e6b9-bc28-4a59-a081-2758974226be-key"
@@ -1914,7 +2209,7 @@
                     "id": "2df4dd48-39f2-4eea-a95b-c6ff69d64c6d",
                     "type": "longText",
                     "label": "Drenaje y Alacantarillado",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ebdad663-ff5b-4b49-a2a2-dbc115f4d5e7-key",
                     "valueKey": "04422578-151d-4d25-89b6-908605681640-key"
@@ -1923,7 +2218,7 @@
                     "id": "bdaac70d-6142-4d4f-ac2b-015d3f70976a",
                     "type": "text",
                     "label": "Servicios Públicos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "a759e7ae-9be0-4e72-9a5a-5254f2802e38-key",
                     "valueKey": "dcca6857-2751-4386-8935-d01236387a75-key"
@@ -1932,7 +2227,7 @@
                     "id": "8f9dd1a2-fff1-4f28-98e5-8186848536eb",
                     "type": "text",
                     "label": "Equipamiento Urbano",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0fe3357b-c2ff-4368-9343-ac8b433f0cc0-key",
                     "valueKey": "5f6b103f-e637-4acc-8759-15ef66ceb575-key"
@@ -2082,7 +2377,7 @@
                     "id": "d19dcaeb-4a0c-461b-ac04-6658af9f0716",
                     "type": "text",
                     "label": "Gas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "26f15718-910f-4b78-8f9d-95400d72a9ab-key",
                     "valueKey": "9b0165bb-1e82-4ff0-9456-be010bb44c5c-key"
@@ -2091,7 +2386,7 @@
                     "id": "045f629d-0396-41ce-9433-03ba3550341e",
                     "type": "text",
                     "label": "Red Telefónica",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "471fa5d8-6569-4998-9c54-d697fb0e8b46-key",
                     "valueKey": "737ebf70-bdc7-4627-a6c3-2f4e0c93f900-key"
@@ -2100,7 +2395,7 @@
                     "id": "c309837b-8f6a-4209-86d0-991b3bcb5355",
                     "type": "text",
                     "label": "Señalización",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b20e9488-39cb-41d8-96ae-be77d2771689-key",
                     "valueKey": "2a40993f-b740-4d0b-a29c-aac927744ac6-key"
@@ -2109,7 +2404,7 @@
                     "id": "a1049bac-4e9b-44d5-9d55-08df526b3a3d",
                     "type": "text",
                     "label": "Transporte público",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b7497efe-fa3a-475a-ae8c-4e5d89cd3877-key",
                     "valueKey": "ff10bcb2-2075-4184-91d4-6cdb3d196580-key"
@@ -2118,7 +2413,7 @@
                     "id": "eb1feb3f-c4da-451b-a658-6d026fcc6c8f",
                     "type": "text",
                     "label": "Vigilancia",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b83f42ad-a0fb-472b-aaca-08d28ba5c88a-key",
                     "valueKey": "881fe0b1-3f09-48af-8db0-c482f885fbd6-key"
@@ -2127,7 +2422,7 @@
                     "id": "fba14321-8c0f-447f-92fa-d5d1d45aba35",
                     "type": "text",
                     "label": "Recolección de basura",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "344cde98-acb3-4318-a3c5-0deddf73c466-key",
                     "valueKey": "46f47626-7db5-475c-9b41-c234568d8deb-key"
@@ -2503,7 +2798,7 @@
                         "cells": {
                           "col-dato-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
@@ -2516,7 +2811,7 @@
                         "cells": {
                           "col-dato-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
@@ -2529,7 +2824,7 @@
                         "cells": {
                           "col-dato-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mw4en6zs-ad5x": {
                             "kind": "value",
@@ -2621,7 +2916,7 @@
                           },
                           "column-2": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "column-3": {
                             "kind": "value",
@@ -2638,7 +2933,7 @@
                           },
                           "column-2": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "column-3": {
                             "kind": "value",
@@ -2655,7 +2950,7 @@
                           },
                           "column-2": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "column-3": {
                             "kind": "value",
@@ -2672,7 +2967,7 @@
                           },
                           "column-2": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "column-3": {
                             "kind": "value",
@@ -2788,7 +3083,7 @@
                     "id": "2c787795-3338-4526-bcc0-94be63ac255e",
                     "type": "text",
                     "label": "Linderos y colindancias según",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2c787795-3338-4526-bcc0-94be63ac255e-label-145",
                     "valueKey": "2c787795-3338-4526-bcc0-94be63ac255e-value-146"
@@ -2841,7 +3136,7 @@
                     "id": "c3c4f996-757f-4dc0-b611-3073c1de896a",
                     "type": "text",
                     "label": "Sup. total de Construcción (m²):",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c3c4f996-757f-4dc0-b611-3073c1de896a-label-22",
                     "valueKey": "c3c4f996-757f-4dc0-b611-3073c1de896a-value-23",
@@ -2852,7 +3147,7 @@
                     "id": "29dc5ac2-6023-4881-8cd0-325605cd1c8a",
                     "type": "text",
                     "label": "Indiviso:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b36428ee-c299-4bfc-9b7f-8f12fe1c652b-key",
                     "valueKey": "defe51ff-81dd-4efc-8f23-52cc7bc8bcd7-key",
@@ -2875,7 +3170,7 @@
                     "id": "94f7a6d6-1f8c-4755-82ff-8eed9bad5327",
                     "type": "text",
                     "label": "Tramo de calles transversales, limítrofes y orientación:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "963ee4f0-6630-43d4-a175-e801eb1c65eb-key",
                     "valueKey": "2c4733a6-c269-4d64-94ae-15bac8d9eb37-key"
@@ -2884,7 +3179,7 @@
                     "id": "5831216a-b0b7-4cee-bb2e-e64bc6e928a2",
                     "type": "text",
                     "label": "Pendiente",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "81b643b0-d494-4fc7-910e-4bc1eb05ac55-key",
                     "valueKey": "3530d55b-044f-4207-b736-3ac5a18367a0-key"
@@ -2893,7 +3188,7 @@
                     "id": "20196ea2-2866-41e0-8d3b-45b5aaf4d767",
                     "type": "longText",
                     "label": "Uso de Suelo Autorizado",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d938a194-decd-4d9c-bf41-5f1b0317f499-key",
                     "valueKey": "a2b090f3-1a14-42c1-b5ea-4ae0648078b7-key"
@@ -2902,7 +3197,7 @@
                     "id": "de01787f-cf9d-47fb-bd67-abd067256109",
                     "type": "text",
                     "label": "Superficie total de Terreno (m²):",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "de01787f-cf9d-47fb-bd67-abd067256109-label-20",
                     "valueKey": "de01787f-cf9d-47fb-bd67-abd067256109-value-21",
@@ -2913,7 +3208,7 @@
                     "id": "330bde54-9f1b-4ff3-8465-8c92978c622e",
                     "type": "text",
                     "label": "Frente del terreno (m)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "330bde54-9f1b-4ff3-8465-8c92978c622e-label-15",
                     "valueKey": "330bde54-9f1b-4ff3-8465-8c92978c622e-value-16",
@@ -2924,7 +3219,7 @@
                     "id": "b48a69af-3892-4b1b-a28c-a45e0a6e3f53",
                     "type": "text",
                     "label": "Fondo del terreno (m)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b48a69af-3892-4b1b-a28c-a45e0a6e3f53-label-38",
                     "valueKey": "b48a69af-3892-4b1b-a28c-a45e0a6e3f53-value-39",
@@ -2935,7 +3230,7 @@
                     "id": "eb07c0bf-2355-4554-8685-a813078efdb9",
                     "type": "text",
                     "label": "Topografía:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "eb07c0bf-2355-4554-8685-a813078efdb9-label-40",
                     "valueKey": "eb07c0bf-2355-4554-8685-a813078efdb9-value-41"
@@ -2944,7 +3239,7 @@
                     "id": "1e334581-3fa4-4411-9e78-ef1495722fa5",
                     "type": "text",
                     "label": "Numero de frentes:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "1e334581-3fa4-4411-9e78-ef1495722fa5-label-42",
                     "valueKey": "1e334581-3fa4-4411-9e78-ef1495722fa5-value-43"
@@ -2953,7 +3248,7 @@
                     "id": "2d43eb99-5125-44c9-81fa-68c8a6d8a7d9",
                     "type": "text",
                     "label": "Características panorámicas:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2d43eb99-5125-44c9-81fa-68c8a6d8a7d9-label-44",
                     "valueKey": "2d43eb99-5125-44c9-81fa-68c8a6d8a7d9-value-45"
@@ -2962,7 +3257,7 @@
                     "id": "00567303-6a2f-43e1-a762-b30b0fa96786",
                     "type": "text",
                     "label": "Coeficiente de Utilización de Suelo (C.U.S.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "00567303-6a2f-43e1-a762-b30b0fa96786-label-48",
                     "valueKey": "00567303-6a2f-43e1-a762-b30b0fa96786-value-49"
@@ -2971,7 +3266,7 @@
                     "id": "4172400c-d3a5-4c60-97ee-a25e0d5ef1ae",
                     "type": "text",
                     "label": "Coeficiente de Ocupación de Suelo (C.O.S.):",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "4172400c-d3a5-4c60-97ee-a25e0d5ef1ae-label-52",
                     "valueKey": "4172400c-d3a5-4c60-97ee-a25e0d5ef1ae-value-53"
@@ -3231,20 +3526,20 @@
                     "id": "54c255b7-533b-4e94-a107-8dd3eb9f0d17",
                     "type": "longText",
                     "label": "Distribución del inmueble:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "1ab3a9b0-a2d9-4ccc-86ab-1cac5e062982",
                     "label": "Uso actual",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "2a4b4f54-5290-4b69-8950-1b30a0e559e9",
                     "type": "longText",
                     "label": "Número de niveles:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b6e460d5-09dd-44ff-a32f-2e0df4870084-key",
                     "valueKey": "484311c0-454a-4952-b89a-f8dad2548e8e-key"
@@ -3253,7 +3548,7 @@
                     "id": "bf09097e-e8ba-4760-b880-7f39c31305c6",
                     "type": "text",
                     "label": "Estado de conservación:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "bf09097e-e8ba-4760-b880-7f39c31305c6-label-54",
                     "valueKey": "bf09097e-e8ba-4760-b880-7f39c31305c6-value-55"
@@ -3262,7 +3557,7 @@
                     "id": "2abf0372-1e86-49da-8832-ffbc1e23813a",
                     "type": "text",
                     "label": "Calidad del proyecto:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2abf0372-1e86-49da-8832-ffbc1e23813a-label-56",
                     "valueKey": "2abf0372-1e86-49da-8832-ffbc1e23813a-value-57"
@@ -3271,7 +3566,7 @@
                     "id": "2f77e1fd-0bb8-4698-96d7-23f5373443c1",
                     "type": "text",
                     "label": "Clase general del inmueble:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2f77e1fd-0bb8-4698-96d7-23f5373443c1-label-58",
                     "valueKey": "2f77e1fd-0bb8-4698-96d7-23f5373443c1-value-59"
@@ -3280,7 +3575,7 @@
                     "id": "0d91f99e-1b08-4ba3-bd67-e194d43712f9",
                     "type": "text",
                     "label": "Calidad y clasificación de la construcción:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0d91f99e-1b08-4ba3-bd67-e194d43712f9-label-60",
                     "valueKey": "0d91f99e-1b08-4ba3-bd67-e194d43712f9-value-61"
@@ -3289,7 +3584,7 @@
                     "id": "007cbdc4-65b2-4a13-aec3-63007da38e6c",
                     "type": "text",
                     "label": "Clase de Edificio:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "007cbdc4-65b2-4a13-aec3-63007da38e6c-label-62",
                     "valueKey": "007cbdc4-65b2-4a13-aec3-63007da38e6c-value-63"
@@ -3298,7 +3593,7 @@
                     "id": "c981d5ea-31a1-4dbf-95f5-bb06ff426741",
                     "type": "text",
                     "label": "Unidades suceptibles a venderse",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c981d5ea-31a1-4dbf-95f5-bb06ff426741-label-64",
                     "valueKey": "c981d5ea-31a1-4dbf-95f5-bb06ff426741-value-65"
@@ -3307,7 +3602,7 @@
                     "id": "07d3dc5a-bb82-4a0b-a16f-b3a5ffe36c08",
                     "type": "text",
                     "label": "Grado de terminación de obra:",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "07d3dc5a-bb82-4a0b-a16f-b3a5ffe36c08-label-66",
                     "valueKey": "07d3dc5a-bb82-4a0b-a16f-b3a5ffe36c08-value-67"
@@ -3488,7 +3783,7 @@
                           },
                           "col-7-mvgxafnv": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-dato-tbl-mvgxa12q-32pw": {
                             "kind": "value",
@@ -3632,7 +3927,7 @@
                     "id": "151c05b5-d0c3-498e-a6fa-d34ff4aea8f9",
                     "type": "text",
                     "label": "Cimentación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2c1f3de2-eaa2-4b0f-b924-d0b609774b9e-key",
                     "valueKey": "665e2d39-5e78-4c61-82e1-29e0d91c6098-key"
@@ -3641,7 +3936,7 @@
                     "id": "27286613-a62b-48a9-8357-7e736cfa7e72",
                     "type": "text",
                     "label": "Estructura",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "8257b542-1f7e-449e-9e35-f45b7842d440-key",
                     "valueKey": "7350481b-6d0d-4167-8d86-d5ff57977248-key"
@@ -3650,7 +3945,7 @@
                     "id": "bd5b6a68-59d6-4834-ab93-0ba213415791",
                     "type": "text",
                     "label": "Muros",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "9c066191-8581-4bb9-b2c4-cb2aaba6b004-key",
                     "valueKey": "15eb0074-417d-46f0-b9d7-fced3fb05807-key"
@@ -3659,7 +3954,7 @@
                     "id": "740c0dec-0e6b-4e31-bdac-e5b65c65663b",
                     "type": "text",
                     "label": "Entrepisos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "34d87634-f819-4168-9bd2-cff779606043-key",
                     "valueKey": "18935095-0bfb-4ab1-9b55-b419bb5e34a2-key"
@@ -3668,7 +3963,7 @@
                     "id": "c6583421-656f-4696-b303-6539435c9d13",
                     "type": "text",
                     "label": "Techos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d0464b7b-a750-4a60-805d-ea8b7da7e77c-key",
                     "valueKey": "10be995d-9efd-4484-93d7-61ab8aaaac59-key"
@@ -3677,7 +3972,7 @@
                     "id": "e9a6031a-1ab8-4ac8-905b-9e0825d377a8",
                     "type": "text",
                     "label": "Azoteas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0e881985-a6a2-4660-ba81-87721afe43da-key",
                     "valueKey": "7ab2352a-3d5b-426c-9307-abe74b6b594f-key"
@@ -3686,7 +3981,7 @@
                     "id": "4141c530-b906-4cfb-89e1-6e1a5c926913",
                     "type": "text",
                     "label": "Bardas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5bc44700-0135-4fe2-8fe0-8f79bd4b95e3-key",
                     "valueKey": "289d80aa-090a-4e6b-9132-77f7f1c18c2c-key"
@@ -3812,7 +4107,7 @@
                     "id": "4e81a7df-8aa1-4a3b-828f-c79b9918412b",
                     "type": "text",
                     "label": "Aplanados",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b152c957-0564-48c0-9964-d1c641efa107-key",
                     "valueKey": "5edbc393-6846-4661-a558-a43a438daa0b-key",
@@ -3822,7 +4117,7 @@
                     "id": "4a10000b-7359-4280-bd01-71dbdcd8940f",
                     "type": "text",
                     "label": "Plafones",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ca32b222-2be3-481c-9f1e-0d2ee6865e69-key",
                     "valueKey": "c35c84a3-3565-4b61-aa26-516831ebe3c6-key"
@@ -3831,7 +4126,7 @@
                     "id": "97251879-2243-4d29-acad-3ce9caeed2b2",
                     "type": "text",
                     "label": "Lambrines",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ea1c6872-c583-418c-b45c-a02d51dd4be5-key",
                     "valueKey": "0ac5ac40-2fa1-4a75-9ba8-18f5d9a28a98-key"
@@ -3840,7 +4135,7 @@
                     "id": "5c005adb-d768-4200-8153-e65b053f6da5",
                     "type": "text",
                     "label": "Pisos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "65e7219c-2d37-4acf-bb91-1d6037369a59-key",
                     "valueKey": "a1170298-61a0-47b1-828d-20bab51087b4-key"
@@ -3849,7 +4144,7 @@
                     "id": "1af18c93-1b5b-4750-9ae1-2eac9dd6dce3",
                     "type": "text",
                     "label": "Zoclos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "99cdfdcd-b3f1-4f08-84ec-5524ad74bccb-key",
                     "valueKey": "12b0e2db-773c-46f1-b73c-f3bf7f0eb83a-key"
@@ -3858,7 +4153,7 @@
                     "id": "01481b47-c3e0-453b-b7b7-27108a41a799",
                     "type": "text",
                     "label": "Escaleras",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "52977e5b-6a50-44e1-bec8-0795fea542c0-key",
                     "valueKey": "4f311aba-c03a-4bd3-b6dc-3908dda33b73-key"
@@ -3867,7 +4162,7 @@
                     "id": "d83ae6d9-1fd4-4b1d-bf6b-d0d1a92e5a64",
                     "type": "text",
                     "label": "Recubrimientos Especiales",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d0f8f717-0ddf-45b8-bb2a-3e334944db9a-key",
                     "valueKey": "1732f219-d612-4d8f-985e-bac1b58f8e47-key"
@@ -3993,7 +4288,7 @@
                     "id": "a1b05b8f-a39a-495c-b836-efe0d3f070ce",
                     "type": "text",
                     "label": "Puertas de intercomunicación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "13ef94c7-6a01-4c65-86bc-61284e737b7b-key",
                     "valueKey": "fc1b97db-b572-46de-add0-aa53bd521817-key"
@@ -4002,7 +4297,7 @@
                     "id": "c4980d6d-5e10-48eb-bcf3-4526ede74403",
                     "type": "text",
                     "label": "Puertas de closets",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c79b86ac-331d-4576-a799-40a14bd643e9-key",
                     "valueKey": "06297392-8a93-4a02-8abc-f82dbd1f3085-key",
@@ -4012,7 +4307,7 @@
                     "id": "594587ab-9f2c-4f05-81d1-55194fe1dfbe",
                     "type": "text",
                     "label": "Interiores de closet",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "43507d42-46c6-4ba7-82f1-7d1c4bee885e-key",
                     "valueKey": "9ecf2e59-3dc1-4835-a48c-b7fb29db085c-key",
@@ -4083,7 +4378,7 @@
                     "id": "e359f934-1c87-4513-8815-cd9239a3a661",
                     "type": "text",
                     "label": "Red hidráulica",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "a0d73e2b-336e-49c6-8cad-2ca3892fa0fe-key",
                     "valueKey": "011f9d0c-e8d9-41d2-b4ca-5b5d32f53a65-key"
@@ -4092,7 +4387,7 @@
                     "id": "1ca031a2-1b88-457d-bfbd-836ce94eab2a",
                     "type": "text",
                     "label": "Red sanitaria",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "54e59916-9503-4d36-902b-4a31e40ef467-key",
                     "valueKey": "5c217e75-67be-4e75-972f-88351985cca9-key"
@@ -4101,7 +4396,7 @@
                     "id": "de46ddc2-c5b3-4d03-8be8-2bfd6682cf08",
                     "type": "text",
                     "label": "Lavabos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "126c634a-db9d-4d95-80c1-ff09fa83729d-key",
                     "valueKey": "3088e733-933e-491b-a19f-6f701869736c-key"
@@ -4110,7 +4405,7 @@
                     "id": "d1b5dbce-de4f-452d-ad54-3f09bfccb9d1",
                     "type": "text",
                     "label": "Muebles de baño",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0c010783-a1d2-43aa-8f3c-a6d8726dc61b-key",
                     "valueKey": "2ac8db94-3cf4-4675-a294-ad97c099b681-key"
@@ -4119,7 +4414,7 @@
                     "id": "9bad37b3-22f3-4765-908e-8520748ea669",
                     "type": "text",
                     "label": "Accesorios",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c35f333c-5bc0-4e52-95a4-cd43ad414ef8-key",
                     "valueKey": "fffee32d-2b13-405f-b10d-14dfde9e7cb4-key"
@@ -4217,7 +4512,7 @@
                     "id": "7166233e-2098-4dc9-9c58-ad9b9889a276",
                     "type": "text",
                     "label": "Tipo de instalación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "adba5f3d-9e94-4912-8000-8ef3ca9fbc24-key",
                     "valueKey": "037848a0-ecab-4dc9-95d3-63021159dab1-key"
@@ -4226,7 +4521,7 @@
                     "id": "42ca3618-6b08-4f04-b578-d5703d9c33fb",
                     "type": "text",
                     "label": "Materiales",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "12922e46-5fe3-48ee-ab83-17f4666e2e08-key",
                     "valueKey": "2feb30a3-edf4-4b47-8f52-3932f2ea07ee-key"
@@ -4235,7 +4530,7 @@
                     "id": "40715dca-f7e0-4690-aadb-b59d77fee440",
                     "type": "text",
                     "label": "Salidas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "267af0f0-81e1-4471-8b0e-133c3f945f11-key",
                     "valueKey": "9a944849-9f79-459e-9578-f4b1484fa62f-key"
@@ -4244,7 +4539,7 @@
                     "id": "34a67b8b-a78e-4f27-9869-1220ef44a1ad",
                     "type": "text",
                     "label": "Tableros",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "234a9a9f-8dbf-447d-824e-e5588cf6de86-key",
                     "valueKey": "ab9ee605-9395-4fd0-8250-2e6eb40c1223-key"
@@ -4253,7 +4548,7 @@
                     "id": "d840c4c6-7b0a-4e38-8241-3ec736e91595",
                     "type": "text",
                     "label": "Tipo de Voltaje",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "4e741d80-3d11-4b6c-b995-2476d38632d4-key",
                     "valueKey": "eea5bccf-e167-49d3-9169-0a8b32c647a8-key"
@@ -4347,7 +4642,7 @@
                     "id": "be369430-509d-4168-b4f4-091ab797b07a",
                     "type": "text",
                     "label": "Tipo de herrería",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "792b2500-cc04-4e63-ade8-1ac45fb17294-key",
                     "valueKey": "8307ebd4-6dc1-4eee-9596-7a5ae66edd18-key"
@@ -4356,7 +4651,7 @@
                     "id": "bcc16118-3973-406a-8758-5c245eecf876",
                     "type": "text",
                     "label": "Material de herrería",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "045b06ae-7ac9-452a-bc4b-8e23677cca3c-key",
                     "valueKey": "a64a1bd3-4a4b-4865-8aba-f6949765776f-key"
@@ -4365,7 +4660,7 @@
                     "id": "52a0ea07-bd02-458c-b5a5-fab336d98362",
                     "type": "text",
                     "label": "Perfiles",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "007b9101-d255-4747-bf66-8c926a87a3ff-key",
                     "valueKey": "adc967cd-34d5-48e5-8e65-25904ffe615f-key"
@@ -4374,7 +4669,7 @@
                     "id": "14305ea2-b5cf-42d0-9e3a-1a29bfddac8a",
                     "type": "text",
                     "label": "Material Vidriería",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "fb29cbcf-2bfa-4661-b811-422b48e1724d-key",
                     "valueKey": "dac7b245-3810-462c-a807-d881539ef9d7-key"
@@ -4383,7 +4678,7 @@
                     "id": "1a470008-b8c0-43b4-9b6d-c485b0a95e59",
                     "type": "text",
                     "label": "Tipo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "bb3b7392-bef0-43d9-a1a3-4cbd5bd41d77-key",
                     "valueKey": "a398de4a-960f-44d9-b2f2-d666bad34482-key"
@@ -4392,7 +4687,7 @@
                     "id": "131795e2-1cb6-4b11-a273-8edb2e66e81c",
                     "type": "text",
                     "label": "Espejos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "1b2e6ed0-1115-46b1-8a97-2dd00acbaa8c-key",
                     "valueKey": "3c497eb0-767b-40ed-bd5a-c2477706bbe7-key"
@@ -4401,7 +4696,7 @@
                     "id": "65d2d588-3dd3-4bef-8477-4b216da2f363",
                     "type": "text",
                     "label": "Domos y tragaluces",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "81b5629a-1f6e-4f53-9cd3-ed2e6c86cb89-key",
                     "valueKey": "8a1414d8-fe42-48ae-bead-bffcddae6fdb-key"
@@ -4523,7 +4818,7 @@
                     "id": "782f4dae-dc10-4958-bfbe-6fbeb604b0bd",
                     "type": "text",
                     "label": "Cerrajería",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "715380e3-1c8c-4fef-b047-c6f0975db887-key",
                     "valueKey": "3a167b23-b79b-4038-911f-5ab6d57e47b3-key"
@@ -4532,7 +4827,7 @@
                     "id": "45080693-b53e-4edb-b1d9-4d4160c4aa13",
                     "type": "longText",
                     "label": "Cocina",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "92bddb24-4c26-488f-8060-6d3acec10d87-key",
                     "valueKey": "bee9994f-4e8f-421d-afbc-ff983d3b6790-key"
@@ -4541,7 +4836,7 @@
                     "id": "8303330c-43c5-424f-8276-0d17379ca460",
                     "type": "longText",
                     "label": "Obra exterior",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c986f87b-4530-43ca-b287-dbae8d0659b9-key",
                     "valueKey": "92a6364e-9565-42d8-97d5-1d8c6779e4a1-key"
@@ -4698,7 +4993,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Pieza"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4726,7 +5021,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "E.A."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4743,7 +5038,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4771,7 +5066,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4788,7 +5083,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4816,7 +5111,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "E.A."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4833,7 +5128,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "m²"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4861,7 +5156,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4878,7 +5173,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "m²"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4906,7 +5201,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4923,7 +5218,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "m²"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4951,7 +5246,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -4968,7 +5263,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -4996,7 +5291,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5013,7 +5308,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5041,7 +5336,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5058,7 +5353,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Pieza"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5086,7 +5381,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "E.A."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5103,7 +5398,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Pieza"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5131,7 +5426,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "E.A."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5148,7 +5443,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5176,7 +5471,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5193,7 +5488,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5221,7 +5516,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5238,7 +5533,7 @@
                         "cells": {
                           "col-1-mw5m7exs": {
                             "kind": "value",
-                            "value": ""
+                            "value": "Lote"
                           },
                           "col-mv7cn93d-mbrs": {
                             "kind": "value",
@@ -5266,7 +5561,7 @@
                           },
                           "col-dato-tbl-mv7cmj47-arce": {
                             "kind": "value",
-                            "value": ""
+                            "value": "O.C."
                           },
                           "col-concepto-tbl-mv7cmj47-arce": {
                             "kind": "value",
@@ -5464,7 +5759,7 @@
                     "id": "f8efd907-6fa3-43f4-99ac-a955a7188b7b",
                     "type": "longText",
                     "label": "Valor comercial",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "4e781248-d3f2-4cd1-bd94-6b668fe00b0f-key",
                     "valueKey": "8efbaa1f-05ee-4524-9c38-5f3b2aaaeb4a-key"
@@ -5473,7 +5768,7 @@
                     "id": "295bb0c6-4295-48a8-b37e-fc7d386467ce",
                     "type": "longText",
                     "label": "Enfoque de Costos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0b02a81c-8ba0-4564-a9b4-7f05d8e7d8ac-key",
                     "valueKey": "62a6ca5c-224f-494c-9169-09f5e67422a9-key"
@@ -5482,7 +5777,7 @@
                     "id": "0d1b3c19-c1ce-4e1a-91bc-7629fa3e842e",
                     "type": "longText",
                     "label": "Enfoque de ingresos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "1bb34d94-6fb2-4670-8f0e-9d55251dfd90-key",
                     "valueKey": "a4f2a080-8730-4cdb-993f-1291e90f07e7-key"
@@ -5491,7 +5786,7 @@
                     "id": "b6c37ddf-6f6e-4bd5-a5f6-b64d81c1cf99",
                     "type": "longText",
                     "label": "Valor Físico o directo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "68c4cfc0-a1a9-48f8-8386-e52766c185ff-key",
                     "valueKey": "c121a992-42fd-4185-8177-590c5284adba-key"
@@ -5500,7 +5795,7 @@
                     "id": "da457737-ba30-49fa-9583-28998d1971f4",
                     "type": "longText",
                     "label": "Valor unitario del terreno",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "47d3890a-d6ae-442c-aca9-c9f007a0da3b-key",
                     "valueKey": "67947011-9541-4722-be7d-276fcac2f792-key"
@@ -5509,7 +5804,7 @@
                     "id": "a58cd853-25bd-4614-af0e-8c11c7fff7e4",
                     "type": "longText",
                     "label": "Enfoque de mercado",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "3ce7561b-46e6-42e7-a422-3f20c5d46c3e-key",
                     "valueKey": "2795a942-14e0-44fe-8555-0833aac6466c-key"
@@ -5518,7 +5813,7 @@
                     "id": "1af2e70b-1331-4497-b5fb-56f4fea74c3d",
                     "type": "longText",
                     "label": "Valor Neto de Reposición (V.N.R.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c22ab6cb-6238-4041-bf2c-499531482a7b-key",
                     "valueKey": "ac524271-ca08-42a3-b387-0d98dd48d2bf-key"
@@ -5527,7 +5822,7 @@
                     "id": "a0510a25-e4b2-458a-a7ea-1d611100c864",
                     "type": "longText",
                     "label": "Valor de Reposición Nuevo (V.R.N.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7044950f-2554-49c9-8c30-1b18f97e444f-key",
                     "valueKey": "fff20b79-5807-4623-8318-4e7f42a14df0-key"
@@ -5536,7 +5831,7 @@
                     "id": "c7008d40-5b57-4490-bd55-e2f3fcb59a55",
                     "type": "longText",
                     "label": "Factor de zona",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "2753115a-0b66-4381-84d8-8353911740a1-key",
                     "valueKey": "4c69c86c-302a-4ddf-a0e6-e1bc2e3d0eff-key"
@@ -5545,7 +5840,7 @@
                     "id": "1bdcd061-0bf2-427b-afd7-10462eaa9c0d",
                     "type": "longText",
                     "label": "Factor de ubicación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "97633742-4f44-47c0-9949-0ee3a5a48ab6-key",
                     "valueKey": "932685d6-4b47-4bff-8961-d3448fed3fa8-key"
@@ -5554,7 +5849,7 @@
                     "id": "671a5c9c-d15a-487b-be52-1e17379b84a1",
                     "type": "longText",
                     "label": "Factor de frente",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "a5c32c34-41e2-46a0-8fa3-40611e6d2b45-key",
                     "valueKey": "cc0e24f7-c361-40e2-882a-0e040dccb0b8-key"
@@ -5563,7 +5858,7 @@
                     "id": "b973c939-caaf-464b-826f-d37f7ffa9a6f",
                     "type": "longText",
                     "label": "Factor de uso",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f081afb2-88a7-40b8-b627-8245316fdfda-key",
                     "valueKey": "892317e8-791c-4b99-b9ef-38a84a0bf5ac-key"
@@ -5572,7 +5867,7 @@
                     "id": "78cabde3-0382-4641-958a-df5e6654a5b3",
                     "type": "longText",
                     "label": "Factor de superficie",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b9d679b7-22db-44a9-b68b-bf2594efe4d3-key",
                     "valueKey": "a0626777-da5b-4ee7-9474-c911f0b90f6e-key"
@@ -5581,7 +5876,7 @@
                     "id": "078b0af1-a802-4469-8cfc-608245a862ca",
                     "type": "longText",
                     "label": "Factor de negociación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b247bc76-ce3e-4137-875a-0788923f72c3-key",
                     "valueKey": "fa8aa601-c90d-411e-8cb6-dd4325eb4eef-key"
@@ -5590,7 +5885,7 @@
                     "id": "86585b7c-719e-40bf-84ce-850023ff5c37",
                     "type": "longText",
                     "label": "Factor de edad",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "efdb1401-cdee-4e19-83bc-092307f1ae80-key",
                     "valueKey": "9169909e-494b-4d9b-a632-547232efbf36-key"
@@ -5599,7 +5894,7 @@
                     "id": "2af53db7-2570-454a-9f62-bc000a42f7f7",
                     "type": "longText",
                     "label": "Factor de conservación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c16d4392-7714-4c26-a0fa-38ef7e645b1c-key",
                     "valueKey": "d98032e4-4c91-4abc-b598-0b2db02f535a-key"
@@ -5608,7 +5903,7 @@
                     "id": "3160ccaf-bfa2-4091-b989-41e29007bdc2",
                     "type": "longText",
                     "label": "Depreciación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7f194e80-cc9b-4ce5-be56-e7709b34dc2d-key",
                     "valueKey": "910b9f4a-571d-4b0d-b2b0-2375e676dae5-key"
@@ -5905,7 +6200,7 @@
                 "id": "8b2d65a6-7aca-42fd-90e7-685f823290b2",
                 "type": "longText",
                 "label": "1",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "39c64e58-eb81-403b-abc2-3d6a3c3d7aeb-key",
                 "valueKey": "7fda0228-3d2a-4cb8-b918-091b27b7f4af-key"
@@ -5914,7 +6209,7 @@
                 "id": "685f2073-2fc1-42e8-997b-6a1cc0b94e05",
                 "type": "longText",
                 "label": "2",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "4dff0d25-3b0a-43e2-bb28-9623cbb82b7e-key",
                 "valueKey": "51d5883d-dfd6-4b1d-a8e9-dfc162aabdff-key"
@@ -5923,7 +6218,7 @@
                 "id": "e59b9b8c-3325-4cb4-ac2f-43b97bf9ec42",
                 "type": "longText",
                 "label": "3",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "242c52ec-60b0-4af0-a9fd-cdb3569bc0e4-key",
                 "valueKey": "82d664ea-ac59-4dca-af5b-cedb6e708e29-key"
@@ -5932,7 +6227,7 @@
                 "id": "9545504c-3ca8-4837-816e-626ba6e80ce1",
                 "type": "longText",
                 "label": "4",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "2528be4e-cd0c-4a17-955b-f08b122ee348-key",
                 "valueKey": "c3bbe4ac-b675-436b-9b2c-dfca586cfc33-key"
@@ -5941,7 +6236,7 @@
                 "id": "c1a23b31-b96d-49d9-8924-d4d6f427c6e3",
                 "type": "longText",
                 "label": "5",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "49fa4292-0fa2-492f-8dc6-c221d41fb914-key",
                 "valueKey": "61b03351-cf83-453c-9161-26a9578ebd6d-key"
@@ -5950,7 +6245,7 @@
                 "id": "fda57258-50ef-497d-b1a9-266766a20260",
                 "type": "longText",
                 "label": "6",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "b60dbd39-d400-4a2b-92d0-08f4c0bccdb8-key",
                 "valueKey": "a003fa14-ea94-4d33-abfc-573156a4901c-key"
@@ -5959,7 +6254,7 @@
                 "id": "2ac70c05-ab46-460d-bf84-9835fe821327",
                 "type": "longText",
                 "label": "7",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "11d88206-9686-4688-9b5f-197f7c266255-key",
                 "valueKey": "9492978a-36b5-4be0-bc24-82ff8131ebac-key"
@@ -5968,7 +6263,7 @@
                 "id": "3f1d0a1f-4a4f-4143-ac7e-073cee2e4d5d",
                 "type": "longText",
                 "label": "8",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "c5ade416-9bf4-448f-a8f8-e31779453ce9-key",
                 "valueKey": "58f860b7-77c3-4448-93c3-09a5caeed538-key"
@@ -6387,7 +6682,7 @@
                     "id": "7a09689a-3dc6-43a0-83d9-bd0f31b9fee4",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7a09689a-3dc6-43a0-83d9-bd0f31b9fee4-label-3",
                     "valueKey": "7a09689a-3dc6-43a0-83d9-bd0f31b9fee4-value-4"
@@ -6396,7 +6691,7 @@
                     "id": "99d1baa1-d5cc-424f-b233-0861e50bf021",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "99d1baa1-d5cc-424f-b233-0861e50bf021-label-7",
                     "valueKey": "99d1baa1-d5cc-424f-b233-0861e50bf021-value-8"
@@ -6405,7 +6700,7 @@
                     "id": "a695b47e-6443-4795-b398-7ce440b0f3a2",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "a695b47e-6443-4795-b398-7ce440b0f3a2-label-15",
                     "valueKey": "a695b47e-6443-4795-b398-7ce440b0f3a2-value-16"
@@ -6414,7 +6709,7 @@
                     "id": "5f208aa1-d8ea-447b-a1d3-0d234e50d560",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5f208aa1-d8ea-447b-a1d3-0d234e50d560-label-21",
                     "valueKey": "5f208aa1-d8ea-447b-a1d3-0d234e50d560-value-22"
@@ -6423,7 +6718,7 @@
                     "id": "e18d941d-8bab-483a-98c7-d663f4900813",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "e18d941d-8bab-483a-98c7-d663f4900813-label-29",
                     "valueKey": "e18d941d-8bab-483a-98c7-d663f4900813-value-30"

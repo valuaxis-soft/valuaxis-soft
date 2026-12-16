@@ -5,7 +5,11 @@
     "idPublico": "4fb6827e-9922-4e52-a648-f0ec77cc4e57",
     "version": 1,
     "tipoDeBien": null,
-    "fecha": "2026-12-15T07:53:15.610Z"
+    "fecha": "2026-12-15T23:52:57.830Z"
+  },
+  "valoresDeMuestra": {
+    "marcas": true,
+    "notas": true
   },
   "reporte": {
     "conteo": {
@@ -23,123 +27,244 @@
       "lugaresDeImagen": 0
     },
     "quitado": {
-      "conceptosConTexto": 18,
-      "conceptosDeRelleno": 111,
-      "celdasConTexto": 103,
-      "celdasDeRelleno": 66,
+      "conceptosConTexto": 10,
+      "conceptosDeRelleno": 0,
+      "celdasConTexto": 3,
+      "celdasDeRelleno": 0,
+      "marcasX": 0,
       "imagenesConArchivo": 0,
       "piesDeImagen": 0,
-      "notasDeTabla": 1,
+      "notasDeTabla": 0,
       "apuntes": 0,
-      "bloquesDelCalculo": 0,
-      "nombresDeRenglonConservados": 86
+      "bloquesDelCalculo": 0
+    },
+    "conservado": {
+      "conteo": {
+        "nombresDeRenglon": 86,
+        "conceptosDeRelleno": 111,
+        "celdasDeRelleno": 66,
+        "parrafos": 8,
+        "clavesDeTipo": 0,
+        "unidades": 0,
+        "marcasX": 14,
+        "notasDeTabla": 1
+      },
+      "porDecisionDelOperador": {
+        "marcasX": 14,
+        "notasDeTabla": 1
+      },
+      "textos": [
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «CÁTALOGOS DE CUENTAS» › Concepto «Nuevo concepto»",
+          "texto": "<b><i>Catálogo y contenido de la clave.</i></b>"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 1, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 2, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 3, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 4, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 5, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 6, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 7, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 8, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 9, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 10, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 11, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 12, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 13, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Marca «X» (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable» › renglón 14, columna 10 («9»)",
+          "texto": "X"
+        },
+        {
+          "regla": "Nota de tabla (valor de muestra, por decisión del operador)",
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable»",
+          "texto": "CALIFICACION PROMEDIO: 9 (MUY BUENO)."
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Ficha técnica de los Bienes</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Fotografías del bien</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Inspección Física</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Cotizaciones de los equipos y maquinarias con distribuidores diversos</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Ofertas de mercado en línea para maquinarias</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Sitios Web especializados</i></b>"
+        },
+        {
+          "regla": "Párrafo corto sin cifras (leyenda)",
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
+          "texto": "<b><i>•Libros de Costos paramétricos</i></b>"
+        }
+      ],
+      "rellenoPorUbicacion": [
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN A VALUAR» › Subbloque «DATOS DEL BIEN A VALUAR»",
+          "conceptos": 11,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN A VALUAR» › Subbloque «CARACTERÍSTICAS»",
+          "conceptos": 8,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «DATOS DEL BIEN A VALUAR» › Subbloque «DATOS DEL AVALÚO»",
+          "conceptos": 4,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CARATULA» › Bloque «CONCLUSION»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «ANTECEDENTES»",
+          "conceptos": 6,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «CÁTALOGOS DE CUENTAS»",
+          "conceptos": 7,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «DATOS DE IDENTIFICACIÓN DEL BIEN»",
+          "conceptos": 23,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «INFORMACIÓN LEGAL DEL BIEN»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «PROCESO DE INSPECCIÓN»",
+          "conceptos": 3,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «ENTORNO GENERAL DEL BIEN»",
+          "conceptos": 4,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.»",
+          "conceptos": 3,
+          "celdas": 66
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «CONSIDERACIONES GENERALES»",
+          "conceptos": 2,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «DEFINICIONES»",
+          "conceptos": 25,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «COMENTARIOS GENERALES, SUPUESTOS Y CONDICIONES LIMITANTES DEL AVALÚO»",
+          "conceptos": 6,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA»",
+          "conceptos": 1,
+          "celdas": 0
+        },
+        {
+          "ubicacion": "Sección «CONCLUSIÓN» › Bloque «CONCLUSIÓN DEL VALOR» › Subbloque «CONSIDERACIONES PREVIAS A LA CONCLUSION DE VALOR»",
+          "conceptos": 5,
+          "celdas": 0
+        }
+      ]
     },
     "porConsultar": [
       {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «DATOS» › Bloque «DATOS GENERALES» › Subbloque «CÁTALOGOS DE CUENTAS» › Concepto «Nuevo concepto»",
-        "detalle": "Texto fijo de 47 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «Datos Generales»",
-        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «Datos de identificación del Bien»",
-        "detalle": "9 de 9 renglones con texto en 2 columnas; 9 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «ESTADO FÍSICO DEL BIEN»",
-        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
         "tipo": "Tabla con celdas escritas",
         "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «VIDA ÚTIL DEL BIEN»",
-        "detalle": "4 de 4 renglones con texto en 2 columnas; 4 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «ESTRUCTURA Y CHASIS»",
-        "detalle": "5 de 5 renglones con texto en 2 columnas; 5 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «MOTOR Y SISTEMA DE ENFRIAMIENTO»",
-        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «FRENOS Y SISTEMA DE SEGURIDAD»",
-        "detalle": "10 de 10 renglones con texto en 2 columnas; 10 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «INTERIORES»",
-        "detalle": "11 de 11 renglones con texto en 2 columnas; 11 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «MOTOR»",
-        "detalle": "6 de 6 renglones con texto en 2 columnas; 6 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN.» › Tabla «SISTEMA ELÉCTRICO»",
-        "detalle": "7 de 7 renglones con texto en 2 columnas; 7 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Tabla con celdas escritas",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable»",
-        "detalle": "14 de 14 renglones con texto en 12 columnas; 14 con texto en la primera columna, que se conserva como nombre del renglón (¿las demás celdas son de referencia?)."
-      },
-      {
-        "tipo": "Notas de tabla",
-        "ubicacion": "Sección «DATOS» › Bloque «REPORTE DE INSPECCIÓN FÍSICA DEL BIEN» › Subbloque «CALIFICACIÓN DEL ESTADO DE CONSERVACIÓN DEL BIEN» › Tabla «Tabla configurable»",
-        "detalle": "1 nota(s) impresas con la tabla («Fuente: …»)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 42 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 35 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 32 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 84 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 59 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 40 caracteres (¿leyenda o redacción de la plantilla?)."
-      },
-      {
-        "tipo": "Párrafo",
-        "ubicacion": "Sección «CONSIDERACIONES» › Bloque «CONSIDERACIONES PREVIAS AL AVALÚO» › Subbloque «FUENTES DE INFORMACIÓN Y CONSULTA» › Concepto «sin título»",
-        "detalle": "Texto fijo de 44 caracteres (¿leyenda o redacción de la plantilla?)."
+        "detalle": "3 celda(s) con texto vaciadas de 4 renglones en 2 columnas (cifras, valores de muestra o tabla de referencia)."
       }
     ],
     "caracteresRaros": [],
     "textosConservadosPorCampo": {
       "title": 88,
       "label": 231,
+      "value": 119,
       "titleStyle": 1,
       "sectionLabel": 20,
       "contentLayout.rows[].columns[].conceptPresentation.mode": 21,
@@ -151,24 +276,36 @@
       "pageBreak": 2,
       "customUnit": 2,
       "rows[].cells.col-concepto-tbl-mx7whemf-06jj.value": 4,
+      "rows[].cells.col-dato-tbl-mx7whemf-06jj.value": 2,
       "schema.frame": 11,
       "schema.rules": 11,
       "schema.widthMode": 1,
       "schema.headerGroups[].title": 10,
       "name": 76,
+      "rows[].cells.col-dato-tbl-mx7wix4h-ql1a.value": 9,
       "rows[].cells.col-concepto-tbl-mx7wix4h-ql1a.value": 9,
+      "rows[].cells.col-dato-tbl-mx7x82xm-8see.value": 5,
       "rows[].cells.col-concepto-tbl-mx7x82xm-8see.value": 5,
       "rows[].cells.col-concepto-tbl-mx7x8s4c-urmd.value": 4,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.format.unit": 1,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.format.customUnit": 1,
       "rows[].cells.col-dato-tbl-mx7x8s4c-urmd.formula.expression.operator": 1,
+      "rows[].cells.col-dato-tbl-mx7xghw0-duax.value": 5,
       "rows[].cells.col-concepto-tbl-mx7xghw0-duax.value": 5,
+      "rows[].cells.col-dato-tbl-mx7xgi2z-9ccn.value": 11,
       "rows[].cells.col-concepto-tbl-mx7xgi2z-9ccn.value": 11,
+      "rows[].cells.col-dato-tbl-mx7xgi8w-syui.value": 10,
       "rows[].cells.col-concepto-tbl-mx7xgi8w-syui.value": 10,
+      "rows[].cells.col-dato-tbl-mx7xgif4-3ee8.value": 11,
       "rows[].cells.col-concepto-tbl-mx7xgif4-3ee8.value": 11,
+      "rows[].cells.col-dato-tbl-mx7xgikg-jjsl.value": 6,
       "rows[].cells.col-concepto-tbl-mx7xgikg-jjsl.value": 6,
+      "rows[].cells.col-dato-tbl-mx7xgiwx-y1nj.value": 7,
       "rows[].cells.col-concepto-tbl-mx7xgiwx-y1nj.value": 7,
+      "rows[].cells.col-7-mx6quuw3.value": 14,
       "rows[].cells.col-concepto-tbl-mx6qu2yi-nz26.value": 14,
+      "schema.notes[].text": 1,
+      "schema.notes[].position": 1,
       "layoutSpan": 2
     }
   },
@@ -312,75 +449,75 @@
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-1",
                     "label": "Tipo de máquina / equipo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-2",
                     "label": "Marca",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-2-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-3",
                     "label": "Modelo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-3-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-4",
                     "label": "Matrícula",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-4-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-5",
                     "label": "No. de serie chasis",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-6",
                     "label": "No. de serie motor",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-6-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-7",
                     "label": "Año de fabricación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-7-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-8",
                     "label": "País de origen",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-8-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-9",
                     "label": "Potencia (HP/kW)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-9-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-10",
                     "label": "Odómetro",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-10-value"
                   },
                   {
                     "id": "caratula-block-1-datos-del-vehiculo-concept-11",
                     "label": "Ubicación del bien",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-11-value"
                   }
@@ -633,54 +770,54 @@
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-1",
                     "label": "Color",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-2",
                     "label": "Submarca",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-3",
                     "label": "Tracción",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-3-value"
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-4",
                     "label": "Tipo de transmisión",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-4-value"
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-5",
                     "label": "Tipo de motor",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-5-value"
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-6",
                     "label": "Combustible",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-6-value"
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-7",
                     "label": "Componentes principales",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-7-value"
                   },
                   {
                     "id": "caratula-block-3-caracteristicas-del-vehiculo-concept-8",
                     "label": "Estado de conservación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   }
                 ],
@@ -813,7 +950,7 @@
                   {
                     "id": "caratula-block-4-datos-del-avaluo-concept-1",
                     "label": "Fecha de avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
@@ -825,21 +962,21 @@
                   {
                     "id": "caratula-block-4-datos-del-avaluo-concept-3",
                     "label": "Uso del avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-3-value"
                   },
                   {
                     "id": "caratula-block-4-datos-del-avaluo-concept-4",
                     "label": "Propósito del avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-4-value"
                   },
                   {
                     "id": "caratula-block-4-datos-del-avaluo-concept-5",
                     "label": "Lugar y fecha de solicitud",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-5-value"
                   }
@@ -1036,7 +1173,7 @@
               {
                 "id": "caratula-block-6-conclusion-concept-3",
                 "label": "Perito valuador",
-                "value": "",
+                "value": "________",
                 "enabled": true,
                 "valueKey": "caratula-block-6-conclusion-concept-3-value"
               }
@@ -1153,7 +1290,7 @@
                     "id": "99a096ce-d0e0-4f82-9e9f-c8236586977e",
                     "type": "text",
                     "label": "Lugar y fecha de solicitud",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "cc8fe928-93b7-4e8f-abc2-d8c246bacdb8-key",
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-5-value",
@@ -1205,7 +1342,7 @@
                     "id": "2287334c-f175-492e-addb-d0dd5bf42c29",
                     "type": "text",
                     "label": "Perito valuador",
-                    "value": "",
+                    "value": "________",
                     "enabled": true,
                     "labelKey": "74437871-e863-4d3f-8cdd-be803b34c916-key",
                     "valueKey": "caratula-block-6-conclusion-concept-3-value"
@@ -1224,7 +1361,7 @@
                     "id": "0267d62d-c3c6-4a4f-9c3e-e4d35ccefed7",
                     "type": "text",
                     "label": "Uso del avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "065a7e03-d3df-4a54-a354-c4e0510329a2-key",
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-3-value"
@@ -1233,7 +1370,7 @@
                     "id": "fe2b6706-f3f4-450a-aab8-6ebabacd81f5",
                     "type": "text",
                     "label": "Propósito del avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0210c816-bfad-47f8-a791-82fa6aa2bd40-key",
                     "valueKey": "caratula-block-4-datos-del-avaluo-concept-4-value"
@@ -1252,7 +1389,7 @@
                     "id": "ffe552aa-191d-402f-8f5a-62caa053a85d",
                     "type": "text",
                     "label": "Bien que se valúa",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "849530a7-f15b-4cf3-a32d-899a617f8303-key",
                     "valueKey": "252b4221-0c16-4475-9312-9aa9bedc43ab-key"
@@ -1261,7 +1398,7 @@
                     "id": "188aaa6d-4e6b-445c-bfd8-f27afc8d42d7",
                     "type": "text",
                     "label": "Domicilio donde se efectuó la inspección",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "4fc90e91-8534-4c3f-8978-5c8c0a2bb68a-key",
                     "valueKey": "2e5ac76a-c487-403c-983e-aad852fb3b54-key",
@@ -1479,7 +1616,7 @@
                     "id": "2bace484-9997-47ed-8075-4b1fd0d4a876",
                     "type": "text",
                     "label": "Empresa",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "a51eb479-ea08-4a21-8943-aab284d8e266-key",
                     "valueKey": "08ed573b-7e89-41ec-bc1f-c07a879132b3-key"
@@ -1488,7 +1625,7 @@
                     "id": "d082dd51-83a3-4cca-810d-1ee08d65ac12",
                     "type": "text",
                     "label": "N° Cuenta",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ed269d36-f471-4846-a678-b06eba42176f-key",
                     "valueKey": "cb119df4-61e9-4baa-8123-265954e54f99-key"
@@ -1497,7 +1634,7 @@
                     "id": "877a5be1-8dfb-45f2-9adc-8153d19685e9",
                     "type": "text",
                     "label": "Planta",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "ab65c9f9-abb2-43f8-af04-52e6ced93337-key",
                     "valueKey": "186f6884-f2fb-4ff4-9e1a-e528a1f3bc8b-key"
@@ -1506,7 +1643,7 @@
                     "id": "18bd00ec-a660-4c01-8ce4-f89d01a34eea",
                     "type": "text",
                     "label": "Departamento",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b9987e45-c756-4f2a-9956-d1507c96ff6b-key",
                     "valueKey": "68e87b26-4e1c-4671-9bc1-8b8258a4e890-key"
@@ -1515,7 +1652,7 @@
                     "id": "fbf859dd-100b-45ff-a815-800e835636bf",
                     "type": "paragraph",
                     "label": "Nuevo concepto",
-                    "value": "",
+                    "value": "<b><i>Catálogo y contenido de la clave.</i></b>",
                     "enabled": true,
                     "labelKey": "33488f90-2d79-4e17-9715-6da57682ef44-key",
                     "valueKey": "c1a9cc20-82cd-44e0-beaa-917773a553c7-key"
@@ -1524,7 +1661,7 @@
                     "id": "02c87b8f-9cc2-4fd7-90e0-db0d2ef25e9b",
                     "type": "text",
                     "label": "Consecutivo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "bfcf3ad2-ad4d-404b-aace-72ba4d2555d5-key",
                     "valueKey": "4977d6a5-2b01-4060-b1c8-fd10cb7009ca-key"
@@ -1533,7 +1670,7 @@
                     "id": "5bc15c06-9458-49e5-ab98-3082543d9c95",
                     "type": "text",
                     "label": "Fecha",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f640cd7f-f3c1-4388-ad25-e5214be2506a-key",
                     "valueKey": "2377315f-3c23-41af-b747-0da53aaf9f49-key"
@@ -1542,7 +1679,7 @@
                     "id": "b5e4c7b3-f1fd-4cb4-a6f6-5984051a4429",
                     "type": "text",
                     "label": "CLAVE",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7d2c6add-8bd5-41f1-b77a-09cef99abd50-key",
                     "valueKey": "6b616513-6a5d-4e4f-8b56-cf9a4e153598-key"
@@ -1668,7 +1805,7 @@
                     "id": "616aa4c6-7fc9-4a96-ba32-c5c14139211a",
                     "type": "text",
                     "label": "Odómetro",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "6acfe284-8eb4-41f5-b0c1-d4258ddb25f3-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-10-value"
@@ -1677,7 +1814,7 @@
                     "id": "d9b4a06a-83ae-47a9-a8bf-2ef815f9c762",
                     "type": "text",
                     "label": "Componentes principales",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "bb9dd1a3-4c91-4101-a048-056dac36e26a-key",
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-7-value",
@@ -1698,7 +1835,7 @@
                     "id": "732f144a-5306-440a-9da4-42143677a9d8",
                     "type": "text",
                     "label": "Ubicación del bien",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "dff18961-7b11-45c6-adc6-a1cd3e9e0dda-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-11-value",
@@ -1719,7 +1856,7 @@
                     "id": "274b8974-ee2f-4da0-b46f-162d0755c347",
                     "type": "text",
                     "label": "Tipo de transmisión",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c72c72c6-a856-462c-a790-d76224fcaa93-key",
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-4-value"
@@ -1728,7 +1865,7 @@
                     "id": "7f1501c2-bd17-4254-9846-eede2b31fc1b",
                     "type": "text",
                     "label": "Combustible",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "201969f5-daf5-45ba-975f-8d851515d6dd-key",
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-6-value",
@@ -1738,7 +1875,7 @@
                     "id": "3f67ba47-98ca-44af-ba09-34fc0f68c0ac",
                     "type": "text",
                     "label": "Tracción",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "521dffcb-8fcf-47d1-8744-9ec917daa8e5-key",
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-3-value"
@@ -1747,7 +1884,7 @@
                     "id": "3e15ccc8-840d-47bc-9023-7da6da98eba5",
                     "type": "text",
                     "label": "Tipo de tracción",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "10213473-a2a8-465f-8003-46ef1c09967e-key",
                     "valueKey": "23efa4d4-0c05-4855-a77d-21b135adde31-key"
@@ -1756,7 +1893,7 @@
                     "id": "86ab46a6-19d0-4477-88dd-c98faca7bc4c",
                     "type": "text",
                     "label": "Tipo de Motor",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c01ada23-3fef-41fb-a27d-28fe1de67609-key",
                     "valueKey": "caratula-block-3-caracteristicas-del-vehiculo-concept-5-value",
@@ -1766,7 +1903,7 @@
                     "id": "8f7d5de5-d9ec-41df-a3f9-601ebb8cfd45",
                     "type": "text",
                     "label": "N° de puertas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "39a5bab4-cfa1-4f47-a32c-2213dd615df1-key",
                     "valueKey": "ddda2890-804d-4385-b4c7-20a2d8d831c0-key"
@@ -1785,7 +1922,7 @@
                     "id": "55a84e24-613d-4dce-9fab-7f0d33b47e85",
                     "type": "text",
                     "label": "Proveedor",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d7b17388-e92d-46ce-b00f-b9d9a3c65bfd-key",
                     "valueKey": "b5bebe22-43d1-4c2d-82f5-03dcd9b8df57-key",
@@ -1796,7 +1933,7 @@
                     "id": "88550e1f-4c1c-468e-9ae1-8ecc1869c20a",
                     "type": "text",
                     "label": "Tipo de mercado para los activos valuados",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f63803eb-aae6-4ea9-b1df-2396fcc1760c-key",
                     "valueKey": "4afc4c56-ff0c-44b6-b5d6-acc31f3fcf1d-key",
@@ -1808,7 +1945,7 @@
                     "id": "a791a131-33d5-46b8-a40f-329f9a47167e",
                     "type": "text",
                     "label": "Tipo de máquina",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5d050231-9974-44a9-a778-9092ebe03a80-key",
                     "valueKey": "e4743b8d-8b26-4bc4-88b9-83f8d70f06ce-key"
@@ -1817,7 +1954,7 @@
                     "id": "fe5bcc05-7a52-4385-b90d-243fe04b2726",
                     "type": "text",
                     "label": "Marca",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "074c61a0-ee4c-4add-9a73-93b19570ed56-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-2-value"
@@ -1826,7 +1963,7 @@
                     "id": "b21bf467-16e4-48ec-bfa9-d960ef843bf6",
                     "type": "text",
                     "label": "Modelo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "eb4cdbe1-fd67-4925-96f2-54695143558a-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-3-value"
@@ -1835,7 +1972,7 @@
                     "id": "b6a422dd-2b5c-4966-afb2-eaa4ae5aa6cd",
                     "type": "text",
                     "label": "País de origen",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7cadfb78-274e-427d-8e37-33babf4c4d6d-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-8-value"
@@ -1844,7 +1981,7 @@
                     "id": "c7f9da27-4f23-4d01-a48c-1fab6cb62e4b",
                     "type": "text",
                     "label": "Año de fabricación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f383ec90-301d-42a2-9504-5a56779160af-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-7-value"
@@ -1853,7 +1990,7 @@
                     "id": "9f005e3f-99d9-4baf-8d2a-635248eda74a",
                     "type": "text",
                     "label": "Potencia (HP/kW)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "8241d522-ba1a-4e5a-83bf-d3c4dcf0023a-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-9-value"
@@ -1862,7 +1999,7 @@
                     "id": "be716747-ed34-41dd-bf80-3f7cdf2aa02d",
                     "type": "text",
                     "label": "Color actual",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d53023ce-f353-45a4-9142-ddb3797394e8-key",
                     "valueKey": "500310bd-6f25-4bf7-997b-dbb931da5a85-key"
@@ -1871,7 +2008,7 @@
                     "id": "ef7a0863-b94d-4cb4-bcd4-d378183152a0",
                     "type": "text",
                     "label": "Color de fábrica",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "38c245ee-bcd2-4120-aaa8-dd57ac20b0c0-key",
                     "valueKey": "f77d0ff9-3f7e-4306-9c33-b45686e0763c-key"
@@ -1880,7 +2017,7 @@
                     "id": "31ad4d76-2892-4005-98dd-ca6c256a049f",
                     "type": "text",
                     "label": "Serie / Línea",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "da15eff3-bd0e-46c1-96fa-ea13b61b9fe4-key",
                     "valueKey": "c5b9e546-1de9-491f-8432-1b3a5344269d-key"
@@ -1889,7 +2026,7 @@
                     "id": "647689c2-1035-4896-af5d-e74a8424e9e7",
                     "type": "text",
                     "label": "No. de serie (VIN)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f67da104-eab9-46ef-8ee6-8b1889684f2e-key",
                     "valueKey": "6eb46cd3-1c22-4567-9098-77c75417bd84-key",
@@ -1900,7 +2037,7 @@
                     "id": "57489400-ff32-478d-9a97-589e3c4dad01",
                     "type": "text",
                     "label": "No. de serie motor",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0e0a5405-ab0d-489e-857c-99bc92ce07c7-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-6-value"
@@ -1909,7 +2046,7 @@
                     "id": "e33252c8-aa7e-427a-b206-ebc95b054ca8",
                     "type": "text",
                     "label": "Matrícula",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b06fff7d-7228-4ed6-8008-6b67d0979738-key",
                     "valueKey": "caratula-block-1-datos-del-vehiculo-concept-4-value"
@@ -2270,7 +2407,7 @@
                     "id": "4383f429-d0c6-4be5-9687-03b7a1b67b35",
                     "type": "text",
                     "label": "N° Factura",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5e413fbe-a452-4031-91ef-27e008870979-key",
                     "valueKey": "15cf6ab0-7df9-4f98-b015-735f80cb2888-key"
@@ -2309,7 +2446,7 @@
                     "id": "fc887095-b456-476c-af27-f43b33749a0c",
                     "type": "text",
                     "label": "Estancia legal en el país",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "e726317c-16a7-4689-8c78-fdeee2bafff2-key",
                     "valueKey": "1f64b236-5794-4efb-bd28-21ca7f2ee51a-key"
@@ -2443,7 +2580,7 @@
                 "id": "b715bba5-5a34-4039-a2d9-f6a4ec28fb47",
                 "type": "text",
                 "label": "1",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "b8720c1f-0638-4990-9529-20b10848da3b-key",
                 "valueKey": "fbd8d7a5-fbf9-4c64-a19d-7d529f621602-key"
@@ -2452,7 +2589,7 @@
                 "id": "ba4790e9-18fd-4233-8ed5-04f3dfd6b217",
                 "type": "text",
                 "label": "2",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "55193c17-bf38-4e5a-ada0-0f45a152d93a-key",
                 "valueKey": "d2bc3da1-362a-4384-a0af-3e0dbbc0fe02-key"
@@ -2461,7 +2598,7 @@
                 "id": "f767ce75-5f38-4086-83a5-39bc6d59cb35",
                 "type": "text",
                 "label": "3",
-                "value": "",
+                "value": ".",
                 "enabled": true,
                 "labelKey": "f1909262-0a75-4a7e-b6bd-ac0a2863eb12-key",
                 "valueKey": "5f527b99-02ac-4aa7-bb68-3e06b26b7c5d-key"
@@ -2575,7 +2712,7 @@
                     "id": "71478273-3520-4a6e-b693-cf194bfcdcf4",
                     "type": "text",
                     "label": "Entorno en el que opera",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "00e4fd67-7320-422b-a874-e2beb35e7093-key",
                     "valueKey": "3d6b2c15-af6f-4c5a-8225-76b4d0a4e5df-key"
@@ -2584,7 +2721,7 @@
                     "id": "90610a89-9616-4386-8ceb-32e5ca6bb7a5",
                     "type": "text",
                     "label": "Giro",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b23e2dee-f1f4-4751-8dab-51aad3fc7915-key",
                     "valueKey": "b0c41b1b-b45e-4966-ae81-d73f1af14e6e-key"
@@ -2593,7 +2730,7 @@
                     "id": "df90ea18-291a-4f23-bed4-43409bd5bbf3",
                     "type": "text",
                     "label": "Impacto Ambiental",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "54b13ca1-e36c-4c75-a7d0-27811484339a-key",
                     "valueKey": "e029c7db-7833-4333-9d15-b0b4f2c14076-key"
@@ -2602,7 +2739,7 @@
                     "id": "6867542a-5889-41de-b2fb-08e65438c871",
                     "type": "text",
                     "label": "Capacidad utilizada",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d342daf9-1819-4c56-852a-37a7a4dc8f42-key",
                     "valueKey": "d7f1b116-9b43-497d-959d-e1d5096aaaa7-key"
@@ -2709,7 +2846,7 @@
                         "cells": {
                           "col-dato-tbl-mx7whemf-06jj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7whemf-06jj": {
                             "kind": "value",
@@ -2722,7 +2859,7 @@
                         "cells": {
                           "col-dato-tbl-mx7whemf-06jj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7whemf-06jj": {
                             "kind": "value",
@@ -2782,7 +2919,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2795,7 +2932,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2808,7 +2945,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2821,7 +2958,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2834,7 +2971,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2847,7 +2984,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2860,7 +2997,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2873,7 +3010,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2886,7 +3023,7 @@
                         "cells": {
                           "col-dato-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7wix4h-ql1a": {
                             "kind": "value",
@@ -2940,7 +3077,7 @@
                         "cells": {
                           "col-dato-tbl-mx7x82xm-8see": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
@@ -2953,7 +3090,7 @@
                         "cells": {
                           "col-dato-tbl-mx7x82xm-8see": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
@@ -2966,7 +3103,7 @@
                         "cells": {
                           "col-dato-tbl-mx7x82xm-8see": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
@@ -2979,7 +3116,7 @@
                         "cells": {
                           "col-dato-tbl-mx7x82xm-8see": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
@@ -2992,7 +3129,7 @@
                         "cells": {
                           "col-dato-tbl-mx7x82xm-8see": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7x82xm-8see": {
                             "kind": "value",
@@ -3171,7 +3308,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xghw0-duax": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
@@ -3184,7 +3321,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xghw0-duax": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
@@ -3197,7 +3334,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xghw0-duax": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
@@ -3210,7 +3347,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xghw0-duax": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
@@ -3223,7 +3360,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xghw0-duax": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xghw0-duax": {
                             "kind": "value",
@@ -3277,7 +3414,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3290,7 +3427,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3303,7 +3440,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3316,7 +3453,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3329,7 +3466,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3342,7 +3479,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3355,7 +3492,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3368,7 +3505,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3381,7 +3518,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3394,7 +3531,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3407,7 +3544,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi2z-9ccn": {
                             "kind": "value",
@@ -3461,7 +3598,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3474,7 +3611,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3487,7 +3624,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3500,7 +3637,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3513,7 +3650,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3526,7 +3663,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3539,7 +3676,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3552,7 +3689,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3565,7 +3702,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3578,7 +3715,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgi8w-syui": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgi8w-syui": {
                             "kind": "value",
@@ -3632,7 +3769,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3645,7 +3782,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3658,7 +3795,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3671,7 +3808,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3684,7 +3821,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3697,7 +3834,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3710,7 +3847,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3723,7 +3860,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3736,7 +3873,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3749,7 +3886,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3762,7 +3899,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgif4-3ee8": {
                             "kind": "value",
@@ -3821,7 +3958,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3834,7 +3971,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3847,7 +3984,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3860,7 +3997,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3873,7 +4010,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3886,7 +4023,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgikg-jjsl": {
                             "kind": "value",
@@ -3940,7 +4077,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -3953,7 +4090,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -3966,7 +4103,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -3979,7 +4116,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -3992,7 +4129,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -4005,7 +4142,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -4018,7 +4155,7 @@
                         "cells": {
                           "col-dato-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
-                            "value": ""
+                            "value": "."
                           },
                           "col-concepto-tbl-mx7xgiwx-y1nj": {
                             "kind": "value",
@@ -4080,7 +4217,7 @@
                     "id": "2bd4d5bb-61f3-4661-bf47-9c2796f757a5",
                     "type": "text",
                     "label": "CLAVE",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "fecaec56-e336-4263-a171-7e1a5c9a920d-key",
                     "valueKey": "3d94e386-ecf8-4826-908b-495033930682-key"
@@ -4089,7 +4226,7 @@
                     "id": "7c40f784-4aa8-4567-9ef4-2895523ba6c2",
                     "type": "text",
                     "label": "Clasificación del bien",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "e70f284b-752e-47c4-a883-a05f5ff79c55-key",
                     "valueKey": "db292a87-f000-4537-9114-6ce258ec61ba-key",
@@ -4100,7 +4237,7 @@
                     "id": "7da1a033-630d-4ed4-847e-87cdc8bec39c",
                     "type": "text",
                     "label": "Observaciones",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "1195ce68-3edd-4e6f-bd39-0286252b653f-key",
                     "valueKey": "1f85d438-bdb9-469f-96e0-59087c79d467-key"
@@ -4328,7 +4465,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4381,7 +4518,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4434,7 +4571,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4487,7 +4624,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4540,7 +4677,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4593,7 +4730,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4646,7 +4783,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4699,7 +4836,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4752,7 +4889,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4805,7 +4942,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4858,7 +4995,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4911,7 +5048,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -4964,7 +5101,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -5017,7 +5154,7 @@
                           },
                           "col-7-mx6quuw3": {
                             "kind": "value",
-                            "value": ""
+                            "value": "X"
                           },
                           "col-8-mx6quvmz": {
                             "kind": "value",
@@ -5046,7 +5183,13 @@
                     "schema": {
                       "frame": "none",
                       "rules": "none",
-                      "zones": []
+                      "zones": [],
+                      "notes": [
+                        {
+                          "text": "CALIFICACION PROMEDIO: 9 (MUY BUENO).",
+                          "position": "bottom"
+                        }
+                      ]
                     },
                     "columns": [
                       {
@@ -6774,13 +6917,13 @@
                   {
                     "id": "72a62190-a6b7-4f1e-bedd-62f2995aead6",
                     "label": "Criterio técnico",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "935f177f-c197-4b4d-b6b7-26d8f099c12f",
                     "label": "Fundamento legal",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   }
                 ],
@@ -6825,7 +6968,7 @@
                     "id": "d46b4b9c-9703-4632-8b4a-20d71a231177",
                     "type": "longText",
                     "label": "Bien Mueble",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b1093a40-acc1-4a64-ab77-7124ab74dd1f-key",
                     "valueKey": "a2220c6e-2fbd-4537-81c9-ad790171fe54-key"
@@ -6834,7 +6977,7 @@
                     "id": "5b643a6c-e456-4b70-94be-f4d040d405e2",
                     "type": "longText",
                     "label": "Maquinaria",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "5e684c92-75f8-42a6-82de-bed9d3be6d56-key",
                     "valueKey": "51f8f7ef-bdcb-4d32-89f5-0d89dbc71d2c-key"
@@ -6843,7 +6986,7 @@
                     "id": "2f96620d-ac77-4cfc-a9e6-dd7b815fc8bf",
                     "type": "longText",
                     "label": "Equipo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f53e6025-4b82-427e-acdd-6f5c399c7bf9-key",
                     "valueKey": "d133e661-e798-4ad0-a058-e021641b3270-key"
@@ -6852,7 +6995,7 @@
                     "id": "21ab280d-6002-4e75-9797-808106b0e687",
                     "type": "longText",
                     "label": "Vida Útil Total",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "edd2c447-9a52-4c91-a2b0-3a6277f11807-key",
                     "valueKey": "b0377f90-032e-46b1-810b-e015a0b6901f-key",
@@ -6863,7 +7006,7 @@
                     "id": "50023ed2-c27e-4c31-a771-7475a2ac6649",
                     "type": "longText",
                     "label": "Vida Útil Remanente",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "cd354839-2d4a-4176-828b-392262710bee-key",
                     "valueKey": "411840f1-a23f-409c-9fec-48bb0177616c-key"
@@ -6872,7 +7015,7 @@
                     "id": "9429b3fa-59c7-44c9-b720-f997ffee1d3e",
                     "type": "longText",
                     "label": "Enfoque de Costos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0fc68918-e61e-4771-ae72-c5ff6455434f-key",
                     "valueKey": "d62a7e92-3b45-460f-8356-b89568393ad7-key"
@@ -6881,7 +7024,7 @@
                     "id": "d9f90d1e-4216-496d-b25b-b6711ad53cc1",
                     "type": "longText",
                     "label": "Valor Físico",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "3af5cc9a-a4ed-41df-862d-4da24836372a-key",
                     "valueKey": "60c2befa-5a3f-4408-ba47-687853357aa0-key"
@@ -6890,7 +7033,7 @@
                     "id": "03e7bd06-5ed2-44cc-8d99-55b4369b0563",
                     "type": "longText",
                     "label": "Enfoque de Mercado",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "839a6374-20d5-4365-8993-6b34ab5934fa-key",
                     "valueKey": "23d2215a-5d62-4fa4-a0ec-0809dab017ce-key"
@@ -6899,7 +7042,7 @@
                     "id": "0809c767-0649-46ca-aa20-657facf6e42a",
                     "type": "longText",
                     "label": "Valor comercial",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7175d294-3f22-49d9-943a-bfdf36b27bfd-key",
                     "valueKey": "3eacdecf-5014-4606-94c6-ba309868887a-key"
@@ -6908,7 +7051,7 @@
                     "id": "aa5187ed-f68e-4102-bf7d-30272083215c",
                     "type": "longText",
                     "label": "Enfoque de ingresos",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "97096e54-8788-4325-9353-b03066763b9e-key",
                     "valueKey": "08a55517-aaec-40a2-bd79-588d3dd8ec70-key"
@@ -6917,7 +7060,7 @@
                     "id": "2e2fbcab-ee82-4c6e-b587-753a71dd4e07",
                     "type": "longText",
                     "label": "Valor de capitalización de rentas",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "1c6b6d08-c308-47cb-b68e-a347728fc4a8-key",
                     "valueKey": "d62904ca-bb4c-4ff9-8677-24e8ffd4d7ba-key"
@@ -6926,7 +7069,7 @@
                     "id": "5bbc8631-0626-44e2-b00a-b2407d41e2dc",
                     "type": "longText",
                     "label": "Valor de Adquisición",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "08412ca8-be57-4959-8514-13e2c2a48780-key",
                     "valueKey": "acae4bf5-d2e6-4b2d-813b-ff9a1dc422bf-key"
@@ -6935,7 +7078,7 @@
                     "id": "761a43b3-e724-477f-8be5-5c36a92a447e",
                     "type": "longText",
                     "label": "Depreciación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "4793f106-e60c-4c81-8a09-a64c505f9e5a-key",
                     "valueKey": "4054641a-b20f-4275-af5d-70d398d0e2d2-key"
@@ -6944,7 +7087,7 @@
                     "id": "b4ad03c5-5e3e-43f9-97ce-d1aa86348459",
                     "type": "longText",
                     "label": "Depreciación física",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d8aff2fe-2b27-4b1c-b749-2b6091602091-key",
                     "valueKey": "18360a7f-d017-406b-8600-9811f91765df-key"
@@ -6953,7 +7096,7 @@
                     "id": "33b01c18-0d69-4144-b7e7-bbe7b67afbc3",
                     "type": "longText",
                     "label": "Depreciación por obsolescencia funcional",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d5fb0ecd-4eca-4254-8f34-0fb01e81da2d-key",
                     "valueKey": "7b767c49-1d96-44f9-b980-9deb59550db9-key"
@@ -6962,7 +7105,7 @@
                     "id": "f467401b-1eeb-464e-9d33-4fc00e1c577f",
                     "type": "longText",
                     "label": "Depreciación por obsolescencia económica",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "489db7d0-9462-4421-90a6-046a7076aff9-key",
                     "valueKey": "72397400-975b-4de6-850a-0dbb819fa4e7-key"
@@ -6971,7 +7114,7 @@
                     "id": "bc301458-772c-4900-bb08-c46685d44efb",
                     "type": "longText",
                     "label": "Valor de Reposición Nuevo (V.R.N.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "7562a622-583c-4230-91c5-4b1c0ffbb194-key",
                     "valueKey": "c0b785a8-70b3-4338-a410-abdc4cf7a4a6-key"
@@ -6980,7 +7123,7 @@
                     "id": "139ce2c0-3a17-4063-b150-2d6d74280fe9",
                     "type": "longText",
                     "label": "Valor de Rescate",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "f60cd4cf-9bac-45fa-8fca-de84ea02b3ca-key",
                     "valueKey": "0cca1f0d-8155-4b3f-929d-e51b58b69f20-key"
@@ -6989,7 +7132,7 @@
                     "id": "f99033dd-6113-46d1-94f8-5ea7ea965a4a",
                     "type": "longText",
                     "label": "Valor Neto de Reposición (V.N.R.).",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "d4cc0029-1899-4b40-a0b8-5a02ceb8d34a-key",
                     "valueKey": "d57d1da8-4d2e-46f9-a55d-4f1842f4c291-key"
@@ -6998,7 +7141,7 @@
                     "id": "a25b35e6-2941-42cf-9440-c56fb5381829",
                     "type": "longText",
                     "label": "Valor de liquidación ordenada (V.L.O.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "0859ee80-8e57-4f0c-8fcc-696eb8150fdb-key",
                     "valueKey": "83fc0d9a-0bd0-4abe-9a26-0af5892ca400-key"
@@ -7007,7 +7150,7 @@
                     "id": "6afa80d0-88ca-47ba-951f-aa888dacbcd0",
                     "type": "longText",
                     "label": "Valor de liquidación forzada (V.L.F.)",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "92f0215f-ef3d-4890-9f3e-13a238ef5b5f-key",
                     "valueKey": "c16ad092-5c74-4103-af28-46f47aa01073-key"
@@ -7016,7 +7159,7 @@
                     "id": "bd08a68f-735c-4433-b0c7-025b9da39bc9",
                     "type": "longText",
                     "label": "Factor de Negociación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "c966a43d-3d35-4c70-9106-f6c10875be59-key",
                     "valueKey": "502b699a-6719-4e50-b4f5-bd7f1e01e84b-key"
@@ -7025,7 +7168,7 @@
                     "id": "a20fd1bb-6761-4c37-9a5c-211c8f410361",
                     "type": "longText",
                     "label": "Factor de Edad",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "cff5b1d1-ef47-4710-b613-feb709dfd250-key",
                     "valueKey": "b36b9eea-a504-4c11-b4a2-2cbc89a11934-key"
@@ -7034,7 +7177,7 @@
                     "id": "d81cf80a-bf5c-4c14-88d1-9dfc2cd2ec97",
                     "type": "longText",
                     "label": "Factor de Obsolescencia",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "b24ed5bf-6f58-4276-a859-c3a5e2cef9cb-key",
                     "valueKey": "1d46498f-6e28-4f2e-948a-44011eb30a9c-key"
@@ -7043,7 +7186,7 @@
                     "id": "984e1971-df46-4e34-ba3a-e9a3f806fcc4",
                     "type": "longText",
                     "label": "Factor de Conservación",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "9659c71e-9d4a-4f42-a2e1-6477c9ce3e3d-key",
                     "valueKey": "d1095af0-bf1d-494b-bba9-308aa8d8df96-key"
@@ -7416,37 +7559,37 @@
                   {
                     "id": "97a7ce1c-e366-4e45-94f4-81438c2b7290",
                     "label": "1",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "7613c533-4910-40ea-9db3-8351d3fc79f4",
                     "label": "2",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "d3d8507b-657b-4857-a4e0-13b98a1f60d5",
                     "label": "3",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "7f654757-ce85-4617-b39f-6f700b5f9c27",
                     "label": "4",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "8209da34-9603-4cf0-b07a-334ecf6298c1",
                     "label": "5",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "d1991f75-e12c-41d1-b48c-c61f30a4f077",
                     "label": "6",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   }
                 ],
@@ -7552,7 +7695,7 @@
                     "id": "cf7c67cb-2bf0-4a67-bbc2-d22cbae87798",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Ficha técnica de los Bienes</i></b>",
                     "enabled": true,
                     "labelKey": "8fa3d55e-d598-48ff-b0a0-ca9fe0bbf5c9-key",
                     "valueKey": "8f5ff37d-093d-48ab-a0d8-e101431333c0-key"
@@ -7561,7 +7704,7 @@
                     "id": "d77ed3d1-acbe-49ee-855f-98ac08f9c2d7",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Fotografías del bien</i></b>",
                     "enabled": true,
                     "labelKey": "a1833bda-050f-47a0-80e8-91034d5d4b3b-key",
                     "valueKey": "07278e88-01fd-4a15-9ba1-bf566b98c322-key"
@@ -7570,7 +7713,7 @@
                     "id": "ef58143c-a0b4-4ba2-9758-f2f357882b4e",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Inspección Física</i></b>",
                     "enabled": true,
                     "labelKey": "e6a8ec2c-7576-47f8-80de-df3da68a8236-key",
                     "valueKey": "1bb7d91d-bbea-4b44-a698-5f03a0f832f2-key"
@@ -7579,7 +7722,7 @@
                     "id": "7b0bd76b-fc02-4d37-938a-db3a2b5e2aa7",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Cotizaciones de los equipos y maquinarias con distribuidores diversos</i></b>",
                     "enabled": true,
                     "labelKey": "8b4fe76f-7303-40f1-a984-361fbe3e9730-key",
                     "valueKey": "f69f2b4d-9774-44ef-a2c5-38c790f3299e-key"
@@ -7588,7 +7731,7 @@
                     "id": "6dbafe4f-6bf1-427a-b1a6-afefaf0e6070",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Ofertas de mercado en línea para maquinarias</i></b>",
                     "enabled": true,
                     "labelKey": "8bcf8b2a-a849-4e1c-b8b4-a76d4de34b77-key",
                     "valueKey": "5386286a-6026-41d4-8e80-c849d99df456-key"
@@ -7597,7 +7740,7 @@
                     "id": "92c2bdff-0261-432d-9a6a-2f8d9091fb4c",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Sitios Web especializados</i></b>",
                     "enabled": true,
                     "labelKey": "bd103b5e-74f1-497d-baec-fcf2f6682cf2-key",
                     "valueKey": "d24cf541-945b-4ee0-a8f5-59dac827233c-key"
@@ -7606,7 +7749,7 @@
                     "id": "ea8c69cc-3b25-455a-b52b-bcfd03c3d865",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": "<b><i>•Libros de Costos paramétricos</i></b>",
                     "enabled": true,
                     "labelKey": "8e7c4e91-3ec2-4202-abaf-e4c281675557-key",
                     "valueKey": "e0bd0879-50e7-4adb-9cf0-0cd2f8803ebc-key"
@@ -7615,7 +7758,7 @@
                     "id": "30102493-cdba-44b8-b96f-4e75faf1a2ba",
                     "type": "paragraph",
                     "label": "",
-                    "value": "",
+                    "value": ".",
                     "enabled": true,
                     "labelKey": "04c33673-9945-4e3d-ba13-7534138b891d-key",
                     "valueKey": "22d39e34-8a16-4c29-8efd-2b9c39f26920-key",
@@ -9064,31 +9207,31 @@
                   {
                     "id": "conclusiones-como-se-concluye-concept-2",
                     "label": "Observaciones finales",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-3",
                     "label": "Limitaciones",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-1",
                     "label": "Declaración del valuador",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-2",
                     "label": "Alcance del avalúo",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   },
                   {
                     "id": "conclusiones-block-2-declaraciones-y-certificacion-concept-4",
                     "label": "Fecha de emisión",
-                    "value": "",
+                    "value": ".",
                     "enabled": true
                   }
                 ],
