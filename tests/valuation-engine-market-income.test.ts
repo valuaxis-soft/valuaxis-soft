@@ -47,6 +47,9 @@ test("Arandas land comparables: homologated values, mean, dispersion and value 1
   result.homologation.comparables.forEach((row, index) => close(row.homologatedUnitValue, expected[index], `T${42 + index}`));
   close(result.homologation.stats.mean, 8353.341571216495, "T48");
   close(result.homologation.stats.dispersion, 1.4086928282510671, "AC41");
+  // The median of T42:T46 is T46 (8,240.12), the third of the five in order; the memory lists it after the mean.
+  close(trace.find("mercado.medianaHomologada")?.value, 8240.11660087256, "MEDIANA(T42:T46)");
+  assert.equal(trace.steps.findIndex((step) => step.key === "mercado.medianaHomologada"), trace.steps.findIndex((step) => step.key === "mercado.promedioHomologado") + 1);
   close(trace.find("mercado.subtotal")?.value, 1528020, "T53");
   assert.equal(result.value, 1528000, "T55");
   assert.equal(result.adoptedOutsideLimits, false);
@@ -70,6 +73,10 @@ test("TU and TU_OFICIAL: the inverted surface factor changes every homologated v
   [4803.104531517685, 5239.585166157542, 5186.8840093717745, 5393.420090228196]
     .forEach((expected, index) => close(official.homologation.comparables[index].homologatedUnitValue, expected, `TU_OFICIAL T${42 + index}`));
   close(tu.homologation.stats.mean, 6840.112760228073, "TU T48");
+  // Four values: the median is the mean of the two in the middle, T44 and T45.
+  const tuTrace = new Trace();
+  computeMarketApproach(input, EXCEL_PROFILES.TU, tuTrace);
+  close(tuTrace.find("mercado.medianaHomologada")?.value, (6796.740815160409 + 6869.674358330001) / 2, "TU MEDIANA(T42:T45)");
   close(official.homologation.stats.mean, 5155.748449318799, "TU_OFICIAL T48");
   assert.equal(tu.value, 1120000);
   // The book adopts 7,000 by hand: more than 30 % above what TU_OFICIAL homologates.

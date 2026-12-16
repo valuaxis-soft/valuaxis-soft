@@ -137,6 +137,14 @@ export function homologate(
     inputs: Object.fromEntries(comparables.map((comparable) => [comparable.id, comparable.homologatedUnitValue])),
     value: stats.mean,
   });
+  // The dictamen prints it beside the mean, and the adopted value's ±30 % reads it: the memory shows it too (16 Dec 2026).
+  trace.record({
+    key: `${keyPrefix}.${HOMOLOGATED_MEDIAN_STEP}`,
+    label: "Valor unitario homologado mediana",
+    formula: "mediana de los valores homologados",
+    inputs: Object.fromEntries(comparables.map((comparable) => [comparable.id, comparable.homologatedUnitValue])),
+    value: stats.median,
+  });
   trace.record({
     key: `${keyPrefix}.dispersion`,
     label: "Dispersión final (máximo / mínimo de los valores homologados)",
@@ -153,6 +161,9 @@ export function homologate(
   });
   return { comparables, stats };
 }
+
+/** The step of the homologated median, by the end of its key: a memory issued before print rules 14 does not list it. */
+export const HOMOLOGATED_MEDIAN_STEP = "medianaHomologada";
 
 /** The statistics of homologated values (`values`) and of the offers they come from (`offers`); a machinery market reads them too. */
 export function describe(values: number[], offers: number[]): HomologationStats {

@@ -26,7 +26,8 @@ import type { ConclusionCalculationDto } from "../calculation/conclusion-types";
 import { CONCLUSION_PERCENT_FIELDS, canConclude, conclusionEngineConfig, conclusionInput, methodSource, summarySourceLabel } from "../calculation/conclusion-types";
 import { roundDecimal } from "../calculation/free-formula";
 import { INCOME_PERCENT_FIELDS, incomeEngineConfig, toIncomeEngineInput, type IncomeCalculationDto } from "../calculation/income-types";
-import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto } from "../calculation/machinery-types";
+import { MACHINERY_OFFER_FIELDS, machineryFieldLabel } from "../calculation/machinery-market-columns";
+import { toMachineryCostEngineInput, toMachineryMarketEngineInput, type MachineryCalculationDto, type MachineryMarketDto } from "../calculation/machinery-types";
 import type { StatisticalCalculationDto } from "../calculation/statistical-types";
 import { statisticalRuns } from "./statistical-memory";
 import { isGeneratedBlock } from "../calculation/market-document";
@@ -49,7 +50,7 @@ import { ENGINE_VERSION, ROUNDING_OPTIONS } from "../engine/config";
 import { computeCostApproach } from "../engine/costs";
 import { computeIncomeApproach } from "../engine/income";
 import { computeMachineryCost, computeMachineryMarket } from "../engine/machinery";
-import { computeMarketApproach } from "../engine/market";
+import { HOMOLOGATED_MEDIAN_STEP, computeMarketApproach } from "../engine/market";
 import { Trace, type TraceStep } from "../engine/trace";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { getCanonicalSectionKey } from "../sections/section-registry";
@@ -559,6 +560,28 @@ function costTypedFormulas(cost: CostCalculationDto): MemoryCapturedFormula[] {
   ];
 }
 
+/** What the memory lists of each offer of a machinery market: what it is, its price, where it was found and its card's number. */
+const MACHINERY_OFFER_MEMORY_FIELDS = ["description", "brand", "model", "year", "date", "price", "company", "link"];
+
+/**
+ * The offers a machinery market was worked out with, as the memoria técnica
+ * lists the comparables of a real estate market: each with its source, its
+ * link and the number of its card in the firm's base when it has one (16 Dec
+ * 2026). Never the advertiser's name, phone or email. None without offers.
+ */
+export function machineryOffersMemoryTable(market: MachineryMarketDto): MemoryDataTable[] {
+  const offers = market.offers.filter((offer) => offer.ref.trim());
+  if (!offers.length) return [];
+  const keys = [...(offers.some((offer) => offer.folio) ? ["folio"] : []), ...MACHINERY_OFFER_MEMORY_FIELDS];
+  const fields = MACHINERY_OFFER_FIELDS.filter((field) => keys.includes(field.key)).sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
+  return [{
+    title: "Ofertas del mercado",
+    columns: ["REF.", ...fields.map((field) => machineryFieldLabel(market, field.key))],
+    rows: offers.map((offer) => [offer.ref, ...fields.map((field) => field.text(offer))]),
+    notes: [],
+  }];
+}
+
 /** The engine runs of a valuation, in the order of the document: markets, costs, income, conclusion. */
 export function engineRuns(calculations: MemoryCalculations, printVersion = CURRENT_PRINT_VERSION): EngineRun[] {
   const runs: EngineRun[] = [];
@@ -603,6 +626,8 @@ export function engineRuns(calculations: MemoryCalculations, printVersion = CURR
         sectionKey: "MERCADO_VENTA",
         captured: typedFormulas(machinery.market.formulas, machinery.market, { rows: { offers: refRow("Oferta", machinery.market.offers) } }),
         ...(input.ok ? run((trace) => computeMachineryMarket(input.input, trace)) : { trace: null, pending: input.reason }),
+        // Its offers, with their link and card: print rules 14.
+        ...(printsWith(printVersion, 14) ? { tables: machineryOffersMemoryTable(machinery.market) } : {}),
       });
     }
   } else if (calculations.cost?.configured) {
@@ -717,7 +742,9 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
   const storedByKey = new Map(input.stored.map((run) => [run.key, run]));
   const approaches = engineRuns(input.calculations, input.printVersion).map((engine): MemoryApproach => {
     const stored = storedByKey.get(engine.key);
-    const steps = engine.trace?.steps.map((step) => memoryStep(input.issued ? issuedStep(step) : step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
+    // The homologated median is a step since print rules 14: a memory issued before does not gain it.
+    const traced = engine.trace?.steps.filter((step) => printsWith(input.printVersion ?? CURRENT_PRINT_VERSION, 14) || !step.key.endsWith(`.${HOMOLOGATED_MEDIAN_STEP}`));
+    const steps = traced?.map((step) => memoryStep(input.issued ? issuedStep(step) : step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
     return {
       key: engine.key,
       title: engine.title,
