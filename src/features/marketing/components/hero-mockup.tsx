@@ -20,8 +20,8 @@ const delay = (base: number, index = 0): CSSProperties =>
   ({ ["--vx-base" as string]: `${base}ms`, ["--vx-i" as string]: index }) as CSSProperties;
 
 /**
- * The product as a picture: an appraisal open on the market approach. It
- * renders finished; `LandingMotion` replays it (`data-vx-step`, see
+ * The product as a picture: an appraisal open on the market approach, under
+ * the four steps of «Cómo funciona». It renders finished; `LandingMotion` replays it (`data-vx-step`, see
  * `hero-cycle.ts`) with a pause button for WCAG 2.2.2.
  */
 export function HeroMockup() {
@@ -31,7 +31,7 @@ export function HeroMockup() {
         role="img"
         aria-label="Maqueta de Valuaxis Soft: homologación de cuatro comparables de terreno con un valor concluido de 3,482,000 pesos."
       >
-        <div className="overflow-hidden rounded-2xl bg-card text-card-foreground shadow-float ring-1 ring-white/10">
+        <div className="overflow-hidden rounded-2xl bg-card text-card-foreground shadow-float ring-1 ring-border">
           <div className="flex items-center gap-3 border-b bg-muted/60 px-4 py-2.5">
             <span className="flex gap-1.5" aria-hidden="true">
               <span className="size-2.5 rounded-full bg-[oklch(0.75_0.12_30)]" />
@@ -191,9 +191,9 @@ export function HeroMockup() {
         data-vx-hero-toggle=""
         data-state="playing"
         aria-label="Pausar la animación"
-        className="group/toggle absolute right-0 -bottom-14 flex size-11 items-center justify-center rounded-full text-ink-foreground/80 outline-none hover:text-ink-foreground focus-visible:ring-3 focus-visible:ring-success/50 sm:-bottom-12"
+        className="group/toggle absolute right-0 -bottom-14 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 sm:-bottom-12"
       >
-        <span className="flex size-8 items-center justify-center rounded-full bg-ink-foreground/10 ring-1 ring-ink-foreground/20 transition-colors group-hover/toggle:bg-ink-foreground/15">
+        <span className="flex size-8 items-center justify-center rounded-full bg-card ring-1 ring-border transition-colors group-hover/toggle:bg-accent">
           <Pause className="size-3.5 group-data-[state=done]/toggle:hidden group-data-[state=paused]/toggle:hidden" aria-hidden="true" />
           <Play className="hidden size-3.5 group-data-[state=paused]/toggle:block" aria-hidden="true" />
           <RotateCcw className="hidden size-3.5 group-data-[state=done]/toggle:block" aria-hidden="true" />

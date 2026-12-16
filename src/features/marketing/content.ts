@@ -23,24 +23,59 @@ export const SITE_LINKS = [
   { href: "/blog", label: "Blog" },
 ] as const;
 
+/** The hero, word for word as the client wrote it (references of 16 Dec 2026). */
+export const HERO = {
+  /** The headline up to its last word; `accent` goes in the italic display face. */
+  headline: "Los análisis, mapas, comparables y cálculos de tus avalúos, en un solo",
+  accent: "software",
+  lead: "Valuaxis Soft reúne en el navegador tus comparables con mapa, los enfoques de mercado, costos e ingresos y el dictamen en PDF. Ajustas secciones, textos y tablas a tu formato, y tu información queda confidencial y respaldada.",
+  primaryCta: "Prueba gratis",
+  secondaryCta: "Ver cómo funciona",
+  trial: "3 avalúos de prueba gratis al crear tu cuenta",
+  checks: ["Sin instalar nada", `$${PRICE_PER_VALUATION_MXN} MXN por avalúo, IVA incluido`, "Editable a tu formato"],
+  motto: "Tus avalúos como eje de referencia",
+} as const;
+
 export const PROOF_POINTS = [
-  { value: "1", label: "solo lugar para tus comparables, cálculos y dictamen" },
-  { value: "3", label: "avalúos de prueba sin costo al crear tu cuenta" },
-  { value: `$${PRICE_PER_VALUATION_MXN}`, label: "MXN por avalúo, IVA incluido, sin suscripción" },
-  { value: "14", label: "días de respaldos diarios, más una copia cifrada fuera del servidor" },
+  {
+    value: "1",
+    title: "Solo lugar para tus comparables, cálculos y dictamen",
+    description: "Sin pasar cifras de Excel a Word: cada dato queda en el mismo avalúo y lo revisas en un solo sitio.",
+  },
+  {
+    value: "3",
+    title: "Avalúos de prueba sin costo al crear tu cuenta",
+    description: "Pruebas el flujo completo con tus propios avalúos antes de pagar el primero.",
+  },
+  {
+    value: `$${PRICE_PER_VALUATION_MXN}`,
+    title: "MXN por avalúo, IVA incluido, sin suscripción",
+    description: "Pagas solo por los avalúos que elaboras, sin mensualidades ni contratos.",
+  },
+  {
+    value: "12",
+    title: "Meses de almacenamiento de tus avalúos en el software",
+    description: "En todo momento puedes descargar el PDF y la memoria de cálculo para respaldar tus avalúos en tu computadora.",
+  },
 ] as const;
 
+/** «Deja de ser el capturista de tu propio Excel.»: `accent` is the word in the italic display face. */
 export const BEFORE_AFTER = {
+  eyebrow: "Ahorra horas en cada avalúo",
+  title: ["Deja de ser el", "capturista", "de tu propio Excel."],
+  leadStrong: "El valor lo decides tú, siempre con tu criterio.",
+  lead: "Valuaxis Soft, tu herramienta para minimizar los tiempos de captura, precisar los cálculos y potencializar tus análisis de valor.",
+  /** `file` is a file name shown as such before the text. */
   before: [
-    "Copiar cifras entre libros de Excel y pegarlas en Word.",
-    "Fórmulas que se rompen al agregar un comparable.",
-    "Renumerar secciones y anexos a mano en cada cambio.",
-    "Croquis y fotos en carpetas aparte.",
-    "«Avalúo_final_v3_ahora_sí.docx» por correo.",
-  ],
+    { text: "Copiar cifras entre libros de Excel y editarlas en Word." },
+    { text: "Fórmulas reescritas una y otra vez al agregar comparables." },
+    { text: "Renumerar secciones y anexos a mano en cada cambio." },
+    { text: "Croquis y fotos en carpetas aparte." },
+    { file: "Avalúo_final_v3_ahora_sí.docx", text: ": nombres confusos y extensos." },
+  ] as ReadonlyArray<{ file?: string; text: string }>,
   after: [
-    "Capturas una vez y la cifra viaja al dictamen.",
-    "Homologación, factores y estadísticos se recalculan solos.",
+    "Capturas una vez y reutilizas cuando lo necesites.",
+    "Homologación, factores, justificaciones, cálculos y conclusiones de valor de acuerdo a tu criterio.",
     "Secciones, anexos e índice se numeran sin tocarlos.",
     "Croquis de ubicación y fotos dentro del avalúo.",
     "Concluyes cuando está listo y el avalúo queda fijo, tal como lo emitiste.",
@@ -70,27 +105,35 @@ export const STEPS = [
   },
 ] as const;
 
+/** «Los tres enfoques, con las fórmulas de tus libros.»: the middle part goes in the italic display face. */
+export const APPROACHES_HEADING = {
+  eyebrow: "Motor de cálculo",
+  title: ["Los tres enfoques, con", "las fórmulas", "de tus libros."],
+  lead: "Verificado contra los Excel de un despacho de valuación. El sistema calcula y te avisa; nunca decide por ti.",
+} as const;
+
+/** In the order of the dictamen: costs, market, income. */
 export const APPROACHES = [
-  {
-    id: "mercado",
-    title: "Enfoque de mercado",
-    description:
-      "Homologación directa o con lote tipo para terrenos, inmuebles y rentas. Factores por comparable, promedio, mediana y valor adoptado con su rango de ±30 %.",
-    points: ["Factores de superficie, ubicación, negociación y más", "Estadísticos y valor unitario adoptado", "Fotos y fichas de cada comparable"],
-  },
   {
     id: "costos",
     title: "Enfoque de costos",
     description:
-      "Terreno urbano o rural, construcciones, instalaciones especiales e indirectos. Depreciación por edad y conservación como en tus libros.",
-    points: ["Factor de edad y vida útil remanente", "Valor físico o neto de reposición", "Maquinaria y equipo con tipo de cambio"],
+      "Terreno urbano o rural, construcciones e instalaciones especiales. Calcula el terreno con homologación directa o indirecta.",
+    points: ["Valor físico o neto de reposición", "Maquinaria y equipo con tipo de cambio"],
+  },
+  {
+    id: "mercado",
+    title: "Enfoque de mercado",
+    description:
+      "Homologación directa o con lote tipo para terrenos, inmuebles y rentas. Depreciación por edad y conservación como en tus libros. Factores de homologación, valores estadísticos y valor adoptado según tu criterio.",
+    points: ["Factores de superficie, ubicación, negociación y más", "Estadísticos y valor unitario adoptado", "Fotos y fichas de cada comparable"],
   },
   {
     id: "ingresos",
     title: "Enfoque de ingresos",
     description:
-      "Capitalización de rentas por tabla, anualidad o mercado, con deducciones, vacíos y tasa de capitalización calculada a la vista.",
-    points: ["Rentas homologadas del mercado", "Tasa por criterios o capturada", "Ingreso neto y valor capitalizado"],
+      "Capitalización de rentas con deducciones, vacíos y tasa de capitalización calculada con la tabla de Bravo Armejo, o tú construyes la tasa de capitalización.",
+    points: ["Rentas homologadas del mercado", "Tasa por criterios o capturada", "Ingreso neto y valor por capitalización de rentas"],
   },
 ] as const;
 
