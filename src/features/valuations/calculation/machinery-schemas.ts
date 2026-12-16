@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MACHINERY_AGE_METHODS, MACHINERY_CONSERVATION } from "../engine/machinery";
 import { EXTRA_FACTOR_KEY, MACHINERY_CHARACTERISTICS_MAX, LEGACY_MAX_MACHINERY_FACTORS, MACHINERY_FACTORS, MACHINERY_FACTOR_LIMIT_MESSAGE, MACHINERY_ATTACHMENT_FIGURES, MACHINERY_COST_FIGURES, MACHINERY_FIGURES, MACHINERY_TOTAL_FIGURES, type MachineryFigure } from "./machinery-types";
 import { MACHINERY_OFFER_FIELD_KEYS } from "./machinery-market-columns";
+import { MACHINERY_REF_FORMAT_MESSAGE, MACHINERY_REF_MAX, MACHINERY_REF_PATTERN } from "./machinery-refs";
 import { OFFER_LEVELS } from "./market-types";
 import { capturedFormulasSchema } from "./captured-formulas";
 import { offerLabelsSchema, offerMarkSchema, printedStatisticsSchema, roundingSchema } from "./market-schemas";
@@ -32,8 +33,8 @@ const typedFigures = (names: Record<string, string>) =>
 const ageFormula = z.object({ method: z.enum(MACHINERY_AGE_METHODS), expression: text(300).nullable().optional() }).nullable().optional();
 
 const uniqueRefs = (rows: { ref: string }[]) => new Set(rows.map((row) => row.ref.toLowerCase())).size === rows.length;
-// Trace keys are built from the references.
-const ref = (message: string) => text(20).min(1, message).regex(/^[^.\s]+$/, "Las referencias no llevan espacios ni puntos.");
+// Trace keys are built from the references (machinery-refs.ts; the cells check them before sending).
+const ref = (message: string) => text(MACHINERY_REF_MAX).min(1, message).regex(MACHINERY_REF_PATTERN, MACHINERY_REF_FORMAT_MESSAGE);
 
 const costSchema = z.object({
   item: z.object({

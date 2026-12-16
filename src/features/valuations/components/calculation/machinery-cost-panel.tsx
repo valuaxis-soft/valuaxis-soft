@@ -24,6 +24,7 @@ import {
   type MachineryIndexationDto,
   type MachineryItemDto,
 } from "@/features/valuations/calculation/machinery-types";
+import { machineryRefProblem } from "@/features/valuations/calculation/machinery-refs";
 import {
   machineryCostBlocks,
   machineryCostTableId,
@@ -311,6 +312,15 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
   const setItem = (patch: Partial<ItemTexts>) => change((current) => ({ ...current, item: { ...current.item, ...patch } }));
   const setAttachment = (index: number, patch: Partial<AttachmentTexts>) =>
     change((current) => ({ ...current, attachments: current.attachments.map((row, at) => (at === index ? { ...row, ...patch } : row)) }));
+  // A reference the save would refuse is not sent: the capture goes on saving and the cell keeps the one it had (QA, 16 Dec 2026).
+  const setAttachmentRef = (index: number, typed: string) => {
+    const problem = machineryRefProblem(typed, latest.current.attachments.flatMap((row, at) => (at === index ? [] : [row.ref])));
+    if (problem) {
+      toast.error(problem, { id: "machinery-ref", duration: 12_000 });
+      return;
+    }
+    setAttachment(index, { ref: typed.trim() });
+  };
   const setItemFigure = (name: MachineryCostFigure, typed: string) => change(withItemFigure(name, typed));
   const setAttachmentFigure = (index: number, name: MachineryAttachmentFigure, typed: string) => change(withAttachmentFigure(index, name, typed));
   const setTotalFigure = (name: MachineryTotalFigure, typed: string) => change(withTotalFigure(name, typed));
@@ -577,7 +587,7 @@ function CostForm({ valuationId, readOnly, calculation, onSaved, vehicle = false
         const valueRowId = attachmentValueRows[index];
         const name = row.ref || String(index + 1);
         const text = (place: number, key: keyof MachineryAttachmentDto & string, label: string) =>
-          <CostCell key={`aditamentos:${rowId}:${column(place)}`} table="aditamentos" rowId={rowId} columnId={column(place)} readOnly={readOnly} label={`${label}, aditamento ${name}`} value={String(row[key] ?? "")} onCommit={(typed) => setAttachment(index, { [key]: typed.trim() })} />;
+          <CostCell key={`aditamentos:${rowId}:${column(place)}`} table="aditamentos" rowId={rowId} columnId={column(place)} readOnly={readOnly} label={`${label}, aditamento ${name}`} value={String(row[key] ?? "")} onCommit={(typed) => (key === "ref" ? setAttachmentRef(index, typed) : setAttachment(index, { [key]: typed.trim() }))} />;
         const number = (table: "aditamentos" | "aditamentos-vnr", place: number, key: keyof MachineryAttachmentDto & string, label: string, display?: (value: number) => string) => {
           const value = String(row[key] ?? "");
           return <CostCell key={`${table}:${table === "aditamentos" ? rowId : valueRowId}:${column(place)}`} table={table} rowId={table === "aditamentos" ? rowId : valueRowId} columnId={column(place)} readOnly={readOnly} label={`${label}, aditamento ${name}`} value={value} numeric display={display ? shownNumber(value, display) : undefined} formulaKey={`maquinaria-costos:aditamento:${index}:${key}`} onCommit={(typed) => setAttachment(index, { [key]: typed })} />;
