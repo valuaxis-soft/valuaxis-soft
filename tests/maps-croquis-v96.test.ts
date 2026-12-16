@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { DEFAULT_CROQUIS_SETTINGS, proposedFrames } from "../src/features/maps/croquis";
 import { reseededHighlights, streetClickHint, type StreetPaint } from "../src/features/maps/highlights";
-import { detectStreets, type StreetWay } from "../src/features/maps/streets";
+import { frontStreet, type StreetWay } from "../src/features/maps/streets";
 import type { LatLon } from "../src/features/maps/types";
 
 const SUBJECT: LatLon = [20.6344, -103.4024];
@@ -30,23 +30,19 @@ test("9.6, 9:39: the note beside the mouse says what a click on the street will 
   assert.equal(streetClickHint("Calle Frente", highlights, "principal"), "Calle de frente: siempre se resalta");
 });
 
-test("9.6, 9:55: a street taken away does not come back when the pin is dragged; a search suggests them again", () => {
-  const detection = detectStreets(SUBJECT, WAYS);
-  assert.equal(detection.front, "Calle Frente");
-  // The suggestion paints the avenue and the side street; the appraiser took the avenue away.
-  const suggested = reseededHighlights({ front: null, paint: new Map() }, detection, WAYS, "front");
-  assert.deepEqual([...suggested.paint.keys()].sort(), ["Avenida Norte", "Calle Lateral"]);
+test("9.6, 9:55: a street taken away does not come back when the pin is dragged; a search starts clean (15 Dec 2026: nothing is proposed)", () => {
+  assert.equal(frontStreet(SUBJECT, WAYS), "Calle Frente");
   const removed = { front: "Calle Frente", paint: new Map([["Calle Lateral", "terciaria"]]) as StreetPaint };
   // Dragged a little: only the front street is detected again.
-  const dragged = reseededHighlights(removed, detectStreets(at(5, 10), WAYS), WAYS, "front");
+  const dragged = reseededHighlights(removed, frontStreet(at(5, 10), WAYS), "moved");
   assert.equal(dragged.front, "Calle Frente");
   assert.deepEqual([...dragged.paint], [["Calle Lateral", "terciaria"]]);
   // Dragged onto another street: that one becomes the front and is no longer painted as another category.
-  const onSide = reseededHighlights(removed, detectStreets(at(-78, 0), WAYS), WAYS, "front");
+  const onSide = reseededHighlights(removed, frontStreet(at(-78, 0), WAYS), "moved");
   assert.equal(onSide.front, "Calle Lateral");
   assert.deepEqual([...onSide.paint], []);
-  // A search puts the pin somewhere else: the whole suggestion again.
-  assert.deepEqual([...reseededHighlights(removed, detection, WAYS, "all").paint.keys()].sort(), ["Avenida Norte", "Calle Lateral"]);
+  // A search puts the pin somewhere else: its front street, and none proposed.
+  assert.deepEqual(reseededHighlights(removed, "Calle Frente", "elsewhere"), { front: "Calle Frente", paint: new Map() });
 });
 
 test("9.6, 14:28: the proposal is macro at 13.25 and micro at 15 on the subject, and a new valuation starts there", () => {

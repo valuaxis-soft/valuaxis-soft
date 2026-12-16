@@ -105,7 +105,7 @@ import {
 import { NORTH_ARROW_HEIGHT, northArrowBox, northArrowSvg } from "../north-arrow-symbols";
 import { attributionSvg } from "../osm-base-map";
 import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../static-map";
-import { detectStreets, metersPerPixel, type StreetWay } from "../streets";
+import { frontStreet, metersPerPixel, type StreetWay } from "../streets";
 import { OSM_ATTRIBUTION, boxContains, mergedStreetWays, viewStreetMaxRank, viewStreetsBox, type ViewBounds } from "../streets-osm";
 import { preferredStreetName, renamedHighlights, renamedWays, unifiedHighlights } from "../street-names";
 import type { LatLon } from "../types";
@@ -242,8 +242,8 @@ export interface CroquisGeneratorBodyProps {
  * the satellite photo, the clean map, the north arrow, whether the
  * comparables show, the highlighted streets (etapa 2: the streets around the
  * pin come from OpenStreetMap through the server, the front street is
- * detected and the nearby ones suggested when the pin moves, and the
- * appraiser paints by category), the frame of each croquis, its street
+ * detected when the pin moves, and the appraiser paints every other one by
+ * category: none is proposed), the frame of each croquis, its street
  * names (they follow their street and are moved and turned on the map) and «Generar croquis de localización», which stores each croquis as an
  * image of the valuation and puts it where it was asked for. The pin and the
  * settings save on every change; the frame and the names of each croquis go
@@ -290,11 +290,10 @@ export function CroquisGeneratorBody({
   const [category, setCategory] = useState<CategoryKey>("principal");
   /**
    * After the pin moves, the next streets that arrive detect its front street
-   * again: «all» (a search, another place) also suggests the streets around
-   * it; «front» (the pin dragged) keeps the ones the appraiser painted or took
-   * away (video 9.6, 9:55).
+   * again, and only that one (15 dic 2026: no street is proposed). The ones
+   * the appraiser painted or took away stay (video 9.6, 9:55).
    */
-  const reseed = useRef<"all" | "front" | null>(null);
+  const reseed = useRef(false);
   /** The frame and the names of each croquis of this opening, as the appraiser leaves them; they go with its image. */
   const [frames, setFrames] = useState<Partial<Record<CroquisKind, CroquisFrame>>>(() =>
     Object.fromEntries(Object.entries(markers).flatMap(([kind, marker]) => (marker?.frame ? [[kind, marker.frame]] : []))),
@@ -445,21 +444,40 @@ export function CroquisGeneratorBody({
     [valuationId],
   );
 
-  const placeSubject = (point: LatLon, source: "busqueda" | "pin", foundAddress: string | null, recenter: boolean) => {
-    setData((current) => (current ? { ...current, location: { point, address: foundAddress, source, updatedAt: new Date().toISOString() } } : current));
+  const placeSubject = (point: LatLon, source: "busqueda" | "pin", foundAddress: string | null, recenter: boolean, approximate = false) => {
+    const place = { point, address: foundAddress, source, ...(approximate ? { approximate } : {}) };
+    setData((current) => (current ? { ...current, location: { ...place, updatedAt: new Date().toISOString() } } : current));
     if (recenter) {
       // A new place: every croquis of this opening centers on it, at the zoom it had, and the map shows the one it frames.
       const centered = Object.fromEntries(shown.map((kind) => [kind, { offset: [0, 0] as LatLon, zoom: frameOf(kind).zoom }])) as Partial<Record<CroquisKind, CroquisFrame>>;
       setFrames((current) => ({ ...current, ...centered }));
-      updateSettings(withFrames(settingsRef.current, centered));
+      // Another place: the streets highlighted were the other one's. Its front street comes when its streets arrive, and no other.
+      const clean = reseededHighlights({ front: null, paint: new Map() }, null, "elsewhere");
+      updateSettings(withFrames({ ...settingsRef.current, streets: { ...settingsRef.current.streets, front: clean.front, streets: streetsFromPaint(clean.paint) } }, centered));
       framing.current = true;
       moveMapTo(centered[active] ?? frameOf(active), point);
     } else if (framing.current && mode === "google") {
       // The pin moved under the box: the box stays where it is on the map, so the frame keeps what the screen shows.
       changeFrame(active, frameFromView(liveView.current, point));
     }
-    reseed.current = recenter ? "all" : "front";
-    void save({ location: { point: [point[0], point[1]], address: foundAddress, source } });
+    reseed.current = true;
+    void save({ location: { ...place, point: [point[0], point[1]] } });
+  };
+
+  /** The pin on an address the search found. The streets he had highlighted were the other place's: they go, and its notice brings them back. */
+  const placeFound = (found: GeocodingResult) => {
+    const before = settingsRef.current.streets.streets;
+    placeSubject(found.point, "busqueda", found.address, true, found.approximate);
+    toast.success(`Pin colocado en ${found.address}`, {
+      id: "croquis-pin-found",
+      ...(before.length
+        ? {
+            description: before.length === 1 ? "Se quitó la calle resaltada del lugar anterior." : `Se quitaron las ${before.length} calles resaltadas del lugar anterior.`,
+            duration: 10_000,
+            action: { label: "Deshacer", onClick: () => updateSettings({ streets: { ...settingsRef.current.streets, streets: before } }) },
+          }
+        : {}),
+    });
   };
 
   /** The pin dragged on the map; a drag he did not mean is undone from its notice (video 9.6, 10:00 and 11:41). */
@@ -471,7 +489,7 @@ export function CroquisGeneratorBody({
       id: "croquis-pin-moved",
       description: "Las calles que resaltaste se quedan como estaban.",
       duration: 10_000,
-      action: { label: "Deshacer", onClick: () => placeSubject(before.point, before.source, before.address ?? null, false) },
+      action: { label: "Deshacer", onClick: () => placeSubject(before.point, before.source, before.address ?? null, false, before.approximate) },
     });
   };
 
@@ -604,13 +622,14 @@ export function CroquisGeneratorBody({
     else toast("No hay calles con nombre alrededor de este punto para marcar.");
   };
 
-  // The pin moved (or was never detected): the front street and the suggestion come from the streets around it, once they arrived.
+  // The pin moved (or was never detected): its front street comes from the streets around it, once they arrived. No other street is proposed.
   useEffect(() => {
     if (!subject || !streets.length || !canEdit || loaded.key !== subjectKey) return;
     if (!reseed.current && highlights.front !== null) return;
-    const how = reseed.current ?? "front";
-    reseed.current = null;
-    const next = reseededHighlights({ front: highlights.front, paint: paintFromStreets(highlights.streets) }, detectStreets(subject, streets), streets, how);
+    reseed.current = false;
+    const next = reseededHighlights({ front: highlights.front, paint: paintFromStreets(highlights.streets) }, frontStreet(subject, streets, data?.location?.approximate), "moved");
+    // Nothing to say (a city searched has no front street): no save on every opening.
+    if (next.front === highlights.front && next.paint.size === highlights.streets.length) return;
     updateHighlights({ front: next.front, streets: streetsFromPaint(next.paint) });
     // Runs when the streets arrive or the pin moves within the streets already loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -796,6 +815,15 @@ export function CroquisGeneratorBody({
   }, [drawing]);
 
   const removeStreet = (name: string) => updateHighlights({ streets: highlights.streets.filter((street) => street.name !== name) });
+  /** «Quitar todas»: a croquis of before 15 dic 2026 opens with the streets that were proposed then; one click leaves the front street alone. */
+  const removeAllStreets = () => {
+    const before = highlights.streets;
+    updateHighlights({ streets: [] });
+    toast(`Se quitaron las ${before.length} calles pintadas`, {
+      id: "croquis-street-paint",
+      action: { label: "Deshacer", onClick: () => updateSettings({ streets: { ...settingsRef.current.streets, streets: before } }) },
+    });
+  };
 
   const onSearch = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -807,8 +835,7 @@ export function CroquisGeneratorBody({
       const found = await api.maps.geocode(query);
       if (!found.length) toast("No se encontró esa dirección. Prueba con la colonia y el municipio, o arrastra el pin.");
       else if (found.length === 1) {
-        placeSubject(found[0].point, "busqueda", found[0].address, true);
-        toast.success(`Pin colocado en ${found[0].address}`);
+        placeFound(found[0]);
       } else setResults(found);
     } catch (error) {
       report(error, "No se pudo buscar la dirección.");
@@ -1326,8 +1353,7 @@ export function CroquisGeneratorBody({
                       className="w-full rounded px-2 py-1 text-left hover:bg-muted"
                       onClick={() => {
                         setResults([]);
-                        placeSubject(result.point, "busqueda", result.address, true);
-                        toast.success(`Pin colocado en ${result.address}`);
+                        placeFound(result);
                       }}
                     >
                       {result.address}
@@ -1437,6 +1463,7 @@ export function CroquisGeneratorBody({
               onCategoryChange={setCategory}
               onChange={updateHighlights}
               onRemove={removeStreet}
+              onRemoveAll={removeAllStreets}
               status={streetsStatus}
               onRetry={streetsFailed ? retryStreets : undefined}
               disabled={!canEdit || !subject}

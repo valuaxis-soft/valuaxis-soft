@@ -68,7 +68,8 @@ export const MAIN_ROAD_METERS = 900;
 /**
  * The front street is the closest named street; adjoining streets are the
  * others within 110 m; main roads are rank 1–2 streets within 900 m that are
- * neither. The appraiser then paints streets by category on top of this.
+ * neither. Only the demonstration paints from all three; a valuation takes
+ * the front street alone (`frontStreet`).
  */
 export function detectStreets(p: LatLon, ways: readonly StreetWay[]): StreetDetection {
   let front: string | null = null;
@@ -88,6 +89,31 @@ export function detectStreets(p: LatLon, ways: readonly StreetWay[]): StreetDete
     if (way.n && way.r <= 2 && way.n !== front && !side.has(way.n) && wayDistance(p, way) < MAIN_ROAD_METERS) main.add(way.n);
   }
   return { front, side, main };
+}
+
+/** Beyond this distance the closest street cannot be said to be the one the subject faces. */
+export const FRONT_STREET_METERS = 110;
+
+/**
+ * The street the pin faces, for the croquis of a valuation (15 dic 2026:
+ * «prefiero que no salga ni una… si acaso la de enfrente y nada más»): the
+ * closest named street within 110 m, and none when the place is only
+ * approximate (a search of a whole city or colonia puts the pin on its
+ * centroid, which faces no street of the subject).
+ */
+export function frontStreet(p: LatLon, ways: readonly StreetWay[], approximate = false): string | null {
+  if (approximate) return null;
+  let front: string | null = null;
+  let best = FRONT_STREET_METERS;
+  for (const way of ways) {
+    if (!way.n) continue;
+    const d = wayDistance(p, way);
+    if (d < best) {
+      best = d;
+      front = way.n;
+    }
+  }
+  return front;
 }
 
 /* ------------------------------------------------------------------ */
