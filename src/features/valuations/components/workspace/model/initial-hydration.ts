@@ -346,7 +346,7 @@ function withoutTableFrame(section: AppSection): AppSection {
  */
 export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sections"> & Partial<Pick<ValuationDetail, "printVersion">>) | null | undefined): AppSection[] {
   // A dictamen concluded before print rule 14 never read its «Marco de las tablas»: it keeps printing without it.
-  const tableFrameRead = printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 14);
+  const tableFrameRead = printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 16);
   return initialSectionsFromDocument(
     initialValuation
       ? normalizeInitialSections(initialValuation).map((section) => withCaratulaFreeBlockOrder(tableFrameRead ? section : withoutTableFrame(section)))

@@ -3,7 +3,7 @@
  * documento) chosen and saved showed «Sin marco» after a reload, and the next
  * save wrote it away. Through the real path: the editor's payload is saved,
  * read back by the repository and hydrated as the editor and the dictamen do.
- * A dictamen concluded before print rule 14 keeps printing without it.
+ * A dictamen concluded before print rule 16 keeps printing without it.
  * Every text is invented.
  */
 import assert from "node:assert/strict";
@@ -63,7 +63,7 @@ test("«Marco de las tablas» is kept on reload, and a later save does not write
   assert.equal(documentPagePresentation(await reloaded(fixture)).tableFrame, undefined);
 });
 
-test("a dictamen concluded before print rule 14 keeps printing without the frame; one concluded now prints it", async () => {
+test("a dictamen concluded before print rule 16 keeps printing without the frame; one concluded now prints it", async () => {
   const older = await createValuationFixture();
   await save(older, [{ ...caratula, tableFrame: "thin" }]);
   const { IdVersionTrabajo } = await prisma.avaluo.findUniqueOrThrow({ where: { UIdentificadorPublico: older.publicId } });
@@ -73,10 +73,10 @@ test("a dictamen concluded before print rule 14 keeps printing without the frame
   const version = await prisma.versionAvaluo.findUniqueOrThrow({ where: { IdVersionAvaluo: IdVersionTrabajo }, select: { JConfiguracionCalculo: true } });
   await prisma.versionAvaluo.update({
     where: { IdVersionAvaluo: IdVersionTrabajo },
-    data: { JConfiguracionCalculo: { ...(version.JConfiguracionCalculo as Record<string, unknown>), dictamenPrintVersion: 13 } },
+    data: { JConfiguracionCalculo: { ...(version.JConfiguracionCalculo as Record<string, unknown>), dictamenPrintVersion: 15 } },
   });
   const concludedBefore = await getValuationByPublicId(older.publicId, older.organizationId);
-  assert.equal(concludedBefore?.printVersion, 13);
+  assert.equal(concludedBefore?.printVersion, 15);
   assert.equal(documentPagePresentation(initialSectionsFor(concludedBefore)).tableFrame, undefined);
 
   const current = await createValuationFixture();
