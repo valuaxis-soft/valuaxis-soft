@@ -228,8 +228,16 @@
  *     photo into a row of two, whatever the editor showed; the editor now
  *     shows them two a row from the start (photo-layout.ts,
  *     `arrangedPhotoBlock`). The fichas of the comparables print as before.
+ * 14. Test of 16 Dec 2026 («ANEXO 2. MAPA COMPARABLES» printed only its
+ *     title, no map generated; the machinery «Anexo fotográfico» without
+ *     photos): an annex (by its role, or the subject's photographs and the
+ *     map of comparables wherever they are) with nothing in it but titles (no concept
+ *     written, no image with its file, no table that prints) has no page and
+ *     takes no number, so the next one takes its number (hidden-content.ts,
+ *     `isEmptyAnnex`; printable-sections.ts; section-numbering.ts,
+ *     `emptyAnnexesOut`). Before, it printed its title alone on a page.
  */
-export const CURRENT_PRINT_VERSION = 13;
+export const CURRENT_PRINT_VERSION = 14;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

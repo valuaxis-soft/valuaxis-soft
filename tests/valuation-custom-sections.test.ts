@@ -37,7 +37,8 @@ test("a section the appraiser adds has its own id, one block titled like it, and
   assert.equal(last.label, last.blocks[0].sectionLabel, "the chapter reads as its first block");
   assert.notEqual(last.label, "");
   assert.equal(sectionDisplayName(last), `${last.label}. ${NEW_SECTION_TITLE}`);
-  assert.equal(sections.find((item) => item.id === "mapaComparables")?.label, "ANEXO 1");
+  // The map of comparables of the template has no image yet: no page and no number (print rule 14).
+  assert.equal(sections.find((item) => item.id === "mapaComparables")?.label, "");
 
   // Moved to the second place (after the carátula, which has no numeral), it takes the first number and the rest shift.
   const moved = resequenceSections([sections[0], last, ...sections.slice(1, -1)]);

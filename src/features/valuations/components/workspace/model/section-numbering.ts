@@ -1,6 +1,6 @@
 import type { AppSection, Block } from "@/features/valuations/model";
 import { ensureTerrenoSections } from "@/features/valuations/sections/terreno";
-import { blockPrintsNothing } from "@/features/valuations/services/hidden-content";
+import { blockPrintsNothing, isEmptyAnnex } from "@/features/valuations/services/hidden-content";
 import { annexLabel, sectionDocumentRole } from "@/features/valuations/services/document-structure";
 import { titlePrints } from "@/features/valuations/services/block-title";
 import { isComparableFichasBlock } from "@/features/valuations/services/photo-layout";
@@ -68,8 +68,12 @@ function asChapterBlock(block: Block): Block {
  * numeral, as in the appraiser's template: they belong to that chapter and
  * do not push the chapters after it (video 8.14). Only when nothing else of
  * the chapter takes a number does the first of them carry the chapter's.
+ * An annex with nothing in it but titles takes no number either (print rule
+ * 14, `isEmptyAnnex`): the next one takes its number; `emptyAnnexesOut`
+ * false numbers it, as a dictamen concluded before printed it.
  */
-export function resequenceSections(sections: AppSection[]) {
+export function resequenceSections(sections: AppSection[], options: { emptyAnnexesOut?: boolean } = {}) {
+  const emptyAnnexesOut = options.emptyAnnexesOut ?? true;
   const excluded = excludedReportApproaches(sections);
   let annexIndex = 0;
   let globalBlockIndex = 0;
@@ -84,6 +88,10 @@ export function resequenceSections(sections: AppSection[]) {
     // The same rule the dictamen prints by (document-block-renderer.tsx): hidden or empty, no number.
     const prints = (block: Block) => block.enabled && !blockPrintsNothing(block) && !blockLeftOutOfReport(block, excluded);
 
+    if (emptyAnnexesOut && isEmptyAnnex(section, sections)) {
+      const annex = sectionDocumentRole(section, sections) === "annex";
+      return { ...section, label: "", blocks: section.blocks.map((block) => (annex ? { ...block, annex: true, sectionLabel: "" } : { ...asChapterBlock(block), sectionLabel: "" })) };
+    }
     if (sectionDocumentRole(section, sections) === "annex") {
       annexIndex += 1;
       const label = section.annexTitle?.trim() || annexLabel(annexIndex);
