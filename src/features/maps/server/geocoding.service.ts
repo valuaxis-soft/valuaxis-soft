@@ -17,12 +17,23 @@ export interface GeocodingResult {
   point: LatLon;
   /** Google's precision: "ROOFTOP" is the building, "APPROXIMATE" the colonia or town. */
   precision: string;
+  /** The result is an area (a city, a colonia, a postal code), not an address: its point is a centroid, which faces no street. */
+  approximate?: boolean;
+}
+
+/** Google's types of a result that is an area and not a place on a street. */
+const AREA_TYPES = new Set(["country", "locality", "sublocality", "neighborhood", "colloquial_area", "postal_code", "postal_town", "political"]);
+
+/** Whether a result of the Geocoding API is an area: Google says so in its precision ("APPROXIMATE") or in its types (a city, a state, a colonia). */
+export function isAreaResult(result: { types?: readonly string[]; geometry: { location_type: string } }) {
+  if (result.geometry.location_type === "APPROXIMATE") return true;
+  return (result.types ?? []).some((type) => AREA_TYPES.has(type) || type.startsWith("administrative_area_level_") || type.startsWith("sublocality_level_"));
 }
 
 interface GeocodingResponse {
   status: string;
   error_message?: string;
-  results?: { formatted_address: string; geometry: { location: { lat: number; lng: number }; location_type: string } }[];
+  results?: { formatted_address: string; types?: string[]; geometry: { location: { lat: number; lng: number }; location_type: string } }[];
 }
 
 /** The Geocoding API's answer for a query, Mexico first; empty when nothing matches. Only the typed address goes to Google: no data of the valuation, its owner or its solicitante. */
@@ -44,5 +55,6 @@ export async function geocodeAddress(query: string, fetchImpl: typeof fetch = fe
     address: result.formatted_address,
     point: [result.geometry.location.lat, result.geometry.location.lng],
     precision: result.geometry.location_type,
+    approximate: isAreaResult(result),
   }));
 }

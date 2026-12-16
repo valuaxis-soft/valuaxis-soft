@@ -947,3 +947,91 @@ test("video 9.6: the street's note only informs, a street taken away stays away,
   assert.deepEqual(errors, []);
   await page.context().close();
 });
+
+/**
+ * Video «OBS CROQUIS» (15 Dec 2026): «le puse a buscar Guadalajara, Jalisco,
+ * me marcó tantas calles… prefiero que no salga ni una; si acaso la de
+ * enfrente y nada más». The search is answered here as Google answers a city
+ * (an area, its centroid on a street) and an address.
+ */
+const CITY_QUERY = "Ciudad Inventada, Jalisco.";
+const CITY_POINT = at(-25, 300);
+const ADDRESS_POINT = at(0, 200);
+test("15 Dec 2026: placing the subject highlights no street on its own, the front one at most; a city searched leaves the pin alone", { skip: SKIP, timeout: 300_000 }, async (t) => {
+  // As a croquis of before opens: its front street and an avenue that was proposed around the pin.
+  const id = await seed({
+    includeComparables: false,
+    lines: [],
+    streets: { front: FRONT, streets: [{ name: NORTH, category: "principal" }], styles: DEFAULT_HIGHLIGHT_STYLES, names: true },
+  });
+  const { page, errors } = await openPage(id);
+  await threeStreets(page);
+  await page.route("**/api/mapas/geocodificar?**", (route) => {
+    const city = new URL(route.request().url()).searchParams.get("q") === CITY_QUERY;
+    return route.fulfill({
+      json: {
+        data: [city
+          ? { address: "Ciudad Inventada, Jal., México", point: CITY_POINT, precision: "APPROXIMATE", approximate: true }
+          : { address: "Calle Frente Inventada 10, Ciudad Inventada, Jal., México", point: ADDRESS_POINT, precision: "ROOFTOP", approximate: false }],
+      },
+    });
+  });
+  await openGenerator(page);
+  if (!(await page.locator("[data-croquis-generator]").count())) return t.skip("El servidor no tiene GOOGLE_MAPS_API_KEY");
+  const highlighted = async () => {
+    await settle(page);
+    const { front, streets } = (await storedSettings(id)).streets;
+    return { front, streets: streets.map((street) => street.name) };
+  };
+  const located = async () => (await call(world.a.admin, "GET", `/api/avaluos/${id}/ubicacion`)).data.location as { source: string; approximate?: boolean };
+  const search = async (query: string) => {
+    await page.getByLabel("Buscar dirección").fill(query);
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+    await page.getByText(/^Pin colocado en/).waitFor();
+  };
+  // Opening it changes nothing: what he had stays.
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [NORTH] });
+
+  // A whole city: the pin and not one street, though its centroid falls on one; the avenue of the other place goes, with its way back.
+  await search(CITY_QUERY);
+  await page.getByText("Se quitó la calle resaltada del lugar anterior.").waitFor();
+  assert.deepEqual(await highlighted(), { front: null, streets: [] });
+  assert.equal((await located()).approximate, true);
+  await shot(page, "sin-calles-1-ciudad");
+  await page.locator("[data-sonner-toast]", { hasText: "Pin colocado en" }).getByRole("button", { name: "Deshacer" }).click();
+  assert.deepEqual(await highlighted(), { front: null, streets: [NORTH] }, "«Deshacer» brings back his streets, not a front street");
+
+  // An address with its street: the front street, and nothing proposed around it (the avenue 600 m north used to be).
+  await search("Calle Frente Inventada 10");
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [] });
+  assert.equal((await located()).approximate, undefined);
+  await shot(page, "sin-calles-2-direccion");
+
+  // The rest is his: two streets painted by hand stay when the pin is dragged.
+  for (const [name, north] of [[NORTH, 600], [SOUTH, -700]] as const) {
+    const point = await onPage(page, at(north, 250));
+    await page.mouse.click(point.x, point.y);
+    await page.getByText(`${name}: avenida principal`).waitFor();
+  }
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [NORTH, SOUTH] });
+  const pin = (await page.locator("[data-stub-marker='Inmueble sujeto']").boundingBox())!;
+  await drag(page, { x: pin.x + 15, y: pin.y + 30 }, { x: pin.x + 60, y: pin.y + 30 });
+  await page.getByText("Pin del inmueble movido").waitFor();
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [NORTH, SOUTH] });
+  assert.equal((await located()).source, "pin");
+  await shot(page, "sin-calles-3-pin-movido");
+
+  // «Quitar todas» leaves the front street alone in one click, and its notice undoes it.
+  // Once the notice of the pin is gone, so the next one is the one in front.
+  await page.getByText("Pin del inmueble movido").waitFor({ state: "detached", timeout: 20_000 });
+  const all = page.locator("[data-croquis-remove-all-streets]");
+  await all.scrollIntoViewIfNeeded();
+  await all.click();
+  await page.getByText("Se quitaron las 2 calles pintadas").waitFor();
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [] });
+  assert.equal(await all.count(), 0);
+  await page.locator("[data-sonner-toast]", { hasText: "Se quitaron las 2 calles pintadas" }).getByRole("button", { name: "Deshacer" }).click();
+  assert.deepEqual(await highlighted(), { front: FRONT, streets: [NORTH, SOUTH] });
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});

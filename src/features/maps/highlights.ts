@@ -93,22 +93,20 @@ export function streetClickHint(name: string, highlights: { front: string | null
 }
 
 /**
- * The streets a pin moved by hand keeps (video 9.6, 9:55: «ya las tenía
- * eliminadas… sin querer moví aquí esto y me volvió a aparecer»): only its
- * front street is detected again; the ones the appraiser painted or took
- * away stay as he left them. A pin placed by a search, somewhere else, or
- * a valuation with nothing painted yet takes the whole suggestion.
+ * What a pin placed again highlights. The generator proposes no street on
+ * its own (15 dic 2026: «no deben de proponer marcar alguna, si acaso la
+ * calle de enfrente»): only the front street is detected, and the rest is
+ * what the appraiser paints. «moved» (the pin dragged) keeps the streets he
+ * painted or took away (video 9.6, 9:55: «ya las tenía eliminadas… sin
+ * querer moví aquí esto y me volvió a aparecer»); «elsewhere» (a search,
+ * another place) starts clean, since the streets painted were the other
+ * place's.
  */
-export function reseededHighlights(
-  current: { front: string | null; paint: StreetPaint },
-  detection: StreetDetection,
-  ways: readonly StreetWay[],
-  how: "all" | "front",
-): { front: string | null; paint: StreetPaint } {
-  if (how === "all" || (current.front === null && current.paint.size === 0)) return { front: detection.front, paint: seedPaint(detection, ways) };
+export function reseededHighlights(current: { front: string | null; paint: StreetPaint }, front: string | null, how: "elsewhere" | "moved"): { front: string | null; paint: StreetPaint } {
+  if (how === "elsewhere") return { front, paint: new Map() };
   const paint = new Map(current.paint);
-  if (detection.front !== null) paint.delete(detection.front);
-  return { front: detection.front, paint };
+  if (front !== null) paint.delete(front);
+  return { front, paint };
 }
 
 /** OpenStreetMap rank → category: 1–2 avenues, 3 secondary, 4 tertiary. "Cuarta" is only painted by hand. */
@@ -116,7 +114,7 @@ export function categoryForRank(rank: number): CategoryKey {
   return rank <= 2 ? "principal" : rank === 3 ? "secundaria" : "terciaria";
 }
 
-/** The suggested paint when the pin moves: nearby main roads as avenues, adjoining streets by their rank. */
+/** The demonstration's paint when its pin moves: nearby main roads as avenues, adjoining streets by their rank. A valuation never takes it. */
 export function seedPaint(detection: StreetDetection, ways: readonly StreetWay[]): StreetPaint {
   const rank = new Map<string, number>();
   for (const way of ways) rank.set(way.n, Math.min(rank.get(way.n) ?? 9, way.r));
@@ -309,7 +307,7 @@ export const paintedStreetSchema = z.object({ name: z.string().trim().min(1).max
 export const streetHighlightsSchema = z.object({
   /** The street the subject faces, detected when the pin moves; null until there is one. */
   front: z.string().trim().max(MAX_STREET_NAME).nullable(),
-  /** The streets the appraiser painted (or the suggestion when the pin moved), by name. */
+  /** The streets the appraiser painted, by name (until 15 dic 2026, also the ones suggested around the pin). */
   streets: z.array(paintedStreetSchema).max(MAX_PAINTED_STREETS),
   styles: highlightStylesSchema,
   /** "Mostrar nombres": the street names next to the highlighted streets. */

@@ -19,6 +19,8 @@ export const subjectLocationSchema = z.object({
   address: z.string().max(500).nullable(),
   /** "busqueda": found by geocoding the address; "pin": placed by hand on the map. */
   source: z.enum(["busqueda", "pin"]),
+  /** The search found a city or a colonia, not an address: the pin faces no street of the subject. Absent on a pin placed by hand or found by its address. */
+  approximate: z.boolean().optional(),
   /** ISO date of the last change. */
   updatedAt: z.string(),
 });
@@ -27,7 +29,7 @@ export type SubjectLocation = z.infer<typeof subjectLocationSchema>;
 
 /** What the editor sends: the pin and the settings, either optional (absent, it keeps what is stored). */
 export const subjectLocationInputSchema = z.object({
-  location: z.object({ point: latLonSchema, address: z.string().max(500).nullable().optional(), source: z.enum(["busqueda", "pin"]) }).nullable().optional(),
+  location: z.object({ point: latLonSchema, address: z.string().max(500).nullable().optional(), source: z.enum(["busqueda", "pin"]), approximate: z.boolean().optional() }).nullable().optional(),
   croquis: croquisSettingsSchema.optional(),
 });
 
@@ -58,6 +60,7 @@ export function withSubjectLocation(characteristics: unknown, input: SubjectLoca
       point: input.location.point,
       address: input.location.address?.trim() || null,
       source: input.location.source,
+      ...(input.location.source === "busqueda" && input.location.approximate ? { approximate: true } : {}),
       updatedAt: now.toISOString(),
     };
     current[SUBJECT_LOCATION_KEY] = location;

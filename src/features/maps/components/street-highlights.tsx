@@ -31,6 +31,8 @@ export interface StreetHighlightsPanelProps {
   onChange: (patch: Partial<StreetHighlights>) => void;
   /** Takes a painted street off the list. */
   onRemove: (name: string) => void;
+  /** Takes every painted street off at once (the front street stays). */
+  onRemoveAll: () => void;
   /** Whether the streets around the pin are known: "cargando", "listo" or the problem. */
   status: string | null;
   /** Present when the streets could not be fetched: asks the server again. */
@@ -45,9 +47,10 @@ export interface StreetHighlightsPanelProps {
  * categories side by side, each with its color and its width as a number,
  * the selected one being what the next touched street is painted with),
  * "Mostrar nombres" and the list of painted streets with a button to take
- * each one off. When the streets could not be fetched, «Reintentar».
+ * each one off and «Quitar todas» (15 dic 2026: only the front street is
+ * highlighted on its own; the rest is what he paints). When the streets could not be fetched, «Reintentar».
  */
-export function StreetHighlightsPanel({ value, category, onCategoryChange, onChange, onRemove, status, onRetry, disabled, attribution }: StreetHighlightsPanelProps) {
+export function StreetHighlightsPanel({ value, category, onCategoryChange, onChange, onRemove, onRemoveAll, status, onRetry, disabled, attribution }: StreetHighlightsPanelProps) {
   const updateStyle = (key: HighlightKey, patch: Partial<HighlightStyle>) => onChange({ styles: { ...value.styles, [key]: { ...value.styles[key], ...patch } } });
   const byCategory = (key: CategoryKey) => value.streets.filter((street) => street.category === key);
 
@@ -56,7 +59,7 @@ export function StreetHighlightsPanel({ value, category, onCategoryChange, onCha
       <div>
         <span className="text-xs font-semibold text-muted-foreground">Calles resaltadas</span>
         <p className="text-xs text-muted-foreground">
-          Elige una categoría y toca las calles del mapa para pintarlas con ella; tócalas de nuevo para quitarlas. Se pueden tocar las calles de todo lo que
+          Solo la calle de frente se resalta sola; las demás las marcas tú. Elige una categoría y toca las calles del mapa para pintarlas con ella; tócalas de nuevo para quitarlas. Se pueden tocar las calles de todo lo que
           muestra el mapa (de lejos, solo las avenidas; acerca el mapa para las calles), y cada croquis lleva todas las que resaltes.
         </p>
       </div>
@@ -114,6 +117,14 @@ export function StreetHighlightsPanel({ value, category, onCategoryChange, onCha
           </NativeSelect>
         </span>
       </div>
+      {value.streets.length > 1 ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="tabular-nums">{value.streets.length} calles pintadas</span>
+          <Button type="button" size="xs" variant="ghost" disabled={disabled} onClick={onRemoveAll} data-croquis-remove-all-streets="">
+            Quitar todas
+          </Button>
+        </div>
+      ) : null}
       {value.streets.length ? (
         <ul className="grid gap-0.5 text-xs" aria-label="Calles pintadas">
           {value.streets.map((street) => (
