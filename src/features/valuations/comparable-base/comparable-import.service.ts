@@ -12,6 +12,7 @@ import { getCustomComparableKinds } from "@/features/firm/comparable-kinds.servi
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { todayInMexico } from "../calculation/comparable-card";
 import { comparableClassOf } from "../calculation/comparable-classes";
+import { MACHINERY_PROPERTY_TYPE } from "../calculation/machinery-types";
 import { EXACT_DUPLICATE_REASONS } from "../calculation/comparable-duplicates";
 import type { ComparableImportPreview, ImportBaseCounts } from "../calculation/comparable-import";
 import {
@@ -49,20 +50,43 @@ type Analysis = {
   preview: ComparableImportPreview;
 };
 
-/** The valuations of the organization the rows name, by folio (any case), with whether they can still be edited. */
+/**
+ * The valuations of the organization the rows name, with whether they can
+ * still be edited and whether they are of machinery. By the platform's folio
+ * (any case) or by the folio the appraiser gave it on the carátula
+ * («PG-M-001», 16 Dec 2026), when only one valuation of the organization
+ * has it and it is no other one's platform folio.
+ */
 async function resolveFolios(organizationId: number, folios: string[]) {
   const wanted = [...new Set(folios.map((folio) => folio.trim()).filter(Boolean))];
   if (!wanted.length) return new Map<string, ResolvedValuation>();
+  const insensitive = (folio: string) => ({ equals: folio, mode: "insensitive" as const });
   const rows = await prisma.avaluo.findMany({
     where: {
       IdOrganizacion: organizationId, BActivo: true, DFechaEliminacion: null,
-      OR: wanted.map((folio) => ({ SFolio: { equals: folio, mode: "insensitive" as const } })),
+      OR: wanted.flatMap((folio) => [{ SFolio: insensitive(folio) }, { versionTrabajo: { caratula: { SFolio: insensitive(folio) } } }]),
     },
-    select: { UIdentificadorPublico: true, SFolio: true, BBloqueado: true },
+    select: {
+      UIdentificadorPublico: true, SFolio: true, BBloqueado: true,
+      tipoInmueble: { select: { SClave: true } },
+      versionTrabajo: { select: { caratula: { select: { SFolio: true } } } },
+    },
   });
-  return new Map(rows.map((row) => [row.SFolio.trim().toLowerCase(), {
+  const key = (folio: string) => folio.trim().toLowerCase();
+  const resolved = (row: (typeof rows)[number]): ResolvedValuation => ({
     valuationId: row.UIdentificadorPublico, valuationFolio: row.SFolio, writable: !row.BBloqueado,
-  }]));
+    machinery: row.tipoInmueble.SClave === MACHINERY_PROPERTY_TYPE,
+  });
+  const byFolio = new Map(rows.map((row) => [key(row.SFolio), resolved(row)]));
+  const byCover = new Map<string, Array<(typeof rows)[number]>>();
+  for (const row of rows) {
+    const cover = row.versionTrabajo?.caratula?.SFolio?.trim();
+    if (cover) byCover.set(key(cover), [...(byCover.get(key(cover)) ?? []), row]);
+  }
+  for (const [folio, named] of byCover) {
+    if (named.length === 1 && !byFolio.has(folio)) byFolio.set(folio, resolved(named[0]));
+  }
+  return byFolio;
 }
 
 /** Reads the file and decides each row, without writing anything. */

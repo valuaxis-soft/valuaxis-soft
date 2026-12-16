@@ -13,6 +13,7 @@ import { previewComparableImport, runComparableImport, type ComparableFile } fro
 import { parseComparableListParams } from "../../src/features/valuations/comparable-base/comparable-list-params";
 import { parseComparableSheet } from "../../src/features/valuations/calculation/comparable-import-plan";
 import { ownBaseSource } from "../../src/features/valuations/comparable-search/sources/own-base.source";
+import { ensureWorkingVersion } from "../../src/features/valuations/services/valuation-workflow/working-version";
 import { createValuationFixture, prisma } from "./support";
 
 type Fixture = Awaited<ReturnType<typeof createValuationFixture>>;
@@ -247,4 +248,55 @@ test("export: the base with its filters and a valuation's market, re-importable;
     destination: null, defaultType: "TERRENO_VENTA", reuse: {}, merge: { [again.rows[0].row]: answer.split(":")[1] },
   });
   assert.equal((await getMarketCalculation(fixture.publicId, fixture.organizationId, "TERRENO_VENTA")).comparables.length, 1, "not duplicated in its valuation");
+});
+
+/** A valuation of machinery and equipment of the fixture's organization, with the folio its carátula prints. */
+async function machineryValuation(base: Fixture, folio: string, coverFolio: string) {
+  const publicId = await anotherValuation(base, folio);
+  const type = await prisma.tipoInmueble.findFirstOrThrow({ where: { SClave: "MAQUINARIA_EQUIPO" } });
+  const valuation = await prisma.avaluo.update({ where: { UIdentificadorPublico: publicId }, data: { IdTipoInmueble: type.IdTipoInmueble } });
+  const versionId = await ensureWorkingVersion({ avaluoId: valuation.IdAvaluo, userId: valuation.IdUsuarioCreador });
+  await prisma.caratulaAvaluo.create({ data: { IdVersionAvaluo: versionId, SFolio: coverFolio } });
+  return publicId;
+}
+
+test("16 dic 2026: a valuation of machinery is found by its folio or its carátula's, and the rows say why they do not go into its market", async () => {
+  const fixture = await createValuationFixture();
+  const marker = randomUUID().slice(0, 6);
+  const folio = `VLO-M${marker}`;
+  const cover = `PG-M-${marker}`;
+  await machineryValuation(fixture, folio, cover);
+  // The same carátula folio on two valuations names neither.
+  const shared = `PG-X-${marker}`;
+  await machineryValuation(fixture, `VLO-A${marker}`, shared);
+  await machineryValuation(fixture, `VLO-B${marker}`, shared);
+  const forklift = (id: string, valuationFolio: string) => listing(marker, id, {
+    "Tipo de inmueble / de bien": "Equipo y maquinaria", "Sup. terreno (m²)": null, "Base del unitario": null, "Folio avalúo": valuationFolio,
+  });
+  const sheet = file([
+    forklift("1", folio),
+    forklift("2", cover.toLowerCase()),
+    listing(marker, "3", { "Folio avalúo": cover }),
+    forklift("4", shared),
+  ], "AMBOS");
+  const preview = await previewComparableImport(fixture.user, { kind: "base" }, sheet, { destination: null, defaultType: null });
+  const warnings = preview.rows.map((row) => row.warnings?.join(" ") ?? "");
+  assert.deepEqual(preview.rows.map((row) => row.target?.kind), ["base", "base", "base", "base"]);
+  // Before, «los mercados del avalúo son de inmuebles» of a valuation of machinery, and «No hay un avalúo con folio PG-M-…».
+  for (const text of warnings.slice(0, 2)) {
+    assert.match(text, new RegExp(`el mercado del avalúo ${folio} se captura en sus tablas de ofertas y todavía no se llena desde Excel; se guarda en la base general`));
+    assert.doesNotMatch(text, /son de inmuebles|No hay un avalúo/);
+  }
+  assert.match(warnings[2], new RegExp(`El avalúo ${folio} es de maquinaria y equipo y el comparable es de terrenos en venta: se guarda solo en la base general`));
+  assert.match(warnings[3], new RegExp(`No hay un avalúo con folio ${shared}`));
+
+  // Solo avalúo: none is imported, each with its reason.
+  const only = await previewComparableImport(fixture.user, { kind: "base" }, sheet, { destination: "AVALUO", defaultType: null });
+  assert.deepEqual(only.rows.map((row) => row.target?.kind), ["skip", "skip", "skip", "skip"]);
+  assert.match(only.rows[0].warnings?.join(" ") ?? "", /todavía no se llena desde Excel; no se importa/);
+
+  // Another organization's carátula folio is unknown here.
+  const stranger = await createValuationFixture();
+  const theirs = await previewComparableImport(stranger.user, { kind: "base" }, file([forklift("5", cover)], "AMBOS"), { destination: null, defaultType: null });
+  assert.match(theirs.rows[0].warnings?.join(" ") ?? "", new RegExp(`No hay un avalúo con folio ${cover}`));
 });
