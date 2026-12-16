@@ -223,6 +223,8 @@ function normalizeInitialSections(initialValuation: Pick<ValuationDetail, "secti
     ...(section.bindingMargin ? { bindingMargin: section.bindingMargin } : {}),
     ...(section.titleBars ? { titleBars: section.titleBars } : {}),
     ...(section.titleBand ? { titleBand: section.titleBand } : {}),
+    // Left out, «Marco de las tablas» showed «Sin marco» after a reload and the next save wrote it away (QA, 16 Dec 2026).
+    ...(section.tableFrame ? { tableFrame: section.tableFrame } : {}),
     ...(section.documentTitle ? { documentTitle: section.documentTitle } : {}),
     ...(section.palette ? { palette: section.palette } : {}),
     ...(section.typography ? { typography: section.typography } : {}),
@@ -332,13 +334,23 @@ export function initialMetaFor(initialValuation: ValuationDetail | null | undefi
   return initialValuation ? valuationMetaFromDb(initialValuation) : initialMeta;
 }
 
+function withoutTableFrame(section: AppSection): AppSection {
+  if (!section.tableFrame) return section;
+  const { tableFrame: _dropped, ...rest } = section;
+  return rest;
+}
+
 /**
  * Sections the editor and the dictamen start from: the stored valuation, or the
  * code templates for a draft, with their formulas computed.
  */
 export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sections"> & Partial<Pick<ValuationDetail, "printVersion">>) | null | undefined): AppSection[] {
+  // A dictamen concluded before print rule 14 never read its «Marco de las tablas»: it keeps printing without it.
+  const tableFrameRead = printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 14);
   return initialSectionsFromDocument(
-    initialValuation ? normalizeInitialSections(initialValuation).map(withCaratulaFreeBlockOrder) : createInitialSections(),
+    initialValuation
+      ? normalizeInitialSections(initialValuation).map((section) => withCaratulaFreeBlockOrder(tableFrameRead ? section : withoutTableFrame(section)))
+      : createInitialSections(),
     // A dictamen concluded before print rule 3 keeps the zero of a formula of empty cells; before rule 7, bare numbers without units.
     {
       blankAsEmpty: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 3),

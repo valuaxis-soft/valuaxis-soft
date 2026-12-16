@@ -244,8 +244,13 @@
  *     source, its link and the number of its card), as the memoria técnica
  *     lists the comparables of a real estate market (calculation-memory.ts).
  *     The dictamen does not change.
+ * 16. QA of 16 Dec 2026 («Marco de las tablas» lost on reload): the
+ *     document's «Marco de las tablas» (Formato del documento) is read back
+ *     from what is saved, so the dictamen prints it as the editor shows it
+ *     (entry 5). Before, the stored choice was dropped when the sections were
+ *     read (initial-hydration.ts), and every dictamen printed «Sin marco».
  */
-export const CURRENT_PRINT_VERSION = 15;
+export const CURRENT_PRINT_VERSION = 16;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
