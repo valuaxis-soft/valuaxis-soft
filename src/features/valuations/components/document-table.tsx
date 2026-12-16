@@ -269,7 +269,8 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
     const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
     // Print rules, entry 7: no rule under the title of a box, only its frame (video 10.2, 01:55: «no tengo una configuración de las líneas… y aquí aparece esta línea»).
     // Print rules, entry 9: the title of a box of options («Homologación de acuerdo a:») on the line of its first row.
-    return { frameWidth, framedOnly, relief: style.relief, deepShadow: printsWith(version, 6), titleRule: !ownLooks, titleBeside: printsWith(version, 9) };
+    // Print rules, entry 11: the «x» of each option beside its label, after that title.
+    return { frameWidth, framedOnly, relief: style.relief, deepShadow: printsWith(version, 6), titleRule: !ownLooks, titleBeside: printsWith(version, 9), markByOption: printsWith(version, 11) };
   };
   return (
     <div
@@ -311,10 +312,10 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   );
 }
 
-type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean; titleRule: boolean; titleBeside: boolean };
+type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean; titleRule: boolean; titleBeside: boolean; markByOption: boolean };
 
 function ConclusionBox({ box, className, textOf, look, align, alone = false }: { box: BoxView; className?: string; textOf: (row: BoxRowView) => string; look: BoxLook; align?: string; alone?: boolean }) {
-  const { frameWidth, framedOnly, relief, deepShadow, titleRule, titleBeside } = look;
+  const { frameWidth, framedOnly, relief, deepShadow, titleRule, titleBeside, markByOption } = look;
   // Print rule 6: the shadow darker, so a box shaded in the strong colour shows it too (video 9.17, 09:03; document-palette.ts).
   const shadow = relief === "shadow" && deepShadow ? { boxShadow: `2px 2px 0 ${BOX_SHADOW_COLOR}` } : {};
   const reliefClass = relief && (shadow.boxShadow ? "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : BOX_RELIEF[relief]);
@@ -325,6 +326,10 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
   // row, at its left, so the box is as tall as its options and as the box beside it (audio of 15 Dec 2026: «que no
   // queden tres renglones, sino que queden en dos»).
   const beside = titleBeside && marked && Boolean(box.title);
+  // Print rules, entry 11: the «x» goes with the option it marks, between that title and «Lote Tipo:» or «Lote
+  // Sujeto:», and the title takes the room left, so each «x» reads next to its label (audio of 15 Dec 2026: «que no
+  // queden por detrás de "Homologación de acuerdo a", sino atrás de Lote Tipo y Lote Sujeto»). Before, at the left of the title.
+  const markAfterTitle = beside && markByOption;
   // Print rules, entry 5: a box with a long value («Cifra en letras») sizes its column by it, not by the 1px of the short
   // ones (a column with a width never grows past its longest word), so the value reads on one line and wraps only at the
   // page's edge (video 9.11, 03:01).
@@ -357,6 +362,7 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
           {box.rows.map((row, index) => {
             const value = textOf(row);
             const weight = row.style.bold ? "font-bold" : row.defaultStyle.bold ? "font-normal" : "";
+            const mark = <td className={cn("w-6 px-1 py-px text-center font-bold", ruled && cn("border-r", BOX_RULE), row.mark && MARKED)} data-box-mark={markAfterTitle ? (row.mark ? "on" : "off") : undefined}>{row.mark ? "x" : ""}</td>;
             return (
               <tr
                 className={cn("[-webkit-print-color-adjust:exact] [print-color-adjust:exact]", ROW_SHADE[row.style.shade], row.style.italic && "italic", row.style.underline && "underline", ruled && cn("border-b last:border-b-0", BOX_RULE))}
@@ -366,11 +372,11 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
                 data-box-row-size={framedOnly && row.style.size !== "normal" ? row.style.size : undefined}
                 key={row.key}
               >
-                {marked ? <td className={cn("w-6 px-1 py-px text-center font-bold", ruled && cn("border-r", BOX_RULE), row.mark && MARKED)}>{row.mark ? "x" : ""}</td> : null}
+                {marked && !markAfterTitle ? mark : null}
                 {beside ? (
                   index === 0 ? (
                     <td
-                      className={cn("px-2 py-px text-left align-top text-wrap [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic ? "italic" : "not-italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
+                      className={cn("px-2 py-px text-left align-top text-wrap [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", markAfterTitle && "w-full", box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic ? "italic" : "not-italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
                       style={BOX_TEXT_SIZE[box.titleStyle.size] ? { fontSize: BOX_TEXT_SIZE[box.titleStyle.size] } : undefined}
                       data-conclusion-box-title=""
                       data-box-title-beside=""
@@ -380,8 +386,10 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
                     </td>
                   ) : <td />
                 ) : null}
+                {markAfterTitle ? mark : null}
                 <th
-                  className={cn("px-2 py-px text-right", weight || "font-semibold", alone && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
+                  // Print rules, entry 11: the label of an option on one line, so the room left goes to the title and not between the «x» and it.
+                  className={cn("px-2 py-px text-right", weight || "font-semibold", (alone || markAfterTitle) && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
                   scope="row"
                 >
                   {row.label}

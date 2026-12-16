@@ -1161,8 +1161,9 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           <GripVertical className="size-3.5" />
         </button>
       ) : <span className="w-1" />}
-      <span className="flex min-w-0 items-center gap-1">
-        {row.mark !== undefined ? <span className={cn("flex size-4 shrink-0 items-center justify-center border border-current/30 text-[10px] font-bold", row.mark && "bg-[var(--doc-pastel,#BDD7EE)]")} aria-hidden>{row.mark ? "x" : ""}</span> : null}
+      {/* The «x» of an option next to its label, as it prints (audio of 15 Dec 2026; print rules, entry 11). */}
+      <span className={cn("flex min-w-0 items-center gap-1", row.mark !== undefined && "justify-end")}>
+        {row.mark !== undefined ? <span className={cn("flex size-4 shrink-0 items-center justify-center border border-current/30 text-[10px] font-bold", row.mark && "bg-[var(--doc-pastel,#BDD7EE)]")} aria-hidden data-box-row-mark={row.mark ? "on" : "off"}>{row.mark ? "x" : ""}</span> : null}
         <TextField
           ariaLabel={`Etiqueta ${row.label || "del renglón"}`}
           value={row.label}
@@ -1170,7 +1171,7 @@ function BoxRow({ row, box, roomyTools }: { row: BoxRowView; box: BoxView; roomy
           disabled={readOnly || (row.at !== undefined && !editing.writeCell)}
           autoFocus={editing.fresh?.key === row.key && !editing.fresh.formula}
           onFocused={() => editing.setFresh(null)}
-          className="text-right"
+          className={cn("text-right", row.mark !== undefined && "w-auto max-w-full")}
           onCommit={rename}
         />
         {renamedFrom(row) ? (
