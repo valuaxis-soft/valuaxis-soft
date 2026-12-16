@@ -70,21 +70,21 @@ const memoryOf = (printVersion?: number) => buildCalculationMemory({
   generatedAt: new Date("2026-12-16T00:00:00Z"), printVersion,
 }).approaches;
 
-test("the memory of a market lists the homologated median after the mean; one issued before print rules 14 does not gain it", () => {
+test("the memory of a market lists the homologated median after the mean; one issued before print rules 15 does not gain it", () => {
   const steps = (printVersion?: number) => memoryOf(printVersion).find((approach) => approach.key === "MOTOR.MERCADO.TERRENO_VENTA")?.steps ?? [];
   const current = steps();
   const mean = current.findIndex((step) => step.key === "mercado.promedioHomologado");
   assert.equal(current[mean].value, "3,400");
   assert.deepEqual([current[mean + 1].key, current[mean + 1].label, current[mean + 1].value], ["mercado.medianaHomologada", "Valor unitario homologado mediana", "3,200"]);
-  const issued = steps(13);
+  const issued = steps(14);
   assert.equal(issued.some((step) => step.key === "mercado.medianaHomologada"), false);
   assert.deepEqual(issued, current.filter((step) => step.key !== "mercado.medianaHomologada"), "the rest reads the same");
   assert.deepEqual(steps(CURRENT_PRINT_VERSION), current);
 });
 
-test("the memory of a machinery market lists its offers with their source and link; one issued before print rules 14 does not", () => {
+test("the memory of a machinery market lists its offers with their source and link; one issued before print rules 15 does not", () => {
   const market = (printVersion?: number) => memoryOf(printVersion).find((approach) => approach.key === "MOTOR.MAQUINARIA.MERCADO");
-  assert.equal(market(13)?.tables, undefined);
+  assert.equal(market(14)?.tables, undefined);
   const withLinks: MachineryCalculationDto = {
     ...machinery,
     market: { ...workbookMarket, offers: workbookMarket.offers.map((offer, index) => (index === 0 ? { ...offer, link: "https://portal.example/anuncio/1", folio: 7 } : offer)) },

@@ -626,8 +626,8 @@ export function engineRuns(calculations: MemoryCalculations, printVersion = CURR
         sectionKey: "MERCADO_VENTA",
         captured: typedFormulas(machinery.market.formulas, machinery.market, { rows: { offers: refRow("Oferta", machinery.market.offers) } }),
         ...(input.ok ? run((trace) => computeMachineryMarket(input.input, trace)) : { trace: null, pending: input.reason }),
-        // Its offers, with their link and card: print rules 14.
-        ...(printsWith(printVersion, 14) ? { tables: machineryOffersMemoryTable(machinery.market) } : {}),
+        // Its offers, with their link and card: print rules 15.
+        ...(printsWith(printVersion, 15) ? { tables: machineryOffersMemoryTable(machinery.market) } : {}),
       });
     }
   } else if (calculations.cost?.configured) {
@@ -742,8 +742,8 @@ export function buildCalculationMemory(input: CalculationMemoryInput): Calculati
   const storedByKey = new Map(input.stored.map((run) => [run.key, run]));
   const approaches = engineRuns(input.calculations, input.printVersion).map((engine): MemoryApproach => {
     const stored = storedByKey.get(engine.key);
-    // The homologated median is a step since print rules 14: a memory issued before does not gain it.
-    const traced = engine.trace?.steps.filter((step) => printsWith(input.printVersion ?? CURRENT_PRINT_VERSION, 14) || !step.key.endsWith(`.${HOMOLOGATED_MEDIAN_STEP}`));
+    // The homologated median is a step since print rules 15: a memory issued before does not gain it.
+    const traced = engine.trace?.steps.filter((step) => printsWith(input.printVersion ?? CURRENT_PRINT_VERSION, 15) || !step.key.endsWith(`.${HOMOLOGATED_MEDIAN_STEP}`));
     const steps = traced?.map((step) => memoryStep(input.issued ? issuedStep(step) : step, stored, step.key.endsWith(".factorResultante") ? engine.labels : undefined)) ?? [];
     return {
       key: engine.key,

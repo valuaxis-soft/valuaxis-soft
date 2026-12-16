@@ -236,7 +236,7 @@
  *     takes no number, so the next one takes its number (hidden-content.ts,
  *     `isEmptyAnnex`; printable-sections.ts; section-numbering.ts,
  *     `emptyAnnexesOut`). Before, it printed its title alone on a page.
- * 14. Review of 16 Dec 2026, the calculation memory: a market lists the
+ * 15. Review of 16 Dec 2026, the calculation memory: a market lists the
  *     median of its homologated values as a step, after the mean (the
  *     dictamen prints both and the adopted value's ±30 % reads both; before,
  *     only the mean), and the market of a machinery valuation lists its
@@ -245,7 +245,7 @@
  *     lists the comparables of a real estate market (calculation-memory.ts).
  *     The dictamen does not change.
  */
-export const CURRENT_PRINT_VERSION = 14;
+export const CURRENT_PRINT_VERSION = 15;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

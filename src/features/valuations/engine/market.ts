@@ -162,7 +162,7 @@ export function homologate(
   return { comparables, stats };
 }
 
-/** The step of the homologated median, by the end of its key: a memory issued before print rules 14 does not list it. */
+/** The step of the homologated median, by the end of its key: a memory issued before print rules 15 does not list it. */
 export const HOMOLOGATED_MEDIAN_STEP = "medianaHomologada";
 
 /** The statistics of homologated values (`values`) and of the offers they come from (`offers`); a machinery market reads them too. */
