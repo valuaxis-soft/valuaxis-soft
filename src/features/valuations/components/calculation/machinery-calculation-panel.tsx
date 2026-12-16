@@ -27,6 +27,7 @@ import {
   type MachineryFigure,
   type MachineryOfferDto,
 } from "@/features/valuations/calculation/machinery-types";
+import { machineryRefProblem } from "@/features/valuations/calculation/machinery-refs";
 import {
   MACHINERY_HOMOLOGATION_COLUMNS,
   MACHINERY_OFFER_APARTADO_ID,
@@ -277,6 +278,15 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
   };
   const setOffer = (index: number, patch: Partial<OfferTexts>) =>
     change((current) => ({ ...current, offers: current.offers.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)) }));
+  // A reference the save would refuse is not sent: the capture goes on saving and the cell keeps the one it had (QA, 16 Dec 2026).
+  const setOfferRef = (index: number, typed: string) => {
+    const problem = machineryRefProblem(typed, latest.current.offers.flatMap((row, rowIndex) => (rowIndex === index ? [] : [row.ref])));
+    if (problem) {
+      toast.error(problem, { id: "machinery-ref", duration: 12_000 });
+      return;
+    }
+    setOffer(index, { ref: typed.trim() });
+  };
 
   // The pages of the market as the capture holds them now: their tables are where it is captured (one table, 20 nov 2026).
   // Typing in a cell may wait for the heavy tables; an offer added, removed or moved may not: the row left on screen
@@ -553,7 +563,7 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
           value={text}
           display={options.numeric && options.display ? shownNumber(text, options.display) : undefined}
           placeholder={options.placeholder}
-          onCommit={(typed) => setOffer(index, { [key]: options.numeric ? typed : typed.trim() } as Partial<OfferTexts>)}
+          onCommit={(typed) => (key === "ref" ? setOfferRef(index, typed) : setOffer(index, { [key]: options.numeric ? typed : typed.trim() } as Partial<OfferTexts>))}
         />
       </CaptureSlot>
     );
