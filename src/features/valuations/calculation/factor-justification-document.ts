@@ -20,8 +20,8 @@ import { homologate } from "../engine/market";
 import { Trace } from "../engine/trace";
 import { EMPTY, figure, generatedApartado, generatedBlock, generatedTable, textColumn } from "./generated-content";
 import { FACTOR_JUSTIFICATION_TITLE } from "./market-document";
-import { computeMachineryMarket } from "../engine/machinery";
-import { machineryFactorColumns, machineryOfferFactor, toMachineryMarketEngineInput, type MachineryMarketDto } from "./machinery-types";
+import { ageFormulaUsesRating, computeMachineryMarket } from "../engine/machinery";
+import { machineryAgeFormulaText, machineryFactorColumns, machineryOfferFactor, toMachineryMarketEngineInput, type MachineryMarketDto } from "./machinery-types";
 import {
   factorJustificationEntries,
   factorKey,
@@ -171,11 +171,24 @@ function machineryAgeFactors(market: MachineryMarketDto): number[] {
   }
 }
 
+/**
+ * The row of the FEd: how the chosen method works it out. None with «Sin
+ * factor de edad», whose column is out of the homologation: it printed
+ * «1.00, calculado con la edad…» for a factor nobody calculated (16 Dec
+ * 2026). A method that does not read the conservation rating does not name it.
+ */
+function machineryAgeRow(market: MachineryMarketDto): Row[] {
+  const method = machineryAgeFormulaText(market.ageFormula);
+  if (!method) return [];
+  const reads = ageFormulaUsesRating(market.ageFormula) ? "la edad, la vida útil y la calificación de conservación" : "la edad y la vida útil";
+  return [["Edad FEd", range(machineryAgeFactors(market)), `Calculado con ${reads} de cada oferta.`]];
+}
+
 /** The machinery market's part: the FEd, which the age gives, then its factors; the justification it wrote. */
 function machineryPart(market: MachineryMarketDto, vehicle: boolean) {
   if (!market.offers.length) return [];
   const rows: Row[] = [
-    ["Edad FEd", range(machineryAgeFactors(market)), "Calculado con la edad, la vida útil y la calificación de conservación de cada oferta."],
+    ...machineryAgeRow(market),
     ...machineryFactorColumns(market).map((column): Row => [column.label, range(market.offers.map((offer) => machineryOfferFactor(offer, column.key))), EMPTY]),
   ];
   const text = market.justification?.trim();

@@ -125,3 +125,18 @@ test("video 9.17, obs. 19: «Edad FEd» prints the FEd each offer took, not «�
   const [low, high] = fed[1].split(" – ").map(Number);
   assert.ok(low <= 0.8217639879899676 && 0.8217639879899676 <= high, fed[1]);
 });
+
+test("16 dic 2026: with «Sin factor de edad» the annex has no «Edad FEd» row, and a method that does not read the rating does not name it", () => {
+  const column = (blocks: ReturnType<typeof factorJustificationBlocks>, name: string) => rows(blocks).find((row) => row[0] === name);
+  // The book's Ross-Heidecke, as always.
+  assert.equal(column(factorJustificationBlocks([], workbookMarket), "Edad FEd")?.[2], "Calculado con la edad, la vida útil y la calificación de conservación de cada oferta.");
+  // Taken out of the homologation: nothing says «1.00, calculado…».
+  const without = factorJustificationBlocks([], { ...workbookMarket, ageFormula: { method: "none" } });
+  assert.equal(column(without, "Edad FEd"), undefined);
+  assert.deepEqual(rows(without).map((row) => row[0]), ["FCo", "FMt", "FOt", "FOe"]);
+  // A straight line reads the age and the useful life only.
+  const linear = column(factorJustificationBlocks([], { ...workbookMarket, ageFormula: { method: "linear" } }), "Edad FEd");
+  assert.equal(linear?.[2], "Calculado con la edad y la vida útil de cada oferta.");
+  // (30 − 8) / 30 = 0.73 for the first offer and (30 − 6) / 30 = 0.80 for the last: the range of the five.
+  assert.equal(linear?.[1], "0.67 – 0.80");
+});

@@ -159,6 +159,12 @@ test("real estate and machinery never mix: markets, valuations, duplicates, the 
   assert.deepEqual(planned.target, { kind: "base", type: "INMUEBLE_VENTA" });
   assert.match(planned.warnings.join(" "), /maquinaria y equipo/);
   assert.equal(planRow({ type: "INMUEBLE_VENTA", payload, useStatus: "PENDIENTE", valuationFolio: null }, origin, "AVALUO", () => null).target.kind, "skip");
+  // 16 dic 2026: named for a valuation of machinery, it says its market is not filled from a file, not «son de inmuebles».
+  const machineryValuation = () => ({ valuationId: "m", valuationFolio: "VLO-0002", writable: true, machinery: true });
+  const toMachinery = planRow({ type: "INMUEBLE_VENTA", payload, useStatus: "PENDIENTE", valuationFolio: "PG-M-001" }, { kind: "base" }, "AMBOS", machineryValuation);
+  assert.deepEqual(toMachinery.target, { kind: "base", type: "INMUEBLE_VENTA" });
+  assert.match(toMachinery.warnings.join(" "), /el mercado del avalúo VLO-0002 se captura en sus tablas de ofertas y todavía no se llena desde Excel; se guarda en la base general/);
+  assert.doesNotMatch(toMachinery.warnings.join(" "), /son de inmuebles/);
   // The SQL compares the class and the kind of the snapshot (and the words of before).
   const sql = classCondition("INMUEBLE")[0];
   assert.match(sql.sql, /assetClass/);
@@ -308,6 +314,8 @@ test("Excel: the kinds the app has, unknown ones as «Otro» with the text kept,
     ["custom:retroexcavadora", "MAQUINARIA", 2018, 8],
   );
   assert.equal(payload.constructionType, null, "a machine has no type of construction");
+  // 16 dic 2026: a machine has no surface nor $/m², and the import said «Sin base del unitario…» and «Sin superficie de construcción…».
+  assert.doesNotMatch(row.warnings.join(" "), /base del unitario|superficie/i);
   // Without the firm's list nothing says it is a machine: «Otro» (of real estate), the name kept as written, with a warning.
   const [unknown] = parseComparableSheet(file.rows, { defaultType: null }).rows;
   assert.deepEqual([unknown.payload?.propertyDetails?.kind, unknown.payload?.propertyDetails?.kindLabel], [OTHER_REAL_ESTATE_KIND, "Retroexcavadora"]);

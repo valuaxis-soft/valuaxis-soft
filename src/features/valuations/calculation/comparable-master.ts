@@ -520,8 +520,10 @@ export function parseMasterRows(
       warnings.push("Trae tipo de cambio, pero la moneda no es USD: no se usó.");
     }
     const basis: UnitBasis = statedBasis ?? (land ? "TERRENO_M2" : "CONSTRUCCION_M2");
-    if (!statedBasis && type) warnings.push(`Sin base del unitario: se tomó «${UNIT_BASIS_LABELS[basis]}».`);
-    if (type && !land && basis !== "CONSTRUCCION_M2") {
+    // An offer of machinery and equipment has no surface nor $/m² (its card shows none): nothing to say of them (16 Dec 2026).
+    const surfaced = Boolean(type) && kind?.class !== "MAQUINARIA";
+    if (!statedBasis && surfaced) warnings.push(`Sin base del unitario: se tomó «${UNIT_BASIS_LABELS[basis]}».`);
+    if (surfaced && !land && basis !== "CONSTRUCCION_M2") {
       warnings.push(`La base del unitario es «${UNIT_BASIS_LABELS[basis]}», pero el mercado de inmuebles homologa por m² construido; la base se guarda como referencia.`);
     }
     if (type && land && basis === "CONSTRUCCION_M2") {
@@ -529,7 +531,7 @@ export function parseMasterRows(
     }
     const area = land ? landArea : builtArea;
     if (!price) warnings.push("Sin precio de oferta: se importa, pero no entra al cálculo hasta completarlo.");
-    if (type && !area) {
+    if (surfaced && !area) {
       warnings.push(land
         ? "Sin superficie de terreno: se importa, pero no entra al cálculo hasta completarla."
         : "Sin superficie de construcción: se importa, pero no entra al cálculo hasta completarla.");

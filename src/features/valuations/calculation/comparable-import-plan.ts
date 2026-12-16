@@ -75,8 +75,12 @@ export type ImportOrigin =
   | { kind: "valuation"; valuationId: string; valuationFolio: string; type: ComparableType }
   | { kind: "base" };
 
-/** A valuation of the organization by its folio, as the service found it; `writable` false when concluded. */
-export type ResolvedValuation = { valuationId: string; valuationFolio: string; writable: boolean };
+/**
+ * A valuation of the organization by its folio, as the service found it;
+ * `writable` false when concluded, `machinery` true for one of machinery and
+ * equipment, whose market is not one of comparables.
+ */
+export type ResolvedValuation = { valuationId: string; valuationFolio: string; writable: boolean; machinery?: boolean };
 
 export type PlannedRow = { target: ImportTargetDto; warnings: string[] };
 
@@ -91,12 +95,17 @@ export function planRow(
   resolve: (folio: string) => ResolvedValuation | null,
 ): PlannedRow {
   const planned = planRowByMarket(row, origin, destination, resolve);
-  // The markets of a valuation are of real estate: a row of machinery and equipment stays in the base (24 Nov 2026).
+  // The markets of comparables are of real estate: a row of machinery and equipment stays in the base (24 Nov 2026).
   const machinery = row.payload && comparableClassOf({ assetClass: row.payload.propertyDetails?.assetClass, constructionType: row.payload.constructionType }) === "MAQUINARIA";
   if (!machinery || planned.target.kind !== "valuation" || !row.type) return planned;
+  const folio = planned.target.valuationFolio;
+  // A valuation of machinery has its own market of offers, captured in its tables: no file fills it yet (16 Dec 2026, it said «son de inmuebles» of one).
+  const reason = origin.kind === "base" && resolve(row.valuationFolio ?? "")?.machinery
+    ? `Es de maquinaria y equipo: el mercado del avalúo ${folio} se captura en sus tablas de ofertas y todavía no se llena desde Excel`
+    : `Es de maquinaria y equipo: los mercados del avalúo ${folio} son de inmuebles`;
   return includesBase(destination)
-    ? { target: { kind: "base", type: row.type }, warnings: [...planned.warnings, "Es de maquinaria y equipo: se guarda en la base general; los mercados del avalúo son de inmuebles."] }
-    : { target: { kind: "skip" }, warnings: [...planned.warnings, "Es de maquinaria y equipo: los mercados del avalúo son de inmuebles; no se importa."] };
+    ? { target: { kind: "base", type: row.type }, warnings: [...planned.warnings, `${reason}; se guarda en la base general.`] }
+    : { target: { kind: "skip" }, warnings: [...planned.warnings, `${reason}; no se importa.`] };
 }
 
 function planRowByMarket(
@@ -137,6 +146,12 @@ function planRowByMarket(
   }
   if (!valuation.writable) {
     const warning = `El avalúo ${valuation.valuationFolio} está concluido: ${fallback}.`;
+    return includesBase(destination) ? { target: { kind: "base", type }, warnings: [warning] } : skip(warning);
+  }
+  // Of real estate into a valuation of machinery: its market is of offers of equipment, it would not show the row.
+  const machineryRow = comparableClassOf({ assetClass: row.payload.propertyDetails?.assetClass, constructionType: row.payload.constructionType }) === "MAQUINARIA";
+  if (valuation.machinery && !machineryRow && includesValuation(destination)) {
+    const warning = `El avalúo ${valuation.valuationFolio} es de maquinaria y equipo y el comparable es de ${label(type)}: ${fallback}.`;
     return includesBase(destination) ? { target: { kind: "base", type }, warnings: [warning] } : skip(warning);
   }
   return includesValuation(destination)
