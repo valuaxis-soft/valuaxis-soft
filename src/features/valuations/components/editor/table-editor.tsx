@@ -950,6 +950,13 @@ const readOnlyHandlers = (field: HTMLElement) => ({
   insert: () => undefined, edit: () => undefined, setText: () => undefined, apply: () => undefined, cancel: () => undefined, clear: () => undefined, input: () => field,
 });
 
+/** «Alineación» of a cell on the field of a capture laid in it: the field is the panel's, with its own alignment. */
+const CAPTURED_ALIGN = {
+  left: "[&_input]:text-left! [&_textarea]:text-left!",
+  center: "[&_input]:text-center! [&_textarea]:text-center!",
+  right: "[&_input]:text-right! [&_textarea]:text-right!",
+} as const;
+
 function EditableTableCell({
   row,
   rowIndex,
@@ -1462,7 +1469,8 @@ function EditableTableCell({
         <ContextMenuTrigger>
           {captured ? (
             // The field of the calculation's capture, in the cell of its datum: typed here, it is the calculation's.
-            <CaptureSlotTarget address={captureAddress} className="flex min-h-7 min-w-0 items-center [&_input]:min-w-12" />
+            // Its «Alineación» shows in the field too, as it prints (video of 15 Dec 2026: «centro… no se centró»).
+            <CaptureSlotTarget address={captureAddress} className={cn("flex min-h-7 min-w-0 items-center [&_input]:min-w-12", cellStyle.align && CAPTURED_ALIGN[cellStyle.align])} />
           ) : (
           <CellNotice text={notice} tone={noticeTone}>
           <div className="relative flex h-7 min-w-0 flex-1 items-center">

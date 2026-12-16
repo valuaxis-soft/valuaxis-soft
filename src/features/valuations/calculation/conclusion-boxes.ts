@@ -16,6 +16,7 @@
 import {
   printableColumns,
   type BoxArrangement,
+  type BoxGroupLook,
   type BoxLine,
   type BoxLook,
   type BoxOwnRow,
@@ -82,18 +83,37 @@ export function isBoxedTable(table: Pick<TableV2, "id" | "columns" | "schema">):
 /** How thick the frame of a table's boxes is when the appraiser chose it (none too, video 9.10); otherwise the 1.5 px they always had. */
 export const BOX_FRAME_PX: Record<NonNullable<TableBoxes["boxFrame"]>, number> = { none: 0, thin: 1, medium: 2, thick: 3 };
 
-export function boxFrameOf(table: TableV2): NonNullable<TableBoxes["boxFrame"]> | null {
-  const frame = boxLayoutOf(table).boxFrame;
+/**
+ * What was chosen for the boxes over the table, or under it, alone (video of
+ * 15 Dec 2026: «pongo marco a un grupo y se me cambia igual a este; deberían
+ * de ser independientes»). Before, one frame, one width and one relief for
+ * every box of the table, which a valuation saved then still reads.
+ */
+const groupLookOf = (table: TableV2, position: Position | undefined): BoxGroupLook => (position ? boxLayoutOf(table).boxes?.groups?.[position] ?? {} : {});
+
+/** The frame of the boxes of a group (`position`), or of every box of the table as it was saved before each group had its own. */
+export function boxFrameOf(table: TableV2, position?: Position): NonNullable<TableBoxes["boxFrame"]> | null {
+  const own = groupLookOf(table, position).frame;
+  if (own === "auto") return null;
+  const frame = own ?? boxLayoutOf(table).boxFrame;
   return frame === "none" || frame === "thin" || frame === "medium" || frame === "thick" ? frame : null;
 }
 
-/** Width and relief of the boxes of a table (video 9.11), read safely. */
-export function boxStyleOf(table: TableV2): TableBoxStyle {
+/** Width and relief of the boxes of a group (video 9.11), read safely; without `position`, the table's of before. */
+export function boxStyleOf(table: TableV2, position?: Position): TableBoxStyle {
+  const group = groupLookOf(table, position);
   const style = boxLayoutOf(table).boxStyle;
+  const fit = typeof group.fit === "boolean" ? group.fit : style?.fit === true;
+  const relief = group.relief ?? style?.relief;
   return {
-    ...(style?.fit === true ? { fit: true } : {}),
-    ...(style?.relief === "shadow" || style?.relief === "tone" ? { relief: style.relief } : {}),
+    ...(fit ? { fit: true } : {}),
+    ...(relief === "shadow" || relief === "tone" ? { relief } : {}),
   };
+}
+
+/** The frame, the width or the relief of one group of boxes; the other group keeps what it shows. */
+export function withBoxGroupLook<L extends TableBoxes>(layout: L, position: Position, patch: BoxGroupLook): L {
+  return withArrangement(layout, (boxes) => ({ ...boxes, groups: { ...boxes.groups, [position]: { ...boxes.groups?.[position], ...patch } } }));
 }
 
 /** The boxes with their width and relief changed; what is left empty is taken off. */
@@ -120,14 +140,15 @@ export function boxLookOf(look: BoxLook | undefined): BoxLook {
     ...(look?.frame && FRAMES.includes(look.frame) ? { frame: look.frame } : {}),
     ...(typeof look?.fit === "boolean" ? { fit: look.fit } : {}),
     ...(look?.align && ALIGNS.includes(look.align) ? { align: look.align } : {}),
+    ...(look?.text && ALIGNS.includes(look.text) ? { text: look.text } : {}),
   };
 }
 
-/** The frame a box prints with: its own, or the one chosen for every box of the table; null, the one of always. */
-export const boxFrameFor = (table: TableV2, box: Pick<BoxView, "look">): TableFrame | null => box.look.frame ?? boxFrameOf(table);
+/** The frame a box prints with: its own, or the one chosen for the boxes of its group; null, the one of always. */
+export const boxFrameFor = (table: TableV2, box: Pick<BoxView, "look">, position?: Position): TableFrame | null => box.look.frame ?? boxFrameOf(table, position);
 
 /** Where a box sits in its line and whether it is as wide as what it holds. */
-export type BoxPlace = { align: Align; fit: boolean; margin: "left" | "both" | null };
+export type BoxPlace = { align: Align; fit: boolean; margin: "left" | "right" | "both" | null };
 
 /**
  * How the boxes of a line sit, in the editor and in the dictamen alike (video
@@ -141,9 +162,12 @@ export type BoxPlace = { align: Align; fit: boolean; margin: "left" | "both" | n
  * as a dictamen concluded before printed them (print rules, entry 7). A line
  * put on a side keeps the boxes not placed on it; the line sits there
  * (`justify-*` of its container). `margin`: the automatic margin that places
- * it in a flex line.
+ * it in a flex line. `ownLeft` (print rules, entry 12): a box placed at the
+ * left of a line put in the centre or at the right goes there; before, it
+ * stayed packed with the others («Alineación izquierda no hizo nada», video
+ * of 15 Dec 2026).
  */
-export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit: boolean, positional = true): BoxPlace[] {
+export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit: boolean, positional = true, ownLeft = true): BoxPlace[] {
   if (line.boxes.length === 1) return [{ align: line.align, fit: true, margin: line.align === "center" ? "both" : line.align === "end" ? "left" : null }];
   const last = line.boxes.length - 1;
   // A line put on a side (center or right) keeps the boxes not placed together on it, and the line itself sits there
@@ -158,7 +182,10 @@ export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit:
     // A box that stretches to share the line takes the room itself, and one of a line on a side goes with the line: no margin moves it.
     if (!place.fit || (sided && !own)) return { ...place, margin: null };
     const before = places[index - 1];
+    const next = places[index + 1];
     if (place.align === "center") return { ...place, margin: "both" };
+    // At the left of a line put on another side: it leaves the others there, unless the next one comes to the left with it.
+    if (place.align === "start" && sided && ownLeft) return { ...place, margin: next?.own && next.fit && next.align === "start" ? null : "right" };
     // The first of the boxes to the right pushes them all there; a box at the left after one in the middle starts after it.
     if (place.align === "end") return { ...place, margin: before?.align === "end" ? null : "left" };
     return { ...place, margin: null };
@@ -166,11 +193,11 @@ export function placeBoxes(line: Pick<BoxLineView, "align" | "boxes">, tableFit:
 }
 
 /** One box with its own frame, width or place chosen; null gives back the table's. */
-export function withBoxLook<L extends TableBoxes>(layout: L, boxId: string, patch: { frame?: TableFrame | null; fit?: boolean | null; align?: Align | null }): L {
+export function withBoxLook<L extends TableBoxes>(layout: L, boxId: string, patch: { frame?: TableFrame | null; fit?: boolean | null; align?: Align | null; text?: Align | null }): L {
   return withArrangement(layout, (boxes) => {
     const current = boxLookOf(boxes.looks?.[boxId]);
     const next: BoxLook = { ...current };
-    for (const key of ["frame", "fit", "align"] as const) {
+    for (const key of ["frame", "fit", "align", "text"] as const) {
       if (patch[key] === undefined) continue;
       if (patch[key] === null) delete next[key];
       else (next as Record<string, unknown>)[key] = patch[key];
@@ -810,6 +837,70 @@ export function withBoxMoved<L extends TableBoxes>(layout: L, arranged: Arranged
     }
   }
   return withArrangement(layout, (boxes) => ({ ...boxes, lines: lines.filter((line) => line.boxes.length) }));
+}
+
+/**
+ * «Alineación del recuadro» (video of 15 Dec 2026: «alineaciones de recuadro y
+ * alineaciones de texto, por favor»): a box alone in its line puts the line
+ * on that side; one that shares it goes to that end of the line (the first at
+ * the left, the last at the right) as wide as what it holds, so it is seen
+ * there whether the line is shared («Repartir el renglón») or not. `fitted`:
+ * it already is as wide as what it holds.
+ */
+export function withBoxAligned<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, boxId: string, align: Align, fitted: boolean): L {
+  const line = arranged.lines.find((item) => item.boxes.some((box) => box.id === boxId));
+  if (!line) return layout;
+  if (line.boxes.length === 1) return withBoxMoved(layout, arranged, boxId, { kind: "new", position: line.position, before: line.id, align });
+  const index = line.boxes.findIndex((box) => box.id === boxId);
+  const to = align === "start" ? 0 : align === "end" ? line.boxes.length - 1 : index;
+  const moved = to === index ? layout : withBoxMoved(layout, arranged, boxId, { kind: "line", line: line.id, index: to > index ? to + 1 : to });
+  return withBoxLook(moved, boxId, { align, ...(fitted ? {} : { fit: true }) });
+}
+
+/** Where a box is dropped: one of the places of `BoxTarget`, or the room of a line, on one of its sides. */
+export type BoxDrop = BoxTarget | { kind: "room"; line: string; index: number; side: Align };
+
+/**
+ * A box dropped somewhere. On the room of a line (`room`) it does what the
+ * side says: alone in that line already, the line goes to that side; joining
+ * it, the box takes its place among the others and, as wide as what it holds
+ * (`fits`: what its group sets), sits on that side of the line.
+ */
+export function withBoxDropped<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, boxId: string, drop: BoxDrop, fits: boolean): L {
+  if (drop.kind !== "room") return withBoxMoved(layout, arranged, boxId, drop);
+  const line = arranged.lines.find((item) => item.id === drop.line);
+  const box = arranged.lines.flatMap((item) => item.boxes).find((item) => item.id === boxId);
+  if (!line || !box) return layout;
+  const inLine = line.boxes.some((item) => item.id === boxId);
+  if (inLine && line.boxes.length === 1) return withBoxAligned(layout, arranged, boxId, drop.side, true);
+  if (!inLine && line.boxes.length >= MAX_BOXES_PER_LINE) return layout;
+  const moved = withBoxMoved(layout, arranged, boxId, { kind: "line", line: drop.line, index: drop.index });
+  return withBoxLook(moved, boxId, { align: box.look.fit ?? fits ? drop.side : null });
+}
+
+/**
+ * A row taken out of its box to a box of its own, where it is dropped (video
+ * of 15 Dec 2026, 00:09: a row dragged into another box could not be taken
+ * out again: «lo quiero desunir y no puedo»). The only row of its box takes
+ * the box with it. `box`: the box that went there; null when the table has
+ * no room for another box of the appraiser's.
+ */
+export function withBoxRowSplit<L extends TableBoxes>(layout: L, arranged: ArrangedBoxes, key: string, drop: BoxDrop, fits: boolean): { layout: L; box: string | null } {
+  const from = arranged.lines.flatMap((line) => line.boxes).find((box) => box.rows.some((row) => row.key === key));
+  if (!from) return { layout, box: null };
+  if (from.rows.length === 1) return { layout: withBoxDropped(layout, arranged, from.id, drop, fits), box: from.id };
+  const position = drop.kind === "new" ? drop.position : arranged.lines.find((line) => line.id === drop.line)?.position;
+  if (!position) return { layout, box: null };
+  const created = withOwnBox(layout, position, false);
+  if (!created.id) return { layout, box: null };
+  const fresh: BoxView = { id: created.id, title: "", writtenTitle: "", titleStyle: TITLE_STYLE, own: true, hidden: false, rows: [], look: {} };
+  const line: BoxLineView = { id: `fila-${created.id}`, position, align: "start", boxes: [fresh] };
+  const lastOf = arranged.lines.findLastIndex((item) => item.position === position);
+  // With the new box on a line of its own, the last of its position, as it is read once saved.
+  const lines = position === "top" ? [...arranged.lines.slice(0, lastOf + 1), line, ...arranged.lines.slice(lastOf + 1)] : [...arranged.lines, line];
+  const withBox: ArrangedBoxes = { ...arranged, lines };
+  const moved = withBoxRowMoved(created.layout, withBox, key, created.id, 0);
+  return { layout: withBoxDropped(moved, withBox, created.id, drop, fits), box: created.id };
 }
 
 /* ── The figures of the boxes, as formulas name them ───────────────── */

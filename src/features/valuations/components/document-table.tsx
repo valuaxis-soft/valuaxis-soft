@@ -251,7 +251,9 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   // Print rules, entry 5: only framed, their width and relief as chosen (video 9.11).
   const framedOnly = printsWith(version, 5);
   const documentFrame = usePagePresentation().tableFrame;
-  const style = framedOnly ? boxStyleOf(tableV2) : {};
+  // The boxes over the table and the ones under it, each group with its own frame, width and relief (video of 15 Dec 2026);
+  // a dictamen saved before holds one for all, which both groups read.
+  const style = framedOnly ? boxStyleOf(tableV2, position) : {};
   const textOf = (row: BoxRowView) => boxRowPrintedText(tableV2, row, formulaResults, presentation);
   // Print rules, entry 7: the lines as the editor shows them, each label measured on one line (video 10.2, 11:21).
   const asEditor = printsWith(version, 7);
@@ -265,7 +267,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
   // Print rules, entry 7: a box with a frame of its own prints it (video 10.2, 18:44); none was chosen before.
   const ownLooks = asEditor;
   const lookOf = (box: BoxView): BoxLook => {
-    const chosenFrame = (ownLooks ? boxFrameFor(tableV2, box) : boxFrameOf(tableV2)) ?? automaticFrame;
+    const chosenFrame = (ownLooks ? boxFrameFor(tableV2, box, position) : boxFrameOf(tableV2, position)) ?? automaticFrame;
     const frameWidth = chosenFrame && (framedOnly || chosenFrame !== "none") ? BOX_FRAME_PX[chosenFrame] : undefined;
     // Print rules, entry 7: no rule under the title of a box, only its frame (video 10.2, 01:55: «no tengo una configuración de las líneas… y aquí aparece esta línea»).
     // Print rules, entry 9: the title of a box of options («Homologación de acuerdo a:») on the line of its first row.
@@ -287,7 +289,8 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
         }
         // Print rules, entry 7: each box of a line where it was placed, fitted to what it holds when chosen for it, and
         // the ones not placed by their order, the last at the right (video 10.2, 10:07); before, all packed to the left.
-        const places = ownLooks ? placeBoxes(line, style.fit === true) : null;
+        // Print rules, entry 12: a box placed at the left of a line put in the centre or at the right goes to the left.
+        const places = ownLooks ? placeBoxes(line, style.fit === true, true, printsWith(version, 12)) : null;
         return (
           <div
             className={fitted
@@ -302,7 +305,7 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
             {line.boxes.map((box, index) => {
               const place = places?.[index];
               const width = !fitted ? "min-w-0" : place ? (place.fit ? FIT_CONTENT_BOX : FITTED_BOX) : style.fit ? FIT_CONTENT_BOX : FITTED_BOX;
-              const margin = place?.margin === "both" ? "mx-auto" : place?.margin === "left" ? "ml-auto" : "";
+              const margin = place?.margin === "both" ? "mx-auto" : place?.margin === "left" ? "ml-auto" : place?.margin === "right" ? "mr-auto" : "";
               return <ConclusionBox box={box} className={cn(width, fitted && margin, fitted && asEditor && "min-w-0")} textOf={textOf} look={lookOf(box)} align={place?.align} key={box.id} />;
             })}
           </div>
@@ -311,6 +314,13 @@ function ConclusionBoxes({ tableV2, position, formulaResults }: { tableV2: Table
     </div>
   );
 }
+
+/**
+ * «Alineación del texto» of a box (video of 15 Dec 2026): its rows, as wide as what they hold, at the left, in the
+ * middle or at the right of the box, the names in one column and the figures in another. Only a box it was chosen for.
+ */
+const BOX_TEXT_TABLE = { start: "mr-auto w-auto max-w-full", center: "mx-auto w-auto max-w-full", end: "ml-auto w-auto max-w-full" } as const;
+const BOX_TEXT_TITLE = { start: "text-left", center: "text-center", end: "text-right" } as const;
 
 type BoxLook = { frameWidth?: number; framedOnly: boolean; relief?: "shadow" | "tone"; deepShadow?: boolean; titleRule: boolean; titleBeside: boolean; markByOption: boolean };
 
@@ -334,6 +344,7 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
   // ones (a column with a width never grows past its longest word), so the value reads on one line and wraps only at the
   // page's edge (video 9.11, 03:01).
   const longValue = framedOnly && box.rows.some((row) => textOf(row).length > LONG_VALUE);
+  const textAlign = box.look.text;
   return (
     <div
       className={cn("border-[1.5px]", BOX_RULE, reliefClass, className)}
@@ -342,12 +353,13 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
       data-box-frame={frameWidth}
       data-box-relief={relief}
       data-box-align={align}
+      data-box-text={textAlign}
     >
       {box.title && !beside ? (
         // Print rules, entry 5: its title with the format chosen (video 9.15, 02:37); bold, as always, otherwise.
         framedOnly ? (
           <p
-            className={cn("px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", titleRule && cn("border-b", BOX_RULE), box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
+            className={cn("px-2 py-px [-webkit-print-color-adjust:exact] [print-color-adjust:exact]", textAlign && BOX_TEXT_TITLE[textAlign], titleRule && cn("border-b", BOX_RULE), box.titleStyle.bold ? "font-bold" : "font-normal", box.titleStyle.italic && "italic", box.titleStyle.underline && "underline", ROW_SHADE[box.titleStyle.shade])}
             style={BOX_TEXT_SIZE[box.titleStyle.size] ? { fontSize: BOX_TEXT_SIZE[box.titleStyle.size] } : undefined}
             data-conclusion-box-title=""
             data-box-title-rule={titleRule ? "" : undefined}
@@ -357,7 +369,7 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
           </p>
         ) : <p className={cn("border-b px-2 py-px font-bold", BOX_RULE)} data-conclusion-box-title="">{box.title}</p>
       ) : null}
-      <table className="w-full border-collapse">
+      <table className={cn("border-collapse", textAlign ? BOX_TEXT_TABLE[textAlign] : "w-full")}>
         <tbody>
           {box.rows.map((row, index) => {
             const value = textOf(row);
@@ -389,7 +401,7 @@ function ConclusionBox({ box, className, textOf, look, align, alone = false }: {
                 {markAfterTitle ? mark : null}
                 <th
                   // Print rules, entry 11: the label of an option on one line, so the room left goes to the title and not between the «x» and it.
-                  className={cn("px-2 py-px text-right", weight || "font-semibold", (alone || markAfterTitle) && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
+                  className={cn("px-2 py-px", textAlign === "start" ? "text-left" : "text-right", weight || "font-semibold", (alone || markAfterTitle) && row.label.length <= LONG_LABEL ? "whitespace-nowrap" : "text-wrap break-words")}
                   scope="row"
                 >
                   {row.label}

@@ -43,8 +43,10 @@ test("a line of boxes put on a side keeps them together there; on the left, each
   const left = placeBoxes(line("start", [view("a"), view("b")]), true);
   assert.deepEqual(left.map((place) => [place.align, place.margin]), [["start", null], ["end", "left"]]);
   // A box placed on its own keeps its place on a line on a side.
+  // Print rule 12 (video of 15 Dec 2026, «Alineación izquierda no hizo nada»): it goes to the left; before, it stayed packed with the other.
   const own = placeBoxes(line("center", [view("a", { align: "start" }), view("b")]), true);
-  assert.deepEqual(own.map((place) => [place.align, place.margin]), [["start", null], ["center", null]]);
+  assert.deepEqual(own.map((place) => [place.align, place.margin]), [["start", "right"], ["center", null]]);
+  assert.deepEqual(placeBoxes(line("center", [view("a", { align: "start" }), view("b")]), true, true, false).map((place) => [place.align, place.margin]), [["start", null], ["center", null]]);
   // A dictamen concluded before: packed to the left, whatever the side.
   assert.deepEqual(placeBoxes(line("end", [view("a"), view("b")]), true, false).map((place) => place.margin), [null, null]);
 });
