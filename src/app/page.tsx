@@ -5,29 +5,37 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  Archive,
   ArrowRight,
   BadgeCheck,
   Check,
+  CircleCheck,
   DatabaseBackup,
   FileSpreadsheet,
   FileText,
+  Layers,
   LockKeyhole,
   MapPinned,
+  MessageSquareText,
   Plus,
   QrCode,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   Users,
   X,
 } from "lucide-react";
+import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/features/auth/session";
 import { listLatestPosts } from "@/features/blog/blog.repository";
 import { LatestPostsStrip } from "@/features/blog/components/latest-posts";
 import { AiMockup } from "@/features/marketing/components/ai-mockup";
-import { APPROACH_VISUALS, RegressionVisual } from "@/features/marketing/components/approach-visuals";
+import { APPROACH_MOCKUPS } from "@/features/marketing/components/approach-mockups";
+import { RegressionVisual } from "@/features/marketing/components/approach-visuals";
 import { ContourLines } from "@/components/brand/contour-lines";
 import { DictamenMockup } from "@/features/marketing/components/dictamen-mockup";
+import { HeroCovers } from "@/features/marketing/components/hero-covers";
 import { HeroMockup } from "@/features/marketing/components/hero-mockup";
 import { LandingMotion } from "@/features/marketing/components/landing-motion";
 import { MapMockup } from "@/features/marketing/components/map-mockup";
@@ -36,9 +44,11 @@ import { SectionHeading } from "@/features/marketing/components/section-heading"
 import { SiteFooter, SiteHeader } from "@/features/marketing/components/site-chrome";
 import {
   APPROACHES,
+  APPROACHES_HEADING,
   BEFORE_AFTER,
   DICTAMEN_POINTS,
   FAQS,
+  HERO,
   PRICE_INCLUDES,
   PRICE_PER_VALUATION_MXN,
   PROOF_POINTS,
@@ -57,7 +67,12 @@ export const metadata: Metadata = {
 
 const TEAM_ICONS = [Users, SlidersHorizontal, LockKeyhole, DatabaseBackup];
 
-const HEADLINE = ["Avalúos", "inmobiliarios", "del", "comparable", "al", "dictamen,"];
+const PROOF_ICONS = [Layers, MessageSquareText, Tag, Archive];
+
+const HEADLINE = HERO.headline.split(" ");
+
+/** The word of a title the client set apart: the display face in italic, in the logo blue. */
+const titleAccent = "font-display font-medium text-brand italic";
 
 const container = "mx-auto w-full max-w-6xl px-4 sm:px-6";
 const ctaPrimary = cn(buttonVariants({ size: "lg" }), "vx-press h-12 gap-2 px-6 text-base");
@@ -95,136 +110,155 @@ export default async function Home() {
 
       <main id="contenido" className="flex-1">
         {/* Hero */}
-        <section data-vx-hero="" aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-ink text-ink-foreground">
+        <section aria-labelledby="hero-title" className="relative isolate overflow-hidden border-b bg-linear-to-b from-surface-tint to-background">
           <div aria-hidden="true" className="vx-parallax absolute -inset-[8%] -z-10">
-            <ContourLines className="vx-drift h-full w-full text-ink-foreground/[0.07]" />
+            <ContourLines className="vx-drift h-full w-full text-brand/[0.07]" />
           </div>
           <div
             aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_85%_20%,oklch(0.649_0.11_165/0.22),transparent_70%),radial-gradient(50%_60%_at_10%_90%,oklch(0.55_0.11_240/0.35),transparent_70%)]"
+            className="absolute inset-0 -z-10 bg-[radial-gradient(55%_60%_at_88%_12%,color-mix(in_oklch,var(--brand-sky)_16%,transparent),transparent_70%),radial-gradient(45%_55%_at_0%_100%,color-mix(in_oklch,var(--brand)_9%,transparent),transparent_70%)]"
           />
-          <div className={cn(container, "grid items-center gap-14 pt-14 pb-20 lg:grid-cols-[1fr_1.08fr] lg:gap-12 lg:pt-20 lg:pb-28")}>
-            <div className="grid gap-7">
-              <p className="inline-flex w-fit items-center gap-2 rounded-full bg-ink-foreground/10 px-3 py-1.5 text-xs font-medium text-ink-foreground ring-1 ring-ink-foreground/15">
-                <span className="size-1.5 rounded-full bg-brand-sky" aria-hidden="true" />
-                Para valuadores independientes, despachos y unidades de valuación
-              </p>
+          <div className={cn(container, "grid items-center gap-12 pt-12 pb-16 lg:grid-cols-[1fr_1.12fr] lg:gap-10 lg:pt-16 lg:pb-20")}>
+            <div className="grid gap-6">
               <h1
                 id="hero-title"
-                className="vx-words font-display text-[2.6rem] leading-[1.04] font-semibold tracking-tight text-balance sm:text-6xl lg:text-[3.75rem]"
+                className="vx-words font-display text-[2.35rem] leading-[1.06] font-semibold tracking-tight text-balance text-primary sm:text-5xl lg:text-[3.2rem]"
               >
                 {HEADLINE.map((word, index) => (
-                  <Fragment key={word}>
+                  <Fragment key={index}>
                     <span className="vx-word" style={seq(index)}>
                       {word}
                     </span>{" "}
                   </Fragment>
                 ))}
-                <span className="vx-word" style={seq(HEADLINE.length)}>
-                  <span className="relative whitespace-nowrap text-brand-sky">
-                    a tu manera
-                    <svg
-                      viewBox="0 0 300 12"
-                      preserveAspectRatio="none"
-                      aria-hidden="true"
-                      className="vx-underline absolute -bottom-1.5 left-0 h-2.5 w-full text-brand-sky/70"
-                    >
-                      <path d="M2 9C60 3 140 2 298 6" pathLength={1} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                    </svg>
-                  </span>
-                  .
+                <span className="vx-word whitespace-nowrap" style={seq(HEADLINE.length)}>
+                  <span className={titleAccent}>{HERO.accent}</span>.
                 </span>
               </h1>
-              <p className="max-w-xl text-lg leading-relaxed text-pretty text-ink-foreground/80">
-                Valuaxis Soft reúne en el navegador tus comparables con mapa, los enfoques de mercado, costos e ingresos y el dictamen
-                en PDF. Ajustas secciones, textos y tablas a tu formato, y tu información queda confidencial y respaldada.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <Link
-                  href="/registro"
-                  className={cn(ctaPrimary, ctaBrand)}
-                >
-                  Crear cuenta
-                  <ArrowRight className="vx-nudge size-4" aria-hidden="true" />
-                </Link>
-                <a
-                  href="#como-funciona"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" }),
-                    "vx-press h-12 border-ink-foreground/25 bg-transparent px-6 text-base text-ink-foreground hover:bg-ink-foreground/10 hover:text-ink-foreground dark:bg-transparent",
-                  )}
-                >
-                  Ver cómo funciona
-                </a>
+              <p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">{HERO.lead}</p>
+              <div className="grid gap-3">
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/registro" className={cn(ctaPrimary, ctaBrand, "font-semibold shadow-lift")}>
+                    {HERO.primaryCta}
+                    <ArrowRight className="vx-nudge size-4" aria-hidden="true" />
+                  </Link>
+                  <a
+                    href="#como-funciona"
+                    className={cn(buttonVariants({ variant: "outline", size: "lg" }), "vx-press h-12 bg-card px-6 text-base text-primary")}
+                  >
+                    {HERO.secondaryCta}
+                  </a>
+                </div>
+                <p className="text-sm text-muted-foreground">{HERO.trial}</p>
               </div>
-              <ul className="grid gap-2 text-sm text-ink-foreground/80 sm:grid-cols-2">
-                {[
-                  `$${PRICE_PER_VALUATION_MXN} MXN por avalúo, IVA incluido`,
-                  "Sin instalar nada",
-                  "Editable a tu formato",
-                  "Información confidencial y respaldada",
-                ].map((item) => (
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground/85">
+                {HERO.checks.map((item) => (
                   <li key={item} className="flex items-center gap-2">
-                    <Check className="size-4 shrink-0 text-brand-sky" aria-hidden="true" />
+                    <CircleCheck className="size-4 shrink-0 text-brand" aria-hidden="true" />
                     {item}
                   </li>
                 ))}
               </ul>
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-muted-foreground lg:mt-6">
+                <span className="font-display text-lg italic">«{HERO.motto}»</span>
+                <span className="text-sm">
+                  — <span className="font-semibold text-brand">{SITE_NAME}</span>
+                </span>
+              </p>
             </div>
-            <HeroMockup />
+            <HeroCovers />
           </div>
         </section>
 
         {/* Proof points */}
-        <section aria-label="Valuaxis Soft en cifras" className="border-b bg-card">
-          <dl data-vx="in" className={cn(container, "grid grid-cols-2 gap-x-6 gap-y-8 py-12 lg:grid-cols-4")}>
-            {PROOF_POINTS.map((point, index) => (
-              <div key={point.label} className="vx-reveal grid gap-1 border-l-2 border-brand/60 pl-4">
-                <dt className="order-2 text-sm text-muted-foreground">{point.label}</dt>
-                <dd
-                  className={cn(
-                    "order-1 font-display text-5xl font-semibold tracking-tight tabular-nums",
-                    index % 2 === 0 ? "text-primary" : "text-brand",
-                  )}
+        <section aria-label="Valuaxis Soft en cifras">
+          <ul data-vx="in" className={cn(container, "grid gap-5 pt-16 sm:grid-cols-2 lg:grid-cols-4 lg:pt-20")}>
+            {PROOF_POINTS.map((point, index) => {
+              const Icon = PROOF_ICONS[index];
+              return (
+                <li
+                  key={point.title}
+                  className="vx-reveal relative grid content-start gap-3 overflow-hidden rounded-2xl bg-card p-6 shadow-soft ring-1 ring-border"
                 >
-                  <Odometer value={point.value} delay={index * 150} />
-                </dd>
-              </div>
-            ))}
-          </dl>
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-primary via-brand to-brand-sky" />
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-brand">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <p className="font-display text-5xl font-semibold tracking-tight text-primary tabular-nums">
+                    <Odometer value={point.value} delay={index * 150} />
+                  </p>
+                  <h3 className="leading-snug font-semibold text-primary">{point.title}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
         {/* Before / after */}
         <section aria-labelledby="antes-title" className="scroll-mt-20">
           <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="antes-title" eyebrow="Ahorra horas en cada avalúo" title="Deja de ser el capturista de tu propio Excel.">
-              El valor lo decides tú. Valuaxis Soft se encarga de que cada cifra llegue completa y bien numerada hasta el dictamen.
+            <SectionHeading
+              id="antes-title"
+              eyebrow={BEFORE_AFTER.eyebrow}
+              title={
+                <>
+                  {BEFORE_AFTER.title[0]} <span className={titleAccent}>{BEFORE_AFTER.title[1]}</span> {BEFORE_AFTER.title[2]}
+                </>
+              }
+            >
+              <strong className="font-semibold text-primary">{BEFORE_AFTER.leadStrong}</strong> {BEFORE_AFTER.lead}
             </SectionHeading>
-            <div data-vx="in" className="grid gap-5 md:grid-cols-2">
-              <div className="vx-reveal rounded-2xl border border-dashed bg-muted/50 p-6 sm:p-8">
-                <h3 className="flex items-center gap-2 font-semibold text-muted-foreground">
-                  <FileSpreadsheet className="size-5" aria-hidden="true" />
+            <div data-vx="in" className="relative grid gap-8 md:grid-cols-2 md:gap-9">
+              <div className="vx-reveal overflow-hidden rounded-2xl bg-secondary ring-1 ring-input">
+                <h3 className="flex items-center gap-3 border-b border-input px-6 py-5 text-lg font-semibold text-foreground/75 sm:px-8">
+                  <span className="flex size-10 items-center justify-center rounded-lg bg-card/70 ring-1 ring-input">
+                    <FileSpreadsheet className="size-5" aria-hidden="true" />
+                  </span>
                   Con Excel y Word
                 </h3>
-                <ul className="mt-5 grid gap-3.5">
+                <ul className="grid px-6 py-2 sm:px-8">
                   {BEFORE_AFTER.before.map((item, index) => (
-                    <li key={item} className="flex gap-3 text-muted-foreground" style={seq(index, 300, 260)}>
-                      <X className="vx-seq-draw mt-0.5 size-5 shrink-0 text-destructive/70" aria-hidden="true" />
-                      <span className="vx-seq-strike">{item}</span>
+                    <li
+                      key={item.text}
+                      className="flex gap-3.5 border-b border-dashed border-input py-4 text-foreground/75 last:border-0"
+                      style={seq(index, 300, 260)}
+                    >
+                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-destructive/10 ring-1 ring-destructive/40">
+                        <X className="vx-seq-draw size-3.5 text-destructive" strokeWidth={2.5} aria-hidden="true" />
+                      </span>
+                      <span>
+                        {item.file ? (
+                          <code className="rounded-md bg-card/80 px-1.5 py-0.5 font-mono text-[0.8em] break-all ring-1 ring-input">“{item.file}”</code>
+                        ) : null}
+                        {item.text}
+                      </span>
                     </li>
                   ))}
                 </ul>
               </div>
-              <div className="vx-reveal relative overflow-hidden rounded-2xl bg-card p-6 shadow-lift ring-1 ring-brand/30 sm:p-8">
-                <div aria-hidden="true" className="absolute -top-16 -right-16 size-48 rounded-full bg-brand/10 blur-2xl" />
-                <h3 className="flex items-center gap-2 font-semibold">
-                  <BadgeCheck className="size-5 text-brand" aria-hidden="true" />
-                  Con Valuaxis Soft
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 left-1/2 z-10 hidden size-12 -translate-1/2 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground shadow-lift ring-4 ring-background md:flex"
+              >
+                vs
+              </span>
+              <div className="vx-reveal relative overflow-hidden rounded-2xl bg-card shadow-float ring-1 ring-brand/30">
+                <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-primary via-brand to-brand-sky" />
+                <h3 className="flex items-center gap-3 border-b bg-linear-to-b from-accent/60 to-card px-6 py-5 text-lg font-semibold text-primary sm:px-8">
+                  Con
+                  <ValuaxisLogo tone="light" className="h-10" />
                 </h3>
-                <ul className="mt-5 grid gap-3.5">
+                <ul className="grid px-6 py-2 sm:px-8">
                   {BEFORE_AFTER.after.map((item, index) => (
-                    <li key={item} className="flex gap-3" style={seq(index, 300 + BEFORE_AFTER.before.length * 260 + 200, 260)}>
-                      <Check className="vx-seq-draw mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+                    <li
+                      key={item}
+                      className="flex gap-3.5 border-b py-4 last:border-0"
+                      style={seq(index, 300 + BEFORE_AFTER.before.length * 260 + 200, 260)}
+                    >
+                      <span className="vx-seq-pop mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-soft">
+                        <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
+                      </span>
                       {item}
                     </li>
                   ))}
@@ -262,44 +296,62 @@ export default async function Home() {
                 </li>
               ))}
             </ol>
+            {/* The product at work; `LandingMotion` replays it while it is on screen. */}
+            <div data-vx-hero="" className="mx-auto w-full max-w-3xl pt-2">
+              <HeroMockup />
+            </div>
           </div>
         </section>
 
         {/* Approaches */}
         <section id="enfoques" aria-labelledby="enfoques-title" className="scroll-mt-20">
           <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="enfoques-title" eyebrow="Motor de cálculo" title="Los tres enfoques, con las fórmulas de tus libros.">
-              Validado al centavo contra los Excel de un despacho de valuación. El sistema calcula y te avisa; nunca decide por ti.
+            <SectionHeading
+              id="enfoques-title"
+              eyebrow={APPROACHES_HEADING.eyebrow}
+              title={
+                <>
+                  {APPROACHES_HEADING.title[0]} <span className={titleAccent}>{APPROACHES_HEADING.title[1]}</span> {APPROACHES_HEADING.title[2]}
+                </>
+              }
+            >
+              {APPROACHES_HEADING.lead}
             </SectionHeading>
-            <ul data-vx="in" className="grid gap-5 md:grid-cols-3">
+            <ol className="grid">
               {APPROACHES.map((approach, index) => {
-                const Visual = APPROACH_VISUALS[approach.id];
+                const Mockup = APPROACH_MOCKUPS[approach.id];
                 return (
                   <li
                     key={approach.id}
-                    className="vx-reveal group grid content-start overflow-hidden rounded-2xl bg-card shadow-soft ring-1 ring-border transition-[box-shadow,transform] duration-300 ease-(--ease-out-quint) hover:-translate-y-1 hover:shadow-lift"
+                    className="vx-reveal grid min-w-0 gap-8 border-t py-10 first:pt-10 last:pb-0 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-12 lg:py-14"
                   >
-                    <div className="h-28 overflow-hidden border-b bg-muted/50 px-6 pt-5 pb-3">
-                      <div className="vx-card-visual h-full">
-                        <Visual base={200 + index * 250} />
-                      </div>
-                    </div>
-                    <div className="grid gap-3 p-6">
-                      <h3 className="font-display text-xl font-semibold">{approach.title}</h3>
+                    <div className="grid content-start gap-4">
+                      <span
+                        aria-hidden="true"
+                        className="flex size-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground tabular-nums"
+                      >
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <h3 className="font-display text-2xl font-semibold text-primary sm:text-[1.75rem]">{approach.title}</h3>
                       <p className="text-muted-foreground">{approach.description}</p>
-                      <ul className="mt-1 grid gap-2 text-sm">
+                      <ul className="mt-1 grid gap-2.5 font-medium text-primary">
                         {approach.points.map((point) => (
-                          <li key={point} className="flex gap-2">
-                            <Check className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
+                          <li key={point} className="flex gap-2.5">
+                            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground">
+                              <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+                            </span>
                             {point}
                           </li>
                         ))}
                       </ul>
                     </div>
+                    <div className="min-w-0">
+                      <Mockup />
+                    </div>
                   </li>
                 );
               })}
-            </ul>
+            </ol>
 
             <div className="vx-reveal relative isolate grid gap-8 overflow-hidden rounded-3xl bg-ink p-6 text-ink-foreground sm:p-10 lg:grid-cols-[1.1fr_1fr] lg:items-center">
               <ContourLines className="absolute inset-0 -z-10 h-full w-full text-ink-foreground/[0.06]" />
