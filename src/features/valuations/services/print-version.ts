@@ -206,8 +206,15 @@
  *     tabla de medidas y colindancias»): a cell of «Medidas y colindancias»
  *     with nothing written prints blank, as the cells of every other table;
  *     before, «No se proporcionó» (terreno-preview-modules.tsx, BoundaryTable).
+ * 11. Audio of 15 Dec 2026 («las crucitas quedan por detrás del texto… que no
+ *     queden por detrás de "Homologación de acuerdo a", sino atrás de Lote
+ *     Tipo y Lote Sujeto»): in a box of options with its title on the line of
+ *     the first one (entry 9), the «x» of each option prints beside its
+ *     label, after the title, which takes the room left; before, at the left
+ *     of the title (document-table.tsx, ConclusionBox). A box of options
+ *     without a title already printed it beside the label.
  */
-export const CURRENT_PRINT_VERSION = 10;
+export const CURRENT_PRINT_VERSION = 11;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 
