@@ -30,6 +30,7 @@ import {
 } from "@/features/valuations/services/structure-transfer";
 import {
   importStructure,
+  importFormulasNotice,
   importSummaryText,
   type ImportOptions,
   type ImportPlan,
@@ -196,7 +197,9 @@ export function StructureTransferProvider({
       }
       updateSections(() => result.sections);
       if (result.summary.focusSectionId) onShowSection?.(result.summary.focusSectionId);
+      const formulasNotice = importFormulasNotice(result.summary, Boolean(options.includeData));
       toast.success(importSummaryText(result.summary, Boolean(options.autoLink)), {
+        ...(formulasNotice ? { description: formulasNotice } : {}),
         duration: 10_000,
         ...(onUndo ? { action: { label: "Deshacer", onClick: onUndo } } : {}),
       });

@@ -5,6 +5,7 @@
  * the simplification that keeps the croquis URL short. Pure functions,
  * tested without a browser; the demonstration and the valuation share them.
  */
+import { addressStreetMatch } from "./street-names";
 import type { LatLon } from "./types";
 
 /** One piece of a street (an OpenStreetMap way). A street highlights as a whole, by name. */
@@ -100,16 +101,26 @@ export const FRONT_STREET_METERS = 110;
  * closest named street within 110 m, and none when the place is only
  * approximate (a search of a whole city or colonia puts the pin on its
  * centroid, which faces no street of the subject).
+ *
+ * On a corner the closest street can be the side one (16 dic 2026: «Av.
+ * Chapultepec Sur 480» highlighted «Calle Vidrio»). When the address the pin
+ * was found with names a street (`addressStreet`), the street within range
+ * that is that one wins over a closer one, however OpenStreetMap spells it;
+ * when none within range is, the closest, as always.
  */
-export function frontStreet(p: LatLon, ways: readonly StreetWay[], approximate = false): string | null {
+export function frontStreet(p: LatLon, ways: readonly StreetWay[], approximate = false, addressStreet: string | null = null): string | null {
   if (approximate) return null;
   let front: string | null = null;
   let best = FRONT_STREET_METERS;
+  let bestMatch = 0;
   for (const way of ways) {
     if (!way.n) continue;
     const d = wayDistance(p, way);
-    if (d < best) {
+    if (d >= FRONT_STREET_METERS) continue;
+    const match = addressStreet ? addressStreetMatch(way.n, addressStreet) : 0;
+    if (match > bestMatch || (match === bestMatch && d < best)) {
       best = d;
+      bestMatch = match;
       front = way.n;
     }
   }

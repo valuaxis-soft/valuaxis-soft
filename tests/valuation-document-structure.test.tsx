@@ -120,13 +120,19 @@ test("the appraiser chooses chapter or annex and may write the annex's label; a 
   assert.equal(withAnnex.at(-1)?.id, annex.id);
   const numbered = resequenceSections(withAnnex);
   assert.equal(numbered[2].label, "II");
-  assert.equal(numbered.at(-1)?.label, "ANEXO 2");
+  // Print rule 14: a new annex with nothing written takes no number until it holds something.
+  assert.equal(numbered.at(-1)?.label, "");
+  const written = resequenceSections(withAnnex.map((item) => (item.id === annex.id ? { ...item, blocks: item.blocks.map((entry) => ({ ...entry, concepts: [{ id: "x", label: "Dato", value: "1", enabled: true }] })) } : item)));
+  assert.equal(written.at(-1)?.label, "ANEXO 2");
 });
 
 test("the registry document numbers the map of comparables, after the conclusion, as an annex", () => {
-  const sections = resequenceSections(createInitialSections());
+  // As a dictamen concluded before print rule 14 numbers it: the template's map has no image yet.
+  const sections = resequenceSections(createInitialSections(), { emptyAnnexesOut: false });
   const map = sections.find((item) => item.id === "mapaComparables");
   assert.equal(map?.label, "ANEXO 1");
+  // Rule 14: with no map generated it is not printed, and takes no number.
+  assert.equal(resequenceSections(createInitialSections()).find((item) => item.id === "mapaComparables")?.label, "");
   const conclusion = sections.find((item) => item.id === "conclusiones");
   assert.equal(conclusion?.label, conclusion?.blocks[0].sectionLabel, "the tab reads the numeral the dictamen prints");
 });

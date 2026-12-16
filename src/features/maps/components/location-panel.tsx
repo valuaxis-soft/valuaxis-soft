@@ -108,6 +108,7 @@ import { STATIC_MAP_SIZE, imagePixel, pointAtPixel } from "../static-map";
 import { frontStreet, metersPerPixel, type StreetWay } from "../streets";
 import { OSM_ATTRIBUTION, boxContains, mergedStreetWays, viewStreetMaxRank, viewStreetsBox, type ViewBounds } from "../streets-osm";
 import { preferredStreetName, renamedHighlights, renamedWays, unifiedHighlights } from "../street-names";
+import { foundStreet } from "../subject-location";
 import type { LatLon } from "../types";
 import {
   ComparableMarketsChoice,
@@ -444,8 +445,8 @@ export function CroquisGeneratorBody({
     [valuationId],
   );
 
-  const placeSubject = (point: LatLon, source: "busqueda" | "pin", foundAddress: string | null, recenter: boolean, approximate = false) => {
-    const place = { point, address: foundAddress, source, ...(approximate ? { approximate } : {}) };
+  const placeSubject = (point: LatLon, source: "busqueda" | "pin", foundAddress: string | null, recenter: boolean, approximate = false, street?: string) => {
+    const place = { point, address: foundAddress, source, ...(approximate ? { approximate } : {}), ...(street ? { street } : {}) };
     setData((current) => (current ? { ...current, location: { ...place, updatedAt: new Date().toISOString() } } : current));
     if (recenter) {
       // A new place: every croquis of this opening centers on it, at the zoom it had, and the map shows the one it frames.
@@ -467,7 +468,7 @@ export function CroquisGeneratorBody({
   /** The pin on an address the search found. The streets he had highlighted were the other place's: they go, and its notice brings them back. */
   const placeFound = (found: GeocodingResult) => {
     const before = settingsRef.current.streets.streets;
-    placeSubject(found.point, "busqueda", found.address, true, found.approximate);
+    placeSubject(found.point, "busqueda", found.address, true, found.approximate, found.street);
     toast.success(`Pin colocado en ${found.address}`, {
       id: "croquis-pin-found",
       ...(before.length
@@ -489,7 +490,7 @@ export function CroquisGeneratorBody({
       id: "croquis-pin-moved",
       description: "Las calles que resaltaste se quedan como estaban.",
       duration: 10_000,
-      action: { label: "Deshacer", onClick: () => placeSubject(before.point, before.source, before.address ?? null, false, before.approximate) },
+      action: { label: "Deshacer", onClick: () => placeSubject(before.point, before.source, before.address ?? null, false, before.approximate, before.street) },
     });
   };
 
@@ -627,7 +628,7 @@ export function CroquisGeneratorBody({
     if (!subject || !streets.length || !canEdit || loaded.key !== subjectKey) return;
     if (!reseed.current && highlights.front !== null) return;
     reseed.current = false;
-    const next = reseededHighlights({ front: highlights.front, paint: paintFromStreets(highlights.streets) }, frontStreet(subject, streets, data?.location?.approximate), "moved");
+    const next = reseededHighlights({ front: highlights.front, paint: paintFromStreets(highlights.streets) }, frontStreet(subject, streets, data?.location?.approximate, foundStreet(data?.location)), "moved");
     // Nothing to say (a city searched has no front street): no save on every opening.
     if (next.front === highlights.front && next.paint.size === highlights.streets.length) return;
     updateHighlights({ front: next.front, streets: streetsFromPaint(next.paint) });
@@ -1157,7 +1158,7 @@ export function CroquisGeneratorBody({
       const comparables = markers[kind]?.comparables ?? comparablesChoice(kind, session.settings, {});
       next = { ...next, ...withDraft(next, id, { frame: { offset: [image.frame.offset[0], image.frame.offset[1]], zoom: image.frame.zoom }, labels: [...image.labels], comparables }) };
     }
-    const locationInput = (location: SubjectLocationDto["location"]) => location && { point: [location.point[0], location.point[1]] as [number, number], address: location.address, source: location.source };
+    const locationInput = (location: SubjectLocationDto["location"]) => location && { point: [location.point[0], location.point[1]] as [number, number], address: location.address, source: location.source, ...(location.approximate ? { approximate: true } : {}), ...(location.street ? { street: location.street } : {}) };
     const movedPin = JSON.stringify(session.location?.point) !== JSON.stringify(beforeLocation?.point);
     const saved = save({ croquis: next, ...(movedPin ? { location: locationInput(session.location) } : {}) });
     if (close) onDone();

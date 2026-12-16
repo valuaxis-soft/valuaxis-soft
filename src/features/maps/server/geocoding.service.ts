@@ -19,6 +19,8 @@ export interface GeocodingResult {
   precision: string;
   /** The result is an area (a city, a colonia, a postal code), not an address: its point is a centroid, which faces no street. */
   approximate?: boolean;
+  /** The street of the result (its «route»), when it has one: on a corner, the pin faces it and not the closest street. */
+  street?: string;
 }
 
 /** Google's types of a result that is an area and not a place on a street. */
@@ -33,7 +35,7 @@ export function isAreaResult(result: { types?: readonly string[]; geometry: { lo
 interface GeocodingResponse {
   status: string;
   error_message?: string;
-  results?: { formatted_address: string; types?: string[]; geometry: { location: { lat: number; lng: number }; location_type: string } }[];
+  results?: { formatted_address: string; types?: string[]; address_components?: { long_name?: string; types?: string[] }[]; geometry: { location: { lat: number; lng: number }; location_type: string } }[];
 }
 
 /** The Geocoding API's answer for a query, Mexico first; empty when nothing matches. Only the typed address goes to Google: no data of the valuation, its owner or its solicitante. */
@@ -51,10 +53,14 @@ export async function geocodeAddress(query: string, fetchImpl: typeof fetch = fe
     console.error(`[GEOCODING] ${body.status}: ${body.error_message ?? ""}`);
     throw new ValuationWorkflowError("La búsqueda de direcciones no está disponible; revisa la llave de Google Maps.", 503);
   }
-  return (body.results ?? []).slice(0, MAX_RESULTS).map((result) => ({
-    address: result.formatted_address,
-    point: [result.geometry.location.lat, result.geometry.location.lng],
-    precision: result.geometry.location_type,
-    approximate: isAreaResult(result),
-  }));
+  return (body.results ?? []).slice(0, MAX_RESULTS).map((result) => {
+    const street = result.address_components?.find((component) => component.types?.includes("route"))?.long_name?.trim();
+    return {
+      address: result.formatted_address,
+      point: [result.geometry.location.lat, result.geometry.location.lng],
+      precision: result.geometry.location_type,
+      approximate: isAreaResult(result),
+      ...(street ? { street: street.slice(0, 200) } : {}),
+    };
+  });
 }

@@ -1,7 +1,9 @@
 import { TABLE_ROWS_BOX, arrangeBoxes, boxLayoutOf, printedBoxLines, printsOnlyBoxes, usesArrangement } from "../calculation/conclusion-boxes";
+import { GENERATED_ID_PREFIX } from "../calculation/generated-block-layout";
 import type { Apartado, AppSection, Block, Concept, TableContent } from "../model";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { titlePrints } from "./block-title";
+import { sectionDocumentRole } from "./document-structure";
 import { ensureTableV2, type TableV2 } from "./table";
 
 type Entry = { enabled?: boolean };
@@ -98,6 +100,43 @@ export function blockPrintsNothing(block: Pick<Block, "concepts" | "images" | "t
   if (block.concepts.length + block.images.length + block.tables.length + block.apartados.length === 0) return false;
   return !block.concepts.some(shown) && !block.images.some(shown) && !block.tables.some(tablePrints)
     && block.apartados.every((apartado) => apartado.enabled === false || apartadoPrintsNothing(apartado));
+}
+
+/** What a block or apartado holds prints nothing but titles: no concept written, no image with its file, no table that prints. */
+const holdsNothingPrinted = (container: Pick<Apartado, "concepts" | "images" | "tables">) =>
+  !container.concepts.some(conceptPrints)
+  && !container.images.some((image) => shown(image) && String(image.src ?? "").trim() !== "")
+  && !container.tables.some(tablePrints);
+
+/**
+ * The subject's photographs and the map of comparables: annexes whatever their
+ * place (the machinery template has its «Anexo fotográfico» before the
+ * conclusion). «Croquis y fotografías de comparables» is not one of them: as
+ * a chapter, the first comparable's ficha must not renumber the chapters after
+ * it (video 8.14).
+ */
+const ANNEX_SECTION_KEYS: ReadonlySet<string> = new Set(["FOTOS_SUJETO", "MAPA_COMPARABLES"]);
+
+/**
+ * What an annex holds prints nothing but titles (print rule 14; 16 Dec 2026:
+ * «ANEXO 2. MAPA COMPARABLES» printed its title alone on a page, no map
+ * generated yet, and the machinery «Anexo fotográfico» without photos). In a
+ * chapter a block with no content prints its title as a heading; an annex is
+ * only what it holds, so with no map, photo, concept or table written it has
+ * no page and takes no number (section-numbering.ts). The blocks the
+ * calculation writes (`motor-…`, the comparables' fichas) print by their own
+ * rules.
+ */
+export function annexPrintsNothing(section: Pick<AppSection, "blocks">): boolean {
+  return section.blocks.every((block) => block.enabled === false || blockPrintsNothing(block)
+    || (!block.id.startsWith(GENERATED_ID_PREFIX) && holdsNothingPrinted(block)
+      && block.apartados.every((apartado) => apartado.enabled === false || holdsNothingPrinted(apartado))));
+}
+
+/** An annex (by its role, or a section of photographs or maps wherever it is) with nothing to print: no page, no number (print rule 14). */
+export function isEmptyAnnex<S extends Pick<AppSection, "id" | "blocks" | "documentRole">>(section: S, sections: readonly S[]): boolean {
+  const annex = sectionDocumentRole(section, sections) === "annex" || ANNEX_SECTION_KEYS.has(getCanonicalSectionKey(section.id) ?? "");
+  return annex && annexPrintsNothing(section);
 }
 
 /**

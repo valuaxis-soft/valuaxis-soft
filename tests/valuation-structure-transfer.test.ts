@@ -229,9 +229,11 @@ test("a copy without data keeps titles, types, headers and formulas", () => {
   assert.equal(copy.concepts[0].value, "");
   const table = copy.tables[0] as unknown as TableV2;
   assert.deepEqual(table.columns.map((column) => column.name), ["Concepto", "Valor"]);
-  assert.equal(table.rows.length, 1, "only the formula row is kept");
-  assert.equal(table.rows[0].cells["col-a"].kind === "value" && table.rows[0].cells["col-a"].value, "");
-  assert.equal(table.rows[0].cells["col-b"].kind, "formula");
+  // The formula row and the row it reads, blank: without it the formula read #REF! (16 Dec 2026).
+  assert.deepEqual(table.rows.map((row) => row.id), ["row-1", "row-2"]);
+  assert.deepEqual(table.rows[0].cells, { "col-a": { kind: "value", value: "" }, "col-b": { kind: "value", value: "" } });
+  assert.equal(table.rows[1].cells["col-a"].kind === "value" && table.rows[1].cells["col-a"].value, "");
+  assert.equal(table.rows[1].cells["col-b"].kind, "formula");
 });
 
 /* ------------------------------------------------------------------ */

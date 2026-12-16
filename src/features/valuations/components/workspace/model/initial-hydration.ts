@@ -343,6 +343,7 @@ export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sec
     {
       blankAsEmpty: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 3),
       units: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 7),
+      emptyAnnexesOut: printsWith(initialValuation?.printVersion ?? CURRENT_PRINT_VERSION, 14),
     },
   );
 }
@@ -351,6 +352,7 @@ export function initialSectionsFor(initialValuation: (Pick<ValuationDetail, "sec
  * The editor's sections from a document kept as sections (a template of the
  * firm, edited in «Editar plantilla»), normalized as a valuation's are.
  */
-export function initialSectionsFromDocument(sections: AppSection[], options: { blankAsEmpty?: boolean; units?: boolean } = {}): AppSection[] {
-  return applyValuationFormulas(ensureCompanyHeaderFields(ensureTerrenoSections(resequenceSections(sections))), options);
+export function initialSectionsFromDocument(sections: AppSection[], options: { blankAsEmpty?: boolean; units?: boolean; emptyAnnexesOut?: boolean } = {}): AppSection[] {
+  const { emptyAnnexesOut, ...formulaOptions } = options;
+  return applyValuationFormulas(ensureCompanyHeaderFields(ensureTerrenoSections(resequenceSections(sections, { emptyAnnexesOut }))), formulaOptions);
 }

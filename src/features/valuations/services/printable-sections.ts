@@ -2,7 +2,7 @@ import type { AppSection, Block } from "@/features/valuations/model";
 import { NOTICE_SECTION_KEYS } from "@/features/accreditation/accreditation-notice";
 import { findSectionDefinition, getCanonicalSectionKey } from "@/features/valuations/sections/section-registry";
 import { groupSectionsForPrint } from "./document-structure";
-import { sectionPrintsNothing } from "./hidden-content";
+import { isEmptyAnnex, sectionPrintsNothing } from "./hidden-content";
 import { CURRENT_PRINT_VERSION, printsWith } from "./print-version";
 import { excludedReportApproaches, sectionForReport } from "./report-approaches";
 
@@ -18,14 +18,17 @@ import { excludedReportApproaches, sectionForReport } from "./report-approaches"
 export function printableSectionGroups(sections: AppSection[], options: { unaccreditedNotice?: boolean; printVersion?: number } = {}): AppSection[][] {
   const excluded = excludedReportApproaches(sections);
   const source = options.unaccreditedNotice ? withNoticeSections(sections) : sections;
+  const version = options.printVersion ?? CURRENT_PRINT_VERSION;
+  // Print rule 14: an annex with nothing in it but titles has no page (isEmptyAnnex).
+  const emptyAnnexes = new Set(printsWith(version, 14) ? source.filter((section) => isEmptyAnnex(section, source)).map((section) => section.id) : []);
   const printed = source
     // A section deleted from the tab strip has no tab: it never prints (FAL-18).
-    .filter((section) => section.enabled !== false && !section.removed)
+    .filter((section) => section.enabled !== false && !section.removed && !emptyAnnexes.has(section.id))
     .map((section) => sectionForReport(section, excluded))
     .filter((section): section is AppSection => section !== null);
   // Print rule 2: one that prints nothing is not between the sections that continue each other.
   const notice = (section: AppSection) => options.unaccreditedNotice === true && (NOTICE_SECTION_KEYS as readonly string[]).includes(getCanonicalSectionKey(section.id));
-  return groupSectionsForPrint(printsWith(options.printVersion ?? CURRENT_PRINT_VERSION, 2)
+  return groupSectionsForPrint(printsWith(version, 2)
     ? printed.filter((section) => notice(section) || !sectionPrintsNothing(section))
     : printed);
 }

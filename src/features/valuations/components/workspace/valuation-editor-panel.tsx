@@ -159,7 +159,7 @@ import { cn, countLabel } from "@/lib/utils";
 import { stripLeadingRomanNumeral } from "../datos-generales-display";
 import { pinFullLinkResolution, type ExistingConceptRelationMode, resolveEffectiveConcept } from "@/features/valuations/concept-links";
 import { canRemoveSection, SECTION_TITLE_MAX } from "@/features/valuations/services/section-edit-operations";
-import { blockContentHidden, blockPrintsNothing } from "@/features/valuations/services/hidden-content";
+import { blockContentHidden, blockPrintsNothing, isEmptyAnnex } from "@/features/valuations/services/hidden-content";
 import { pageBreakPatch, resolvePageBreak, resolvePageOrientation } from "@/features/valuations/services/document-structure";
 import { isNumericConcept, supportsValueFormat } from "@/features/valuations/services/concept-value-format";
 import { applyConceptCellFormat } from "@/features/valuations/services/concept-cell-format";
@@ -695,6 +695,10 @@ export function ValuationEditorPanel(props: {
         )}
         {/* Matrix 1.4: where the solicitante and the propietario are captured, once per tab (a template has no third parties). */}
         {props.valuationId && ((isCaratula && !caratulaSettingsOnly) || isDatosGenerales) ? <ThirdPartyDataNotice /> : null}
+        {/* Print rule 14: an annex with nothing in it but titles has no page nor number until something is in it. */}
+        {!isCaratula && !props.editingTemplate && section.enabled !== false && isEmptyAnnex(section, props.allSections) ? (
+          <UnprintedNotice>Este anexo aún no tiene nada que imprimir (un mapa, una fotografía, un concepto escrito o una tabla): el dictamen no le da página ni número hasta que lo tenga.</UnprintedNotice>
+        ) : null}
         {/* Where the appraiser is (a market's «Estás en»), in sight over the whole section while it scrolls (video 8.7). */}
         <CaptureSlotTarget address={{ table: SECTION_TOP_SLOT, part: "before" }} className="sticky top-0 z-20 empty:hidden" />
         {/* The other calculations say where the appraiser is too, in their colour (video 9.5, 06:10). */}

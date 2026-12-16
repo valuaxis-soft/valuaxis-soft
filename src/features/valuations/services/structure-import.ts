@@ -28,7 +28,7 @@ import { autoLinkConcepts } from "./concept-link-suggestions";
 import { importableBlocks } from "./document-template";
 import { insertSectionByRole, pageBreakPatch, resolvePageBreak } from "./document-structure";
 import { CUSTOM_SECTION_ID_PREFIX } from "../sections/section-registry";
-import { pasteBlock, structureLockReason, type CopyOptions, type TransferResult } from "./structure-transfer";
+import { formulasLeftBehind, pasteBlock, structureLockReason, type CopyOptions, type TransferResult } from "./structure-transfer";
 
 /* ================================================================== */
 /*  THE TREE AND WHAT IS CHOSEN IN IT                                  */
@@ -275,6 +275,8 @@ export type ImportSummary = {
   newSections: number;
   /** Concepts linked to a datum the valuation already had. */
   linked: number;
+  /** Formulas that read something that did not come with their Block: they came as their figure (with the data) or blank. */
+  detachedFormulas?: number;
   /** The section to show afterwards: the first new or replaced one, when there is no other. */
   focusSectionId?: string;
 };
@@ -333,9 +335,11 @@ export function importStructure(sections: AppSection[], currentSectionId: string
   let next = sections;
   let focusSectionId: string | undefined;
   let newSections = 0;
+  let detachedFormulas = 0;
 
   const paste = (sectionId: string, blocks: Block[], after: "own" | "none"): string | null => {
     for (const block of blocks) {
+      detachedFormulas += formulasLeftBehind(block, next, copyOptions);
       const result = pasteBlock(next, sectionId, after === "own" ? withoutForcedPage(block) : block, copyOptions);
       if (!result.changed) return result.reason ?? "No se pudo importar.";
       next = result.sections;
@@ -382,6 +386,7 @@ export function importStructure(sections: AppSection[], currentSectionId: string
       sections: plan.sections.length,
       newSections,
       linked,
+      ...(detachedFormulas ? { detachedFormulas } : {}),
       ...(focusSectionId ? { focusSectionId } : {}),
     },
   };
@@ -398,4 +403,14 @@ export function importSummaryText(summary: ImportSummary, autoLink: boolean): st
   if (!autoLink) return `${imported}.`;
   if (!summary.linked) return `${imported}; ningún concepto coincidió con un dato de tu avalúo.`;
   return `${imported}; ${count(summary.linked, "concepto quedó vinculado", "conceptos quedaron vinculados")} a datos de tu avalúo.`;
+}
+
+/** What the notice adds when formulas read something that was not imported with their Block; null when none did. */
+export function importFormulasNotice(summary: ImportSummary, includeData: boolean): string | null {
+  const formulas = summary.detachedFormulas ?? 0;
+  if (!formulas) return null;
+  const read = formulas === 1 ? "1 fórmula lee datos que no se importaron con su bloque" : `${formulas} fórmulas leen datos que no se importaron con su bloque`;
+  return includeData
+    ? `${read}: ${formulas === 1 ? "llegó" : "llegaron"} con su cifra, sin la fórmula.`
+    : `${read}: ${formulas === 1 ? "llegó" : "llegaron"} en blanco.`;
 }
