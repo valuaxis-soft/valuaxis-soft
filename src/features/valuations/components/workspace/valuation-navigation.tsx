@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArchiveRestore, Check, ChevronLeft, ChevronRight, FileText, GripVertical, ListTree, Plus } from "lucide-react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -8,6 +8,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 
 import { Button } from "@/components/ui/button";
+import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +24,7 @@ import type { SectionDocumentRole } from "@/features/valuations/services/documen
 import { PREBUILT_SECTION_NOTES, prebuiltSections, type PrebuiltSection } from "@/features/valuations/services/prebuilt-sections";
 import type { ValuationSectionKey } from "@/features/valuations/sections/section-registry";
 import { cn } from "@/lib/utils";
+import { useSectionTabsCollapsed } from "./hooks/use-section-tabs-collapsed";
 import { sectionDisplayName } from "./model/section-numbering";
 import { isPinnedSection, SectionDndContainer } from "./section-dnd-container";
 
@@ -63,6 +65,10 @@ export function ValuationNavigation({
   const activeSectionRef = useRef(activeSectionId);
   // Whether there are tabs hidden on each side: the arrows are enabled only then.
   const [overflow, setOverflow] = useState<StripOverflow>(NO_OVERFLOW);
+  // Folded, the tabs leave one thin row: the list, the arrow and the section open.
+  const [collapsed, setCollapsed] = useSectionTabsCollapsed();
+  const stripId = useId();
+  const activeSection = enabledSections.find((section) => section.id === activeSectionId);
 
   const scrollSections = (direction: -1 | 1) => {
     scrollSectionContainer(scrollContainerRef.current, direction);
@@ -101,25 +107,45 @@ export function ValuationNavigation({
     <nav
       className="flex w-full min-w-0 items-center gap-1 lg:items-start"
       aria-label="Secciones del avalúo"
+      data-section-tabs={collapsed ? "collapsed" : "expanded"}
     >
-      {onSelectSection ? (
-        <SectionListMenu
-          activeSectionId={activeSectionId}
-          iconMap={iconMap}
-          onAddSection={onAddSection}
-          onReorder={onReorder}
-          onRestoreSection={readOnly ? undefined : onRestoreSection}
-          onSelectSection={onSelectSection}
-          readOnly={readOnly}
-          removedSections={removedSections}
-          sections={enabledSections}
-        />
-      ) : null}
+      {/* The list and, under it, the arrow that folds the tabs (where Álvaro circled it); folded, side by side. */}
+      <div className={cn("flex shrink-0 items-center gap-1", !collapsed && "lg:flex-col")}>
+        {onSelectSection ? (
+          <SectionListMenu
+            activeSectionId={activeSectionId}
+            iconMap={iconMap}
+            onAddSection={onAddSection}
+            onReorder={onReorder}
+            onRestoreSection={readOnly ? undefined : onRestoreSection}
+            onSelectSection={onSelectSection}
+            readOnly={readOnly}
+            removedSections={removedSections}
+            sections={enabledSections}
+          />
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          // Not lit while the tabs show: aria-expanded lights the menus' buttons, not an arrow that folds.
+          className="shrink-0 pointer-coarse:size-10 aria-expanded:bg-transparent aria-expanded:hover:bg-accent"
+          aria-label={collapsed ? "Mostrar pestañas de secciones" : "Ocultar pestañas de secciones"}
+          title={collapsed ? "Mostrar las pestañas de las secciones" : "Ocultar las pestañas para ganar espacio"}
+          aria-expanded={!collapsed}
+          aria-controls={stripId}
+          data-section-tabs-toggle=""
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <DisclosureChevron open={!collapsed} />
+        </Button>
+      </div>
+      {collapsed && activeSection ? <OpenSectionLabel section={activeSection} icon={iconMap[activeSection.id] ?? FileText} /> : null}
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="shrink-0 pointer-coarse:hidden lg:hidden"
+        className={cn("shrink-0 pointer-coarse:hidden lg:hidden", collapsed && "hidden")}
         aria-label="Desplazar secciones a la izquierda"
         disabled={!overflow.start}
         onClick={() => scrollSections(-1)}
@@ -128,8 +154,13 @@ export function ValuationNavigation({
       </Button>
       <div
         ref={scrollContainerRef}
+        id={stripId}
         data-section-strip=""
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 lg:items-start lg:overflow-visible lg:pb-0 [scrollbar-color:var(--muted-foreground)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
+        className={cn(
+          "min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 lg:items-start lg:overflow-visible lg:pb-0 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-200 [scrollbar-color:var(--muted-foreground)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent",
+          // Folded, the tabs stay mounted (their drag and their names keep their state) but take no room.
+          collapsed ? "hidden" : "flex",
+        )}
       >
         <SectionDndContainer
           sections={enabledSections}
@@ -190,7 +221,7 @@ export function ValuationNavigation({
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="shrink-0 pointer-coarse:hidden lg:hidden"
+        className={cn("shrink-0 pointer-coarse:hidden lg:hidden", collapsed && "hidden")}
         aria-label="Desplazar secciones a la derecha"
         disabled={!overflow.end}
         onClick={() => scrollSections(1)}
@@ -198,6 +229,23 @@ export function ValuationNavigation({
         <ChevronRight />
       </Button>
     </nav>
+  );
+}
+
+/** Folded, the section open stays named in the thin row, so he knows where he is. */
+function OpenSectionLabel({ section, icon: Icon }: { section: AppSection; icon: LucideIcon }) {
+  const name = sectionDisplayName(section);
+  return (
+    <p
+      className="flex h-8 min-w-0 items-center gap-1.5 rounded-full border bg-card px-3 text-xs font-medium text-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
+      aria-live="polite"
+      data-section-tabs-current=""
+      title={name}
+    >
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="sr-only">Sección abierta: </span>
+      <span className="min-w-0 truncate">{name}</span>
+    </p>
   );
 }
 
