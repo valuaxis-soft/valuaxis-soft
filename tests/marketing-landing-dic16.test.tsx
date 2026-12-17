@@ -10,7 +10,7 @@ import { DOCUMENT_PALETTE_PRESETS } from "../src/features/valuations/services/do
 // The landing texts the client wrote himself (references of 16 Dec 2026): they go word for word.
 
 test("the hero reads as the client wrote it, with the price from its constant", () => {
-  assert.equal(`${HERO.headline} ${HERO.accent}.`, "Los análisis, mapas, comparables y cálculos de tus avalúos, en un solo software.");
+  assert.equal(`${HERO.headline} ${HERO.accent}.`, "Análisis, mapas, comparables y cálculos de tus avalúos, en un solo software.");
   assert.equal(HERO.primaryCta, "Prueba gratis");
   assert.equal(HERO.trial, "3 avalúos de prueba gratis al crear tu cuenta");
   assert.deepEqual(HERO.checks, ["Sin instalar nada", `$${PRICE_PER_VALUATION_MXN} MXN por avalúo, IVA incluido`, "Editable a tu formato"]);
@@ -63,4 +63,10 @@ test("the Bravo Armejo example adds up with the engine's own arithmetic", () => 
   assert.deepEqual(breakdown.sums, [2, 4, 0, 1, 0, 0]);
   assert.equal(((breakdown.resultant ?? 0) * 100).toFixed(4), "8.0000");
   assert.equal(Math.round(260_064 / 0.08), 3_250_800);
+});
+
+test("the cost approach names machinery as the client wrote it (17 Dec 2026)", () => {
+  const points = APPROACHES.flatMap((approach) => approach.points);
+  assert.ok(points.includes("Maquinaria y equipo; con tipo de cambio y FEES"));
+  assert.ok(!points.includes("Maquinaria y equipo con tipo de cambio"));
 });
