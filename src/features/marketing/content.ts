@@ -23,6 +23,16 @@ export const SITE_LINKS = [
   { href: "/blog", label: "Blog" },
 ] as const;
 
+/**
+ * A title with one key word or short phrase set apart (the italic display
+ * face, in blue; every section title has one): before, accent, after.
+ */
+export type AccentedTitle = readonly [before: string, accent: string, after: string];
+
+/** The title as one sentence: no space before the punctuation that follows the accent. */
+export const accentedTitleText = ([before, accent, after]: AccentedTitle) =>
+  [before, accent].filter(Boolean).join(" ") + (/^[.,;:]/.test(after) || !after ? after : ` ${after}`);
+
 /** The hero, word for word as the client wrote it (references of 16 Dec 2026). */
 export const HERO = {
   /** The headline up to its last word; `accent` goes in the italic display face. */
@@ -62,7 +72,7 @@ export const PROOF_POINTS = [
 /** «Deja de ser el capturista de tu propio Excel.»: `accent` is the word in the italic display face. */
 export const BEFORE_AFTER = {
   eyebrow: "Ahorra horas en cada avalúo",
-  title: ["Deja de ser el", "capturista", "de tu propio Excel."],
+  title: ["Deja de ser el", "capturista", "de tu propio Excel."] as AccentedTitle,
   leadStrong: "El valor lo decides tú, siempre con tu criterio.",
   lead: "Valuaxis Soft, tu herramienta para minimizar los tiempos de captura, precisar los cálculos y potencializar tus análisis de valor.",
   /** `file` is a file name shown as such before the text. */
@@ -82,6 +92,12 @@ export const BEFORE_AFTER = {
   ],
 } as const;
 
+export const STEPS_HEADING = {
+  eyebrow: "Cómo funciona",
+  title: ["Cuatro pasos,", "el mismo orden", "de tu informe."] as AccentedTitle,
+  lead: "Trabajas por secciones, como en tu formato de siempre, y ves el dictamen armarse mientras capturas.",
+} as const;
+
 export const STEPS = [
   {
     title: "Captura o extrae",
@@ -91,24 +107,24 @@ export const STEPS = [
   {
     title: "Elige comparables",
     description:
-      "Busca en tu base de comparables, impórtalos desde Excel o captúralos nuevos. Ubícalos en el mapa junto al inmueble sujeto.",
+      "Busca en tu base de comparables, impórtalos desde Excel, captúralos nuevos o apóyate en la búsqueda con IA para encontrarlos y verificar su información. Ubícalos en el mapa junto al inmueble sujeto.",
   },
   {
     title: "Calcula los enfoques",
     description:
-      "Homologación, costos de reposición e ingresos con las fórmulas de tus libros. El sistema calcula y avisa; el criterio es tuyo.",
+      "Costos de reposición, valor de mercado y valor por capitalización de rentas, con las fórmulas de tus libros. El sistema calcula y avisa; el criterio es tuyo.",
   },
   {
     title: "Emite el dictamen",
     description:
-      "Revisa la vista previa tamaño carta y descarga el PDF con portada, numeración, anexos, croquis y cifra en letras.",
+      "Revisa la vista previa tamaño carta y descarga el PDF con portada, numeración, anexos, croquis y cifra en letras, más una memoria de cálculo que sustente tu avalúo.",
   },
 ] as const;
 
 /** «Los tres enfoques, con las fórmulas de tus libros.»: the middle part goes in the italic display face. */
 export const APPROACHES_HEADING = {
   eyebrow: "Motor de cálculo",
-  title: ["Los tres enfoques, con", "las fórmulas", "de tus libros."],
+  title: ["Los tres enfoques, con", "las fórmulas", "de tus libros."] as AccentedTitle,
   lead: "Verificado contra los Excel de un despacho de valuación. El sistema calcula y te avisa; nunca decide por ti.",
 } as const;
 
@@ -125,7 +141,7 @@ export const APPROACHES = [
     id: "mercado",
     title: "Enfoque de mercado",
     description:
-      "Homologación directa o con lote tipo para terrenos, inmuebles y rentas. Depreciación por edad y conservación como en tus libros. Factores de homologación, valores estadísticos y valor adoptado según tu criterio.",
+      "Homologación de terrenos, inmuebles y rentas. Depreciación por edad y conservación como en tus libros. Factores de homologación, valores estadísticos y valor adoptado según tu criterio.",
     points: ["Factores de superficie, ubicación, negociación y más", "Estadísticos y valor unitario adoptado", "Fotos y fichas de cada comparable"],
   },
   {
@@ -137,6 +153,13 @@ export const APPROACHES = [
   },
 ] as const;
 
+/** The lead as the client rewrote it (16 Dec 2026, night). */
+export const DICTAMEN_HEADING = {
+  eyebrow: "Dictamen en PDF",
+  title: ["Un dictamen que se ve", "como lo firmarías", "."] as AccentedTitle,
+  lead: "Revisa la vista previa tamaño carta mientras capturas y descarga el PDF cuando esté listo. Lo que se imprime es tu dictamen valuatorio; el soporte lo tendrás en tu memoria de cálculo. Mapas de navegación y croquis se plasman como imágenes en el avalúo.",
+} as const;
+
 export const DICTAMEN_POINTS = [
   { title: "Numeración automática", description: "Capítulos en romanos, anexos e índice siempre cuadran con el editor." },
   { title: "Croquis de ubicación", description: "Macro y microlocalización con norte y comparables, guardados como imagen del avalúo." },
@@ -145,6 +168,16 @@ export const DICTAMEN_POINTS = [
   { title: "Memoria de cálculo", description: "Cada cifra con su fórmula y sus entradas, para revisar o defender el valor." },
   { title: "Tu identidad", description: "Tu portada, tus colores y tus textos fijos en cada documento." },
 ] as const;
+
+export const COMPARABLES_TITLE: AccentedTitle = ["Tu base de comparables,", "por fin en un lugar", "."];
+
+export const AI_TITLE: AccentedTitle = ["Pega el anuncio.", "Revisa.", "Usa."];
+
+export const TEAM_HEADING = {
+  eyebrow: "Para quién es y seguridad",
+  title: ["Para", "valuadores independientes", ", despachos y unidades de valuación."] as AccentedTitle,
+  lead: "Trabaja solo o con tu equipo, ajusta el avalúo a tu forma de trabajar. Tu información es confidencial y está respaldada.",
+} as const;
 
 export const TEAM_FEATURES = [
   {
@@ -169,6 +202,12 @@ export const TEAM_FEATURES = [
   },
 ] as const;
 
+export const PRICE_HEADING = {
+  eyebrow: "Precio",
+  title: ["Pagas por avalúo,", "sin suscripción", "o cargos extras."] as AccentedTitle,
+  lead: "Crear tu cuenta e invitar a tu equipo no cuesta, y al registrarte tienes tres avalúos de prueba para tu primer mes. Cada avalúo se descuenta al crearlo; concluirlo o cancelarlo no descuenta otro.",
+} as const;
+
 export const PRICE_INCLUDES = [
   "Los tres enfoques, métodos alternativos y memoria de cálculo",
   "Dictamen en PDF con anexos, croquis y fotografías",
@@ -176,6 +215,10 @@ export const PRICE_INCLUDES = [
   "Equipo con roles, si trabajas con más valuadores",
   "Lectura de anuncios de comparables con IA",
 ] as const;
+
+export const FAQ_TITLE: AccentedTitle = ["Lo que nos preguntan", "los valuadores", "."];
+
+export const CTA_TITLE: AccentedTitle = ["Tu próximo avalúo, en", "Valuaxis Soft", "."];
 
 export const FAQS = [
   {
@@ -206,7 +249,7 @@ export const FAQS = [
   {
     question: "¿Los cálculos son los mismos que en mis libros de Excel?",
     answer:
-      "El motor de cálculo se validó al centavo contra los libros de Excel de un despacho de valuación: homologación, costos, ingresos, regresión lineal múltiple y programación por metas. Donde un libro tenía un error, se aplica la regla correcta.",
+      "El motor de cálculo se validó contra los libros de Excel de un despacho de valuación: homologación, costos, ingresos, regresión lineal múltiple y programación por metas.",
   },
   {
     question: "¿La inteligencia artificial decide el valor?",

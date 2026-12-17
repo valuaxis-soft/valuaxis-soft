@@ -7,8 +7,7 @@
  * 2. What renders without JavaScript is the final state. Starting states
  *    ("off") only apply once `LandingMotion` adds `.vx-motion` to <html>, and
  *    only under a trigger that is not on yet: `[data-vx]:not([data-on])`.
- *    Triggers turn on when they scroll into view (`data-vx="in"`) or when the
- *    hero cycle reaches their step (`data-vx="step"`).
+ *    Triggers turn on when they scroll into view (`data-vx="in"`).
  * 3. Only transform and opacity move (plus stroke-dashoffset in SVG, and two
  *    paint-only exceptions: the strike-through and the highlighter, below).
  *
@@ -23,16 +22,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-@keyframes vx-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
   }
 }
 
@@ -75,16 +64,6 @@
   }
   to {
     stroke-dashoffset: 0;
-  }
-}
-
-@keyframes vx-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(-2.5%, 1.5%, 0) rotate(-1.5deg);
   }
 }
 
@@ -405,23 +384,6 @@
 
   /* ---------- Loops (bounded: they stop before 5 s, WCAG 2.2.2) ---------- */
 
-  .vx-float {
-    animation: vx-float 6s var(--ease-in-out-soft) infinite;
-  }
-
-  .vx-float-delayed {
-    animation: vx-float 7s var(--ease-in-out-soft) 1.2s infinite;
-  }
-
-  .vx-drift {
-    animation: vx-drift 46s var(--ease-in-out-soft) infinite;
-  }
-
-  /* The hero's endless pieces follow its pause button and stop with its cycle. */
-  [data-vx-paused] :is(.vx-float, .vx-float-delayed, .vx-drift) {
-    animation-play-state: paused;
-  }
-
   .vx-pulse::after {
     content: "";
     position: absolute;
@@ -455,10 +417,6 @@
   .vx-underline path {
     stroke-dasharray: 1;
     animation: vx-stroke-in 0.7s var(--ease-out-quint) 0.75s both;
-  }
-
-  .vx-hero-letters [data-vx-rest] {
-    color: transparent;
   }
 
   /* ---------- How it works: the line fills and each step lights up ---------- */

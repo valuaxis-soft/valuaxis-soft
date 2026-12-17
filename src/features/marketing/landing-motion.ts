@@ -1,11 +1,8 @@
-import { HERO_CYCLE, HERO_LAST_STEP, heroFrame } from "./hero-cycle";
-
 /**
  * The public page's only client code (docs/DISENO.md, "Movimiento"). The page
  * is server-rendered in its final state; this wires the DOM after hydration:
  * the header's scrolled state and active link, the in-view triggers that the
- * CSS in `motion.css` animates, and the hero cycle. With reduced motion it only
- * does the header.
+ * CSS in `motion.css` animates. With reduced motion it only does the header.
  */
 export function startLandingMotion(): () => void {
   const stops = [watchHeader(), watchActiveLink()];
@@ -25,9 +22,6 @@ export function startLandingMotion(): () => void {
     }
     return true;
   });
-  const hero = document.querySelector<HTMLElement>("[data-vx-hero]");
-  hero?.querySelectorAll<HTMLElement>('[data-vx="step"]').forEach((part) => (part.dataset.on = ""));
-
   document.documentElement.classList.add("vx-motion");
 
   const observer = new IntersectionObserver(
@@ -42,7 +36,6 @@ export function startLandingMotion(): () => void {
   );
   pending.forEach((element) => observer.observe(element));
   stops.push(() => observer.disconnect());
-  if (hero) stops.push(runHeroCycle(hero));
 
   return () => {
     stopAll();
@@ -89,93 +82,4 @@ function watchActiveLink(): () => void {
   );
   document.querySelectorAll("main section").forEach((section) => observer.observe(section));
   return () => observer.disconnect();
-}
-
-const HERO_LABELS = { playing: "Pausar la animación", paused: "Reanudar la animación", done: "Repetir la animación" } as const;
-
-/**
- * Plays the hero timeline on a clock that only advances while the hero is on
- * screen, the tab is visible and the visitor has not paused it.
- */
-function runHeroCycle(hero: HTMLElement): () => void {
-  const parts = Array.from(hero.querySelectorAll<HTMLElement>('[data-vx="step"]'));
-  const typed = hero.querySelector<HTMLElement>("[data-vx-typed]");
-  const rest = hero.querySelector<HTMLElement>("[data-vx-rest]");
-  const toggle = hero.querySelector<HTMLButtonElement>("[data-vx-hero-toggle]");
-  const words = typed?.textContent ?? "";
-
-  let elapsed = 0;
-  let last = 0;
-  let frame = 0;
-  let onScreen = true;
-  let userPaused = false;
-  let done = false;
-  let shown: { step: number; typed: number } = { step: HERO_LAST_STEP, typed: words.length };
-
-  const render = () => {
-    const next = heroFrame(elapsed, words.length);
-    done = next.done;
-    if (next.step !== shown.step) {
-      for (const part of parts) part.toggleAttribute("data-on", Number(part.dataset.vxStep) <= next.step);
-    }
-    if (next.typed !== shown.typed && typed && rest) {
-      typed.textContent = words.slice(0, next.typed);
-      rest.textContent = words.slice(next.typed);
-    }
-    shown = next;
-  };
-
-  const sync = () => {
-    const running = onScreen && !document.hidden && !userPaused && !done;
-    hero.toggleAttribute("data-vx-paused", !running);
-    if (toggle) {
-      const state = done ? "done" : userPaused ? "paused" : "playing";
-      toggle.dataset.state = state;
-      toggle.setAttribute("aria-label", HERO_LABELS[state]);
-    }
-    if (running && !frame) {
-      last = performance.now();
-      frame = requestAnimationFrame(tick);
-    } else if (!running && frame) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-    }
-  };
-
-  const tick = (now: number) => {
-    elapsed += Math.min(now - last, 100);
-    last = now;
-    render();
-    frame = 0;
-    if (done) sync();
-    else frame = requestAnimationFrame(tick);
-  };
-
-  const onToggle = () => {
-    if (done) {
-      done = false;
-      elapsed = HERO_CYCLE.leadIn; // straight to clearing the table
-      userPaused = false;
-    } else {
-      userPaused = !userPaused;
-    }
-    sync();
-  };
-
-  const observer = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
-    sync();
-  });
-  observer.observe(hero);
-  document.addEventListener("visibilitychange", sync);
-  toggle?.addEventListener("click", onToggle);
-  if (toggle) toggle.hidden = false;
-  sync();
-
-  return () => {
-    observer.disconnect();
-    document.removeEventListener("visibilitychange", sync);
-    toggle?.removeEventListener("click", onToggle);
-    cancelAnimationFrame(frame);
-  };
 }

@@ -97,6 +97,7 @@ function Table({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; to
                   )}
                 >
                   {value.text}
+                  {value.sub ? <span className="block text-[9px] text-neutral-500">{value.sub}</span> : null}
                 </td>
               );
             })}
@@ -257,7 +258,19 @@ function CostMockup() {
   );
 }
 
-const HOMOLOGATION = [
+/**
+ * The five comparables of the example (invented streets and neighbourhoods),
+ * shared with the dictamen's pages: offer ÷ built area = unit value.
+ */
+export const COMPARABLES = [
+  { ref: "1", street: "Calle Fresno", colonia: "Las Arboledas", offer: "$3,762,000.00", area: "209.00", unit: "$18,000.00", distance: "350 m" },
+  { ref: "2", street: "Av. de los Pinos", colonia: "Real del Valle", offer: "$4,180,000.00", area: "224.00", unit: "$18,660.71", distance: "420 m" },
+  { ref: "3", street: "Calle Cedro", colonia: "Lomas del Sur", offer: "$3,596,000.00", area: "206.00", unit: "$17,456.31", distance: "510 m" },
+  { ref: "4", street: "Av. Santa Fe", colonia: "Santa Fe Norte", offer: "$4,350,000.00", area: "232.00", unit: "$18,750.00", distance: "380 m" },
+  { ref: "5", street: "Calle San Miguel", colonia: "Los Arcángeles", offer: "$3,895,000.00", area: "212.50", unit: "$18,329.41", distance: "290 m" },
+] as const;
+
+export const HOMOLOGATION = [
   ["1", "$18,000.00", "0.99", "1.03", "1.00", "1.02", "0.96", "1.00", "$18,000.00"],
   ["2", "$18,660.71", "1.01", "1.00", "1.02", "0.98", "0.95", "0.96", "$17,914.28"],
   ["3", "$17,456.31", "0.98", "1.01", "1.00", "1.03", "0.97", "0.99", "$17,281.75"],
@@ -285,17 +298,24 @@ function MarketMockup() {
         title="COMPARABLES · INMUEBLES EN VENTA"
         note="Sujeto: casa habitación, 215.00 m²"
         label="Tabla de comparables"
-        className="lg:mr-[42%]"
+        minWidth="30rem"
+        className="lg:mr-[12%]"
       >
         <Table
-          columns={[{ label: "Ref.", align: "center" }, { label: "Oferta (inmueble)" }, { label: "Superficie construida (m²)" }, { label: "Valor unitario ($/m²)" }]}
-          rows={[
-            [{ text: "1", strong: true }, "$3,762,000.00", "209.00", { text: "$18,000.00", bold: true }],
-            [{ text: "2", strong: true }, "$4,180,000.00", "224.00", { text: "$18,660.71", bold: true }],
-            [{ text: "3", strong: true }, "$3,596,000.00", "206.00", { text: "$17,456.31", bold: true }],
-            [{ text: "4", strong: true }, "$4,350,000.00", "232.00", { text: "$18,750.00", bold: true }],
-            [{ text: "5", strong: true }, "$3,895,000.00", "212.50", { text: "$18,329.41", bold: true }],
+          columns={[
+            { label: "Ref.", align: "center" },
+            { label: "Ubicación", align: "left" },
+            { label: "Oferta (inmueble)" },
+            { label: "Superficie construida (m²)" },
+            { label: "Valor unitario ($/m²)" },
           ]}
+          rows={COMPARABLES.map((comparable) => [
+            { text: comparable.ref, strong: true },
+            { text: comparable.street, sub: comparable.colonia },
+            comparable.offer,
+            comparable.area,
+            { text: comparable.unit, bold: true },
+          ])}
         />
       </Sheet>
 
@@ -305,7 +325,7 @@ function MarketMockup() {
         note="Factores con 2 decimales"
         label="Tabla de homologación"
         minWidth="33rem"
-        className="relative lg:-mt-3 lg:mr-[14%] lg:ml-10"
+        className="relative lg:-mt-2 lg:mr-[6%] lg:ml-10"
       >
         <Table
           columns={[
