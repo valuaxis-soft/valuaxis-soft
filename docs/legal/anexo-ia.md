@@ -1,8 +1,8 @@
 ---
 documento: anexo-ia
 titulo: Anexo de inteligencia artificial y uso de comparables
-version: 2
-fecha: 2026-12-09
+version: 3
+fecha: 2026-12-17
 ---
 # Anexo de inteligencia artificial y uso de comparables de la plataforma Valuaxis Soft
 
@@ -21,7 +21,7 @@ El Anexo forma parte del contrato que integran los Términos y condiciones de us
 
 **1.2 Lo que la Plataforma no hace con inteligencia artificial.**
 
-1. No propone factores ni valores para un Avalúo: el Usuario los captura o ajusta con su propio criterio (los Términos y condiciones de uso, secciones 1.3 y 1.6).
+1. No propone factores ni valores para un Avalúo: el Usuario los captura o ajusta con su propio criterio. Las tablas de referencia editables de estado de conservación y de tasas de capitalización no son una propuesta de la Plataforma ni de la inteligencia artificial: el Usuario decide si las usa, las modifica o las sustituye (los Términos y condiciones de uso, secciones 1.3 y 1.6).
 2. No redacta el Reporte ni ninguna de sus secciones. Las funciones de redacción con inteligencia artificial se eliminaron de la Plataforma.
 3. No calcula: la homologación, la regresión y la programación por metas se calculan dentro de la Plataforma sin inteligencia artificial (sección 4.5).
 4. No cobra por separado el uso de la inteligencia artificial (las Políticas comerciales, sección 1.1).
@@ -76,7 +76,7 @@ Respecto de los datos de los Anunciantes y de los Terceros del avalúo, el Valua
 
 La Plataforma compara el valor que adopta el Usuario con el rango que va del treinta por ciento por debajo del menor al treinta por ciento por encima del mayor entre el promedio y la mediana de sus Comparables. Si el valor adoptado queda fuera de ese rango, la Plataforma no permite concluir el Avalúo hasta que el Usuario lo ajuste o revise sus Comparables. Un valor dentro del rango no es por eso correcto; la comprobación no valida el Avalúo y el valor adoptado es decisión y responsabilidad del Usuario.
 
-**4.5 Métodos de cálculo y Memoria de cálculo.** La homologación de los Comparables por factores es obligatoria y no puede desactivarse. El factor de superficie se calcula de forma automática, y el Usuario puede editarlo o sustituirlo por una fórmula propia. Además, el Usuario puede aplicar regresión lineal múltiple y programación por metas con los Comparables que elige. Todos estos cálculos se hacen dentro de la Plataforma, sin servicios externos de cálculo ni inteligencia artificial. Al concluir el Avalúo, la Plataforma genera la Memoria de cálculo, con los métodos, los datos de entrada, las fórmulas, los factores, los resultados y las fichas de los Comparables, que el Usuario consulta y descarga con el Reporte y que se conserva mientras se conserve el Avalúo. El resultado de la regresión o de la programación por metas no se presenta como garantía de exactitud, confiabilidad superior ni aceptación del Avalúo.
+**4.5 Métodos de cálculo y Memoria de cálculo.** La homologación de los Comparables por factores es obligatoria y no puede desactivarse. El factor de superficie se calcula de forma automática, y el Usuario puede editarlo o sustituirlo por una fórmula propia. Para el estado de conservación y para el enfoque de ingresos, el Usuario puede usar las tablas de referencia editables de la sección 1.3, punto 2, de los Términos y condiciones de uso, especificar otra tasa o armar su propia tasa de capitalización. Además, el Usuario puede aplicar regresión lineal múltiple y programación por metas con los Comparables que elige. Todos estos cálculos se hacen dentro de la Plataforma, sin servicios externos de cálculo ni inteligencia artificial. Al concluir el Avalúo, la Plataforma genera la Memoria de cálculo, con los métodos, los datos de entrada, las fórmulas, los factores, los resultados y las fichas de los Comparables, que el Usuario consulta y descarga con el Reporte y que se conserva mientras se conserve el Avalúo. El resultado de la regresión o de la programación por metas no se presenta como garantía de exactitud, confiabilidad superior ni aceptación del Avalúo.
 
 Los métodos y la Memoria describen cálculos y su trazabilidad, no una decisión automática que valide el Avalúo.
 

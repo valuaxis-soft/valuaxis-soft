@@ -1,8 +1,9 @@
 /**
  * «Avisos de terceros» (/legal/avisos-de-terceros): the attributions and
  * licenses of the components and services the platform uses (Terms 1.5;
- * License 17.7). The page lists exactly this; the full license inventory is
- * completed here.
+ * License 17.7), and the sources of the two editable reference tables the
+ * platform includes (Terms 1.3, point 2; License 17.7, version 3). The page
+ * lists exactly this; the full license inventory is completed here.
  */
 
 export type ThirdPartyNotice = {
@@ -11,10 +12,32 @@ export type ThirdPartyNotice = {
   use: string;
   /** The attribution or license as it must read. */
   notice: string;
-  url: string;
+  /** Absent when there is no page to link (the reference tables). */
+  url?: string;
 };
 
+/**
+ * Author and source of the «Bravo Armejo» table, as the client confirms them
+ * (Terms 1.3, point 2, still has its blank «(______)» until then). Null while
+ * pending: the notice then names no author nor edition, nothing invented. Fill
+ * it together with the Terms (a test checks both move at once).
+ */
+export const BRAVO_ARMEJO_TABLE_SOURCE: string | null = null;
+
+const REFERENCE_TABLE_NOTICE =
+  "Tabla de referencia editable, de uso común en valuación. No es una sugerencia de la plataforma: el usuario decide si la usa, la modifica o la sustituye, y responde de elegirla y de sus fuentes (Términos y condiciones de uso, sección 1.3, punto 2).";
+
 export const THIRD_PARTY_NOTICES: readonly ThirdPartyNotice[] = [
+  {
+    name: "Tabla de estado de conservación Ross-Heidecke",
+    use: "Estado de conservación y su calificación en las tablas del enfoque de costos, y factor de edad y conservación de la maquinaria.",
+    notice: `Método de depreciación de Ross y Heidecke, de uso común en valuación. ${REFERENCE_TABLE_NOTICE}`,
+  },
+  {
+    name: "Tabla de tasas de capitalización Bravo Armejo",
+    use: "Construcción de la tasa de capitalización del enfoque de ingresos («Cálculo de tasa por Bravo Armejo»).",
+    notice: BRAVO_ARMEJO_TABLE_SOURCE ? `${BRAVO_ARMEJO_TABLE_SOURCE} ${REFERENCE_TABLE_NOTICE}` : REFERENCE_TABLE_NOTICE,
+  },
   {
     name: "OpenStreetMap",
     use: "Mapa base y calles resaltadas de los croquis (copia interna de las calles, extracto de Geofabrik) y mapa de la ficha de un comparable.",
