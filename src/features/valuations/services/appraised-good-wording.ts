@@ -8,7 +8,7 @@
  * Wordings the appraiser types are never touched.
  */
 import { isMachineryPropertyKind } from "../calculation/machinery-types";
-import { ofTheEssence } from "./appraisal-subject";
+import { ESSENCE_PROPOSALS, essenceKey, ofTheEssence } from "./appraisal-subject";
 
 export type AppraisedGoodWording = {
   /** The band under the letterhead of every page (cell B9 of every sheet). */
@@ -48,4 +48,19 @@ export function appraisedGoodWording(propertyKind: string | null | undefined, es
     commercialValueTitle: `VALOR COMERCIAL ${of.toLocaleUpperCase("es-MX")}`,
     concludedValueLabel: `Valor comercial ${of}`,
   };
+}
+
+/**
+ * Whether a machinery valuation's concluded value still has a name the
+ * system gave it: the book's «Valor comercial de la maquinaria» or one named
+ * after a proposed essence or after `essences` (the one it had before). Only
+ * those follow what is valued (16 Dec 2026: «que por default salga el bien
+ * que están valuando… si deciden cambiar el nombre de cómo concluye, pueden
+ * hacerlo»); a name the appraiser wrote is his.
+ */
+export function isProposedMachineryConcludedLabel(label: string, essences: readonly (string | null | undefined)[] = []): boolean {
+  const key = essenceKey(label);
+  if (key === essenceKey(MACHINERY.concludedValueLabel)) return true;
+  const names = [...ESSENCE_PROPOSALS.MAQUINARIA.map((proposal) => proposal.name), ...essences];
+  return names.some((name) => Boolean(name?.trim()) && essenceKey(`Valor comercial ${ofTheEssence(name ?? "")}`) === key);
 }
