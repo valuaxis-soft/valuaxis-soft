@@ -41,6 +41,7 @@ import type { ConstructionTypeDto, ConstructionTypesDto, CostCalculationDto, Cos
 import type { ConclusionCalculationDto, ConclusionSettingsDto } from "@/features/valuations/calculation/conclusion-types";
 import type { IncomeCalculationDto, IncomeInputDto } from "@/features/valuations/calculation/income-types";
 import type { MachineryCalculationDto, MachineryInputDto } from "@/features/valuations/calculation/machinery-types";
+import type { MachineryOfferImport } from "@/features/valuations/calculation/machinery-offer-import";
 import type { StatisticalCalculationDto } from "@/features/valuations/calculation/statistical-types";
 import type { GoalProgramRequest } from "@/features/valuations/calculation/goal-program-request";
 import type { GoalProgrammingOutcome } from "@/features/valuations/engine/goal-programming";
@@ -673,6 +674,9 @@ export const api = {
     /** Saves the capture sent (costs or market); the other one stays as stored. */
     save: (id: ApiId, input: MachineryInputDto) =>
       request<MachineryCalculationDto>(`/avaluos/${id}/maquinaria`, { method: "PUT", body: JSON.stringify(input) }, { id, part: "MAQUINARIA" }),
+    /** «Importar Excel» of the machinery market: the offers of the file with the errors of each row; nothing is saved. */
+    previewImport: (id: ApiId, file: File) =>
+      uploadForm<{ preview: MachineryOfferImport }>(`/avaluos/${id}/maquinaria/importar`, { file }),
     /** «En la base del despacho» of the machinery panel: the machinery and vehicle cards of the firm's base. */
     searchBase: (id: ApiId, query: MachineryBaseFilters & { page: number }) =>
       request<ComparableBasePage & { page: number; pageSize: number }>(

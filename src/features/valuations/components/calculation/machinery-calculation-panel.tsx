@@ -78,6 +78,8 @@ import { offerFromListing } from "@/features/valuations/comparable-search/machin
 import { offerRowsKey, sameOfferRows } from "./offer-rows";
 import { AddOfferMenu, MachineryOfferFicha, type OfferCardPatch, type PastedListing } from "./machinery-offer-ficha";
 import { AiQuotaCounter } from "./ai-quota";
+import { MachineryImportDialog } from "./machinery-import-dialog";
+import { withImportedOffers } from "@/features/valuations/calculation/machinery-offer-import";
 import { useAiAssist } from "@/features/ai/ai-assist-context";
 import { money, useMachineryCalculation, useMachinerySave, PanelFrame, PanelStatus, RatingSelect, withRef, type PanelProps, type FormProps } from "./machinery-panel-parts";
 
@@ -514,6 +516,29 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
       description: "Captura sus datos en las tablas o en su ficha («Ver ficha»): entran al cálculo y al dictamen.",
     });
   };
+  /** The offers of «Importar Excel» written in the tables: after the market's, or in their place once confirmed; «Deshacer» puts it back. */
+  const importOffers = (offers: MachineryOfferDto[], mode: "append" | "replace") => {
+    const apply = () => {
+      const before = latest.current;
+      change((current) => ({ ...current, ...withImportedOffers(current, offers.map(offerTexts), mode) }));
+      toast.success(`${offers.length} oferta${offers.length === 1 ? "" : "s"} importada${offers.length === 1 ? "" : "s"} desde Excel.`, {
+        description: mode === "replace" ? "Reemplazaron las del mercado. Captura en las tablas lo que falte." : "Quedaron al final del resumen. Captura en las tablas lo que falte.",
+        duration: 15000,
+        action: { label: "Deshacer", onClick: () => change(before) },
+      });
+    };
+    if (mode === "append" || !latest.current.offers.length) {
+      apply();
+      return;
+    }
+    const count = latest.current.offers.length;
+    confirmDelete({
+      title: count === 1 ? "¿Reemplazar la oferta del mercado?" : `¿Reemplazar las ${count} ofertas del mercado?`,
+      description: "Se quitan con sus factores, su contacto y sus características, y quedan las del archivo. Puedes regresarlas con «Deshacer» en el aviso o con Ctrl+Z en el cálculo.",
+      confirmLabel: "Reemplazar ofertas",
+      onConfirm: apply,
+    });
+  };
   /** What the card saved writes in its offer, or the new offer it makes. */
   const saveCard = (index: number | null, patch: OfferCardPatch) => {
     if (index === null) {
@@ -643,6 +668,8 @@ function MarketForm({ valuationId, readOnly, calculation, onSaved, vehicle = fal
               />
             </>
           ) : null}
+          {/* 16 Dec 2026: the offers from Excel, the template or an exported file, as the real estate markets import theirs. */}
+          {!readOnly ? <MachineryImportDialog valuationId={valuationId} offerCount={draft.offers.length} onImport={importOffers} /> : null}
           {/* V8.13 (05:31): the same functions as the real estate markets; the export appears once there are offers, as theirs. */}
           {draft.offers.length ? (
             <a className={cn(buttonVariants({ variant: "ghost", size: "sm" }))} href={`/api/avaluos/${valuationId}/maquinaria/exportar`} download data-machinery-export="">

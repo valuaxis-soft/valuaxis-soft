@@ -84,6 +84,26 @@ const fieldKey = z.string().refine((key) => MACHINERY_OFFER_FIELD_KEYS.includes(
 const linkedFields = z.array(fieldKey).max(MACHINERY_OFFER_FIELD_KEYS.length);
 const factorColumnKey = z.string().refine((key) => MACHINERY_FACTORS.some((item) => item.key === key) || EXTRA_FACTOR_KEY.test(key), "Factor inválido.");
 
+/** The most offers a market takes. */
+export const MACHINERY_MAX_OFFERS = 30;
+
+/** One offer of the machinery market, as the table captures it and the Excel import reads it (machinery-offer-import.ts). */
+export const machineryOfferSchema = z.object({
+  ref: ref("Cada oferta necesita su referencia."),
+  folio: z.number().int().positive().nullable().optional(),
+  comparableId: z.string().max(64).regex(/^[A-Za-z0-9-]*$/, "Ficha inválida.").optional(),
+  extraFactors: z.record(z.string().regex(EXTRA_FACTOR_KEY), factor).optional(),
+  description: text(300), brand: text(120), model: text(120), year: text(20), hours: text(60), attachments: text(300), date: text(60),
+  price: amount,
+  contact: text(200), company: text(200), phone: text(60), email: text(200), link: text(500), location: text(200), notes: text(1000),
+  fees: rate, installation: rate,
+  age: years,
+  usefulLife: years,
+  rating,
+  ...depreciationFactors,
+  figures: z.partialRecord(z.enum(Object.keys(MACHINERY_FIGURES) as [MachineryFigure, ...MachineryFigure[]]), z.number().finite().min(-1e12).max(1e12)).optional(),
+});
+
 const marketSchema = z.object({
   offerLevel: z.enum(OFFER_LEVELS).nullable(),
   // Captures of the appraiser's format; clients that do not send them leave them as the defaults.
@@ -105,21 +125,7 @@ const marketSchema = z.object({
   adoptedValue: z.number().finite().min(0).max(1e12).nullable().optional(),
   subject: z.object({ brand: text(120).optional(), model: text(120).optional(), year: text(20).optional(), hours: text(60).optional(), age: years.optional(), usefulLife: years.optional() }).nullable().optional(),
   usefulLife: years,
-  offers: z.array(z.object({
-    ref: ref("Cada oferta necesita su referencia."),
-    folio: z.number().int().positive().nullable().optional(),
-    comparableId: z.string().max(64).regex(/^[A-Za-z0-9-]*$/, "Ficha inválida.").optional(),
-    extraFactors: z.record(z.string().regex(EXTRA_FACTOR_KEY), factor).optional(),
-    description: text(300), brand: text(120), model: text(120), year: text(20), hours: text(60), attachments: text(300), date: text(60),
-    price: amount,
-    contact: text(200), company: text(200), phone: text(60), email: text(200), link: text(500), location: text(200), notes: text(1000),
-    fees: rate, installation: rate,
-    age: years,
-    usefulLife: years,
-    rating,
-    ...depreciationFactors,
-    figures: z.partialRecord(z.enum(Object.keys(MACHINERY_FIGURES) as [MachineryFigure, ...MachineryFigure[]]), z.number().finite().min(-1e12).max(1e12)).optional(),
-  })).max(30).refine(uniqueRefs, "Las referencias de las ofertas no se pueden repetir."),
+  offers: z.array(machineryOfferSchema).max(MACHINERY_MAX_OFFERS).refine(uniqueRefs, "Las referencias de las ofertas no se pueden repetir."),
   // Free descriptive rows of the technical characteristics. Absent: the capture has none.
   characteristics: z.array(z.object({
     label: text(80).min(1, "Cada característica técnica necesita su concepto."),

@@ -99,9 +99,9 @@ export function planRow(
   const machinery = row.payload && comparableClassOf({ assetClass: row.payload.propertyDetails?.assetClass, constructionType: row.payload.constructionType }) === "MAQUINARIA";
   if (!machinery || planned.target.kind !== "valuation" || !row.type) return planned;
   const folio = planned.target.valuationFolio;
-  // A valuation of machinery has its own market of offers, captured in its tables: no file fills it yet (16 Dec 2026, it said «son de inmuebles» of one).
+  // A valuation of machinery has its own market of offers, captured in its tables and filled by its own «Importar Excel» (16 Dec 2026).
   const reason = origin.kind === "base" && resolve(row.valuationFolio ?? "")?.machinery
-    ? `Es de maquinaria y equipo: el mercado del avalúo ${folio} se captura en sus tablas de ofertas y todavía no se llena desde Excel`
+    ? `Es de maquinaria y equipo: el mercado del avalúo ${folio} se captura en sus tablas de ofertas, que se llenan con «Importar Excel» de su enfoque de mercado`
     : `Es de maquinaria y equipo: los mercados del avalúo ${folio} son de inmuebles`;
   return includesBase(destination)
     ? { target: { kind: "base", type: row.type }, warnings: [...planned.warnings, `${reason}; se guarda en la base general.`] }
