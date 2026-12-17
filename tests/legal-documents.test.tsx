@@ -1,8 +1,9 @@
 /**
  * The legal documents (We Law; docs/LEGAL.md): docs/legal/v1 holds the drafts
  * of 15 Nov 2026 that migration 064 seeds, byte for byte; docs/legal holds the
- * lawyer's latest text (version 2, 9 Dec 2026), the one `pnpm legal:publish`
- * takes, with no blanks left. The form quotes the simplified notice literally;
+ * lawyer's latest text of each document, the one `pnpm legal:publish` takes:
+ * version 3 (17 Dec 2026) of the Terms, the License and the AI annex, whose
+ * version 2 moved to docs/legal/v2, and version 2 (9 Dec 2026) of the rest. The form quotes the simplified notice literally;
  * the boxes load unticked; the log and the versions are never rewritten.
  */
 import assert from "node:assert/strict";
@@ -42,18 +43,25 @@ import { LEGAL_FOOTER_LINKS } from "../src/features/legal/legal-links";
 import { parseLegalInline, parseLegalMarkdown } from "../src/features/legal/legal-markdown";
 import { legalTextHash } from "../src/features/legal/legal-text-hash";
 import { BROWSER_STORAGE_INVENTORY, COOKIE_INVENTORY, arcoEmailFrom } from "../src/features/legal/privacy-facts";
-import { THIRD_PARTY_NOTICES } from "../src/features/legal/third-party-notices";
+import { BRAVO_ARMEJO_TABLE_SOURCE, THIRD_PARTY_NOTICES } from "../src/features/legal/third-party-notices";
+import ThirdPartyNoticesPage from "../src/app/legal/avisos-de-terceros/page";
 
 const MIGRATION = "prisma/migrations/20261125000000_064_documentos_legales/migration.sql";
 /** Version 1, the drafts migration 064 seeds. */
 const source = (key: string) => parseLegalSource(readFileSync(`docs/legal/v1/${key}.md`, "utf8"));
-/** Version 2 (We Law, 9 Dec 2026), the text to publish. */
+/** The documents We Law rewrote in version 3; the rest are still at version 2. */
+const VERSION_3 = ["terminos", "licencia", "anexo-ia"] as const;
+const isVersion3 = (key: string) => (VERSION_3 as readonly string[]).includes(key);
+/** The latest text of each document, the one to publish. */
 const latest = (key: string) => parseLegalSource(readFileSync(`docs/legal/${key}.md`, "utf8"));
+/** Version 2 (We Law, 9 Dec 2026): kept in docs/legal/v2 once a newer version replaced it. */
+const versionTwo = (key: string) => parseLegalSource(readFileSync(isVersion3(key) ? `docs/legal/v2/${key}.md` : `docs/legal/${key}.md`, "utf8"));
 
 test("every document has its markdown source, and only the publishable ones (no research, no matrix)", () => {
   const expected = [...LEGAL_DOCUMENT_KEYS].map((key) => `${key}.md`).sort();
-  assert.deepEqual(readdirSync("docs/legal").sort(), [...expected, "v1"].sort());
+  assert.deepEqual(readdirSync("docs/legal").sort(), [...expected, "v1", "v2"].sort());
   assert.deepEqual(readdirSync("docs/legal/v1").sort(), expected);
+  assert.deepEqual(readdirSync("docs/legal/v2").sort(), VERSION_3.map((key) => `${key}.md`).sort());
   for (const key of LEGAL_DOCUMENT_KEYS) {
     const parsed = source(key);
     assert.equal(parsed.document, key);
@@ -66,7 +74,7 @@ test("every document has its markdown source, and only the publishable ones (no 
 
 test("version 2 (We Law, 9 Dec 2026): every document, dated, with no blanks and without the PDF's headers", () => {
   for (const key of LEGAL_DOCUMENT_KEYS) {
-    const parsed = latest(key);
+    const parsed = versionTwo(key);
     assert.equal(parsed.document, key);
     assert.equal(parsed.version, 2, key);
     assert.equal(parsed.date, "2026-12-09", key);
@@ -78,10 +86,35 @@ test("version 2 (We Law, 9 Dec 2026): every document, dated, with no blanks and 
   }
   // We Law's correction of 12 Dec 2026: the SMS provider is from the United States.
   for (const key of ["licencia", "privacidad-integral", "privacidad-simplificado"]) {
-    assert.match(latest(key).body, /proveedor estadounidense de mensajería SMS/i, key);
+    assert.match(versionTwo(key).body, /proveedor estadounidense de mensajería SMS/i, key);
   }
-  for (const key of LEGAL_DOCUMENT_KEYS) assert.doesNotMatch(latest(key).body, /mexicano de mensajería/, key);
-  assert.match(latest("privacidad-integral").body, /^\| Proveedor estadounidense de mensajería SMS \|.*\| Fuera de México \|$/m);
+  for (const key of LEGAL_DOCUMENT_KEYS) assert.doesNotMatch(versionTwo(key).body, /mexicano de mensajería/, key);
+  assert.match(versionTwo("privacidad-integral").body, /^\| Proveedor estadounidense de mensajería SMS \|.*\| Fuera de México \|$/m);
+});
+
+test("version 3 (We Law, dated the day it reached the platform): the Terms, the License and the AI annex, and nothing else", () => {
+  for (const key of LEGAL_DOCUMENT_KEYS) {
+    const parsed = latest(key);
+    assert.equal(parsed.document, key);
+    assert.equal(parsed.title, source(key).title, key);
+    assert.doesNotMatch(parsed.body, /welaw\.com\.mx|Página \d+ de \d+|Elaborado por We Law|de diciembre de 2026|DATO PENDIENTE/, key);
+    if (!isVersion3(key)) {
+      assert.equal(parsed.version, 2, `${key} did not change in version 3`);
+      continue;
+    }
+    assert.equal(parsed.version, 3, key);
+    assert.equal(parsed.date, "2026-12-17", key);
+    assert.notEqual(parsed.body, versionTwo(key).body, `${key}: version 3 is a new text`);
+    assert.match(parsed.body, /tablas? de referencia editables?/, key);
+  }
+  // We Law's correction of 12 Dec 2026 still stands, although the new PDF says «mexicano».
+  assert.match(latest("licencia").body, /el proveedor estadounidense de mensajería SMS/);
+  assert.match(latest("licencia").body, /cuyas fuentes se citan en la página «Avisos de terceros»/);
+  assert.match(latest("terminos").body, /El encabezado del Reporte lleva la fecha en que se genera\./);
+  // The source of «Bravo Armejo» is still to come from the client: its only blank keeps the Terms from being published.
+  assert.equal(latest("terminos").body.split("______").length - 1, 1);
+  assert.match(latest("terminos").body, /tasas de capitalización «Bravo Armejo» \(______\), de uso común en valuación/);
+  for (const key of LEGAL_DOCUMENT_KEYS.filter((key) => key !== "terminos")) assert.equal(hasLegalBlanks(latest(key).body), false, key);
 });
 
 test("version 2 keeps what the platform reads from it: the four boxes, the ARCO email, the tables", () => {
@@ -347,6 +380,25 @@ test("footers link the Terms with their License, the policies, the annex, the no
   const names = THIRD_PARTY_NOTICES.map((notice) => notice.name);
   for (const name of ["libvips", "PostGIS", "caniuse-lite", "OpenStreetMap", "Google Maps"]) assert.ok(names.includes(name), name);
   assert.match(THIRD_PARTY_NOTICES.find((notice) => notice.name === "OpenStreetMap")!.notice, /© colaboradores de OpenStreetMap.*ODbL/);
+});
+
+test("«Avisos de terceros» cites the two editable reference tables the License sends to it, with nothing invented or blank", () => {
+  const notice = (name: string) => THIRD_PARTY_NOTICES.find((item) => item.name === name);
+  const ross = notice("Tabla de estado de conservación Ross-Heidecke");
+  const bravo = notice("Tabla de tasas de capitalización Bravo Armejo");
+  assert.ok(ross && bravo);
+  assert.match(ross.notice, /^Método de depreciación de Ross y Heidecke, de uso común en valuación\./);
+  for (const item of [ross, bravo]) {
+    assert.match(item.notice, /el usuario decide si la usa, la modifica o la sustituye/);
+    assert.equal(item.url, undefined);
+  }
+  for (const item of THIRD_PARTY_NOTICES) assert.doesNotMatch(`${item.use} ${item.notice}`, /_{2,}|TODO|PENDIENTE|undefined|null/, item.name);
+  // The source of «Bravo Armejo» comes from the client: it fills the Terms' blank and this notice at once.
+  assert.equal(BRAVO_ARMEJO_TABLE_SOURCE === null, hasLegalBlanks(latest("terminos").body));
+  if (BRAVO_ARMEJO_TABLE_SOURCE) assert.ok(bravo.notice.startsWith(BRAVO_ARMEJO_TABLE_SOURCE));
+  const html = renderToStaticMarkup(<ThirdPartyNoticesPage />);
+  assert.match(html, /Tabla de tasas de capitalización Bravo Armejo/);
+  assert.doesNotMatch(html, /href="undefined"|href=""/);
 });
 
 function sourceFiles(dir: string): string[] {

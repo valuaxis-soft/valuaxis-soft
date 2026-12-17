@@ -24,9 +24,11 @@ export default function ThirdPartyNoticesPage() {
             <h2 className="font-semibold text-primary">{notice.name}</h2>
             <p className="text-sm text-muted-foreground">{notice.use}</p>
             <p className="text-sm">{notice.notice}</p>
-            <a href={notice.url} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-brand underline underline-offset-2 break-all">
-              {notice.url}
-            </a>
+            {notice.url ? (
+              <a href={notice.url} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-brand underline underline-offset-2 break-all">
+                {notice.url}
+              </a>
+            ) : null}
           </li>
         ))}
       </ul>

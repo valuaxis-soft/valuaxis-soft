@@ -34,9 +34,14 @@ test("every blank of the seven documents is told apart by the words before it", 
   });
 });
 
-test("version 2 (We Law, 9 Dec 2026) came with every blank filled: nothing left for legal:fill", () => {
+test("the latest version came with every blank filled, except the source of «Bravo Armejo» that legal:fill does not know", () => {
   for (const key of LEGAL_DOCUMENT_KEYS) {
-    assert.deepEqual(legalBlanks(readFileSync(`docs/legal/${key}.md`, "utf8")), [], key);
+    const blanks = legalBlanks(readFileSync(`docs/legal/${key}.md`, "utf8"));
+    if (key !== "terminos") assert.deepEqual(blanks, [], key);
+    else assert.deepEqual(blanks.map((blank) => blank.field), [null], key);
+  }
+  for (const key of ["terminos", "licencia", "anexo-ia"]) {
+    assert.deepEqual(legalBlanks(readFileSync(`docs/legal/v2/${key}.md`, "utf8")), [], key);
   }
 });
 

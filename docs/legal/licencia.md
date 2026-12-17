@@ -1,8 +1,8 @@
 ---
 documento: licencia
 titulo: Licencia de uso del software
-version: 2
-fecha: 2026-12-09
+version: 3
+fecha: 2026-12-17
 ---
 # Licencia de uso del software de la plataforma Valuaxis Soft
 
@@ -73,7 +73,7 @@ La lista de terceros tecnológicos y el papel de cada uno están en la sección 
 
 Las herramientas, librerías y servicios de terceros que usa la Plataforma no son objeto de esta Licencia y se rigen por sus propias licencias, cuyas atribuciones y avisos se publican en la página «Avisos de terceros» de la Plataforma. La homologación, la regresión lineal múltiple, la programación por metas y los demás cálculos se ejecutan dentro de la Plataforma, sin servicios externos de cálculo ni inteligencia artificial.
 
-La Plataforma no trae precargadas tablas de vidas útiles de terceros (sección 1.3, punto 2), ni libros de costos paramétricos, normas o leyes. Las plantillas base solo dan la estructura del Avalúo y no traen tablas, valores ni datos (sección 1.6). El Usuario aporta sus fuentes y responde de que puede usarlas. Los mapas y las imágenes satelitales que se muestren en la Plataforma son de terceros y se rigen por los términos de su proveedor; el uso de Google Maps se rige además por la sección 1.5.
+La Plataforma no trae precargadas tablas de vidas útiles de terceros (sección 1.3, punto 2), ni libros de costos paramétricos, normas o leyes. Solo incluye las tablas de referencia editables de estado de conservación y de tasas de capitalización que describe la sección 1.3, punto 2, cuyas fuentes se citan en la página «Avisos de terceros». Las plantillas base solo dan la estructura del Avalúo y no traen tablas, valores ni datos (sección 1.6). El Usuario aporta sus fuentes y responde de que puede usarlas. Los mapas y las imágenes satelitales que se muestren en la Plataforma son de terceros y se rigen por los términos de su proveedor; el uso de Google Maps se rige además por la sección 1.5.
 
 **17.8 Marca.** El nombre comercial «Valuaxis Soft» identifica la Plataforma. Esta Licencia no concede derecho exclusivo de marca ni autoriza al Usuario a usar signos del Proveedor fuera de una referencia veraz al servicio. El Reporte no lleva el logotipo del Proveedor (sección 10.1).
 

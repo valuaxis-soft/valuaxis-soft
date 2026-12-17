@@ -524,7 +524,7 @@ Los textos del abogado viven por versión en la base, con su SHA-256, y una vers
 docker exec valuos-app node --import tsx scripts/ops/publicar-legal.ts estado
 ```
 
-**Publicar una versión** cuando We Law la libere. La versión 2 de los siete documentos (9 dic 2026, con la corrección de We Law del 12 dic sobre el proveedor de SMS) está en `docs/legal/<documento>.md`, ya con todos los datos del Proveedor: no hay que llenar nada. Las versiones anteriores quedan en `docs/legal/v<n>/` ([LEGAL.md](LEGAL.md#documentos)). La imagen de la app no lleva `docs/` (`.dockerignore`): desde el checkout de `main` en el servidor, cópialos al contenedor con `docker cp docs/legal/. valuos-app:/tmp/legal/`.
+**Publicar una versión** cuando We Law la libere. La versión 2 de los siete documentos (9 dic 2026, con la corrección de We Law del 12 dic sobre el proveedor de SMS) está en `docs/legal/<documento>.md`, ya con todos los datos del Proveedor: no hay que llenar nada. La versión 3 (17 dic 2026) de `terminos`, `licencia` y `anexo-ia` reemplaza ahí a la 2 y se publica con `--sin-nueva-aceptacion`; los Términos no salen hasta llenar la fuente de «Bravo Armejo» ([LEGAL.md](LEGAL.md#documentos)). Las versiones anteriores quedan en `docs/legal/v<n>/` ([LEGAL.md](LEGAL.md#documentos)). La imagen de la app no lleva `docs/` (`.dockerignore`): desde el checkout de `main` en el servidor, cópialos al contenedor con `docker cp docs/legal/. valuos-app:/tmp/legal/`.
 
 1. Simulación de cada documento (no escribe nada; dice la fecha, la huella, si le quedan espacios en blanco y con qué número se guardará; la base numera las publicadas 1, 2, … sin contar los borradores, así que la primera publicación es la versión 1 aunque el archivo diga «version: 2»):
    ```bash

@@ -1,8 +1,8 @@
 ---
 documento: terminos
 titulo: Términos y condiciones de uso
-version: 2
-fecha: 2026-12-09
+version: 3
+fecha: 2026-12-17
 ---
 # Términos y condiciones de uso de la plataforma Valuaxis Soft
 
@@ -25,8 +25,8 @@ Datos de identificación y contacto (LFPC art. 76 Bis, fracción III; NMX-COE-00
 
 **1.3 Lo que la Plataforma no hace.**
 
-1. No propone factores ni valores para un Avalúo concreto: el Usuario los captura o los ajusta con su propio criterio. El catálogo de factores, cuando existe, es opcional y no contiene sugerencias. La Plataforma ofrece plantillas base (sección 1.6), que solo dan la estructura del Avalúo y no contienen información, imágenes, valores ni datos.
-2. No trae precargadas tablas de vidas útiles de terceros: cada Usuario carga o revisa las que usa y es responsable de sus fuentes.
+1. No propone factores ni valores para un Avalúo concreto: el Usuario los captura o los ajusta con su propio criterio. El catálogo de factores, cuando existe, es opcional y no contiene sugerencias; las tablas de referencia del punto 2 no son sugerencias de la Plataforma, sino herramientas que el Usuario puede usar, modificar o sustituir. La Plataforma ofrece plantillas base (sección 1.6), que solo dan la estructura del Avalúo y no contienen información, imágenes, valores ni datos.
+2. No trae precargadas tablas de vidas útiles de terceros: cada Usuario carga o revisa las que usa y es responsable de sus fuentes. La Plataforma solo incluye, como tablas de referencia editables, la tabla de estado de conservación Ross-Heidecke y la tabla de tasas de capitalización «Bravo Armejo» (______), de uso común en valuación. El Usuario decide si las usa, las modifica o las sustituye por otra tasa o por una tasa de capitalización que arme con su propio criterio. La Plataforma no las recomienda para un Avalúo concreto ni garantiza que sean aplicables; el Usuario responde de elegirlas y de sus fuentes.
 3. No revisa, valida ni firma avalúos, y no sustituye el juicio profesional de quien los elabora.
 4. No valúa bienes intangibles.
 5. No usa la inteligencia artificial para proponer factores, valores ni conclusiones, ni para redactar el Reporte. En la elaboración de los Avalúos, la inteligencia artificial solo interviene en dos funciones de Comparables: «Pegar anuncio», que propone datos de un Comparable a partir del texto y la liga que el Usuario pega, y la búsqueda de Comparables en las fuentes propias de Valuaxis Soft y en portales de referencia de acceso libre, con acceso autorizado, que localiza anuncios de bienes similares y, por cada uno, recoge su liga, su descripción, los datos visibles y una captura de pantalla de la publicación, con un máximo de veinticinco Comparables por Avalúo. Antes de usar un Comparable, el Usuario verifica en la fuente que la información sea correcta, que la oferta sea verídica y que el anuncio esté vigente. El servicio de inteligencia artificial recibe solo lo necesario para esas funciones: el texto y la liga pegados, o los criterios de búsqueda y el contenido de los anuncios localizados, y lo procesa solo para proponer los datos del Comparable. Fuera de los Avalúos, la inteligencia artificial también lee el código QR de la cédula en la acreditación (sección 4.2), atiende el primer contacto de soporte (sección 9.2) y prepara las publicaciones del blog (sección 1.7). El detalle está en el Anexo de inteligencia artificial y uso de comparables.
@@ -91,7 +91,7 @@ La acreditación solo comprueba, ante la Plataforma, el grado que consta en la c
 
 «Aviso: Documento sin validez oficial. El presente documento constituye únicamente una estimación u opinión de valor, debido a que no se ha acreditado ante la plataforma una cédula profesional de especialidad, maestría o doctorado en valuación que respalde la facultad de su emisor para realizar avalúos. Por lo tanto, carece de validez oficial y no deberá considerarse como un avalúo certificado ni como una determinación acreditada del valor de mercado del bien sujeto.»
 
-El Usuario No Acreditado no puede quitar ni ocultar la leyenda, y el Reporte que la lleva no es un avalúo con validez oficial (sección 6, punto 2).
+El Usuario No Acreditado no puede quitar ni ocultar la leyenda, y el Reporte que la lleva no tiene validez oficial (sección 6, punto 2).
 
 ## 5. CUENTA, PERFILES Y SEGURIDAD
 
@@ -116,7 +116,7 @@ El despacho conserva los Avalúos y la información generados por su equipo. Seg
 La búsqueda de Comparables de la Plataforma consulta las fuentes propias de Valuaxis Soft y los portales de referencia de acceso libre, con acceso autorizado y conforme a las condiciones de uso de cada fuente, que permiten este uso. El Usuario se obliga a usar la Plataforma solo para elaborar sus propios avalúos y de forma lícita. Está prohibido:
 
 1. Usar la Cuenta de otra persona, prestar la propia o hacerse pasar por otra persona.
-2. Presentar o hacer circular un Reporte de un Usuario No Acreditado como avalúo con validez oficial, o alterar la leyenda que lo identifica.
+2. Presentar o hacer circular un Reporte de un Usuario No Acreditado como si tuviera validez oficial, o alterar la leyenda que lo identifica.
 3. Extraer por medios propios, de forma masiva o automatizada, información de portales inmobiliarios o de otras fuentes, usar la búsqueda de Comparables de la Plataforma para fines distintos de sus propios Avalúos, o pegar en «Pegar anuncio» anuncios a los que el Usuario no tenga acceso legítimo.
 4. Capturar datos de terceros sin estar legitimado para ello.
 5. Copiar, descompilar, aplicar ingeniería inversa o intentar obtener el código de la Plataforma, en los términos del capítulo de Licencia de uso del software de estos Términos (la Licencia de uso del software, sección 17.4), salvo en los casos que la ley permita expresamente.
@@ -174,7 +174,7 @@ Si el asunto no se resuelve con el asistente, o el Usuario lo pide, el Proveedor
 
 ## 10. REPORTE, FIRMA Y RESPONSABILIDAD PROFESIONAL
 
-**10.1 El Reporte es del Usuario.** El Reporte es del Usuario que elabora el Avalúo y de quienes lo firman. La Plataforma no incluye el logotipo del Proveedor en el Reporte: el Usuario puede incluir el suyo y, si no lo carga, el Reporte sale sin logotipo. El Reporte imprime el nombre, la cédula profesional y la especialidad de quien lo firma.
+**10.1 El Reporte es del Usuario.** El Reporte es del Usuario que elabora el Avalúo y de quienes lo firman. La Plataforma no incluye el logotipo del Proveedor en el Reporte: el Usuario puede incluir el suyo y, si no lo carga, el Reporte sale sin logotipo. El Reporte imprime el nombre, la cédula profesional y la especialidad de quien lo firma. El encabezado del Reporte lleva la fecha en que se genera. La Plataforma no permite que el Reporte salga con una fecha anterior a la de ese día, para evitar avalúos con fechas inexactas o alteradas.
 
 Mientras captura el Avalúo, el Usuario puede ver en pantalla una vista previa del Reporte, marcada como «Vista previa». La generación, descarga e impresión del Reporte y de la Memoria de cálculo solo se habilitan al concluir el Avalúo. Al concluir, la Plataforma genera el Reporte y la Memoria de cálculo, con los anexos de las fichas de los Comparables utilizados, y el Avalúo queda cerrado de forma definitiva para edición: no puede reabrirse, modificarse ni usarse para otro bien, y su folio no se reutiliza. Durante la guarda (sección 14.5), el Usuario puede consultar y descargar el Reporte y la Memoria de cálculo. Si hace falta corregir un Avalúo concluido, el Usuario genera un nuevo Avalúo, que consume un Avalúo Disponible (las Políticas comerciales, sección 4).
 
