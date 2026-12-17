@@ -249,8 +249,15 @@
  *     from what is saved, so the dictamen prints it as the editor shows it
  *     (entry 5). Before, the stored choice was dropped when the sections were
  *     read (initial-hydration.ts), and every dictamen printed «Sin marco».
+ * 17. Request of 16 Dec 2026 («que por default salga el bien que están
+ *     valuando, por ejemplo, valor comercial del automóvil»): a machinery
+ *     dictamen whose concluded value keeps the name the system gave it
+ *     («Valor comercial de la maquinaria», the base template's) prints it
+ *     after what is valued, «Valor comercial del automóvil»; a name the
+ *     appraiser wrote prints as written (valuation.repository.ts,
+ *     withMachineryConcludedLabels).
  */
-export const CURRENT_PRINT_VERSION = 16;
+export const CURRENT_PRINT_VERSION = 17;
 
 const PRINT_VERSION_KEY = "dictamenPrintVersion";
 

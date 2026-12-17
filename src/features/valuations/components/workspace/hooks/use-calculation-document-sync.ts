@@ -12,6 +12,7 @@ import {
   withSectionSigners,
   withConceptValues,
   withSharedValuesSettled,
+  withMachineryConcludedSection,
   withSummaryRowConcepts,
   withValueChart,
 } from "@/features/valuations/calculation/conclusion-document";
@@ -83,6 +84,7 @@ export function useCalculationDocumentSync({
   updateCaratula,
   updateSections,
   vehicle = false,
+  essence,
   valuationId,
 }: Pick<EditorState, "caratula" | "saveStatus" | "sections" | "updateCaratula" | "updateSections"> & Partial<Pick<EditorState, "setSaveStatus">> & {
   canEdit: boolean;
@@ -90,6 +92,8 @@ export function useCalculationDocumentSync({
   machinery: boolean;
   /** What is valued is a vehicle: its machinery pages read its use in km (machinery-document.ts). */
   vehicle?: boolean;
+  /** «¿Qué se está valuando?»: a machinery conclusion is named after it while its name is the system's. */
+  essence?: string;
   valuationId: string | null;
 }) {
   const updateBySection = (groupKey: string, update: (key: string, section: AppSection) => AppSection, options: { baseline?: boolean } = {}) => {
@@ -264,7 +268,7 @@ export function useCalculationDocumentSync({
     const sectionValues = conclusionValues(calculation, result);
     const caratulaValues = caratulaConclusionValues(result);
     updateBySection("motor-conclusion", (key, section) =>
-      key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation, appraisedGoodWording(machinery ? MACHINERY_PROPERTY_TYPE : null).concludedValueLabel), sectionValues), calculation.valueChart === true)
+      key === "CONCLUSIONES" ? withValueChart(withConceptValues(withSummaryRowConcepts(section, calculation, appraisedGoodWording(machinery ? MACHINERY_PROPERTY_TYPE : null, essence).concludedValueLabel), sectionValues), calculation.valueChart === true)
         : key === "CARATULA" ? withConceptValues(section, caratulaValues)
           : section);
     updateSections((current) => withSharedValuesSettled(current, (section, concept) =>
@@ -438,6 +442,18 @@ export function useCalculationDocumentSync({
   useEffect(() => {
     applySignatures();
   }, [signatureKey]);
+
+  // What is valued changed: the concluded value follows it while its name is the system's (16 Dec 2026).
+  const namedEssence = useRef(essence);
+  const renameConcluded = useEffectEvent(() => {
+    const previous = namedEssence.current;
+    namedEssence.current = essence;
+    if (!canEdit || !machinery || lastConclusion.current?.locked) return;
+    updateBySection("motor-conclusion", (_key, section) => withMachineryConcludedSection(section, essence, [previous]));
+  });
+  useEffect(() => {
+    renameConcluded();
+  }, [essence]);
 
   return {
     resyncAll: () => (canEdit && valuationId ? syncAll(valuationId) : Promise.resolve()),

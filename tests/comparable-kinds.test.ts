@@ -163,7 +163,7 @@ test("real estate and machinery never mix: markets, valuations, duplicates, the 
   const machineryValuation = () => ({ valuationId: "m", valuationFolio: "VLO-0002", writable: true, machinery: true });
   const toMachinery = planRow({ type: "INMUEBLE_VENTA", payload, useStatus: "PENDIENTE", valuationFolio: "PG-M-001" }, { kind: "base" }, "AMBOS", machineryValuation);
   assert.deepEqual(toMachinery.target, { kind: "base", type: "INMUEBLE_VENTA" });
-  assert.match(toMachinery.warnings.join(" "), /el mercado del avalúo VLO-0002 se captura en sus tablas de ofertas y todavía no se llena desde Excel; se guarda en la base general/);
+  assert.match(toMachinery.warnings.join(" "), /el mercado del avalúo VLO-0002 se captura en sus tablas de ofertas, que se llenan con «Importar Excel» de su enfoque de mercado; se guarda en la base general/);
   assert.doesNotMatch(toMachinery.warnings.join(" "), /son de inmuebles/);
   // The SQL compares the class and the kind of the snapshot (and the words of before).
   const sql = classCondition("INMUEBLE")[0];

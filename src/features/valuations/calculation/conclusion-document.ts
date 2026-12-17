@@ -14,7 +14,7 @@ import { amountInWords } from "../engine/amount-in-words";
 import { APPROACH_LABELS, type ConclusionResult, type WeightKey } from "../engine/conclusion";
 import { roundIfSet } from "../engine/rounding";
 import type { AppSection, Block, Concept, ConceptValueFormat } from "../model";
-import { appraisedGoodWording } from "../services/appraised-good-wording";
+import { appraisedGoodWording, isProposedMachineryConcludedLabel } from "../services/appraised-good-wording";
 import { getCanonicalSectionKey } from "../sections/section-registry";
 import { followsSigners, withSignerValues } from "../services/document-signers";
 import type { ValuationSignature } from "../services/valuation-signatures";
@@ -545,6 +545,41 @@ export function withValueChart(section: AppSection, on: boolean): AppSection {
     return rest;
   });
   return changed ? { ...section, blocks } : section;
+}
+
+/**
+ * The concluded value of a machinery valuation named after what is valued,
+ * «Valor comercial del automóvil» (16 Dec 2026), while it keeps a name the
+ * system gave it (`isProposedMachineryConcludedLabel`): the one the appraiser
+ * wrote stays. While it takes its row's name, its own name follows instead.
+ */
+export function withMachineryConcludedLabel<C extends Pick<Concept, "label" | "calculationKey" | "ownLabel">>(
+  concept: C,
+  essence: string | null | undefined,
+  previous: readonly (string | null | undefined)[] = [],
+): C {
+  if (!essence?.trim() || !isConcludedConcept(concept)) return concept;
+  const label = appraisedGoodWording(MACHINERY_PROPERTY_TYPE, essence).concludedValueLabel;
+  const proposed = (name: string) => name !== label && isProposedMachineryConcludedLabel(name, previous);
+  if (concept.ownLabel !== undefined) return proposed(concept.ownLabel) ? { ...concept, ownLabel: label } : concept;
+  return proposed(concept.label) ? { ...concept, label, calculationKey: CONCLUSION_KEYS.value } : concept;
+}
+
+/** The conclusion section with its concluded value named after what is valued (`withMachineryConcludedLabel`). */
+export function withMachineryConcludedSection(
+  section: AppSection,
+  essence: string | null | undefined,
+  previous: readonly (string | null | undefined)[] = [],
+): AppSection {
+  if (getCanonicalSectionKey(section.id) !== "CONCLUSIONES") return section;
+  let next = section;
+  for (const container of containersOf(section)) {
+    next = withContainerConcepts(next, container.id, (concepts) => {
+      const named = concepts.map((concept) => withMachineryConcludedLabel(concept, essence, previous));
+      return named.every((concept, index) => concept === concepts[index]) ? concepts : named;
+    });
+  }
+  return next;
 }
 
 /** Whether the section still has the concept the concluded value is written in. */

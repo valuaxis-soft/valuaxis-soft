@@ -284,7 +284,7 @@ test("16 dic 2026: a valuation of machinery is found by its folio or its carátu
   assert.deepEqual(preview.rows.map((row) => row.target?.kind), ["base", "base", "base", "base"]);
   // Before, «los mercados del avalúo son de inmuebles» of a valuation of machinery, and «No hay un avalúo con folio PG-M-…».
   for (const text of warnings.slice(0, 2)) {
-    assert.match(text, new RegExp(`el mercado del avalúo ${folio} se captura en sus tablas de ofertas y todavía no se llena desde Excel; se guarda en la base general`));
+    assert.match(text, new RegExp(`el mercado del avalúo ${folio} se captura en sus tablas de ofertas, que se llenan con «Importar Excel» de su enfoque de mercado; se guarda en la base general`));
     assert.doesNotMatch(text, /son de inmuebles|No hay un avalúo/);
   }
   assert.match(warnings[2], new RegExp(`El avalúo ${folio} es de maquinaria y equipo y el comparable es de terrenos en venta: se guarda solo en la base general`));
@@ -293,7 +293,7 @@ test("16 dic 2026: a valuation of machinery is found by its folio or its carátu
   // Solo avalúo: none is imported, each with its reason.
   const only = await previewComparableImport(fixture.user, { kind: "base" }, sheet, { destination: "AVALUO", defaultType: null });
   assert.deepEqual(only.rows.map((row) => row.target?.kind), ["skip", "skip", "skip", "skip"]);
-  assert.match(only.rows[0].warnings?.join(" ") ?? "", /todavía no se llena desde Excel; no se importa/);
+  assert.match(only.rows[0].warnings?.join(" ") ?? "", /se llenan con «Importar Excel» de su enfoque de mercado; no se importa/);
 
   // Another organization's carátula folio is unknown here.
   const stranger = await createValuationFixture();

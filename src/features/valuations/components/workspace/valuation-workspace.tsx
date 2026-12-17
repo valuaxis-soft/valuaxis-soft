@@ -604,7 +604,7 @@ export function ValuationWorkspace({
   const machinery = isMachineryPropertyKind(initialValuation?.propertyKind);
   // An automobile, a truck…: its machinery panels and pages read its use in km, as the automobile book.
   const vehicle = machinery && isVehicleEssence(meta.essence);
-  const calculationSync = useCalculationDocumentSync({ ...editor, canEdit, machinery, vehicle, valuationId });
+  const calculationSync = useCalculationDocumentSync({ ...editor, canEdit, machinery, vehicle, essence: meta.essence, valuationId });
   // Valuations worked before a change of format take it (video 8.3); concluded ones never (canEdit).
   const layoutRefreshState = useLayoutRefresh({
     canEdit,

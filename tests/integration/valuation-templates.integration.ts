@@ -994,7 +994,9 @@ test("the client's own template becomes a base template: exported from the datab
       item.title, item.concepts.map((concept) => concept.label), item.apartados.map((apartado) => [apartado.title, apartado.concepts.map((concept) => concept.label)]),
       item.tables.map((item2) => item2.title), item.images.length,
     ])]);
-    assert.deepEqual(shape(sections), shape(result.plantilla.sections), "the client's structure, section by section");
+    // Print rule 17 (16 Dec 2026): the concluded value the template names after the machinery is named after the good valued, a lathe.
+    const expected = JSON.parse(JSON.stringify(shape(result.plantilla.sections)).replaceAll("Valor comercial de la maquinaria", "Valor comercial del torno"));
+    assert.deepEqual(shape(sections), expected, "the client's structure, section by section");
     const stored = JSON.stringify(sections);
     for (const datum of ["nventad", "98,765.43", "0.9876", "SERIE-", "s3.amazonaws", "IMG_0001", "\"Normal\"", "\"77\""]) assert.ok(!stored.includes(datum), `the valuation holds «${datum}»`);
     // What the base template keeps written is in the valuation as it is created: the dots, the legend, the types, the units, the marks and the note.

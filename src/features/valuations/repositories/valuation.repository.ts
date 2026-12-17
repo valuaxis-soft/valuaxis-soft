@@ -1,4 +1,6 @@
 import { visibilityListsOf } from "@/features/valuations/calculation/generated-visibility";
+import { withMachineryConcludedLabel } from "@/features/valuations/calculation/conclusion-document";
+import { isMachineryPropertyKind } from "@/features/valuations/calculation/machinery-types";
 import type { FormulaDisplay } from "@/features/valuations/services/formula-notation";
 import { prisma } from "@/infrastructure/database/prisma-client";
 import { Prisma } from "@prisma/client";
@@ -474,6 +476,33 @@ export async function getValuationVersionByPublicId(
   return { ...(await mapValuationDetail(valuation, version, version.DFechaFinalizacion !== null)), locked: true };
 }
 
+/**
+ * A machinery dictamen names its concluded value after what is valued while
+ * it keeps the name the system gave it (print rule 17): a template's «Valor
+ * comercial de la maquinaria» reads «Valor comercial del automóvil».
+ */
+export function withMachineryConcludedLabels(sections: ValuationSectionDto[], essence: string): ValuationSectionDto[] {
+  if (!essence.trim()) return sections;
+  const named = (concepts: ValuationConceptDto[]) => {
+    const next = concepts.map((concept) => withMachineryConcludedLabel(concept, essence));
+    return next.every((concept, index) => concept === concepts[index]) ? concepts : next;
+  };
+  return sections.map((section) => {
+    if (getCanonicalSectionKey(section.id) !== "CONCLUSIONES") return section;
+    const blocks = section.blocks.map((block) => {
+      const concepts = named(block.concepts);
+      const subBlocks = block.subBlocks.map((subBlock) => {
+        const own = named(subBlock.concepts);
+        return own === subBlock.concepts ? subBlock : { ...subBlock, concepts: own };
+      });
+      return concepts === block.concepts && subBlocks.every((subBlock, index) => subBlock === block.subBlocks[index])
+        ? block
+        : { ...block, concepts, subBlocks };
+    });
+    return blocks.every((block, index) => block === section.blocks[index]) ? section : { ...section, blocks };
+  });
+}
+
 /** The names of the appraiser's own kinds, the class and what is valued, as the meta carries them. */
 function ownKindNamesOf(
   characteristics: unknown,
@@ -499,7 +528,10 @@ async function mapValuationDetail(
 ): Promise<ValuationDetail> {
   const { essence } = readAppraisalSubject(valuation.propiedadSujeto?.JCaracteristicas, valuation.tipoInmueble.SClave);
   const printVersion = printVersionOf(content?.JConfiguracionCalculo, concluded);
-  const sections = buildCanonicalValuationSections(content?.seccionesDocumentos ?? [], valuation.tipoInmueble.SClave, essence, { fullTexts: printsWith(printVersion, 1) });
+  const built = buildCanonicalValuationSections(content?.seccionesDocumentos ?? [], valuation.tipoInmueble.SClave, essence, { fullTexts: printsWith(printVersion, 1) });
+  const sections = printsWith(printVersion, 17) && isMachineryPropertyKind(valuation.tipoInmueble.SClave)
+    ? withMachineryConcludedLabels(built, essence)
+    : built;
   const comparables = content?.comparables.map(mapComparable) ?? [];
 
   // Resolve all image URLs to fresh signed URLs (handles expired S3 URLs)
