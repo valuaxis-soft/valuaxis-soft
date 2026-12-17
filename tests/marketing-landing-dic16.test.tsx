@@ -66,7 +66,7 @@ test("the Bravo Armejo example adds up with the engine's own arithmetic", () => 
 });
 
 test("the cost approach names machinery as the client wrote it (17 Dec 2026)", () => {
-  const points = APPROACHES.flatMap((approach) => approach.points);
+  const points: string[] = APPROACHES.flatMap((approach) => [...approach.points]);
   assert.ok(points.includes("Maquinaria y equipo; con tipo de cambio y FEES"));
   assert.ok(!points.includes("Maquinaria y equipo con tipo de cambio"));
 });
