@@ -18,9 +18,9 @@ const fanFrom = (transform: string, base: number): CSSProperties =>
 
 // The document's brand colours, read like the printed dictamen reads them:
 // the palette's variable with the colour of always as its fallback.
-const STRONG_BAR = "bg-[var(--caratula-dark-blue,#00285A)] text-[var(--doc-on-strong,#fff)]";
-const STRONG_TEXT = "text-[var(--caratula-dark-blue,#00285A)]";
-const STRONG_RULE = "border-[var(--caratula-dark-blue,#00285A)]";
+export const STRONG_BAR = "bg-[var(--caratula-dark-blue,#00285A)] text-[var(--doc-on-strong,#fff)]";
+export const STRONG_TEXT = "text-[var(--caratula-dark-blue,#00285A)]";
+export const STRONG_RULE = "border-[var(--caratula-dark-blue,#00285A)]";
 
 const PROPERTY = [
   ["Calle:", "Calle Ejemplo"],
@@ -70,9 +70,9 @@ function DataBlock({ title, rows }: { title: string; rows: ReadonlyArray<readonl
 /**
  * The cover of an invented dictamen in one palette. Every size is in `em` of
  * a font size tied to the page's own width (`cqw`), so the page scales like
- * a picture.
+ * a picture. The dictamen section shows it again, first of its three pages.
  */
-function CoverPage({ palette, className, style }: { palette: DocumentPalettePreset; className?: string; style?: CSSProperties }) {
+export function CoverPage({ palette, className, style }: { palette: DocumentPalettePreset; className?: string; style?: CSSProperties }) {
   return (
     <div
       className={cn("@container aspect-[8.5/11] overflow-hidden rounded-md bg-white text-[#1a1a1a] ring-1 ring-black/5", className)}

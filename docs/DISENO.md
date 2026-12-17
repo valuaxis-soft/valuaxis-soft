@@ -57,7 +57,7 @@ Los tonos salen del logo, muestreados del PNG del cliente: **marino** `#011541` 
 | `success-strong` | `oklch(0.47 0.1 165)` | `oklch(0.8 0.11 165)` | Verde para **texto** (6:1 sobre papel) |
 | `highlight` | `oklch(0.7 0.12 68)` ocre cantera | `oklch(0.79 0.11 72)` | Acento secundario sobrio: un dato a observar, una marca. Nunca para errores |
 | `highlight-strong` | `oklch(0.5 0.1 58)` | `oklch(0.83 0.1 72)` | Ocre para texto |
-| `ink` / `ink-foreground` | `oklch(0.214 0.088 261.1)` `#011541` / papel | `oklch(0.17 0.06 262)` `#020d29` | Bandas oscuras de marca (hero, CTA, panel de acceso) |
+| `ink` / `ink-foreground` | `oklch(0.214 0.088 261.1)` `#011541` / papel | `oklch(0.17 0.06 262)` `#020d29` | Bandas oscuras de marca: en la página pública alternan con el papel (hero, Cómo funciona, Dictamen, Para quién es, CTA), panel de acceso. Sobre ellas el acento de los títulos va en `brand-sky` |
 | `destructive` / `destructive-foreground` | `oklch(0.58 0.22 25)` / blanco | `oklch(0.7 0.18 25)` | Errores y borrar; el botón que confirma un borrado es rojo sólido con texto blanco |
 | `border` / `input` | `oklch(0.9 0.016 255)` `#d7dfe9` / `oklch(0.85 0.022 255)` `#c4cfdc` | blanco 14 % / `oklch(0.6 0.015 250)` | Bordes; `input` tiene más contraste para los campos |
 
@@ -144,7 +144,7 @@ Escala: cuerpo 16 px (`text-base`), secundario 14 px, etiquetas 12 px con `track
 
 - **Radio base** `--radius: 0.625rem` (10 px). Tarjetas `rounded-2xl`, bandas y paneles destacados `rounded-3xl`, controles `rounded-lg`.
 - **Espaciado** en múltiplos de 4 px. Secciones de la página pública: `py-20` en móvil, `lg:py-28`. Contenedor `max-w-6xl` con 16 px de margen lateral en móvil (`px-4`), 24 px desde `sm`.
-- **Sombras** teñidas con la tinta, no negras: `shadow-soft` (en reposo), `shadow-lift` (hover, paneles flotantes), `shadow-float` (solo la maqueta del hero y el precio). Junto con `ring-1 ring-border`.
+- **Sombras** teñidas con la tinta, no negras: `shadow-soft` (en reposo), `shadow-lift` (hover, paneles flotantes), `shadow-float` (solo las portadas del hero, el dictamen y el precio). Junto con `ring-1 ring-border`.
 - **Áreas táctiles** de 44 px mínimo en la página pública y en el acceso (`h-11`/`h-12`). El panel de acceso sube los campos a 44 px solo dentro de `AuthShell`.
 
 ## Movimiento
@@ -153,11 +153,11 @@ El movimiento cuenta la historia del producto: un cálculo que se arma, un compa
 
 ### Reglas
 
-1. **Movimiento reducido manda.** Todo está dentro de `@media (prefers-reduced-motion: no-preference)`; con movimiento reducido se ve el estado final, quieto. `LandingMotion` tampoco arranca el ciclo del hero.
-2. **Sin JavaScript se ve el estado final.** Los estados de partida («apagado») solo existen cuando `LandingMotion` pone `.vx-motion` en `<html>`, y solo bajo un disparador que aún no se enciende: `[data-vx]:not([data-on])`. `data-vx="in"` se enciende al entrar en pantalla (IntersectionObserver); `data-vx="step"` lo enciende el ciclo del hero en su paso `data-vx-step`. Lo que ya estaba en pantalla al hidratar se queda como está, sin repetir.
+1. **Movimiento reducido manda.** Todo está dentro de `@media (prefers-reduced-motion: no-preference)`; con movimiento reducido se ve el estado final, quieto.
+2. **Sin JavaScript se ve el estado final.** Los estados de partida («apagado») solo existen cuando `LandingMotion` pone `.vx-motion` en `<html>`, y solo bajo un disparador que aún no se enciende: `[data-vx]:not([data-on])`. `data-vx="in"` se enciende al entrar en pantalla (IntersectionObserver). Lo que ya estaba en pantalla al hidratar se queda como está, sin repetir.
 3. **Solo `transform` y `opacity`** (y `stroke-dashoffset` en SVG). Dos excepciones de solo pintura, sin layout: el tachado de «Con Excel y Word» (`text-decoration-color`) y el marcatextos del anuncio (`background-size`). La altura de las preguntas frecuentes se anima con `interpolate-size` porque la abre el usuario (no cuenta para CLS).
 4. **Nada que retrase el LCP.** El H1 entra palabra por palabra desde una opacidad ya pintada (0.14), sin JavaScript; el texto cuenta para el LCP desde el primer cuadro. El hero no usa `vx-reveal`.
-5. **Ciclos acotados (WCAG 2.2.2).** Lo que se repite se detiene antes de 5 s (pulso del pin y del radio: dos vueltas; brillo del botón: dos pasadas) o tiene pausa: el ciclo del hero da dos vueltas y para en el estado final, se pausa fuera de pantalla o con la pestaña oculta, y tiene un botón de pausa / reanudar / repetir. La flotación de las tarjetas y la deriva de las curvas se pausan con él. Nada parpadea.
+5. **Ciclos acotados (WCAG 2.2.2).** Lo que se repite se detiene antes de 5 s (pulso del pin y del radio: dos vueltas; brillo del botón: dos pasadas) y nada da vueltas sin fin: las curvas de nivel del hero solo se mueven con el scroll (parallax). Nada parpadea.
 6. **Cifras que cuentan sin moverse de lugar.** `Odometer` (`src/features/marketing/components/odometer.tsx`) gira una tira 0–9 por dígito con `transform`; el ancho lo da el dígito final invisible, así que no hay CLS. El valor accesible va una vez en `sr-only`; lo animado es `aria-hidden`.
 
 ### Duraciones y curvas
@@ -170,10 +170,9 @@ El movimiento cuenta la historia del producto: un cálculo que se arma, un compa
 | Cifras (`Odometer`) | 1.2 s + 70 ms por dígito | `--ease-out-quint` |
 | Mover piezas grandes (`vx-seq-move`: abanico del dictamen, marcador del rango) | 1 s | `--ease-out-quint` |
 | Línea de pasos (`vx-steps-fill`) | 2.2 s | `--ease-in-out-soft` |
-| Ciclos lentos (`vx-float`, `vx-drift`) | 6–46 s | `--ease-in-out-soft` |
 | Escalonado entre elementos hermanos | 55–260 ms (`--vx-stagger`) | — |
 
-Retrasos: `--vx-base` (en el contenedor o el elemento) + `--vx-i` × `--vx-stagger`. Al apagarse (reinicio del hero) todo regresa en 0.3 s sin retraso.
+Retrasos: `--vx-base` (en el contenedor o el elemento) + `--vx-i` × `--vx-stagger`.
 
 ### Clases
 
@@ -186,7 +185,7 @@ Retrasos: `--vx-base` (en el contenedor o el elemento) + `--vx-i` × `--vx-stagg
 | `vx-seq-strike`, `vx-seq-mark` | Tachado y marcatextos (excepciones de pintura) |
 | `vx-seq-drop` | Pin que cae con rebote |
 | `vx-draw` | Línea de regresión que se traza con el scroll |
-| `vx-float`, `vx-float-delayed`, `vx-drift`, `vx-parallax` | Flotación de 6 px de dos tarjetas del hero, deriva lenta y parallax de las curvas de nivel |
+| `vx-parallax` | Parallax de las curvas de nivel del hero |
 | `vx-pulse`, `vx-breathe` | Pulso del pin sujeto y del radio de búsqueda (dos vueltas) |
 | `vx-press`, `vx-nudge`, `vx-shine` | Botones: se elevan 1 px, se hunden al presionar, la flecha avanza; brillo del botón del precio |
 | `vx-faq` | Apertura y cierre de `<details>` (`::details-content` + `interpolate-size`; sin soporte, solo se desvanece el contenido) |
@@ -195,12 +194,12 @@ Retrasos: `--vx-base` (en el contenedor o el elemento) + `--vx-i` × `--vx-stagg
 ### Qué se mueve en cada sección
 
 - **Encabezado:** al bajar se compacta (fondo a escala 0.81, fila 6 px arriba, logo al 94 %) y toma sombra; todo con `transform`, así que nada debajo se recorre. El enlace de la sección visible queda marcado (`aria-current="location"`, subrayado azul del logo).
-- **Hero:** titular palabra por palabra y subrayado que se dibuja; la maqueta trabaja sola (`src/features/marketing/hero-cycle.ts`): se limpia, entran las cuatro filas con sus factores y el homologado contando, se llenan promedio, mediana y adoptado, el marcador se desliza al rango, aparece «Calculado», el valor concluido cuenta hasta $3,482,000.00 y la cifra en letras se escribe.
+- **Hero:** titular palabra por palabra; las tres portadas del dictamen se abren en abanico.
 - **Cifras, precio:** conteo al entrar.
 - **Excel vs Valuaxis Soft:** las ✕ se dibujan y tachan cada línea; luego las ✓ se palomean.
-- **Cuatro pasos:** la línea se llena y cada paso se enciende al llegar.
+- **Cuatro pasos:** la línea entre los círculos numerados se llena y cada paso se enciende al llegar.
 - **Tres enfoques:** barras que crecen, curva de depreciación que se traza, rentas que alimentan el valor capitalizado; al pasar el cursor la tarjeta se eleva y la gráfica se acerca.
-- **Dictamen:** las páginas se abren en abanico; al pasar el cursor se separan más.
+- **Dictamen:** las tres páginas (portada, tablas del enfoque de mercado y croquis de microlocalización) se abren en abanico; al pasar el cursor se separan más.
 - **Mapa:** los pines caen con rebote, el radio respira, la ficha del comparable se desliza.
 - **IA:** cada fragmento del anuncio se resalta y su campo se llena y se palomea en el mismo orden.
 
@@ -252,4 +251,4 @@ Herramienta de trabajo de horas: densa, sin adornos, con la misma paleta que el 
 
 ## Página pública
 
-`src/app/page.tsx` arma las secciones; los textos están en `src/features/marketing/content.ts` y las maquetas en `src/features/marketing/components/`. Son componentes de servidor; el único JavaScript propio es la isla `LandingMotion` (encabezado, disparadores de movimiento y ciclo del hero: 3.4 KB, 1.3 KB con gzip). Las preguntas frecuentes usan `<details>`. El precio vive en `PRICE_PER_VALUATION_MXN` y debe coincidir con el paquete `AVALUO_1` ([COBRO.md](COBRO.md)). El JSON-LD (`SoftwareApplication` con la oferta en MXN, `Organization` y `FAQPage`) sale de `structured-data.ts` y lleva el nonce de la CSP.
+`src/app/page.tsx` arma las secciones; los textos están en `src/features/marketing/content.ts` y las maquetas en `src/features/marketing/components/`. Son componentes de servidor; el único JavaScript propio es la isla `LandingMotion` (encabezado y disparadores de movimiento). Las preguntas frecuentes usan `<details>`. El precio vive en `PRICE_PER_VALUATION_MXN` y debe coincidir con el paquete `AVALUO_1` ([COBRO.md](COBRO.md)). El JSON-LD (`SoftwareApplication` con la oferta en MXN, `Organization` y `FAQPage`) sale de `structured-data.ts` y lleva el nonce de la CSP.

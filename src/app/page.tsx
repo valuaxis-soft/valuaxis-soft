@@ -36,24 +36,31 @@ import { RegressionVisual } from "@/features/marketing/components/approach-visua
 import { ContourLines } from "@/components/brand/contour-lines";
 import { DictamenMockup } from "@/features/marketing/components/dictamen-mockup";
 import { HeroCovers } from "@/features/marketing/components/hero-covers";
-import { HeroMockup } from "@/features/marketing/components/hero-mockup";
 import { LandingMotion } from "@/features/marketing/components/landing-motion";
 import { MapMockup } from "@/features/marketing/components/map-mockup";
 import { Odometer } from "@/features/marketing/components/odometer";
-import { SectionHeading } from "@/features/marketing/components/section-heading";
+import { Accented, SectionHeading, titleAccent } from "@/features/marketing/components/section-heading";
 import { SiteFooter, SiteHeader } from "@/features/marketing/components/site-chrome";
 import {
+  AI_TITLE,
   APPROACHES,
   APPROACHES_HEADING,
   BEFORE_AFTER,
+  COMPARABLES_TITLE,
+  CTA_TITLE,
+  DICTAMEN_HEADING,
   DICTAMEN_POINTS,
+  FAQ_TITLE,
   FAQS,
   HERO,
+  PRICE_HEADING,
   PRICE_INCLUDES,
   PRICE_PER_VALUATION_MXN,
   PROOF_POINTS,
   STEPS,
+  STEPS_HEADING,
   TEAM_FEATURES,
+  TEAM_HEADING,
 } from "@/features/marketing/content";
 import { landingStructuredData } from "@/features/marketing/structured-data";
 import { cn } from "@/lib/utils";
@@ -71,10 +78,13 @@ const PROOF_ICONS = [Layers, MessageSquareText, Tag, Archive];
 
 const HEADLINE = HERO.headline.split(" ");
 
-/** The word of a title the client set apart: the display face in italic, in the logo blue. */
-const titleAccent = "font-display font-medium text-brand italic";
-
 const container = "mx-auto w-full max-w-6xl px-4 sm:px-6";
+/**
+ * The dark navy bands (the client prefers them, 16 Dec 2026): hero, how it
+ * works, dictamen, team and the closing call, alternating with paper. On them
+ * the title accent turns to the logo cyan, which reads on ink.
+ */
+const INK_SECTION = "relative isolate overflow-hidden bg-ink text-ink-foreground [--vx-accent:var(--brand-sky)]";
 const ctaPrimary = cn(buttonVariants({ size: "lg" }), "vx-press h-12 gap-2 px-6 text-base");
 /** The logo blue: the main call to action on paper and on the ink bands. */
 const ctaBrand = "bg-brand text-brand-foreground hover:bg-brand/90 focus-visible:ring-brand/50";
@@ -110,19 +120,19 @@ export default async function Home() {
 
       <main id="contenido" className="flex-1">
         {/* Hero */}
-        <section aria-labelledby="hero-title" className="relative isolate overflow-hidden border-b bg-linear-to-b from-surface-tint to-background">
+        <section aria-labelledby="hero-title" className={INK_SECTION}>
           <div aria-hidden="true" className="vx-parallax absolute -inset-[8%] -z-10">
-            <ContourLines className="vx-drift h-full w-full text-brand/[0.07]" />
+            <ContourLines className="h-full w-full text-ink-foreground/[0.07]" />
           </div>
           <div
             aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-[radial-gradient(55%_60%_at_88%_12%,color-mix(in_oklch,var(--brand-sky)_16%,transparent),transparent_70%),radial-gradient(45%_55%_at_0%_100%,color-mix(in_oklch,var(--brand)_9%,transparent),transparent_70%)]"
+            className="absolute inset-0 -z-10 bg-[radial-gradient(55%_60%_at_88%_12%,color-mix(in_oklch,var(--brand-sky)_22%,transparent),transparent_70%),radial-gradient(45%_55%_at_0%_100%,color-mix(in_oklch,var(--brand)_35%,transparent),transparent_70%)]"
           />
           <div className={cn(container, "grid items-center gap-12 pt-12 pb-16 lg:grid-cols-[1fr_1.12fr] lg:gap-10 lg:pt-16 lg:pb-20")}>
             <div className="grid gap-6">
               <h1
                 id="hero-title"
-                className="vx-words font-display text-[2.35rem] leading-[1.06] font-semibold tracking-tight text-balance text-primary sm:text-5xl lg:text-[3.2rem]"
+                className="vx-words font-display text-[2.35rem] leading-[1.06] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.2rem]"
               >
                 {HEADLINE.map((word, index) => (
                   <Fragment key={index}>
@@ -135,7 +145,7 @@ export default async function Home() {
                   <span className={titleAccent}>{HERO.accent}</span>.
                 </span>
               </h1>
-              <p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">{HERO.lead}</p>
+              <p className="max-w-xl text-lg leading-relaxed text-pretty text-ink-foreground/80">{HERO.lead}</p>
               <div className="grid gap-3">
                 <div className="flex flex-wrap gap-3">
                   <Link href="/registro" className={cn(ctaPrimary, ctaBrand, "font-semibold shadow-lift")}>
@@ -144,25 +154,28 @@ export default async function Home() {
                   </Link>
                   <a
                     href="#como-funciona"
-                    className={cn(buttonVariants({ variant: "outline", size: "lg" }), "vx-press h-12 bg-card px-6 text-base text-primary")}
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "lg" }),
+                      "vx-press h-12 border-ink-foreground/30 bg-transparent px-6 text-base text-ink-foreground hover:bg-ink-foreground/10 hover:text-ink-foreground",
+                    )}
                   >
                     {HERO.secondaryCta}
                   </a>
                 </div>
-                <p className="text-sm text-muted-foreground">{HERO.trial}</p>
+                <p className="text-sm text-ink-foreground/75">{HERO.trial}</p>
               </div>
-              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground/85">
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-foreground/85">
                 {HERO.checks.map((item) => (
                   <li key={item} className="flex items-center gap-2">
-                    <CircleCheck className="size-4 shrink-0 text-brand" aria-hidden="true" />
+                    <CircleCheck className="size-4 shrink-0 text-brand-sky" aria-hidden="true" />
                     {item}
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-muted-foreground lg:mt-6">
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-ink-foreground/75 lg:mt-6">
                 <span className="font-display text-lg italic">«{HERO.motto}»</span>
                 <span className="text-sm">
-                  — <span className="font-semibold text-brand">{SITE_NAME}</span>
+                  — <span className="font-semibold text-brand-sky">{SITE_NAME}</span>
                 </span>
               </p>
             </div>
@@ -201,11 +214,7 @@ export default async function Home() {
             <SectionHeading
               id="antes-title"
               eyebrow={BEFORE_AFTER.eyebrow}
-              title={
-                <>
-                  {BEFORE_AFTER.title[0]} <span className={titleAccent}>{BEFORE_AFTER.title[1]}</span> {BEFORE_AFTER.title[2]}
-                </>
-              }
+              title={BEFORE_AFTER.title}
             >
               <strong className="font-semibold text-primary">{BEFORE_AFTER.leadStrong}</strong> {BEFORE_AFTER.lead}
             </SectionHeading>
@@ -268,38 +277,42 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* How it works */}
-        <section id="como-funciona" aria-labelledby="como-title" className="scroll-mt-20 border-y bg-secondary/60">
-          <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="como-title" eyebrow="Cómo funciona" title="Cuatro pasos, el mismo orden de tu informe.">
-              Trabajas por secciones, como en tu formato de siempre, y ves el dictamen armarse mientras capturas.
+        {/* How it works: numbered circles joined by a line that fills (motion.css, `vx-steps-fill`). */}
+        <section id="como-funciona" aria-labelledby="como-title" className={cn(INK_SECTION, "scroll-mt-20")}>
+          <ContourLines className="absolute inset-0 -z-10 h-full w-full text-ink-foreground/[0.05]" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 bg-[radial-gradient(50%_60%_at_85%_0%,color-mix(in_oklch,var(--brand)_30%,transparent),transparent_70%)]"
+          />
+          <div className={cn(container, "grid gap-14 py-20 lg:py-28")}>
+            <SectionHeading id="como-title" eyebrow={STEPS_HEADING.eyebrow} title={STEPS_HEADING.title} tone="inverse">
+              {STEPS_HEADING.lead}
             </SectionHeading>
-            <ol data-vx="in" className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:before:absolute lg:before:top-7 lg:before:right-12 lg:before:left-12 lg:before:h-px lg:before:bg-[repeating-linear-gradient(90deg,var(--input)_0_8px,transparent_8px_14px)] lg:before:content-['']">
+            <ol
+              data-vx="in"
+              className="relative grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8 lg:before:absolute lg:before:top-7 lg:before:right-[calc(25%-1.75rem)] lg:before:left-7 lg:before:h-0.5 lg:before:-translate-y-1/2 lg:before:rounded-full lg:before:bg-ink-foreground/15 lg:before:content-['']"
+            >
               <span
                 aria-hidden="true"
-                className="vx-steps-fill absolute top-7 right-12 left-12 hidden h-0.5 -translate-y-1/2 rounded-full bg-primary lg:block"
+                className="vx-steps-fill absolute top-7 right-[calc(25%-1.75rem)] left-7 hidden h-0.5 -translate-y-1/2 rounded-full bg-linear-to-r from-brand via-brand to-brand-sky lg:block"
               />
               {STEPS.map((step, index) => (
                 <li key={step.title} className="vx-reveal relative grid content-start gap-3">
-                  <span className="relative flex size-14 items-center justify-center rounded-2xl bg-card font-display text-2xl font-semibold text-primary shadow-soft ring-1 ring-border">
+                  <span className="relative flex size-14 items-center justify-center rounded-full bg-ink font-display text-2xl font-semibold text-ink-foreground ring-1 ring-ink-foreground/25">
                     {index + 1}
                     <span
                       aria-hidden="true"
-                      className="vx-step-on absolute inset-0 flex items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lift"
+                      className="vx-step-on absolute inset-0 flex items-center justify-center rounded-full bg-linear-to-b from-brand-sky/60 to-brand text-brand-foreground shadow-[0_0_0_6px_color-mix(in_oklch,var(--brand)_28%,transparent),0_10px_28px_-8px_var(--brand)] ring-1 ring-ink-foreground/30"
                       style={seq(index)}
                     >
                       {index + 1}
                     </span>
                   </span>
-                  <h3 className="mt-2 text-lg font-semibold">{step.title}</h3>
-                  <p className="text-muted-foreground">{step.description}</p>
+                  <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
+                  <p className="text-ink-foreground/80">{step.description}</p>
                 </li>
               ))}
             </ol>
-            {/* The product at work; `LandingMotion` replays it while it is on screen. */}
-            <div data-vx-hero="" className="mx-auto w-full max-w-3xl pt-2">
-              <HeroMockup />
-            </div>
           </div>
         </section>
 
@@ -309,11 +322,7 @@ export default async function Home() {
             <SectionHeading
               id="enfoques-title"
               eyebrow={APPROACHES_HEADING.eyebrow}
-              title={
-                <>
-                  {APPROACHES_HEADING.title[0]} <span className={titleAccent}>{APPROACHES_HEADING.title[1]}</span> {APPROACHES_HEADING.title[2]}
-                </>
-              }
+              title={APPROACHES_HEADING.title}
             >
               {APPROACHES_HEADING.lead}
             </SectionHeading>
@@ -379,24 +388,24 @@ export default async function Home() {
         </section>
 
         {/* Dictamen */}
-        <section id="dictamen" aria-labelledby="dictamen-title" className="group/dictamen scroll-mt-20 border-y bg-secondary/60">
-          <div className={cn(container, "grid items-center gap-14 py-20 lg:grid-cols-[1fr_1.05fr] lg:py-28")}>
+        <section id="dictamen" aria-labelledby="dictamen-title" className={cn(INK_SECTION, "group/dictamen scroll-mt-20")}>
+          <ContourLines className="absolute inset-0 -z-10 h-full w-full text-ink-foreground/[0.05]" />
+          <div className={cn(container, "grid items-center gap-14 py-20 lg:grid-cols-[1.2fr_1fr] lg:py-28")}>
             <div data-vx="in" className="vx-reveal order-2 lg:order-1">
               <DictamenMockup />
             </div>
             <div className="order-1 grid gap-10 lg:order-2">
-              <SectionHeading id="dictamen-title" eyebrow="Dictamen en PDF" title="Un dictamen que se ve como lo firmarías.">
-                Revisa la vista previa tamaño carta mientras capturas y descarga el PDF cuando esté listo. Lo que se imprime no depende
-                de internet: mapas y croquis viajan como imágenes del avalúo.
+              <SectionHeading id="dictamen-title" eyebrow={DICTAMEN_HEADING.eyebrow} title={DICTAMEN_HEADING.title} tone="inverse">
+                {DICTAMEN_HEADING.lead}
               </SectionHeading>
               <ul className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
                 {DICTAMEN_POINTS.map((point) => (
                   <li key={point.title} className="grid gap-1">
                     <h3 className="flex items-center gap-2 font-semibold">
-                      <FileText className="size-4 text-primary" aria-hidden="true" />
+                      <FileText className="size-4 text-brand-sky" aria-hidden="true" />
                       {point.title}
                     </h3>
-                    <p className="text-sm text-muted-foreground">{point.description}</p>
+                    <p className="text-sm text-ink-foreground/75">{point.description}</p>
                   </li>
                 ))}
               </ul>
@@ -408,7 +417,7 @@ export default async function Home() {
         <section id="comparables" aria-labelledby="comparables-title" className="scroll-mt-20">
           <div className={cn(container, "grid items-center gap-14 py-20 lg:grid-cols-[1fr_1.1fr] lg:py-28")}>
             <div className="grid gap-8">
-              <SectionHeading id="comparables-title" eyebrow="Comparables y mapa" title="Tu base de comparables, por fin en un lugar.">
+              <SectionHeading id="comparables-title" eyebrow="Comparables y mapa" title={COMPARABLES_TITLE}>
                 Cada comparable que capturas queda en tu base, con su número, fotos, fuente y vigencia, listo para tu siguiente avalúo.
               </SectionHeading>
               <ul className="grid gap-4">
@@ -435,7 +444,7 @@ export default async function Home() {
         {/* AI */}
         <section id="ia" aria-labelledby="ia-title" className="scroll-mt-20 border-y bg-card">
           <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="ia-title" eyebrow="Asistencia con IA" title="Pega el anuncio. Revisa. Usa." align="center">
+            <SectionHeading id="ia-title" eyebrow="Asistencia con IA" title={AI_TITLE} align="center">
               La IA lee el anuncio que pegaste y te propone los datos del comparable, cada uno con el fragmento literal de donde lo tomó.
               Tú corriges lo que haga falta y decides si lo usas.
             </SectionHeading>
@@ -453,11 +462,11 @@ export default async function Home() {
         </section>
 
         {/* Team, security, accreditation */}
-        <section id="equipo" aria-labelledby="equipo-title" className="scroll-mt-20">
+        <section id="equipo" aria-labelledby="equipo-title" className={cn(INK_SECTION, "scroll-mt-20")}>
+          <ContourLines className="absolute inset-0 -z-10 h-full w-full text-ink-foreground/[0.05]" />
           <div className={cn(container, "grid gap-12 py-20 lg:py-28")}>
-            <SectionHeading id="equipo-title" eyebrow="Para quién es y seguridad" title="Para valuadores independientes, despachos y unidades de valuación.">
-              Trabaja solo o con tu equipo, ajusta el avalúo a tu forma de trabajar y ten la tranquilidad de que tu información es
-              confidencial y está respaldada.
+            <SectionHeading id="equipo-title" eyebrow={TEAM_HEADING.eyebrow} title={TEAM_HEADING.title} tone="inverse">
+              {TEAM_HEADING.lead}
             </SectionHeading>
             <div className="grid gap-5 lg:grid-cols-[1fr_1fr_1.15fr]">
               <ul className="grid gap-5 sm:grid-cols-2 lg:col-span-2">
@@ -466,17 +475,17 @@ export default async function Home() {
                   return (
                     <li
                       key={feature.title}
-                      className="vx-reveal rounded-2xl bg-card p-6 shadow-soft ring-1 ring-border transition-[box-shadow,transform] duration-300 ease-(--ease-out-quint) hover:-translate-y-1 hover:shadow-lift"
+                      className="vx-reveal rounded-2xl bg-ink-foreground/[0.06] p-6 ring-1 ring-ink-foreground/12 transition-[background-color,transform] duration-300 ease-(--ease-out-quint) hover:-translate-y-1 hover:bg-ink-foreground/[0.09]"
                     >
-                      <Icon className="size-6 text-primary" aria-hidden="true" />
+                      <Icon className="size-6 text-brand-sky" aria-hidden="true" />
                       <h3 className="mt-4 font-semibold">{feature.title}</h3>
-                      <p className="mt-2 text-sm text-muted-foreground">{feature.description}</p>
+                      <p className="mt-2 text-sm text-ink-foreground/80">{feature.description}</p>
                     </li>
                   );
                 })}
               </ul>
-              <div className="vx-reveal relative isolate flex flex-col overflow-hidden rounded-2xl bg-primary p-6 text-primary-foreground sm:p-8 dark:bg-ink dark:text-ink-foreground">
-                <ContourLines className="absolute inset-0 -z-10 h-full w-full text-white/[0.08]" />
+              <div className="vx-reveal relative isolate flex flex-col overflow-hidden rounded-2xl bg-brand p-6 text-brand-foreground shadow-lift sm:p-8">
+                <ContourLines className="absolute inset-0 -z-10 h-full w-full text-white/[0.1]" />
                 <span className="flex size-12 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20">
                   <QrCode className="size-6" aria-hidden="true" />
                 </span>
@@ -486,7 +495,7 @@ export default async function Home() {
                   dictámenes y memorias salen sin el aviso «Documento sin validez oficial».
                 </p>
                 <p className="mt-auto flex items-center gap-2 pt-6 text-sm font-medium">
-                  <BadgeCheck className="size-5 text-brand-sky" aria-hidden="true" />
+                  <BadgeCheck className="size-5" aria-hidden="true" />
                   La acreditación es permanente.
                 </p>
               </div>
@@ -497,9 +506,8 @@ export default async function Home() {
         {/* Price */}
         <section id="precio" aria-labelledby="precio-title" className="scroll-mt-20 border-y bg-secondary/60">
           <div className={cn(container, "grid items-center gap-12 py-20 lg:grid-cols-[1fr_1.05fr] lg:py-28")}>
-            <SectionHeading id="precio-title" eyebrow="Precio" title="Pagas por avalúo. Nada más.">
-              Crear tu cuenta e invitar a tu equipo no cuesta, y al registrarte tienes tres avalúos de prueba para tu primer mes. Cada
-              avalúo se descuenta al crearlo; concluirlo o cancelarlo no descuenta otro.
+            <SectionHeading id="precio-title" eyebrow={PRICE_HEADING.eyebrow} title={PRICE_HEADING.title}>
+              {PRICE_HEADING.lead}
             </SectionHeading>
             <div data-vx="in" className="vx-reveal relative rounded-3xl bg-card p-7 shadow-float ring-1 ring-border sm:p-10">
               <p className="text-sm font-semibold text-muted-foreground">Por avalúo</p>
@@ -527,19 +535,22 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* FAQ */}
+        {/* FAQ: a soft blue panel; the open question gets a blue rule and its marker turns blue. */}
         <section id="preguntas" aria-labelledby="preguntas-title" className="scroll-mt-20">
           <div className={cn(container, "grid gap-12 py-20 lg:grid-cols-[0.8fr_1.2fr] lg:py-28")}>
-            <SectionHeading id="preguntas-title" eyebrow="Preguntas frecuentes" title="Lo que nos preguntan los valuadores." />
-            <div className="grid gap-3">
+            <SectionHeading id="preguntas-title" eyebrow="Preguntas frecuentes" title={FAQ_TITLE} className="content-start self-start lg:sticky lg:top-24" />
+            <div className="grid gap-3 rounded-3xl bg-surface-tint p-3 ring-1 ring-brand/15 sm:p-4">
               {FAQS.map((faq) => (
-                <details key={faq.question} className="vx-faq group rounded-xl bg-card ring-1 ring-border transition-shadow open:shadow-soft">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-3 font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                <details
+                  key={faq.question}
+                  className="vx-faq group relative overflow-hidden rounded-xl bg-card ring-1 ring-border transition-shadow open:shadow-soft open:ring-brand/30"
+                >
+                  <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-linear-to-b from-brand to-brand-sky opacity-0 transition-opacity group-open:opacity-100" />
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-3 font-semibold outline-none group-open:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                     <h3>{faq.question}</h3>
-                    <Plus
-                      className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-45"
-                      aria-hidden="true"
-                    />
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-brand transition-colors group-open:bg-brand group-open:text-brand-foreground">
+                      <Plus className="size-4 transition-transform duration-300 group-open:rotate-45" aria-hidden="true" />
+                    </span>
                   </summary>
                   <p className="px-5 pb-5 text-muted-foreground">{faq.answer}</p>
                 </details>
@@ -552,11 +563,11 @@ export default async function Home() {
 
         {/* Final call to action */}
         <section aria-labelledby="cta-title" className="px-4 pb-20 sm:px-6 lg:pb-28">
-          <div className="relative isolate mx-auto grid max-w-6xl gap-8 overflow-hidden rounded-3xl bg-ink px-6 py-14 text-ink-foreground sm:px-12 md:grid-cols-[1fr_auto] md:items-center lg:py-16">
+          <div className="relative isolate mx-auto grid max-w-6xl gap-8 overflow-hidden rounded-3xl bg-ink px-6 py-14 text-ink-foreground [--vx-accent:var(--brand-sky)] sm:px-12 md:grid-cols-[1fr_auto] md:items-center lg:py-16">
             <ContourLines className="absolute inset-0 -z-10 h-full w-full text-ink-foreground/[0.08]" />
             <div className="grid gap-3">
               <h2 id="cta-title" className="font-display text-3xl leading-tight font-semibold text-balance sm:text-4xl">
-                Tu próximo avalúo, en Valuaxis Soft.
+                <Accented title={CTA_TITLE} />
               </h2>
               <p className="max-w-xl text-lg text-ink-foreground/80">
                 Crea tu cuenta, solo o con tu equipo, y captura tu primer avalúo hoy. Tus primeros tres avalúos van por nuestra cuenta.

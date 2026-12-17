@@ -15,7 +15,7 @@ export function LatestPostsStrip({ posts }: { posts: readonly BlogPostCard[] }) 
     <section aria-labelledby="blog-title" className="scroll-mt-20 border-t bg-secondary/60" data-latest-posts="">
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:py-28">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <SectionHeading id="blog-title" eyebrow="Blog" title="Lo último para quien valúa.">
+          <SectionHeading id="blog-title" eyebrow="Blog" title={["Lo último para", "quien valúa", "."]}>
             Noticias, publicaciones oficiales, datos de vivienda, métodos y congresos.
           </SectionHeading>
           <Link href={BLOG_HREF} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "vx-press h-12 gap-2 px-5 text-base")}>

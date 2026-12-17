@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { ValuaxisLogo } from "@/components/brand/valuaxis-logo";
 import { ContourLines } from "@/components/brand/contour-lines";
 import { cn } from "@/lib/utils";
-import { SITE_LINKS } from "@/features/marketing/content";
+import { HERO, SITE_LINKS } from "@/features/marketing/content";
 import { CookiePreferencesButton } from "@/features/legal/components/cookie-consent";
 import { LEGAL_FOOTER_LINKS } from "@/features/legal/legal-links";
 
@@ -50,8 +50,9 @@ export function AuthShell({ children, wide = false }: { children: ReactNode; wid
           <ValuaxisLogo tone="dark" className="h-12" />
         </Link>
         <div className="vx-auth-enter my-auto grid max-w-md gap-6 py-12">
-          <p style={order(0)} className="font-display text-4xl leading-[1.1] font-semibold text-balance xl:text-5xl">
-            Del comparable al dictamen, <span className="text-brand-sky">en un solo lugar.</span>
+          {/* The landing's headline, from its one source. */}
+          <p style={order(0)} className="font-display text-4xl leading-[1.1] font-semibold text-balance xl:text-[2.75rem]">
+            {HERO.headline} <span className="font-medium text-brand-sky italic">{HERO.accent}</span>.
           </p>
           <ul style={order(1)} className="grid gap-3 text-ink-foreground/85">
             {highlights.map((item) => (
