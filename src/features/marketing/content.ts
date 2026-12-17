@@ -36,7 +36,7 @@ export const accentedTitleText = ([before, accent, after]: AccentedTitle) =>
 /** The hero, word for word as the client wrote it (references of 16 Dec 2026). */
 export const HERO = {
   /** The headline up to its last word; `accent` goes in the italic display face. */
-  headline: "Los análisis, mapas, comparables y cálculos de tus avalúos, en un solo",
+  headline: "Análisis, mapas, comparables y cálculos de tus avalúos, en un solo",
   accent: "software",
   lead: "Valuaxis Soft reúne en el navegador tus comparables con mapa, los enfoques de mercado, costos e ingresos y el dictamen en PDF. Ajustas secciones, textos y tablas a tu formato, y tu información queda confidencial y respaldada.",
   primaryCta: "Prueba gratis",
@@ -135,7 +135,7 @@ export const APPROACHES = [
     title: "Enfoque de costos",
     description:
       "Terreno urbano o rural, construcciones e instalaciones especiales. Calcula el terreno con homologación directa o indirecta.",
-    points: ["Valor físico o neto de reposición", "Maquinaria y equipo con tipo de cambio"],
+    points: ["Valor físico o neto de reposición", "Maquinaria y equipo; con tipo de cambio y FEES"],
   },
   {
     id: "mercado",
