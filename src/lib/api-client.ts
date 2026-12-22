@@ -817,6 +817,11 @@ export const api = {
     act: (userId: string, input: JsonRecord) =>
       request<JsonRecord>(`/operador/usuarios/${encodeURIComponent(userId)}/beneficios`, { method: "POST", body: JSON.stringify(input) }),
   },
+  /** The operator's review of a person's accreditation (docs/ACREDITACION.md). */
+  operatorAccreditation: {
+    act: (userId: string, input: JsonRecord) =>
+      request<JsonRecord>(`/operador/usuarios/${encodeURIComponent(userId)}/acreditacion`, { method: "POST", body: JSON.stringify(input) }),
+  },
   /** Writing the blog of the site (/publicaciones, docs/BLOG.md). */
   blogAdmin: {
     create: (input: { title: string; category: BlogCategoryKey }) => request<{ id: string }>(`/publicaciones`, { method: "POST", body: JSON.stringify(input) }),

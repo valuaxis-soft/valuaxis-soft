@@ -1,6 +1,7 @@
 import type {
   BillingNoticeInput,
   AccountNoticeEmailInput,
+  AccreditationRequestNoticeInput,
   BlogDraftsNoticeInput,
   DictamenEmailInput,
   EmailService,
@@ -79,6 +80,12 @@ export class DevelopmentEmailService implements EmailService {
         invoice: input.invoiceLabel,
         attachments: [`${input.pdf.filename} (${input.pdf.content.length} bytes)`, `${input.xml.filename} (${input.xml.content.length} bytes)`],
       });
+    }
+  }
+
+  async sendAccreditationRequestNotice(input: AccreditationRequestNoticeInput) {
+    if (process.env.NODE_ENV !== "production") {
+      console.info("Development accreditation request notice prepared", { to: input.to, requester: input.requesterEmail });
     }
   }
 

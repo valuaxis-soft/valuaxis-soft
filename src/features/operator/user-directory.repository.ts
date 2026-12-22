@@ -37,6 +37,8 @@ export type UserDirectoryEntry = {
   accreditationLevel: string | null;
   /** The program of the constancia ("Maestría en Valuación Inmobiliaria"), when the reviewer recorded it. */
   accreditationProgram: string | null;
+  /** When the person sent their constancia (the request in review, or the last one). */
+  accreditationRequestedAt: Date | null;
   signedUpAt: Date;
   lastAccessAt: Date | null;
   valuationsCreated: number;
@@ -44,6 +46,7 @@ export type UserDirectoryEntry = {
 };
 
 const ACCREDITED: AccreditationStatus = "ACREDITADO";
+const IN_REVIEW: AccreditationStatus = "EN_REVISION";
 
 const PHONE_VERIFIED: Prisma.UsuarioWhereInput = { BTelefonoVerificado: true, STelefono: { not: null } };
 
@@ -59,6 +62,7 @@ function whereFor(params: Pick<UserDirectoryParams, "q" | "accredited"> & { phon
   }));
   if (params.accredited === "si") and.push({ acreditacion: { is: { SEstado: ACCREDITED } } });
   if (params.accredited === "no") and.push({ OR: [{ acreditacion: { is: null } }, { acreditacion: { is: { SEstado: { not: ACCREDITED } } } }] });
+  if (params.accredited === "revision") and.push({ acreditacion: { is: { SEstado: IN_REVIEW } } });
   if (params.phone === "si") and.push(PHONE_VERIFIED);
   if (params.phone === "no") and.push({ NOT: PHONE_VERIFIED });
   return and.length ? { AND: and } : {};
@@ -67,6 +71,7 @@ function whereFor(params: Pick<UserDirectoryParams, "q" | "accredited"> & { phon
 function orderFor(params: Pick<UserDirectoryParams, "sort" | "direction">): Prisma.UsuarioOrderByWithRelationInput[] {
   const tieBreak: Prisma.UsuarioOrderByWithRelationInput = { IdUsuario: params.direction };
   if (params.sort === "acceso") return [{ DFechaUltimoAcceso: { sort: params.direction, nulls: "last" } }, tieBreak];
+  if (params.sort === "solicitud") return [{ acreditacion: { DFechaSolicitud: { sort: params.direction, nulls: "last" } } }, tieBreak];
   return [{ DFechaCreacion: params.direction }, tieBreak];
 }
 
@@ -89,7 +94,7 @@ const directorySelect = {
   // the latest of the three is when the person was last here.
   identidades: { select: { DFechaUltimoAcceso: true }, orderBy: { DFechaUltimoAcceso: { sort: "desc", nulls: "last" } }, take: 1 },
   sesiones: { select: { DFechaUltimaActividad: true }, orderBy: { DFechaUltimaActividad: { sort: "desc", nulls: "last" } }, take: 1 },
-  acreditacion: { select: { SEstado: true, SNivelAcademico: true, SProgramaAcademico: true } },
+  acreditacion: { select: { SEstado: true, SNivelAcademico: true, SProgramaAcademico: true, DFechaSolicitud: true } },
   descuentos: { where: { DFechaFin: null }, select: { NPorcentaje: true }, take: 1 },
   miembros: {
     where: { BActivo: true },
@@ -138,6 +143,7 @@ function toEntry(row: DirectoryRow, concluded: Map<number, number>): UserDirecto
     accreditation: toAccreditationStatus(row.acreditacion?.SEstado),
     accreditationLevel: level ? ACADEMIC_LEVEL_LABELS[level] ?? null : null,
     accreditationProgram: row.acreditacion?.SProgramaAcademico?.trim() || null,
+    accreditationRequestedAt: row.acreditacion?.DFechaSolicitud ?? null,
     signedUpAt: row.DFechaCreacion,
     lastAccessAt: latestDate(row.DFechaUltimoAcceso, row.identidades[0]?.DFechaUltimoAcceso, row.sesiones[0]?.DFechaUltimaActividad),
     valuationsCreated: row._count.avaluosCreados,
@@ -158,15 +164,17 @@ async function readDirectory(params: Omit<UserDirectoryParams, "page">, skip: nu
 /**
  * How many people of the search are «Acreditado» (cédula verified), how many
  * «No acreditado» (everyone else) and how many verified their phone, whatever
- * the filters (Álvaro, 4 Dec 2026: registered, accredited, phone verified).
+ * the filters (Álvaro, 4 Dec 2026: registered, accredited, phone verified),
+ * and how many requests wait for the operator's review.
  */
 export async function countUserDirectoryKinds(params: Pick<UserDirectoryParams, "q">) {
-  const [accredited, unaccredited, phoneVerified] = await Promise.all([
+  const [accredited, unaccredited, phoneVerified, inReview] = await Promise.all([
     prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "si" }) }),
     prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "no" }) }),
     prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "todos", phone: "si" }) }),
+    prisma.usuario.count({ where: whereFor({ q: params.q, accredited: "revision" }) }),
   ]);
-  return { accredited, unaccredited, phoneVerified };
+  return { accredited, unaccredited, phoneVerified, inReview };
 }
 
 export function listUserDirectoryPage(params: UserDirectoryParams, pageSize: number) {

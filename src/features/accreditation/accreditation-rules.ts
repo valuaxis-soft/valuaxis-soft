@@ -261,3 +261,17 @@ export function storedGrade(row: { SNivelAcademico: string | null; BProgramaValu
   const level = (ACADEMIC_LEVELS as readonly string[]).includes(row.SNivelAcademico ?? "") ? (row.SNivelAcademico as AcademicLevel) : null;
   return level ? { level, valuationProgram: row.BProgramaValuacion === true, program: row.SProgramaAcademico } : null;
 }
+
+/* ------------------------------------------------------------------ */
+/*  The operator's review (/operador/usuarios/<id>)                    */
+/* ------------------------------------------------------------------ */
+
+/** The usual reasons to reject a request, offered as quick picks; any other text is fine too. */
+export const ACCREDITATION_REJECTION_REASONS = [
+  "La constancia no corresponde al titular de la cuenta.",
+  "No se pudo verificar la constancia en la SEP.",
+  "La cédula no es de especialidad, maestría o doctorado en valuación.",
+] as const;
+
+/** What the person reads while the request is in review, and what the operator promises (Álvaro, 22 Dec 2026). */
+export const ACCREDITATION_REVIEW_TIME = "La revisión normalmente toma unas horas y como máximo 24 horas hábiles.";
