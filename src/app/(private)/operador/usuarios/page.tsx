@@ -14,6 +14,7 @@ import { OPERATOR_ACCOUNTS_HREF, OPERATOR_USER_DIRECTORY_HREF } from "@/features
 import { auditUserDirectory } from "@/features/operator/user-directory-audit";
 import {
   ACCREDITATION_LABELS,
+  PENDING_ACCREDITATION_PARAMS,
   USER_DIRECTORY_PAGE_SIZE,
   USER_DIRECTORY_SEARCH_MAX_LENGTH,
   parseUserDirectoryParams,
@@ -84,7 +85,7 @@ export default async function OperatorUsersPage({
         <PageHeader
           eyebrow="Operación de la plataforma"
           title="Usuarios de la plataforma"
-          description="Quién es cada persona registrada, si está acreditada, si verificó su teléfono y en qué despachos trabaja. Desde su nombre puedes regalarle avalúos o darle un descuento. No muestra ni da acceso al contenido de sus avalúos: solo cuántos creó y concluyó. Cada consulta y cada exportación quedan registradas."
+          description="Quién es cada persona registrada, si está acreditada, si verificó su teléfono y en qué despachos trabaja. Desde su nombre revisas su acreditación, le regalas avalúos o le das un descuento. No muestra ni da acceso al contenido de sus avalúos: solo cuántos creó y concluyó. Cada consulta y cada exportación quedan registradas."
           actions={
             <div className="flex flex-wrap gap-2">
               <Link href={OPERATOR_ACCOUNTS_HREF} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-10")}>
@@ -102,7 +103,7 @@ export default async function OperatorUsersPage({
           }
         />
 
-        <nav aria-label="Tipo de usuario" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-user-kinds="">
+        <nav aria-label="Tipo de usuario" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-user-kinds="">
           <KindLink
             href={href({ ...params, accredited: "todos", phone: "todos", page: 1 })}
             active={params.accredited === "todos" && params.phone === "todos"}
@@ -123,6 +124,14 @@ export default async function OperatorUsersPage({
             label="No acreditados"
             hint="Sin cédula verificada"
             count={kinds.unaccredited}
+          />
+          <KindLink
+            href={href({ ...params, ...PENDING_ACCREDITATION_PARAMS })}
+            active={params.accredited === "revision" && params.phone === "todos"}
+            label="Acreditación en revisión"
+            hint={kinds.inReview ? "Por resolver, la más antigua primero" : "Ninguna por resolver"}
+            count={kinds.inReview}
+            attention={kinds.inReview > 0}
           />
           <KindLink
             href={href({ ...params, accredited: "todos", phone: "si", page: 1 })}
@@ -156,6 +165,7 @@ export default async function OperatorUsersPage({
                 <NativeSelectOption value="todos">Todos</NativeSelectOption>
                 <NativeSelectOption value="si">Acreditados</NativeSelectOption>
                 <NativeSelectOption value="no">No acreditados</NativeSelectOption>
+                <NativeSelectOption value="revision">Acreditación: En revisión</NativeSelectOption>
               </NativeSelect>
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -171,6 +181,7 @@ export default async function OperatorUsersPage({
               <NativeSelect name="orden" defaultValue={params.sort} className="w-full md:w-44 [&_select]:h-11 sm:[&_select]:h-9">
                 <NativeSelectOption value="alta">Fecha de alta</NativeSelectOption>
                 <NativeSelectOption value="acceso">Último acceso</NativeSelectOption>
+                <NativeSelectOption value="solicitud">Solicitud de acreditación</NativeSelectOption>
               </NativeSelect>
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -294,6 +305,20 @@ function DirectoryRow({ entry }: { entry: UserDirectoryEntry }) {
         {entry.accreditation !== "ACREDITADO" && entry.accreditation !== "NO_ACREDITADO" ? (
           <p className="mt-0.5 text-xs text-muted-foreground">{ACCREDITATION_LABELS[entry.accreditation] ?? entry.accreditation}</p>
         ) : null}
+        {entry.accreditation === "EN_REVISION" ? (
+          <>
+            {entry.accreditationRequestedAt ? (
+              <p className="text-xs text-muted-foreground tabular-nums">Desde el {dateFormatter.format(entry.accreditationRequestedAt)}</p>
+            ) : null}
+            <Link
+              href={`${OPERATOR_USER_DIRECTORY_HREF}/${entry.publicId}#acreditacion`}
+              className="mt-0.5 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline"
+              data-review-accreditation-link=""
+            >
+              Revisar acreditación
+            </Link>
+          </>
+        ) : null}
       </TableCell>
       <TableCell className="min-w-44 whitespace-normal">
         {specialtyText(entry) ?? <span className="text-muted-foreground">—</span>}
@@ -308,15 +333,31 @@ function DirectoryRow({ entry }: { entry: UserDirectoryEntry }) {
   );
 }
 
-function KindLink({ href: target, active, label, hint, count }: { href: string; active: boolean; label: string; hint?: string; count: number }) {
+function KindLink({
+  href: target,
+  active,
+  label,
+  hint,
+  count,
+  attention = false,
+}: {
+  href: string;
+  active: boolean;
+  label: string;
+  hint?: string;
+  count: number;
+  /** Something waits for the operator: the tile stands out. */
+  attention?: boolean;
+}) {
   return (
     <Link
       href={target}
       aria-current={active ? "page" : undefined}
       className={cn(
         "grid gap-0.5 rounded-2xl border bg-card px-4 py-3 transition-colors hover:border-primary/40",
-        active ? "border-primary ring-1 ring-primary/30" : "border-border",
+        active ? "border-primary ring-1 ring-primary/30" : attention ? "border-primary/50 bg-primary/5" : "border-border",
       )}
+      data-attention={attention || undefined}
     >
       <span className="text-sm font-medium">{label}</span>
       <span className="font-display text-2xl font-semibold tabular-nums text-primary">{count}</span>

@@ -1,6 +1,7 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 import {
   billingNoticeContent,
+  accreditationRequestNoticeContent,
   blogDraftsNoticeContent,
   dictamenEmailContent,
   dictamenSenderName,
@@ -18,6 +19,7 @@ import { buildMimeMessage } from "./mime-message";
 import type {
   BillingNoticeInput,
   AccountNoticeEmailInput,
+  AccreditationRequestNoticeInput,
   BlogDraftsNoticeInput,
   DictamenEmailInput,
   EmailService,
@@ -101,6 +103,10 @@ export class AmazonSesEmailService implements EmailService {
 
   async sendBillingNotice(input: BillingNoticeInput) {
     await this.sendEmail(input.to, billingNoticeContent(input));
+  }
+
+  async sendAccreditationRequestNotice(input: AccreditationRequestNoticeInput) {
+    await this.sendEmail(input.to, accreditationRequestNoticeContent(input));
   }
 
   async sendBlogDraftsNotice(input: BlogDraftsNoticeInput) {

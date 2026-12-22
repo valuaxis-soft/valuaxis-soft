@@ -1,7 +1,7 @@
 /**
- * Manual review of professional accreditations (docs/ACREDITACION.md), until
- * there is a platform administrator role with a screen for it. Every decision
- * is a dry run unless --apply is given.
+ * Manual review of professional accreditations (docs/ACREDITACION.md). The
+ * operator also resolves them from /operador/usuarios/<id>, with the same
+ * service function. Every decision here is a dry run unless --apply is given.
  *
  *   pnpm accreditation:review pendientes
  *   pnpm accreditation:review estado   <correo>

@@ -1,5 +1,5 @@
 /**
- * The query string of /operador/usuarios and of its export: ?q=, ?acreditado=,
+ * The query string of /operador/usuarios and of its export: ?q=, ?acreditado= (si, no, revision),
  * ?telefono=, ?orden=, ?dir=, ?page=. Validated with Zod; anything invalid falls back to
  * the default instead of failing, as the valuations list does. Pure, so the
  * page, the export and the tests share it.
@@ -11,9 +11,11 @@ export const USER_DIRECTORY_SEARCH_MAX_LENGTH = 100;
 /** The most rows an export carries; the sheet says when there are more. */
 export const MAX_USER_DIRECTORY_EXPORT_ROWS = 10_000;
 
-export const USER_DIRECTORY_ACCREDITATION_FILTERS = ["todos", "si", "no"] as const;
+/** «revision»: a request waits for the operator (EN_REVISION). */
+export const USER_DIRECTORY_ACCREDITATION_FILTERS = ["todos", "si", "no", "revision"] as const;
 export const USER_DIRECTORY_PHONE_FILTERS = ["todos", "si", "no"] as const;
-export const USER_DIRECTORY_SORTS = ["alta", "acceso"] as const;
+/** «solicitud»: the date of the accreditation request (the oldest first, to review them in order). */
+export const USER_DIRECTORY_SORTS = ["alta", "acceso", "solicitud"] as const;
 
 export type UserDirectoryParams = {
   /** Words that must all appear in the name, email or phone. */
@@ -21,7 +23,7 @@ export type UserDirectoryParams = {
   accredited: (typeof USER_DIRECTORY_ACCREDITATION_FILTERS)[number];
   /** «si»: the phone is verified; «no»: it is not. */
   phone: (typeof USER_DIRECTORY_PHONE_FILTERS)[number];
-  /** Sign-up date or last access. */
+  /** Sign-up date, last access or accreditation request. */
   sort: (typeof USER_DIRECTORY_SORTS)[number];
   direction: "asc" | "desc";
   page: number;
@@ -68,6 +70,9 @@ export function specialtyText(entry: { accreditationLevel: string | null; accred
 }
 
 /** The detail of the accreditation as the directory and its export show it. */
+/** «Acreditación: En revisión», oldest request first: what the operator has to resolve. */
+export const PENDING_ACCREDITATION_PARAMS = { accredited: "revision", phone: "todos", sort: "solicitud", direction: "asc", page: 1 } as const satisfies Partial<UserDirectoryParams>;
+
 export const ACCREDITATION_LABELS: Record<string, string> = {
   NO_ACREDITADO: "No acreditado",
   EN_REVISION: "En revisión",

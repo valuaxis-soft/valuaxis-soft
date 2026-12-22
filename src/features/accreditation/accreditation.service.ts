@@ -18,6 +18,9 @@ import {
   type AutomaticResult,
 } from "./accreditation-rules";
 import { notifyAccreditationResolved } from "@/features/notifications/notification-events";
+import { OPERATOR_USER_DIRECTORY_HREF, parseOperatorEmails } from "@/features/operator/operator-access";
+import { getEmailService } from "@/infrastructure/email/email.service";
+import { buildPublicAppUrl } from "@/lib/public-url";
 import { hashCurp } from "./curp-hash";
 import { detectUploadKind, readQrTexts, UnreadableUploadError } from "./qr-reader";
 import { unavailableSepVerifier, type SepVerifier } from "./sep-verifier";
@@ -221,7 +224,40 @@ export async function submitAccreditation(input: {
     userAgent: input.userAgent ?? null,
     metadata: { folio: link.folio, automatico: decision.automatic },
   });
+  if (decision.status === "EN_REVISION") await emailOperatorsOfRequest(user.id, now);
   return toView(row);
+}
+
+/**
+ * Tells every operator (OPERATOR_EMAILS) that a request waits for review: who
+ * asked and the link to their page, never the CURP nor the SEP link. It never
+ * throws: the request is recorded and listed in /operador/usuarios even if no
+ * email leaves.
+ */
+async function emailOperatorsOfRequest(userId: number, requestedAt: Date) {
+  try {
+    const operators = [...parseOperatorEmails(process.env.OPERATOR_EMAILS)];
+    if (!operators.length) return;
+    const user = await prisma.usuario.findUniqueOrThrow({
+      where: { IdUsuario: userId },
+      select: { UIdentificadorPublico: true, SCorreo: true, SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true },
+    });
+    const notice = {
+      requesterName: [user.SNombre, user.SApellidoPaterno, user.SApellidoMaterno].filter(Boolean).join(" "),
+      requesterEmail: user.SCorreo,
+      requestedAt,
+      reviewUrl: buildPublicAppUrl(`${OPERATOR_USER_DIRECTORY_HREF}/${user.UIdentificadorPublico}#acreditacion`).toString(),
+    };
+    await Promise.all(
+      operators.map((to) =>
+        getEmailService()
+          .sendAccreditationRequestNotice({ to, ...notice })
+          .catch((error) => console.error("[ACCREDITATION_REQUEST_EMAIL]", error)),
+      ),
+    );
+  } catch (error) {
+    console.error("[ACCREDITATION_REQUEST_EMAIL]", error);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -270,7 +306,9 @@ const DECISION_FROM: Record<AccreditationDecisionKind, AccreditationStatus[]> = 
  * would do. `resolvedBy` names who decided, for the record.
  */
 export async function resolveAccreditation(input: {
-  email: string;
+  /** Who: by email (the script) or by id (the operator's page). */
+  email?: string;
+  userId?: number;
   decision: AccreditationDecisionKind;
   resolvedBy: string;
   reason?: string | null;
@@ -278,11 +316,12 @@ export async function resolveAccreditation(input: {
   grade?: AcademicGrade | null;
   apply: boolean;
 }): Promise<{ before: AccreditationStatus; after: AccreditationStatus; applied: boolean; userName: string }> {
-  const user = await prisma.usuario.findFirst({
-    where: { SCorreo: { equals: input.email.trim(), mode: "insensitive" } },
-    select: { IdUsuario: true, SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true, acreditacion: true },
-  });
-  if (!user) throw new AccreditationError(`No existe un usuario con el correo ${input.email}.`, 404);
+  const select = { IdUsuario: true, SNombre: true, SApellidoPaterno: true, SApellidoMaterno: true, acreditacion: true } as const;
+  const user =
+    input.userId !== undefined
+      ? await prisma.usuario.findUnique({ where: { IdUsuario: input.userId }, select })
+      : await prisma.usuario.findFirst({ where: { SCorreo: { equals: (input.email ?? "").trim(), mode: "insensitive" } }, select });
+  if (!user) throw new AccreditationError(input.userId !== undefined ? "No existe ese usuario." : `No existe un usuario con el correo ${input.email}.`, 404);
   const userName = [user.SNombre, user.SApellidoPaterno, user.SApellidoMaterno].filter(Boolean).join(" ");
   const before = toAccreditationStatus(user.acreditacion?.SEstado);
   if (!DECISION_FROM[input.decision].includes(before)) {
@@ -389,6 +428,78 @@ export async function confirmAccreditationLevel(input: {
     metadata: { resueltoPor: input.resolvedBy, nivel: input.grade.level, programa: input.grade.program },
   });
   return { applied: true, userName, problem: null };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Review from the operator's page (/operador/usuarios/<id>)          */
+/* ------------------------------------------------------------------ */
+
+export type OperatorAccreditationView = AccreditationView & {
+  /** The SEP link (it carries the CURP): only while the request is in review. */
+  verificationUrl: string | null;
+  resolvedBy: string | null;
+  revokedAt: string | null;
+};
+
+/** The accreditation of one person, for the operator; null when the person does not exist. */
+export async function getOperatorAccreditation(userPublicId: string): Promise<OperatorAccreditationView | null> {
+  const user = await prisma.usuario.findUnique({ where: { UIdentificadorPublico: userPublicId }, select: { acreditacion: true } });
+  if (!user) return null;
+  const row = user.acreditacion;
+  return {
+    ...toView(row),
+    verificationUrl: row?.SEstado === "EN_REVISION" ? row.SUrlVerificacion : null,
+    resolvedBy: row?.SResueltoPor ?? null,
+    revokedAt: row?.DFechaRevocacion?.toISOString() ?? null,
+  };
+}
+
+/**
+ * The operator (OPERATOR_EMAILS) approves, rejects or revokes from the
+ * person's page. The same rules as the script (resolveAccreditation: the
+ * grade, the states, the notice to the person); `resolvedBy` is the operator,
+ * and the operator's action is audited apart, as their other actions.
+ */
+export async function resolveAccreditationAsOperator(
+  operator: { id: number; name: string; email: string; organizationId: number },
+  input: {
+    userPublicId: string;
+    decision: AccreditationDecisionKind;
+    reason?: string | null;
+    grade?: AcademicGrade | null;
+    ip?: string | null;
+    userAgent?: string | null;
+  },
+) {
+  const user = await prisma.usuario.findUnique({ where: { UIdentificadorPublico: input.userPublicId }, select: { IdUsuario: true, SCorreo: true } });
+  if (!user) throw new AccreditationError("No existe ese usuario.", 404);
+  const resolvedBy = operator.name?.trim() ? `${operator.name.trim()} (${operator.email})` : operator.email;
+  const result = await resolveAccreditation({
+    userId: user.IdUsuario,
+    decision: input.decision,
+    reason: input.reason,
+    grade: input.decision === "approve" ? input.grade : null,
+    resolvedBy,
+    apply: true,
+  });
+  await recordAuditEvent({
+    typeKey: "MODIFICACION",
+    organizationId: operator.organizationId,
+    userId: operator.id,
+    entity: "ACREDITACION",
+    entityId: input.userPublicId,
+    action: `OPERATOR_ACCREDITATION_${input.decision.toUpperCase()}`,
+    result: result.after,
+    ip: input.ip ?? null,
+    userAgent: input.userAgent ?? null,
+    metadata: {
+      persona: user.SCorreo,
+      antes: result.before,
+      motivo: input.reason?.trim() || null,
+      ...(input.decision === "approve" && input.grade ? { nivel: input.grade.level, programa: input.grade.program, valuacion: input.grade.valuationProgram } : {}),
+    },
+  });
+  return { before: result.before, after: result.after, accreditation: await getAccreditation(user.IdUsuario) };
 }
 
 /* ------------------------------------------------------------------ */

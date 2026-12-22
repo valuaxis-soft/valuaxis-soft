@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, SessionExpiredError } from "@/lib/api-client";
-import { ACADEMIC_LEVEL_LABELS, type AccreditationStatus } from "../accreditation-rules";
+import { ACADEMIC_LEVEL_LABELS, ACCREDITATION_REVIEW_TIME, type AccreditationStatus } from "../accreditation-rules";
 import type { AccreditationView } from "../accreditation.service";
 
 const STATUS_COPY: Record<AccreditationStatus, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; text: string }> = {
@@ -20,7 +20,7 @@ const STATUS_COPY: Record<AccreditationStatus, { label: string; variant: "defaul
   EN_REVISION: {
     label: "En revisión",
     variant: "secondary",
-    text: "Leímos tu constancia y un administrador la está cotejando con la SEP, incluido el grado. Mientras tanto tus documentos siguen imprimiendo el aviso. Te avisaremos al resolverla.",
+    text: `Leímos tu constancia y la estamos cotejando con la SEP, incluido el grado. ${ACCREDITATION_REVIEW_TIME} Mientras tanto puedes hacer avalúos con normalidad; tus documentos llevan el aviso hasta que se apruebe. Te avisaremos al resolverla.`,
   },
   ACREDITADO: {
     label: "Acreditado",
@@ -51,7 +51,7 @@ export function AccreditationSection({ initial }: { initial: AccreditationView }
       const next = await api.accreditation.upload(file);
       setAccreditation(next);
       if (next.status === "ACREDITADO") toast.success("Tu cédula quedó acreditada.");
-      else toast.info("Recibimos tu constancia: queda en revisión.");
+      else toast.info(`Recibimos tu constancia: queda en revisión. ${ACCREDITATION_REVIEW_TIME} Mientras tanto puedes seguir haciendo avalúos.`, { duration: 10_000 });
     } catch (error) {
       toast.error(
         error instanceof SessionExpiredError
@@ -137,6 +137,12 @@ export function AccreditationSection({ initial }: { initial: AccreditationView }
               {busy ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
               {accreditation.status === "NO_ACREDITADO" ? "Subir constancia o código QR" : "Volver a subir la constancia"}
             </Button>
+            {accreditation.status === "EN_REVISION" ? null : (
+              <p className="text-xs text-muted-foreground" data-accreditation-review-time="">
+                Al subirla, la revisamos a mano con la SEP. {ACCREDITATION_REVIEW_TIME} Mientras tanto puedes hacer avalúos con normalidad; tus
+                documentos llevan el aviso hasta que se apruebe.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               PDF, JPG, PNG o WebP, hasta 10 MB. Solo leemos el código QR, que lleva a la validación de la SEP; el archivo no se
               guarda y tu CURP no se almacena en claro.

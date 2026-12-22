@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import ExcelJS from "exceljs";
 import { isPlatformOperator, parseOperatorEmails } from "../src/features/operator/operator-access";
-import { parseUserDirectoryParams, searchTerms, specialtyText, userDirectoryQuery, userKindLabel } from "../src/features/operator/user-directory-params";
+import { PENDING_ACCREDITATION_PARAMS, parseUserDirectoryParams, searchTerms, specialtyText, userDirectoryQuery, userKindLabel } from "../src/features/operator/user-directory-params";
 import { buildUserDirectoryWorkbook } from "../src/features/operator/user-directory-workbook";
 import type { UserDirectoryEntry } from "../src/features/operator/user-directory.repository";
 
@@ -33,6 +33,15 @@ test("the directory's query string is validated: anything invalid falls back to 
     { q: "", accredited: "todos", phone: "todos", sort: "alta", direction: "desc", page: 1 },
   );
   assert.equal(parseUserDirectoryParams({ page: ["2", "9"] }).page, 2);
+  // Requests waiting for the operator, the oldest first.
+  assert.deepEqual(parseUserDirectoryParams({ acreditado: "revision", orden: "solicitud", dir: "asc" }), {
+    q: "",
+    accredited: "revision",
+    phone: "todos",
+    sort: "solicitud",
+    direction: "asc",
+    page: 1,
+  });
   assert.equal(parseUserDirectoryParams({ page: "1e9" }).page, 1);
 });
 
@@ -40,6 +49,7 @@ test("the query string carries only what differs from the defaults", () => {
   assert.equal(userDirectoryQuery({ q: "", accredited: "todos", sort: "alta", direction: "desc", page: 1 }), "");
   assert.equal(userDirectoryQuery({ q: "ana", accredited: "no", sort: "acceso", direction: "asc", page: 2 }), "q=ana&acreditado=no&orden=acceso&dir=asc&page=2");
   assert.equal(userDirectoryQuery({ phone: "si" }), "telefono=si");
+  assert.equal(userDirectoryQuery(PENDING_ACCREDITATION_PARAMS), "acreditado=revision&orden=solicitud&dir=asc");
   assert.deepEqual(searchTerms("  a b  c d e f g h "), ["a", "b", "c", "d", "e", "f"]);
 });
 
@@ -59,6 +69,7 @@ const entry: UserDirectoryEntry = {
   accreditation: "ACREDITADO",
   accreditationLevel: "Maestría",
   accreditationProgram: "Maestría en Valuación Inmobiliaria",
+  accreditationRequestedAt: new Date("2026-10-02T18:00:00Z"),
   signedUpAt: new Date("2026-10-01T18:00:00Z"),
   lastAccessAt: null,
   valuationsCreated: 7,

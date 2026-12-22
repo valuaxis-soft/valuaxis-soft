@@ -113,7 +113,7 @@ test("the operator's registry: 404 for anyone else, people of every firm, no val
   assert.equal(beto.memberships[0]?.organization, firmB.user.organizationName);
 
   // The two kinds of user, counted over the search whatever the filter.
-  assert.deepEqual(await countUserDirectoryKinds({ q: tag }), { accredited: 1, unaccredited: 1, phoneVerified: 1 });
+  assert.deepEqual(await countUserDirectoryKinds({ q: tag }), { accredited: 1, unaccredited: 1, phoneVerified: 1, inReview: 0 });
   assert.deepEqual([ana.phoneVerified, beto.phoneVerified], [false, true]);
   assert.deepEqual((await listUserDirectoryPage(parseUserDirectoryParams({ q: tag, telefono: "si" }), 25)).items.map((item) => item.email), [firmB.user.email]);
   assert.deepEqual((await listUserDirectoryPage(parseUserDirectoryParams({ q: tag, telefono: "no" }), 25)).items.map((item) => item.email), [firmA.user.email]);

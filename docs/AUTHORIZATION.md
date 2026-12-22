@@ -74,7 +74,7 @@ Una organización es `PERSONAL` (la que recibe cada usuario al registrarse, como
 
 ## Operador de la plataforma
 
-El operador es quien opera la instalación (el dueño del servicio), no un rol de un despacho. No existe en la base: sale de la variable `OPERATOR_EMAILS` (correos separados por comas, sin distinguir mayúsculas). Sin ella nadie es operador. El operador sigue siendo un usuario normal de sus propios despachos, con su rol en cada uno; ser operador **solo** abre las páginas y rutas de `/operador/**`, nunca los avalúos de otros. Código: `src/features/operator/` y `src/security/guards/operator-guard.ts`.
+El operador es quien opera la instalación (el dueño del servicio), no un rol de un despacho. No existe en la base: sale de la variable `OPERATOR_EMAILS` (correos separados por comas, sin distinguir mayúsculas). Sin ella nadie es operador. El operador sigue siendo un usuario normal de sus propios despachos, con su rol en cada uno; ser operador **solo** abre las páginas y rutas de `/operador/**`, nunca los avalúos de otros. Además recibe por correo el aviso de cada solicitud de acreditación nueva, para resolverla desde la página de la persona ([ACREDITACION.md](ACREDITACION.md#revisión-desde-el-panel-del-operador)). Código: `src/features/operator/` y `src/security/guards/operator-guard.ts`.
 
 Por indicación del abogado del cliente, el operador puede saber **quién** es cada persona (si una autoridad pregunta quién hizo un avalúo), pero **no** tiene acceso a sus avalúos ni a su contenido. Por eso el registro solo lee de los avalúos dos conteos (creados y concluidos); ni títulos, ni clientes, ni folios, ni enlaces.
 
@@ -88,6 +88,7 @@ Por indicación del abogado del cliente, el operador puede saber **quién** es c
 | `/operador/usuarios`, `GET /api/operador/usuarios/exportar` | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 | `/operador/cuentas`, `POST /api/operador/cuentas` (bajas y suspensiones, [CUENTAS.md](CUENTAS.md)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
 | `/operador/usuarios/<id>`, `POST /api/operador/usuarios/<id>/beneficios` (regalos y descuentos, [COBRO.md](COBRO.md#regalos-y-descuentos-del-operador)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404 |
+| `POST /api/operador/usuarios/<id>/acreditacion` (aprobar, rechazar o revocar la acreditación, [ACREDITACION.md](ACREDITACION.md#revisión-desde-el-panel-del-operador)) | Operador (`OPERATOR_EMAILS`); cualquier otra persona, 404. 30 decisiones por operador por minuto; cada una en la auditoría (`OPERATOR_ACCREDITATION_*`) |
 
 ## Quien publica el blog
 

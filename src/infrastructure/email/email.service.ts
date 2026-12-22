@@ -1,3 +1,4 @@
+import type { AccreditationRequestNoticeContent } from "@/features/notifications/templates/accreditation-request-notice";
 import type { BlogDraftsNoticeContent } from "@/features/notifications/templates/blog-drafts-notice";
 import type { BillingNoticeContent } from "@/features/notifications/templates/billing-notice";
 import type { AccountNoticeContent } from "@/features/notifications/templates/account-notice";
@@ -40,6 +41,9 @@ export type AccountNoticeEmailInput = AccountNoticeContent & { to: string };
 /** «Hay N borradores para revisar», for who publishes the blog. */
 export type BlogDraftsNoticeInput = BlogDraftsNoticeContent & { to: string };
 
+/** «Nueva solicitud de acreditación», for the platform operator (docs/ACREDITACION.md). */
+export type AccreditationRequestNoticeInput = AccreditationRequestNoticeContent & { to: string };
+
 /** A CFDI for the organization that bought a package: its PDF and XML attached. */
 export type InvoiceEmailInput = InvoiceEmailContent & {
   to: string;
@@ -60,6 +64,7 @@ export interface EmailService {
   sendBillingNotice(input: BillingNoticeInput): Promise<void>;
   sendAccountNotice(input: AccountNoticeEmailInput): Promise<void>;
   sendBlogDraftsNotice(input: BlogDraftsNoticeInput): Promise<void>;
+  sendAccreditationRequestNotice(input: AccreditationRequestNoticeInput): Promise<void>;
 }
 
 let instance: EmailService | null = null;

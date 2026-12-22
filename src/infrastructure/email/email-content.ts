@@ -35,8 +35,14 @@ import {
   buildInvoiceEmailText,
 } from "@/features/notifications/templates/invoice-email";
 import { buildBillingNoticeHtml, buildBillingNoticeText } from "@/features/notifications/templates/billing-notice";
+import {
+  buildAccreditationRequestNoticeHtml,
+  buildAccreditationRequestNoticeSubject,
+  buildAccreditationRequestNoticeText,
+} from "@/features/notifications/templates/accreditation-request-notice";
 import { buildBlogDraftsNoticeHtml, buildBlogDraftsNoticeSubject, buildBlogDraftsNoticeText } from "@/features/notifications/templates/blog-drafts-notice";
 import type {
+  AccreditationRequestNoticeInput,
   BillingNoticeInput,
   BlogDraftsNoticeInput,
   DictamenEmailInput,
@@ -102,6 +108,12 @@ export const blogDraftsNoticeContent = (input: BlogDraftsNoticeInput): EmailCont
   subject: buildBlogDraftsNoticeSubject(input),
   text: buildBlogDraftsNoticeText(input),
   html: buildBlogDraftsNoticeHtml(input),
+});
+
+export const accreditationRequestNoticeContent = (input: AccreditationRequestNoticeInput): EmailContent => ({
+  subject: buildAccreditationRequestNoticeSubject(input),
+  text: buildAccreditationRequestNoticeText(input),
+  html: buildAccreditationRequestNoticeHtml(input),
 });
 
 /** The two files of a CFDI, as every provider attaches them. */
