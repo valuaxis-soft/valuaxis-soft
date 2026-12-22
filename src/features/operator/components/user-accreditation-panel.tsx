@@ -150,9 +150,15 @@ export function UserAccreditationPanel({ userPublicId, userName, accreditation }
           <div className="grid gap-2 rounded-xl bg-primary/5 px-4 py-3 text-sm" data-sep-instructions="">
             <p className="font-medium">Cómo revisarla</p>
             <ol className="grid list-decimal gap-1 pl-5">
-              <li>Abre la validación de la SEP (resuelve su captcha si te lo pide).</li>
+              <li>Abre «Verificar en la SEP» (resuelve su captcha si te lo pide) y revisa que la constancia diga «Vigente».</li>
               <li>Compara el nombre que muestra la SEP con el de la cuenta: {userName || "sin nombre"}.</li>
-              <li>Lee el nivel (licenciatura, especialidad, maestría o doctorado) y el nombre del programa.</li>
+              <li>
+                La constancia no dice el grado: búscalo por nombre y apellidos en{" "}
+                <a href="https://cedulaprofesional.sep.gob.mx/" target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+                  la consulta de cédulas de la SEP
+                </a>{" "}
+                y anota el nivel y el programa más alto en valuación.
+              </li>
               <li>Solo una especialidad, maestría o doctorado en valuación se aprueba; lo demás se rechaza con su motivo.</li>
             </ol>
             {accreditation.verificationUrl ? (

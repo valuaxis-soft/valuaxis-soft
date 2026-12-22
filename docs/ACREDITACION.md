@@ -70,7 +70,7 @@ pnpm accreditation:review confirmar-nivel <correo> --nivel especialidad --progra
 
 En el contenedor de producción: `node --import tsx scripts/ops/acreditacion.ts <comando> …`.
 
-Para aprobar: abrir el enlace en un navegador (la SEP muestra el resultado tras su captcha), comparar nombre y cédula con la cuenta y leer el **nivel y el programa** de la cédula. **Revocar** deja la fila en `RECHAZADO` con `DFechaRevocacion` y el motivo "Revocada: …"; cualquier subida posterior va a revisión. Sin el script, por SQL: `update devpware_acreditaciones_usuarios set "SEstado"='RECHAZADO', "DFechaRevocacion"=now(), "SUrlVerificacion"=null, "SMotivo"='Revocada: …' where "IdUsuario"=…`.
+Para aprobar: abrir el enlace en un navegador (la SEP muestra el resultado tras su captcha) y comparar el nombre con la cuenta y que la constancia esté «Vigente». La página de la constancia solo muestra folio, nombre, fecha de emisión y estatus, **no el grado** (revisado el 22 dic 2026): el **nivel y el programa** se leen en la consulta pública de cédulas (`https://cedulaprofesional.sep.gob.mx/`, búsqueda por nombre y apellidos), y se registra el más alto en valuación. **Revocar** deja la fila en `RECHAZADO` con `DFechaRevocacion` y el motivo "Revocada: …"; cualquier subida posterior va a revisión. Sin el script, por SQL: `update devpware_acreditaciones_usuarios set "SEstado"='RECHAZADO', "DFechaRevocacion"=now(), "SUrlVerificacion"=null, "SMotivo"='Revocada: …' where "IdUsuario"=…`.
 
 ## Quién debe estar acreditado
 
