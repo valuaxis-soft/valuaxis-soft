@@ -620,3 +620,27 @@
   display: block;
   height: 1lh;
 }
+
+/* A sheet of the landing that scrolls sideways (a phone) shows a fade on the
+   side that still has more, and loses it at the end. Tied to the scroll, not
+   to time; without scroll-driven animations there is no fade. */
+.vx-scroll-fade {
+  opacity: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  .vx-scroll-fade {
+    animation: vx-scroll-fade linear both;
+    animation-timeline: --vx-sheet;
+  }
+}
+
+@keyframes vx-scroll-fade {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
