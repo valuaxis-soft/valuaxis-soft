@@ -8,7 +8,10 @@ import { cn } from "@/lib/utils";
  * Each approach wears one of the dictamen's palettes, read the way the
  * printed document reads it: the palette's variable with the colour of
  * always as its fallback. They are real tables with a caption that sums each
- * group up; a table wider than a phone scrolls inside its own sheet.
+ * group up. On a phone (below `sm`) each row of a table reads as a record of
+ * label and figure instead of being cut at the edge; a table that cannot be
+ * stacked (Bravo Armejo's) scrolls inside its own sheet from its first
+ * column, which stays put, with a fade on the side that still has more.
  */
 
 const paletteVars = (key: string) =>
@@ -32,6 +35,7 @@ function Sheet({
   note,
   label,
   minWidth,
+  phoneScroll,
   className,
   children,
 }: {
@@ -40,35 +44,115 @@ function Sheet({
   note?: string;
   /** What the scrolling region is called when it scrolls (keyboard users reach it). */
   label: string;
-  /** The narrowest the content reads at; below it the sheet scrolls sideways. */
+  /** The narrowest the content reads at (from `sm` up); below it the sheet scrolls sideways. */
   minWidth?: string;
+  /** Keep `minWidth` on a phone too: the content does not stack, so it scrolls. */
+  phoneScroll?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <div className={cn("overflow-hidden rounded-xl bg-white text-[#1a1a1a] shadow-lift ring-1 ring-black/5", className)}>
       <div className={cn("flex items-center gap-2 border-b px-3 py-2", ZEBRA_BG, RULE)}>
-        <span className={cn("rounded px-1.5 py-0.5 text-[10px] leading-none font-bold", STRONG_BG)}>{tag}</span>
+        <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none font-bold whitespace-nowrap", STRONG_BG)}>{tag}</span>
         <p className={cn("text-[11px] font-bold tracking-wide", STRONG_TEXT)}>{title}</p>
         {note ? <p className="ml-auto text-right text-[10px] text-neutral-500">{note}</p> : null}
       </div>
-      <div
-        role="group"
-        aria-label={label}
-        tabIndex={0}
-        className="overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        <div className="grid gap-2 p-3" style={minWidth ? { minWidth } : undefined}>
-          {children}
+      <div className="relative [timeline-scope:--vx-sheet]">
+        <div
+          role="group"
+          aria-label={label}
+          tabIndex={0}
+          className="overflow-x-auto overscroll-x-contain outline-none [scroll-timeline:--vx-sheet_x] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        >
+          <div
+            className={cn("grid gap-2 p-3", minWidth && (phoneScroll ? "min-w-(--vx-sheet-min)" : "sm:min-w-(--vx-sheet-min)"))}
+            style={minWidth ? ({ ["--vx-sheet-min" as string]: minWidth } as CSSProperties) : undefined}
+          >
+            {children}
+          </div>
         </div>
+        {minWidth ? (
+          <div aria-hidden="true" className="vx-scroll-fade pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-white to-transparent" />
+        ) : null}
       </div>
     </div>
   );
 }
 
-function Table({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; total?: [string, string] }) {
+const cellOf = (cell: Cell) => (typeof cell === "string" ? { text: cell } : cell);
+
+/** The table as the dictamen prints it from `sm` up; on a phone, one record per row. */
+function Table(props: { columns: Column[]; rows: Cell[][]; total?: [string, string] }) {
   return (
-    <table className={cn("w-full border-collapse overflow-hidden border text-[10px] leading-tight tabular-nums", RULE)}>
+    <>
+      <FullTable {...props} />
+      <StackedTable {...props} />
+    </>
+  );
+}
+
+/**
+ * A phone's reading of a table: each row is a small card headed by its
+ * reference (and its description, when the second column is one), its figures
+ * as label and value, and the row's result across the bottom.
+ */
+function StackedTable({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; total?: [string, string] }) {
+  const described = columns[1]?.align === "left";
+  const first = described ? 2 : 1;
+  return (
+    <div data-stacked-table="" className="grid gap-1.5 text-[10px] leading-tight tabular-nums sm:hidden">
+      {rows.map((row, rowIndex) => {
+        const head = cellOf(row[0]);
+        const description = described ? cellOf(row[1]) : null;
+        const result = cellOf(row[row.length - 1]);
+        return (
+          <section key={rowIndex} className={cn("overflow-hidden rounded border", RULE)}>
+            <header className={cn("flex items-baseline gap-1.5 border-b px-2 py-1", PASTEL_BG, RULE)}>
+              <span className="shrink-0 font-bold">
+                {columns[0].label} {head.text}
+              </span>
+              {description ? (
+                <span className="min-w-0">
+                  · {description.text}
+                  {description.sub ? <span className="text-[9px] opacity-75"> · {description.sub}</span> : null}
+                </span>
+              ) : null}
+            </header>
+            <dl className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-2 gap-y-1 px-2 py-1.5">
+              {row.slice(first, -1).map((cell, index) => {
+                const value = cellOf(cell);
+                return (
+                  <div key={index} className="min-w-0">
+                    <dt className="text-[9px] text-neutral-500">{columns[first + index].label}</dt>
+                    <dd className={cn((value.bold || value.strong) && "font-bold", value.strong && STRONG_TEXT)}>
+                      {value.text}
+                      {value.sub ? <span className="block text-[9px] text-neutral-500">{value.sub}</span> : null}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <dl className={cn("flex items-baseline justify-between gap-2 border-t px-2 py-1", RULE, ZEBRA_BG)}>
+              <dt className="text-[9px] text-neutral-600">{columns[columns.length - 1].label}</dt>
+              <dd className={cn("text-[11px] font-bold", result.strong && STRONG_TEXT)}>{result.text}</dd>
+            </dl>
+          </section>
+        );
+      })}
+      {total ? (
+        <p className={cn("flex items-baseline justify-between gap-2 rounded border px-2 py-1 font-bold", RULE, ZEBRA_BG)}>
+          <span>{total[0]}</span>
+          <span className="text-[11px]">{total[1]}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function FullTable({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; total?: [string, string] }) {
+  return (
+    <table className={cn("hidden w-full border-collapse overflow-hidden border text-[10px] leading-tight tabular-nums sm:table", RULE)}>
       <thead>
         <tr>
           {columns.map((column, index) => (
@@ -82,7 +166,7 @@ function Table({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; to
         {rows.map((row, rowIndex) => (
           <tr key={rowIndex}>
             {row.map((cell, index) => {
-              const value = typeof cell === "string" ? { text: cell } : cell;
+              const value = cellOf(cell);
               return (
                 <td
                   key={index}
@@ -119,9 +203,12 @@ function Table({ columns, rows, total }: { columns: Column[]; rows: Cell[][]; to
 /** The framed figures under a table, as the dictamen prints its boxes of values. */
 function Boxes({ items }: { items: Array<{ label: string; hint?: string; value: string; chosen?: boolean }> }) {
   return (
-    <dl className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    <dl
+      className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(var(--vx-boxes),minmax(0,1fr))]"
+      style={{ ["--vx-boxes" as string]: items.length } as CSSProperties}
+    >
       {items.map((item) => (
-        <div key={item.label} className={cn("rounded border px-2 py-1.5", RULE, item.chosen && ZEBRA_BG)}>
+        <div key={item.label} className={cn("rounded border px-2 py-1.5 max-sm:odd:last:col-span-2", RULE, item.chosen && ZEBRA_BG)}>
           <dt className={cn("text-[9px] leading-tight", item.chosen ? STRONG_TEXT : "text-neutral-600")}>
             {item.label}
             {item.hint ? <span className="text-neutral-500"> · {item.hint}</span> : null}
@@ -368,6 +455,9 @@ const RENTS = [
   ["4", "$26,800.00", "215.00", "$124.65", "0.97", "1.01", "1.00", "0.99", "0.97", "$120.91"],
 ];
 
+/** The criterion column of Bravo Armejo's table stays in view while its rates scroll (a phone). */
+const PINNED = "sticky left-0 z-[1]";
+
 const RATES = ["7 %", "8 %", "9 %", "10 %", "11 %", "12 %"];
 
 /**
@@ -420,7 +510,7 @@ function RateTable() {
   const ratesHead = (name: string) => (
     <>
       <tr>
-        <th rowSpan={2} className={cn(head, "w-[19%]")}>
+        <th rowSpan={2} className={cn(head, PINNED, "w-[19%]")}>
           {name}
         </th>
         <th colSpan={RATES.length} className={head}>
@@ -446,7 +536,7 @@ function RateTable() {
         {ratesHead("RESULTADO")}
         {RATE_RESULT.map(([name, values]) => (
           <tr key={name}>
-            <td className={cn(cell, "text-neutral-600 italic")}>{name}</td>
+            <td className={cn(cell, PINNED, "bg-white text-neutral-600 italic")}>{name}</td>
             {values.map((value, index) => (
               <td key={index} className={cell}>
                 {value}
@@ -455,7 +545,7 @@ function RateTable() {
           </tr>
         ))}
         <tr className={cn("font-bold", ZEBRA_BG, STRONG_TEXT)}>
-          <td className={cn(cell, "text-[10px]")}>TASA RESULTANTE</td>
+          <td className={cn(cell, PINNED, ZEBRA_BG, "text-[10px]")}>TASA RESULTANTE</td>
           <td colSpan={RATES.length} className={cn(cell, "pr-6 text-right text-[11px]")}>
             8.0000 %
           </td>
@@ -469,7 +559,7 @@ function RateCriterion({ criterion, cell }: { criterion: (typeof RATE_CRITERIA)[
   return (
     <>
       <tr>
-        <td className={cn(cell, "font-bold", STRONG_TEXT)}>{criterion.name}</td>
+        <td className={cn(cell, PINNED, "bg-white font-bold", STRONG_TEXT)}>{criterion.name}</td>
         {criterion.options.map((option, index) => (
           <td key={index} className={cell}>
             {typeof option === "string" ? (
@@ -484,7 +574,7 @@ function RateCriterion({ criterion, cell }: { criterion: (typeof RATE_CRITERIA)[
         ))}
       </tr>
       <tr>
-        <td className={cn(cell, ZEBRA_BG, "text-neutral-600 italic")}>calificación</td>
+        <td className={cn(cell, PINNED, ZEBRA_BG, "text-neutral-600 italic")}>calificación</td>
         {criterion.options.map((_, index) => (
           <td key={index} className={cn(cell, index === criterion.rated ? cn("font-bold", STRONG_BG) : ZEBRA_BG)}>
             {index === criterion.rated ? "1" : ""}
@@ -554,7 +644,8 @@ function IncomeMockup() {
         title="CÁLCULO DE TASA · TABLA DE BRAVO ARMEJO"
         note="Partidas de calificación"
         label="Tabla de Bravo Armejo"
-        minWidth="38rem"
+        minWidth="32rem"
+        phoneScroll
         className="relative lg:-mt-3 lg:ml-6"
       >
         <RateTable />

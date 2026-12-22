@@ -140,6 +140,8 @@ export function CoverPage({ palette, className, style }: { palette: DocumentPale
  * The hero's picture: the same cover in three of the dictamen's palettes,
  * fanned, and the list of palettes the appraiser chooses from (the real
  * ones, `DOCUMENT_PALETTE_PRESETS`). Decorative: one description for all.
+ * On a phone the list is compact and the fan is tighter, so the side covers
+ * stay inside the screen instead of being cut by its edges.
  */
 export function HeroCovers() {
   return (
@@ -149,21 +151,21 @@ export function HeroCovers() {
       data-vx="in"
       className="relative mx-auto w-full max-w-xl lg:max-w-none"
     >
-      <div className="relative z-10 mx-auto mb-5 w-full max-w-[19rem] rounded-2xl bg-card p-4 shadow-float ring-1 ring-border sm:absolute sm:top-0 sm:right-0 sm:mb-0 lg:-top-4 lg:-right-6">
+      <div className="relative z-10 mx-auto mb-6 w-full max-w-[19rem] rounded-2xl bg-card p-3 sm:p-4 shadow-float ring-1 ring-border sm:absolute sm:top-0 sm:right-0 sm:mb-0 lg:-top-4 lg:-right-6">
         <p className="font-semibold text-primary">Colores del dictamen</p>
         <p className="text-xs text-muted-foreground">Se aplican a todo el documento</p>
-        <ul className="mt-3 grid grid-cols-2 gap-1.5 text-xs">
+        <ul className="mt-2 grid grid-cols-2 gap-1 text-[11px] sm:mt-3 sm:gap-1.5 sm:text-xs">
           {DOCUMENT_PALETTE_PRESETS.map((palette) => {
             const chosen = palette.key === CHOSEN.key;
             return (
               <li
                 key={palette.key}
                 className={cn(
-                  "flex min-w-0 items-center gap-2 rounded-md bg-card px-2 py-1.5 ring-1",
+                  "flex min-w-0 items-center gap-1.5 rounded-md bg-card px-1.5 py-1 ring-1 sm:gap-2 sm:px-2 sm:py-1.5",
                   chosen ? "font-semibold text-primary ring-2 ring-brand" : "text-foreground/80 ring-border",
                 )}
               >
-                <span className="flex h-4 w-6 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-black/10">
+                <span className="flex h-3.5 w-5 shrink-0 sm:h-4 sm:w-6 overflow-hidden rounded-[3px] ring-1 ring-black/10">
                   <span className="flex-1" style={{ backgroundColor: palette.strong }} />
                   <span className="flex-1" style={{ backgroundColor: palette.pastel }} />
                 </span>
@@ -175,18 +177,18 @@ export function HeroCovers() {
         </ul>
       </div>
 
-      <div className="relative mx-auto aspect-[10/9] w-full sm:mt-24 lg:mt-28">
+      <div data-hero-fan="" className="relative mx-auto aspect-[10/8.6] w-full sm:mt-24 sm:aspect-[10/9] lg:mt-28">
         <CoverPage
           palette={BEHIND_LEFT}
-          className="vx-seq-move absolute top-[9%] left-0 w-[56%] -rotate-[9deg] shadow-lift"
+          className="vx-seq-move absolute top-[9%] left-[3%] w-[50%] -rotate-[5deg] shadow-lift sm:left-0 sm:w-[56%] sm:-rotate-[9deg]"
           style={fanFrom("translate(34%, -4%) rotate(9deg)", 120)}
         />
         <CoverPage
           palette={BEHIND_RIGHT}
-          className="vx-seq-move absolute top-[9%] right-0 w-[56%] rotate-[9deg] shadow-lift"
+          className="vx-seq-move absolute top-[9%] right-[3%] w-[50%] rotate-[5deg] shadow-lift sm:right-0 sm:w-[56%] sm:rotate-[9deg]"
           style={fanFrom("translate(-34%, -4%) rotate(-9deg)", 240)}
         />
-        <CoverPage palette={CHOSEN} className="absolute top-0 left-1/2 w-[60%] sm:left-[42%] -translate-x-1/2 shadow-float" />
+        <CoverPage palette={CHOSEN} className="absolute top-0 left-1/2 w-[56%] -translate-x-1/2 shadow-float sm:left-[42%] sm:w-[60%]" />
       </div>
     </div>
   );
