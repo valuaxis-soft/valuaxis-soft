@@ -1,46 +1,52 @@
 "use client";
 
-import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { usePrintVersion } from "@/features/valuations/components/print-version-context";
-import { UNACCREDITED_NOTICE_BODY, UNACCREDITED_NOTICE_TITLE, unaccreditedNoticeText } from "../accreditation-notice";
+import { UNACCREDITED_NOTICE_TITLE, unaccreditedNoticeText } from "../accreditation-notice";
+
+/** Where the editor remembers, for this browser tab, that the reminder was already shown. */
+export const UNACCREDITED_REMINDER_KEY = "valuaxis:recordatorio-sin-validez";
 
 /**
- * In the editor, on screen and whole: the dictamen will print the notice
- * while the issuer is not accredited. It has no close button. The current user is pointed to his own accreditation; someone
- * else is told whose it is.
+ * What the reminder says. The notice itself prints in the preview and the report (Términos 4.2);
+ * on screen the client asked for no fixed banner over the editor (22 Dec 2026), only a reminder.
  */
-export function UnaccreditedEditorAlert({ issuerIsCurrentUser }: { issuerIsCurrentUser: boolean }) {
-  return (
-    <Alert data-unaccredited-editor-alert>
-      <TriangleAlert />
-      <AlertTitle>{UNACCREDITED_NOTICE_TITLE}</AlertTitle>
-      <AlertDescription>
-        <p className="font-medium text-foreground" data-unaccredited-notice-text="">{UNACCREDITED_NOTICE_BODY}</p>
-        {issuerIsCurrentUser ? (
-          <p>
-            Mientras no acredites una cédula de especialidad, maestría o doctorado en valuación, la vista previa, la portada, las consideraciones previas, la
-            conclusión de valor y la memoria de cálculo llevan este aviso; no se puede quitar, ocultar ni editar.{" "}
-            <Link href="/cuenta#acreditacion" className="font-medium underline underline-offset-4">
-              Acreditar mi cédula
-            </Link>
-          </p>
-        ) : (
-          <p>
-            El responsable de este avalúo no ha acreditado una cédula de especialidad, maestría o doctorado en valuación: la portada, las consideraciones previas, la
-            conclusión de valor y la memoria de cálculo llevan este aviso hasta que lo haga desde{" "}
-            <Link href="/cuenta#acreditacion" className="font-medium underline underline-offset-4">
-              Mi cuenta
-            </Link>
-            .
-          </p>
-        )}
-      </AlertDescription>
-    </Alert>
-  );
+export function unaccreditedReminderText(issuerIsCurrentUser: boolean) {
+  return {
+    title: UNACCREDITED_NOTICE_TITLE,
+    description: issuerIsCurrentUser
+      ? "Mientras no acredites una cédula de especialidad, maestría o doctorado en valuación, la vista previa y el reporte llevan este aviso; no se puede quitar ni ocultar."
+      : "El responsable de este avalúo no ha acreditado una cédula de especialidad, maestría o doctorado en valuación: la vista previa y el reporte llevan este aviso hasta que lo haga.",
+    action: issuerIsCurrentUser ? "Acreditar mi cédula" : "Ver Mi cuenta",
+  };
+}
+
+/**
+ * In the editor: a reminder that pops up once per browser tab while the issuer is not accredited,
+ * and closes on its own or with its button. Nothing stays fixed over the editor.
+ */
+export function UnaccreditedEditorReminder({ issuerIsCurrentUser }: { issuerIsCurrentUser: boolean }) {
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(UNACCREDITED_REMINDER_KEY)) return;
+      window.sessionStorage.setItem(UNACCREDITED_REMINDER_KEY, "1");
+    } catch {
+      // Storage blocked: show it anyway.
+    }
+    const text = unaccreditedReminderText(issuerIsCurrentUser);
+    const id = toast.warning(text.title, {
+      description: text.description,
+      duration: 12_000,
+      closeButton: true,
+      action: { label: text.action, onClick: () => window.location.assign("/cuenta#acreditacion") },
+    });
+    return () => {
+      toast.dismiss(id);
+    };
+  }, [issuerIsCurrentUser]);
+  return null;
 }
 
 const UnaccreditedNoticeContext = createContext(false);
