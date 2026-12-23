@@ -88,7 +88,7 @@ Texto exacto de los Términos, sección 4.2 (9 dic 2026), en negritas, negro y e
 
 Un dictamen concluido antes de la regla de impresión 8 (`print-version.ts`) se sigue imprimiendo con el texto anterior («AVISO: DOCUMENTO SIN VALIDEZ OFICIAL» y «…una cédula profesional o registro oficial vigente…»): un avalúo concluido se imprime igual que siempre. La vista previa y lo que se concluya desde entonces llevan el texto nuevo.
 
-En pantalla, el editor muestra el aviso completo arriba del documento mientras el emisor no esté acreditado; no tiene botón para cerrarlo.
+En pantalla, el editor ya no lleva el aviso fijo arriba del documento (Álvaro, 22 dic 2026: estorbaba para editar; los Términos 4.2 solo lo exigen en la vista previa y el Reporte). Mientras el emisor no esté acreditado, al abrir el editor aparece un recordatorio emergente, una vez por pestaña del navegador, que se cierra solo o con su botón y lleva a «Acreditar mi cédula» (`UnaccreditedEditorReminder`). La vista previa, el dictamen y la memoria siguen con el aviso completo, que no se quita ni se oculta.
 
 No es contenido del avalúo: se agrega al dibujar, así que no se edita ni se oculta. Aparece en:
 
@@ -97,7 +97,7 @@ No es contenido del avalúo: se agrega al dibujar, así que no se edita ni se oc
 3. **Conclusión de valor**, debajo del título de la sección; igual si faltara.
 4. **Memoria de cálculo**, al inicio.
 
-El PDF del dictamen, el de la memoria, el .zip de entregables y el PDF que se envía por correo se generan abriendo esas mismas páginas, así que lo llevan. En el editor, la vista previa lo muestra y un aviso arriba explica por qué, con enlace a `/cuenta#acreditacion`.
+El PDF del dictamen, el de la memoria, el .zip de entregables y el PDF que se envía por correo se generan abriendo esas mismas páginas, así que lo llevan. En el editor, la vista previa lo muestra; el recordatorio emergente explica por qué, con enlace a `/cuenta#acreditacion`.
 
 ## Código
 

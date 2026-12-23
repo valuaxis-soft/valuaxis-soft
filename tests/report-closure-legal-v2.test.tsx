@@ -12,7 +12,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { UNACCREDITED_NOTICE_BODY, UNACCREDITED_NOTICE_TITLE } from "../src/features/accreditation/accreditation-notice";
-import { UnaccreditedEditorAlert, UnaccreditedNotice } from "../src/features/accreditation/components/unaccredited-notice";
+import { UnaccreditedEditorReminder, UnaccreditedNotice, unaccreditedReminderText } from "../src/features/accreditation/components/unaccredited-notice";
 import { AUTH_PERMISSIONS } from "../src/features/auth/model";
 import { SignatureLines } from "../src/features/valuations/components/caratula-preview-modules";
 import { EXPORT_NOTICE_TEXT } from "../src/features/valuations/components/dictamen/export-notice";
@@ -63,13 +63,16 @@ test("the notice of an unaccredited issuer: the Terms' words in a draft, the old
   assert.ok(!issued.includes(UNACCREDITED_NOTICE_BODY));
 });
 
-test("on screen the editor shows the whole notice, with nothing to close or hide it", () => {
+test("on screen the editor only pops up a reminder; the notice itself stays in the preview (22 Dec 2026)", () => {
   for (const issuerIsCurrentUser of [true, false]) {
-    const html = renderToStaticMarkup(<UnaccreditedEditorAlert issuerIsCurrentUser={issuerIsCurrentUser} />);
-    assert.ok(html.includes(UNACCREDITED_NOTICE_TITLE), "the title");
-    assert.ok(html.includes(UNACCREDITED_NOTICE_BODY), "the body, whole");
-    assert.doesNotMatch(html, /<button|Cerrar|Ocultar/);
+    assert.equal(renderToStaticMarkup(<UnaccreditedEditorReminder issuerIsCurrentUser={issuerIsCurrentUser} />), "", "nothing fixed over the editor");
+    const text = unaccreditedReminderText(issuerIsCurrentUser);
+    assert.equal(text.title, UNACCREDITED_NOTICE_TITLE);
+    assert.match(text.description, /vista previa y el reporte llevan este aviso/);
   }
+  assert.match(unaccreditedReminderText(true).description, /no se puede quitar ni ocultar/);
+  const preview = renderToStaticMarkup(<UnaccreditedNotice location="caratula" />);
+  assert.ok(preview.includes(UNACCREDITED_NOTICE_BODY), "the preview still carries the whole notice");
 });
 
 test("the legend of AI tools: the annex's words now, those it was concluded with before", () => {

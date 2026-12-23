@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { OPEN_SECTION_EVENT, SETTINGS_SECTION_KEY } from "@/features/valuations/components/calculation/calculation-precision-control";
 import { SETTINGS_TAB_ID } from "./section-dnd-container";
 import { ReadOnlyValuationAlert } from "@/features/valuations/components/feedback/valuation-error-alert";
-import { UnaccreditedEditorAlert, UnaccreditedNoticeProvider } from "@/features/accreditation/components/unaccredited-notice";
+import { UnaccreditedEditorReminder, UnaccreditedNoticeProvider } from "@/features/accreditation/components/unaccredited-notice";
 import { FormulaEditingProvider } from "@/features/valuations/components/editor/formula-editing";
 import { CustomUnitsProvider } from "@/features/valuations/components/editor/custom-units-context";
 import { FirmListsProvider } from "@/features/valuations/components/editor/firm-lists-context";
@@ -1053,7 +1053,7 @@ export function ValuationWorkspace({
           <LocalDraftNotice offer={localDraft.offer} onDiscard={localDraft.discard} onRestore={restoreDraft} />
           {template ? <TemplateEditingNotice textsToReview={template.textsToReview} onChooseTexts={canEdit ? () => setTemplateTextsOpen(true) : undefined} /> : null}
           {!template && canEdit ? <InheritedTextsNotice sections={sections} onReviewed={(keys) => updateSections((current) => withTextsReviewed(current, keys))} /> : null}
-          {unaccreditedNotice ? <UnaccreditedEditorAlert issuerIsCurrentUser={unaccreditedNotice.issuerIsCurrentUser} /> : null}
+          {unaccreditedNotice ? <UnaccreditedEditorReminder issuerIsCurrentUser={unaccreditedNotice.issuerIsCurrentUser} /> : null}
         </div>
       </section>
 
